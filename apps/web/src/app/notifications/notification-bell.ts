@@ -183,7 +183,7 @@ interface CoverState {
           }
         </button>
         @if (item.canAccept || item.note) {
-          <div class="cover">
+          <div class="cover" [class.cover--unread]="!item.read">
             @if (item.canAccept) {
               <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
                 Accept
