@@ -118,6 +118,8 @@ class CoverAcceptService {
 			// Another member's answer was stored first, or the request closed meanwhile
 			CoverRequest.Status status = requests.findById(coverRequestId).map(CoverRequest::getStatus)
 					.orElse(CoverRequest.Status.CLOSED);
+			log.info("cover accept not stored, the request changed first coverRequestId={} offerId={} status={}",
+					coverRequestId, offer.getId(), status);
 			throw new Refused(status == CoverRequest.Status.FILLED ? Refusal.ALREADY_FILLED : Refusal.CLOSED, null);
 		}
 
