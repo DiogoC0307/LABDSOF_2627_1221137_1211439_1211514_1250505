@@ -189,7 +189,7 @@ Consistency is strong inside each database and eventual between services (visibl
   - "Free and qualified" is the slot's function plus what the worker's rules check (RN01, RN05 for "on duty", RN06 for "unavailable"; ADR 0007). No rule runs in `escala-api`; RN04 is the crew's minimum, not a member's qualification, and is not checked here.
   - On `ELIGIBLE` the offer is `OFFERED` and the member gets `COVER_REQUESTED`; `INELIGIBLE` or a failed check leaves it `NOT_OFFERED`, and the member is not told.
   - The supervisor gets `COVER_ESCALATED` once: `NO_CANDIDATES` as soon as nobody else has the function or the last answer is back with nobody asked (AC3); `NO_ACCEPTANCE` when nobody accepted 30 min after the request or 2 h before the shift, whichever comes first (AC4; `escala.cover.no-acceptance-after` and `escala.cover.alert-before-shift`, checked every minute). A request whose shift has started is `CLOSED`.
-  - Notifications are in the app only (RF20); the PWA writes the text from the slot's function and shift. Accepting a cover is SCRUM-73. Tests: TC-SCRUM-71-01, TC-SCRUM-72-01 to 06.
+  - Notifications are in the app only (RF20); the PWA writes the text from the slot's function and shift. Accepting a cover is SCRUM-73. Tests: TC-SCRUM-71-01, TC-SCRUM-72-01 to 07.
 - Errors (SCRUM-88): every error answers Spring Boot's JSON body (`timestamp`, `status`, `error`, `path`), and every `400` adds `errors: [{field, code}]`, never the rejected values. Always JSON, whatever the `Accept` header: `validation/JsonErrorController` replaces the Whitelabel page (`server.error.whitelabel.enabled=false`), and a `401`, `403` or `404` goes through `/error` so it has the same body.
 - Header: `X-Trace-Id` (RF37)
 
