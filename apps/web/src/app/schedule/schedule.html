@@ -1,7 +1,7 @@
 <header class="top">
   <h1>Today's piquete</h1>
 </header>
-<p class="lead">Date, slot and evaluation on a phone-sized screen. A new slot starts PENDING and becomes ELIGIBLE after evaluation.</p>
+<p class="lead">Date, slot and evaluation on a phone-sized screen. A new slot starts PENDING and becomes ELIGIBLE after evaluation. A filled slot shows the member; an open slot is marked Open.</p>
 
 @if (riskLine(); as line) {
   <p class="risk">
@@ -20,31 +20,50 @@
 }
 
 @if (todayPiquete(); as piquete) {
-  <article class="card" aria-label="Today's piquete">
-    <p class="date">{{ piquete.dutyDate }}</p>
-    @for (slot of piquete.slots; track slot.id) {
-      <p class="slot">
-        <span class="label">Slot</span>
-        <span>{{ slot.role }}</span>
-      </p>
-      <p class="slot">
-        <span class="label">Evaluation</span>
-        <span class="status">{{ slot.status }}</span>
-      </p>
-    } @empty {
-      <p class="empty">No slot on today's piquete.</p>
-    }
-  </article>
+  <mat-card class="card" role="region" aria-label="Today's piquete">
+    <mat-card-content>
+      <p class="date">{{ piquete.dutyDate }}</p>
+      <mat-list>
+        @for (slot of piquete.slots; track slot.id) {
+          <mat-list-item>
+            <p class="slot">
+              <span class="label">Function</span>
+              <span>{{ slot.role }}</span>
+            </p>
+            @if (isOpen(slot)) {
+              <p class="slot">
+                <span class="label">Member</span>
+                <span class="status open">Open</span>
+              </p>
+            } @else if (memberName(slot); as name) {
+              <p class="slot">
+                <span class="label">Member</span>
+                <span>{{ name }}</span>
+              </p>
+            }
+            @if (auth.isSupervisor()) {
+              <p class="slot">
+                <span class="label">Evaluation</span>
+                <span class="status">{{ slot.status }}</span>
+              </p>
+            }
+          </mat-list-item>
+        } @empty {
+          <p class="empty">No slot on today's piquete.</p>
+        }
+      </mat-list>
+    </mat-card-content>
+  </mat-card>
 } @else {
-  <p class="empty">No piquete for today.</p>
+  <p class="empty" role="status">No piquete for today</p>
 }
 @if (auth.isSupervisor()) {
   <form (ngSubmit)="create()" aria-label="Schedule editor">
-    <label>
-      Date
-      <input type="date" name="dutyDate" [(ngModel)]="dutyDate" required />
-    </label>
-    <button type="submit" [disabled]="creating()">Create piquete</button>
+    <mat-form-field>
+      <mat-label>Date</mat-label>
+      <input matInput type="date" name="dutyDate" [(ngModel)]="dutyDate" required />
+    </mat-form-field>
+    <button mat-flat-button type="submit" [disabled]="creating()">Create piquete</button>
   </form>
 }
 
@@ -58,7 +77,17 @@
     <li>
       <strong>{{ piquete.dutyDate }}</strong>
       @for (slot of piquete.slots; track slot.id) {
-        <span>{{ slot.role }} · {{ slot.status }}</span>
+        <span>
+          {{ slot.role }}
+          @if (isOpen(slot)) {
+            · Open
+          } @else if (memberName(slot); as name) {
+            · {{ name }}
+          }
+          @if (auth.isSupervisor()) {
+            · {{ slot.status }}
+          }
+        </span>
       }
     </li>
   } @empty {

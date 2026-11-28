@@ -1,14 +1,27 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatCard, MatCardContent } from '@angular/material/card';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
+import { MatList, MatListItem } from '@angular/material/list';
 import { finalize } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { formatLisbonClock } from '../unavailability/lisbon-time';
+
+/** Re-read the roster inside the one-minute window (TC-SCRUM-78-02). Swap and cover are not this screen. */
+export const TODAY_REFRESH_MS = 30_000;
 
 interface Slot {
   id: string;
   role: string;
   status: string;
+  /**
+   * Assigned member, once SCRUM-65 puts it on the roster. GET /api/v1/piquetes does not send it yet.
+   * Contacts and reasons are never read: a member sees the name and the function only (SCRUM-78, 09).
+   */
+  memberName?: string | null;
 }
 
 interface Piquete {
@@ -34,14 +47,20 @@ const RISK_LABELS: Record<number, string> = {
   5: 'maximum',
 };
 
-/** Today's piquete and the list; the schedule editor only for the supervisor (SCRUM-46, SCRUM-63). */
+/** Today's piquete, filled and open slots, and the list. The editor is only for the supervisor (SCRUM-46, SCRUM-63, SCRUM-78). */
 @Component({
   selector: 'app-schedule',
-  imports: [FormsModule],
+  imports: [FormsModule, MatButton, MatCard, MatCardContent, MatFormField, MatInput, MatLabel, MatList, MatListItem],
   templateUrl: './schedule.html',
   changeDetection: ChangeDetectionStrategy.Eager,
+  styles: `
+    mat-list-item {
+      height: auto;
+      white-space: normal;
+    }
+  `,
 })
-export class Schedule implements OnInit {
+export class Schedule implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   protected readonly auth = inject(AuthService);
 
@@ -76,8 +95,29 @@ export class Schedule implements OnInit {
     return `${Math.floor(hours)} h`;
   });
 
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
+
   ngOnInit(): void {
     this.reload();
+    // GET /api/v1/piquetes is the roster that already exists. Fire risk is not re-fetched here (SCRUM-76).
+    this.refreshTimer = window.setInterval(() => this.reload({ risk: false }), TODAY_REFRESH_MS);
+  }
+
+  ngOnDestroy(): void {
+    if (this.refreshTimer !== null) {
+      window.clearInterval(this.refreshTimer);
+    }
+  }
+
+  /** A slot nobody is assigned to. SCRUM-65 is what will set this status for a real open seat. */
+  protected isOpen(slot: Slot): boolean {
+    return slot.status === 'OPEN';
+  }
+
+  /** The member's name when the roster carries one. Blank is treated as missing. */
+  protected memberName(slot: Slot): string | null {
+    const name = slot.memberName?.trim();
+    return name ? name : null;
   }
 
   protected create(): void {
@@ -105,13 +145,15 @@ export class Schedule implements OnInit {
       });
   }
 
-  private reload(): void {
+  private reload(options: { risk: boolean } = { risk: true }): void {
     this.http.get<Piquete[]>('/api/v1/piquetes').subscribe({
       next: (list) => {
         this.offline.set(false);
         this.piquetes.set(list);
         localStorage.setItem(LAST_PIQUETES_KEY, JSON.stringify(list));
-        this.loadRisk();
+        if (options.risk) {
+          this.loadRisk();
+        }
       },
       error: () => {
         if (!this.auth.session()) {

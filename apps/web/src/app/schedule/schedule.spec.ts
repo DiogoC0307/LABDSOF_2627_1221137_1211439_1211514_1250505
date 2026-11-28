@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Schedule } from './schedule';
+import { Schedule, TODAY_REFRESH_MS } from './schedule';
 import {
   eligible,
   emptyRisk,
@@ -243,7 +243,11 @@ describe('Schedule', () => {
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('form')).toBeNull();
     expect(page.textContent).not.toContain('Create piquete');
-    expect(page.querySelector('[aria-label="Today\'s piquete"]')?.textContent).toContain('ELIGIBLE');
+    const today = page.querySelector('[aria-label="Today\'s piquete"]');
+    expect(today?.textContent).toContain('CREW_MEMBER');
+    expect(today?.textContent).not.toContain('ELIGIBLE');
+    expect(today?.textContent).not.toContain('Evaluation');
+    expect(page.querySelector('ul.list')?.textContent).not.toContain('ELIGIBLE');
   });
 
   it('TC-SCRUM-76-01 shows today\'s fire risk, when it was updated, and IPMA as the source', () => {
@@ -281,4 +285,116 @@ describe('Schedule', () => {
     expect(text).toContain('out of date');
     expect(text).toContain('The schedule is unchanged.');
   });
+
+  it("TC-SCRUM-78-01 lists each slot's role and member, and marks the open slot Open", () => {
+    const fixture = TestBed.createComponent(Schedule);
+    fixture.detectChanges();
+    http().expectOne('/api/v1/piquetes').flush([todayCrew()]);
+    flushRosterRisk();
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Today\'s piquete"]');
+    const text = card?.textContent ?? '';
+    expect(card?.querySelectorAll('mat-list-item')).toHaveLength(4);
+    expect(text).toContain('CREW_CHIEF');
+    expect(text).toContain('Synthetic Chief');
+    expect(text).toContain('DRIVER');
+    expect(text).toContain('Synthetic Driver');
+    expect(text).toContain('CREW_MEMBER');
+    expect(text).toContain('Synthetic Crew');
+    expect(card?.querySelectorAll('.open')).toHaveLength(1);
+    expect(text).toContain('Open');
+    expect(text).toContain('Evaluation');
+    expect(text).toContain('FILLED');
+    expect(text).toContain('OPEN');
+  });
+
+  it('TC-SCRUM-78-02 shows a freed slot within a minute without reloading the page', async () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(Schedule);
+    fixture.detectChanges();
+    const crew = todayCrew();
+    http().expectOne('/api/v1/piquetes').flush([crew]);
+    flushRosterRisk();
+    fixture.detectChanges();
+    const page = () => fixture.nativeElement as HTMLElement;
+    expect(page().querySelector('[aria-label="Today\'s piquete"]')?.textContent).toContain('Synthetic Driver');
+
+    const freed = {
+      ...crew,
+      slots: crew.slots.map((slot) =>
+        slot.id === 'driver' ? { ...slot, status: 'OPEN', memberName: null } : slot,
+      ),
+    };
+    await vi.advanceTimersByTimeAsync(TODAY_REFRESH_MS);
+    http().expectOne({ method: 'GET', url: '/api/v1/piquetes' }).flush([freed]);
+    fixture.detectChanges();
+    const card = page().querySelector('[aria-label="Today\'s piquete"]');
+    expect(card?.textContent).not.toContain('Synthetic Driver');
+    expect(card?.querySelectorAll('.open')).toHaveLength(2);
+    http().expectNone('/api/v1/risk/today');
+  });
+
+  it('TC-SCRUM-78-03 shows "No piquete for today" when today has none, with no error', () => {
+    const fixture = TestBed.createComponent(Schedule);
+    fixture.detectChanges();
+    http().expectOne('/api/v1/piquetes').flush([{ ...pending, dutyDate: '2020-01-15' }]);
+    flushRosterRisk();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('No piquete for today');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    expect(page.querySelector('[aria-label="Today\'s piquete"]')).toBeNull();
+    expect(page.textContent).toContain('2020-01-15');
+  });
+
+  it('TC-SCRUM-78-04 a signed-in member sees names and functions only, never contacts or reasons', () => {
+    localStorage.clear();
+    signInAs('MEMBER');
+    const fixture = TestBed.createComponent(Schedule);
+    fixture.detectChanges();
+    http().expectOne('/api/v1/piquetes').flush([
+      {
+        id: 'today',
+        dutyDate: todayIso(),
+        slots: [
+          {
+            id: 'driver',
+            role: 'DRIVER',
+            status: 'FILLED',
+            memberName: 'Synthetic Driver',
+            contact: 'secret-contact@example.test',
+            reason: 'secret-reason-marker',
+          },
+          { id: 'open', role: 'CREW_MEMBER', status: 'OPEN', memberName: null },
+        ],
+      },
+    ]);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const card = page.querySelector('[aria-label="Today\'s piquete"]');
+    expect(card?.textContent).toContain('DRIVER');
+    expect(card?.textContent).toContain('Synthetic Driver');
+    expect(card?.textContent).toContain('CREW_MEMBER');
+    expect(card?.querySelector('.open')?.textContent).toContain('Open');
+    expect(page.textContent).not.toContain('secret-contact@example.test');
+    expect(page.textContent).not.toContain('secret-reason-marker');
+    expect(page.textContent).not.toContain('FILLED');
+    expect(page.textContent).not.toContain('Evaluation');
+    expect(page.querySelector('form')).toBeNull();
+    expect(page.textContent).not.toContain('Fire risk:');
+  });
 });
+
+/** Four seats: three named, one open. memberName is not on the API until SCRUM-65. */
+function todayCrew() {
+  return {
+    id: 'today',
+    dutyDate: todayIso(),
+    slots: [
+      { id: 'chief', role: 'CREW_CHIEF', status: 'FILLED', memberName: 'Synthetic Chief' },
+      { id: 'driver', role: 'DRIVER', status: 'FILLED', memberName: 'Synthetic Driver' },
+      { id: 'crew', role: 'CREW_MEMBER', status: 'FILLED', memberName: 'Synthetic Crew' },
+      { id: 'open', role: 'CREW_MEMBER', status: 'OPEN', memberName: null as string | null },
+    ],
+  };
+}
