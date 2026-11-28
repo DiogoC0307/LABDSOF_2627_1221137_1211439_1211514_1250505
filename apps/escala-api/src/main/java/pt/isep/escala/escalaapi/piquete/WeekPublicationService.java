@@ -76,12 +76,14 @@ class WeekPublicationService {
 	private final PiqueteService piqueteService;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
+	private final CoverRequestService covers;
 
 	@SuppressWarnings("java:S107")
 	WeekPublicationService(PiqueteRepository piquetes, AssignmentRepository assignments,
 			WeekPublicationRepository publications, MemberRepository members, UnavailabilityPeriods unavailabilities,
 			AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox, EvaluationMetrics metrics,
-			Notifications notifications, PiqueteService piqueteService, ObjectMapper objectMapper, Clock clock) {
+			Notifications notifications, PiqueteService piqueteService, ObjectMapper objectMapper, Clock clock,
+			CoverRequestService covers) {
 		this.piquetes = piquetes;
 		this.assignments = assignments;
 		this.publications = publications;
@@ -94,6 +96,7 @@ class WeekPublicationService {
 		this.piqueteService = piqueteService;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
+		this.covers = covers;
 	}
 
 	/**
@@ -216,6 +219,9 @@ class WeekPublicationService {
 		}
 		previous.forEach(Assignment::cancel);
 		checked.forEach(assignment -> assignment.confirm(now));
+		// A member now on a shift is no longer asked to cover another at the same time (SCRUM-73, ADR 0021)
+		checked.forEach(assignment -> covers.withdraw(assignment.getMemberId(), assignment.getStartsAt(),
+				assignment.getEndsAt(), CoverOffer.Withdrawal.ON_DUTY));
 		publication.published(now);
 		notifyMembers(publication.getWeek(), firstPublication, previous, checked, Set.copyOf(plan.deleted()));
 		log.info("week published id={} week={} assignments={} firstPublication={}", publication.getId(),

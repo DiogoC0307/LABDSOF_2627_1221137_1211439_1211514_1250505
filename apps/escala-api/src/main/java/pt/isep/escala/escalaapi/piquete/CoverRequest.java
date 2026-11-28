@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -75,6 +76,15 @@ class CoverRequest {
 
 	private Instant escalatedAt;
 
+	// Who accepted, and when (SCRUM-73): set with FILLED by CoverRequestRepository.fill, the first stored answer
+	private UUID filledByMemberId;
+
+	private Instant filledAt;
+
+	// A change made from an older copy fails, so it never undoes an acceptance (ADR 0021)
+	@Version
+	private long version;
+
 	protected CoverRequest() {
 	}
 
@@ -139,6 +149,14 @@ class CoverRequest {
 
 	Instant getEscalatedAt() {
 		return escalatedAt;
+	}
+
+	UUID getFilledByMemberId() {
+		return filledByMemberId;
+	}
+
+	Instant getFilledAt() {
+		return filledAt;
 	}
 
 	boolean isOpen() {

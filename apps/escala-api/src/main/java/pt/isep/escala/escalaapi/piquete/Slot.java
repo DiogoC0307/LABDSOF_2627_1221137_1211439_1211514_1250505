@@ -144,6 +144,16 @@ class Slot {
 		return true;
 	}
 
+	/**
+	 * A member accepted to cover the slot (SCRUM-73): it is held again, and the new holder has not yet said whether
+	 * they come.
+	 */
+	void covered() {
+		this.status = SlotStatus.FILLED;
+		this.presenceStatus = PresenceStatus.UNCONFIRMED;
+		this.confirmationPromptSentAt = null;
+	}
+
 	// Returns the state of a published slot in a shift: FILLED when a member holds it, OPEN otherwise.
 	void published(boolean held) {
 		this.status = held ? SlotStatus.FILLED : SlotStatus.OPEN;

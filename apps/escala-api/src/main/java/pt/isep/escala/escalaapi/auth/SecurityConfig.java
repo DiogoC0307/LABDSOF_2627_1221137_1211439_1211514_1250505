@@ -64,6 +64,8 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, PIQUETES).hasRole(SUPERVISOR)
 						// SCRUM-70: member confirms presence ("I'm coming" / "I can't come") before the shift.
 						.requestMatchers(HttpMethod.POST, SLOTS + "/*/presence").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						// SCRUM-73: whoever was asked to cover accepts; that they were asked is checked in CoverAcceptService
+						.requestMatchers(HttpMethod.POST, "/api/v1/cover-requests/*/accept").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						// SCRUM-65: only the supervisor changes a shift, as only they create one.
 						.requestMatchers(HttpMethod.PUT, PIQUETES + "/*").hasRole(SUPERVISOR)
 						// SCRUM-171: only the supervisor asks who can take a role on a shift, as only they build the week

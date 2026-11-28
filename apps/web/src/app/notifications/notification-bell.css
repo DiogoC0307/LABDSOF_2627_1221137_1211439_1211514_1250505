@@ -254,6 +254,25 @@ mat-icon {
   color: var(--ink-muted);
 }
 
+/* Accept on a request to cover, and what came of it, under the row's text (SCRUM-73) */
+.cover {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 0 20px 12px 72px;
+}
+
+.accept {
+  min-height: 44px;
+}
+
+.cover-note {
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
 /* The unread dot, on the right */
 .dot {
   flex: none;

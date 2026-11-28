@@ -13,7 +13,8 @@ export type NotificationType =
   | 'SHIFT_CANCELLED'
   | 'SLOT_OPENED'
   | 'COVER_REQUESTED'
-  | 'COVER_ESCALATED';
+  | 'COVER_ESCALATED'
+  | 'COVER_FILLED';
 
 /** Why a slot opened (SCRUM-71): its member can't come, or did not confirm in time. */
 export type SlotOpening = 'CANNOT_COME' | 'NO_ANSWER';

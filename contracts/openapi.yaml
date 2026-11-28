@@ -57,7 +57,7 @@ tags:
   - name: presence
     description: Presence on a slot (planned)
   - name: cover
-    description: Cover requests (planned)
+    description: Cover requests (SCRUM-72, SCRUM-73)
   - name: risk
     description: Today's operational risk from IPMA (planned)
 paths:
@@ -1291,25 +1291,52 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-  /cover-requests/{id}/accept:
+  /api/v1/cover-requests/{id}/accept:
     post:
       tags: [cover]
-      summary: First free and qualified accept; 202 and AvaliacaoPedida (purpose COVER)
+      summary: Accept a cover request in one tap (SCRUM-73, ADR 0021)
+      description: >
+        The member asked to cover a slot (COVER_REQUESTED) takes it at once: 200, the request is FILLED, the member holds
+        the slot through a CONFIRMED assignment of the request, and the member who couldn't come, the others asked and the
+        supervisors get COVER_FILLED. No rule runs here: the member was checked by the eligibility rules when they were
+        asked (ADR 0007), and an offer whose member declared an unavailability or took another shift at the same time
+        since then is withdrawn. Of two members accepting at once, only the first stored answer takes the slot. Accepting
+        again what is already yours answers 200 with the same assignment. The member comes from the token; a member who
+        was not asked for this request, or a request that does not exist, answers 404. Any signed-in role, as long as it
+        was asked.
       operationId: acceptCover
       parameters:
         - name: id
           in: path
           required: true
+          description: The coverRequestId of the COVER_REQUESTED notification
           schema:
             type: string
             format: uuid
       responses:
-        "202":
-          description: Accepted, check pending
-        "409":
-          description: Slot already filled or check ineligible
+        "200":
+          description: The slot is the member's
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverAcceptance"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The member was not asked for this request, or there is no such request (the JSON error body)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            The slot cannot be the member's: already_filled (another member's answer was stored first), closed (the shift
+            has started), or no_longer_eligible with the reason (UNAVAILABLE: the member declared an unavailability at that
+            time; ON_DUTY: the member is now on another shift at that time; UC03 step 3b)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRefusal"
   /risk/today:
     get:
       tags: [risk]
@@ -1660,7 +1687,8 @@ components:
         WEEKLY_SCHEDULE_PUBLISHED; previousStartsAt and previousEndsAt are set only on SHIFT_TIMES_CHANGED, shiftCount only on
         WEEKLY_SCHEDULE_PUBLISHED. coverRequestId and role are set only on the cover notifications (SCRUM-72), where shiftId
         and the times are the shift of the open slot: SLOT_OPENED and COVER_ESCALATED go to the supervisor, COVER_REQUESTED
-        to a member the eligibility rules accept. reason is set only on COVER_ESCALATED.
+        to a member the eligibility rules accept, COVER_FILLED to the member who couldn't come, the others asked and the
+        supervisor once a member accepted (SCRUM-73). reason is set only on SLOT_OPENED and COVER_ESCALATED.
       properties:
         id:
           type: string
@@ -1668,7 +1696,7 @@ components:
         type:
           type: string
           enum: [WEEKLY_SCHEDULE_PUBLISHED, ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED,
-            SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED]
+            SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED]
         week:
           type: string
           example: "2026-W49"
@@ -2080,6 +2108,51 @@ components:
         endDate: "2026-11-28"
         startTime: "08:00"
         endTime: "13:00"
+    CoverAcceptance:
+      type: object
+      required: [coverRequestId, slotId, piqueteId, assignmentId, role, startsAt, endsAt, filledAt]
+      description: The slot the member now holds (SCRUM-73)
+      properties:
+        coverRequestId:
+          type: string
+          format: uuid
+        slotId:
+          type: string
+          format: uuid
+        piqueteId:
+          type: string
+          format: uuid
+        assignmentId:
+          type: string
+          format: uuid
+          description: The CONFIRMED assignment of the request that the member now holds
+        role:
+          type: string
+          enum: [CREW_CHIEF, DRIVER, CREW_MEMBER]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        filledAt:
+          type: string
+          format: date-time
+          description: When the member's answer was stored
+    CoverRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum: [already_filled, closed, no_longer_eligible]
+            reason:
+              type: string
+              enum: [UNAVAILABLE, ON_DUTY]
+              nullable: true
+              description: Set only with no_longer_eligible
     ErrorResponse:
       type: object
       description: >

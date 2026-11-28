@@ -43,6 +43,7 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   SLOT_OPENED: { icon: 'person_off', kind: 'removed' },
   COVER_REQUESTED: { icon: 'front_hand', kind: 'assigned' },
   COVER_ESCALATED: { icon: 'warning', kind: 'cancelled' },
+  COVER_FILLED: { icon: 'event_available', kind: 'assigned' },
 };
 
 /**
@@ -85,11 +86,44 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         title: 'A slot is open',
         detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}; others are being asked.`,
       };
+    case 'COVER_FILLED':
+      return { title: 'Shift covered', detail: `${slotWords(notification)}. Someone accepted it.` };
     case 'COVER_ESCALATED':
       return notification.reason === 'NO_ACCEPTANCE'
         ? { title: 'Nobody has covered yet', detail: `${slotWords(notification)}. Nobody accepted in time.` }
         : { title: 'Nobody can cover', detail: `${slotWords(notification)}. No member is free and qualified.` };
   }
+}
+
+/** What the member sees under a request to cover, after tapping Accept; done: the request can no longer be taken. */
+export interface CoverAnswer {
+  note: string;
+  done: boolean;
+}
+
+/**
+ * The answer to Accept (SCRUM-73), from its status and body: 200 the slot is theirs; 409 with a code and a reason
+ * (UC03 step 3b); anything else can be tried again.
+ */
+export function coverAnswer(status: number, body: unknown): CoverAnswer {
+  if (status === 200) {
+    return { note: 'You are covering this shift.', done: true };
+  }
+  const refusal = (body ?? {}) as { code?: string; reason?: string | null };
+  if (status === 409 && refusal.code === 'already_filled') {
+    return { note: 'Someone else covered it first.', done: true };
+  }
+  if (status === 409 && refusal.code === 'closed') {
+    return { note: 'The shift has already started.', done: true };
+  }
+  if (status === 409 && refusal.code === 'no_longer_eligible') {
+    const why = refusal.reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
+    return { note: `You can no longer take it: ${why}.`, done: true };
+  }
+  if (status === 404) {
+    return { note: 'This cover is no longer open.', done: true };
+  }
+  return { note: 'Could not accept. Try again.', done: false };
 }
 
 /** The icon and colours of a notification's type. */

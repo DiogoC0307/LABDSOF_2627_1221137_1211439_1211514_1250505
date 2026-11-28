@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A member is assigned to a slot in a shift
+ * A member is assigned to a slot in a shift: by a published week (publicationId), or by accepting a cover request
+ * (coverRequestId, SCRUM-73), never both
  */
 @Entity
 @Table(name = "assignment")
@@ -36,8 +37,9 @@ class Assignment {
 	@Id
 	private UUID id;
 
-	@Column(nullable = false)
 	private UUID publicationId;
+
+	private UUID coverRequestId;
 
 	@Column(nullable = false)
 	private UUID piqueteId;
@@ -105,8 +107,28 @@ class Assignment {
 		this.proposedAt = proposedAt;
 	}
 
+	/**
+	 * The member who accepted a cover request holds its slot at once (SCRUM-73, ADR 0021): CONFIRMED, with the check
+	 * that asked them as its evaluation.
+	 */
+	static Assignment ofCover(CoverRequest request, CoverOffer offer, Instant at) {
+		Assignment assignment = new Assignment(UUID.randomUUID(), null, request.getPiqueteId(), request.getSlotId(),
+				offer.getMemberId(), request.getRole(), request.getStartsAt(), request.getEndsAt(), at);
+		assignment.coverRequestId = request.getId();
+		assignment.evaluationState = EvaluationState.EVALUATED;
+		assignment.result = ELIGIBLE;
+		assignment.engineVersion = offer.getEngineVersion();
+		assignment.evaluatedAt = offer.getEvaluatedAt();
+		assignment.confirm(at);
+		return assignment;
+	}
+
 	UUID getId() {
 		return id;
+	}
+
+	UUID getCoverRequestId() {
+		return coverRequestId;
 	}
 
 	UUID getPublicationId() {

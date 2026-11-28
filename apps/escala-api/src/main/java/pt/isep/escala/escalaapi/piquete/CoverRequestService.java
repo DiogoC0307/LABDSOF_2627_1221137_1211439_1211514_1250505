@@ -5,12 +5,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.IsoFields;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +27,7 @@ import pt.isep.escala.escalaapi.notification.Notifications;
 import pt.isep.escala.escalaapi.outbox.OutboxEvent;
 import pt.isep.escala.escalaapi.outbox.OutboxEventRepository;
 import pt.isep.escala.escalaapi.trace.TraceId;
+import pt.isep.escala.escalaapi.unavailability.UnavailabilityDeclared;
 import pt.isep.escala.escalaapi.unavailability.UnavailabilityPeriods;
 
 /**
@@ -163,12 +167,53 @@ class CoverRequestService {
 						request.getRole().name(), null);
 				log.info("cover offered coverRequestId={} offerId={}", request.getId(), offer.getId());
 			}
-			List<CoverOffer> all = offers.findByCoverRequestId(request.getId());
-			if (all.stream().noneMatch(CoverOffer::isChecking) && all.stream().noneMatch(CoverOffer::isOffered)) {
-				escalate(request, CoverRequest.Escalation.NO_CANDIDATES);
-			}
+			escalateWhenNobodyIsLeft(request);
 			return true;
 		}).orElse(false);
+	}
+
+	/**
+	 * The member's facts changed after they were checked (ADR 0021): their offers for open requests whose shift
+	 * overlaps [from, to), waiting for the check or already made, are withdrawn, so accepting answers 409 with the
+	 * reason. A request left with nobody asked nor being checked alerts the supervisor (SCRUM-72 AC3). Runs in the
+	 * caller's transaction.
+	 */
+	@Transactional
+	void withdraw(UUID memberId, Instant from, Instant to, CoverOffer.Withdrawal why) {
+		Instant now = clock.instant();
+		List<CoverOffer> found = offers.findOverlapping(memberId,
+				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED), CoverRequest.Status.OPEN, from, to);
+		for (CoverOffer offer : found) {
+			if (offer.withdraw(why, now)) {
+				log.info("cover offer withdrawn coverRequestId={} offerId={} reason={}", offer.getCoverRequestId(),
+						offer.getId(), why);
+				requests.findById(offer.getCoverRequestId()).ifPresent(this::escalateWhenNobodyIsLeft);
+			}
+		}
+	}
+
+	/** A new unavailability withdraws the member's cover offers at that time (SCRUM-73, ADR 0021). */
+	@EventListener
+	public void onUnavailability(UnavailabilityDeclared declared) {
+		withdraw(declared.memberId(), declared.startsAt(), declared.endsAt(), CoverOffer.Withdrawal.UNAVAILABLE);
+	}
+
+	/**
+	 * The slot is covered (SCRUM-73 AC1): the member who couldn't come, the others still asked and the supervisors are
+	 * told. Not the member who accepted: the answer to their tap says it.
+	 */
+	void tellFilled(CoverRequest request) {
+		Set<UUID> told = new LinkedHashSet<>();
+		if (request.getVacatedMemberId() != null) {
+			told.add(request.getVacatedMemberId());
+		}
+		offers.findByCoverRequestId(request.getId()).stream()
+				.filter(CoverOffer::isOffered)
+				.forEach(offer -> told.add(offer.getMemberId()));
+		told.forEach(member -> notifications.cover(member, NotificationType.COVER_FILLED, week(request),
+				request.getPiqueteId(), request.getStartsAt(), request.getEndsAt(), request.getId(),
+				request.getRole().name(), null));
+		tellSupervisors(request, NotificationType.COVER_FILLED, null);
 	}
 
 	/**
@@ -187,6 +232,14 @@ class CoverRequestService {
 					&& deadline.hasPassed(request.getOpenedAt(), request.getStartsAt(), now)) {
 				escalate(request, CoverRequest.Escalation.NO_ACCEPTANCE);
 			}
+		}
+	}
+
+	// Nobody is asked nor being checked any more: nobody can cover (SCRUM-72 AC3)
+	private void escalateWhenNobodyIsLeft(CoverRequest request) {
+		List<CoverOffer> all = offers.findByCoverRequestId(request.getId());
+		if (all.stream().noneMatch(CoverOffer::isChecking) && all.stream().noneMatch(CoverOffer::isOffered)) {
+			escalate(request, CoverRequest.Escalation.NO_CANDIDATES);
 		}
 	}
 
