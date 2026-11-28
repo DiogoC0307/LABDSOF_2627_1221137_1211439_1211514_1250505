@@ -128,6 +128,10 @@ class CoverOffer {
 		return withdrawnReason;
 	}
 
+	Instant getWithdrawnAt() {
+		return withdrawnAt;
+	}
+
 	Instant getAcceptedAt() {
 		return acceptedAt;
 	}

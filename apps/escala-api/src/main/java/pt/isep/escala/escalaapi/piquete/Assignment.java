@@ -25,6 +25,13 @@ class Assignment {
 		CANCELLED
 	}
 
+	/**
+	 * Assignments a published week has just confirmed, in its transaction: their members are no longer asked to cover
+	 * another slot at the same time (SCRUM-73, ADR 0021)
+	 */
+	record Confirmed(List<Assignment> assignments) {
+	}
+
 	enum EvaluationState {
 		PENDING,
 		EVALUATED,

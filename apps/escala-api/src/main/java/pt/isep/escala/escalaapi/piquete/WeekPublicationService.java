@@ -19,6 +19,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.escala.escalaapi.member.Member;
@@ -76,14 +77,14 @@ class WeekPublicationService {
 	private final PiqueteService piqueteService;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
-	private final CoverRequestService covers;
+	private final ApplicationEventPublisher events;
 
 	@SuppressWarnings("java:S107")
 	WeekPublicationService(PiqueteRepository piquetes, AssignmentRepository assignments,
 			WeekPublicationRepository publications, MemberRepository members, UnavailabilityPeriods unavailabilities,
 			AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox, EvaluationMetrics metrics,
 			Notifications notifications, PiqueteService piqueteService, ObjectMapper objectMapper, Clock clock,
-			CoverRequestService covers) {
+			ApplicationEventPublisher events) {
 		this.piquetes = piquetes;
 		this.assignments = assignments;
 		this.publications = publications;
@@ -96,7 +97,7 @@ class WeekPublicationService {
 		this.piqueteService = piqueteService;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
-		this.covers = covers;
+		this.events = events;
 	}
 
 	/**
@@ -220,8 +221,7 @@ class WeekPublicationService {
 		previous.forEach(Assignment::cancel);
 		checked.forEach(assignment -> assignment.confirm(now));
 		// A member now on a shift is no longer asked to cover another at the same time (SCRUM-73, ADR 0021)
-		checked.forEach(assignment -> covers.withdraw(assignment.getMemberId(), assignment.getStartsAt(),
-				assignment.getEndsAt(), CoverOffer.Withdrawal.ON_DUTY));
+		events.publishEvent(new Assignment.Confirmed(checked));
 		publication.published(now);
 		notifyMembers(publication.getWeek(), firstPublication, previous, checked, Set.copyOf(plan.deleted()));
 		log.info("week published id={} week={} assignments={} firstPublication={}", publication.getId(),

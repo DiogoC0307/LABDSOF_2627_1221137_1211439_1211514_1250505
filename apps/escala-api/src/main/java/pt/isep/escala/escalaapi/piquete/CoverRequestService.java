@@ -180,6 +180,25 @@ class CoverRequestService {
 	 */
 	@Transactional
 	void withdraw(UUID memberId, Instant from, Instant to, CoverOffer.Withdrawal why) {
+		withdrawOffers(memberId, from, to, why);
+	}
+
+	/** Members now on these shifts are no longer asked to cover another at the same time (ON_DUTY, ADR 0021). */
+	@EventListener
+	@Transactional
+	public void onDuty(Assignment.Confirmed confirmed) {
+		confirmed.assignments().forEach(assignment -> withdrawOffers(assignment.getMemberId(), assignment.getStartsAt(),
+				assignment.getEndsAt(), CoverOffer.Withdrawal.ON_DUTY));
+	}
+
+	/** A new unavailability withdraws the member's cover offers at that time (SCRUM-73, ADR 0021). */
+	@EventListener
+	@Transactional
+	public void onUnavailability(UnavailabilityDeclared declared) {
+		withdrawOffers(declared.memberId(), declared.startsAt(), declared.endsAt(), CoverOffer.Withdrawal.UNAVAILABLE);
+	}
+
+	private void withdrawOffers(UUID memberId, Instant from, Instant to, CoverOffer.Withdrawal why) {
 		Instant now = clock.instant();
 		List<CoverOffer> found = offers.findOverlapping(memberId,
 				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED), CoverRequest.Status.OPEN, from, to);
@@ -190,12 +209,6 @@ class CoverRequestService {
 				requests.findById(offer.getCoverRequestId()).ifPresent(this::escalateWhenNobodyIsLeft);
 			}
 		}
-	}
-
-	/** A new unavailability withdraws the member's cover offers at that time (SCRUM-73, ADR 0021). */
-	@EventListener
-	public void onUnavailability(UnavailabilityDeclared declared) {
-		withdraw(declared.memberId(), declared.startsAt(), declared.endsAt(), CoverOffer.Withdrawal.UNAVAILABLE);
 	}
 
 	/**
