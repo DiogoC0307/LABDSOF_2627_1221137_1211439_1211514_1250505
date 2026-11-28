@@ -1,8 +1,3 @@
-<header class="top">
-  <h1>Today's piquete</h1>
-</header>
-<p class="lead">Date, slot and evaluation on a phone-sized screen. A new slot starts PENDING and becomes ELIGIBLE after evaluation. A filled slot shows the member; an open slot is marked Open.</p>
-
 @if (riskLine(); as line) {
   <p class="risk">
     {{ line }}
@@ -15,9 +10,10 @@
   }
 }
 
-@if (offline()) {
-  <p class="notice">Showing the last loaded roster. You are offline.</p>
-}
+<header class="top">
+  <h1>Today's piquete</h1>
+</header>
+<p class="lead">Filled slots show the member. An open slot is marked Open.</p>
 
 @if (todayPiquete(); as piquete) {
   <mat-card class="card" role="region" aria-label="Today's piquete">
@@ -57,40 +53,5 @@
 } @else {
   <p class="empty" role="status">No piquete for today</p>
 }
-@if (auth.isSupervisor()) {
-  <form (ngSubmit)="create()" aria-label="Schedule editor">
-    <mat-form-field>
-      <mat-label>Date</mat-label>
-      <input matInput type="date" name="dutyDate" [(ngModel)]="dutyDate" required />
-    </mat-form-field>
-    <button mat-flat-button type="submit" [disabled]="creating()">Create piquete</button>
-  </form>
-}
 
-@if (error()) {
-  <p class="error" role="alert">{{ error() }}</p>
-}
-
-<h2>All piquetes</h2>
-<ul class="list">
-  @for (piquete of piquetes(); track piquete.id) {
-    <li>
-      <strong>{{ piquete.dutyDate }}</strong>
-      @for (slot of piquete.slots; track slot.id) {
-        <span>
-          {{ slot.role }}
-          @if (isOpen(slot)) {
-            · Open
-          } @else if (memberName(slot); as name) {
-            · {{ name }}
-          }
-          @if (auth.isSupervisor()) {
-            · {{ slot.status }}
-          }
-        </span>
-      }
-    </li>
-  } @empty {
-    <li class="empty">No piquetes yet.</li>
-  }
-</ul>
+<app-week-schedule />

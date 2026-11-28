@@ -20,7 +20,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
-// Only V1 is compared with 0.3.0: later migrations change the schema on purpose (V2, SCRUM-76).
+// Only V1 is compared with 0.3.0: later migrations change the schema on purpose.
+// V2 is main's evaluation_violated_rules. V3 is the fire-risk observation (SCRUM-76), not V2.
 // Hibernate does not validate here: RiskObservation has no table at version 1.
 @SpringBootTest(properties = {"spring.rabbitmq.dynamic=true", "spring.flyway.target=1", "spring.jpa.hibernate.ddl-auto=none"})
 @Testcontainers
@@ -57,6 +58,9 @@ class FlywayFreshDatabaseIT {
 		assertThat(jdbc.queryForList(
 				"SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class))
 				.startsWith("1");
+		assertThat(new ClassPathResource("db/migration/V2__evaluation_violated_rules.sql").exists()).isTrue();
+		assertThat(new ClassPathResource("db/migration/V3__risk_observation.sql").exists()).isTrue();
+		assertThat(new ClassPathResource("db/migration/V2__risk_observation.sql").exists()).isFalse();
 
 		jdbc.execute("CREATE DATABASE legacy");
 		String legacyUrl = postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/legacy$1");

@@ -1,16 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { FormsModule } from '@angular/forms';
-import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent } from '@angular/material/card';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
 import { MatList, MatListItem } from '@angular/material/list';
-import { finalize } from 'rxjs';
-import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
+import { WeekSchedule } from './week-schedule';
+import { AuthService } from '../auth/auth.service';
 import { formatLisbonClock } from '../unavailability/lisbon-time';
 
-/** Re-read the roster inside the one-minute window (TC-SCRUM-78-02). Swap and cover are not this screen. */
+/** Re-read today's roster inside the one-minute window (TC-SCRUM-78-02). Swap and cover are not this screen. */
 export const TODAY_REFRESH_MS = 30_000;
 
 interface Slot {
@@ -47,12 +43,16 @@ const RISK_LABELS: Record<number, string> = {
   5: 'maximum',
 };
 
-/** Today's piquete, filled and open slots, and the list. The editor is only for the supervisor (SCRUM-46, SCRUM-63, SCRUM-78). */
+/**
+ * The week's schedule (SCRUM-65), today's fire risk for the supervisor (SCRUM-76), and today's
+ * filled and open slots (SCRUM-78). Risk does not change the schedule (ADR 0013).
+ */
 @Component({
   selector: 'app-schedule',
-  imports: [FormsModule, MatButton, MatCard, MatCardContent, MatFormField, MatInput, MatLabel, MatList, MatListItem],
+  imports: [WeekSchedule, MatCard, MatCardContent, MatList, MatListItem],
   templateUrl: './schedule.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'flex flex-col flex-1 min-h-0' }, // Passes the height the page leaves under the menu on to the week.
   styles: `
     mat-list-item {
       height: auto;
@@ -66,11 +66,6 @@ export class Schedule implements OnInit, OnDestroy {
 
   protected readonly piquetes = signal<Piquete[]>([]);
   protected readonly risk = signal<TodayRisk | null>(null);
-  protected readonly error = signal<string | null>(null);
-  protected readonly offline = signal(false);
-  /** True while the piquete is being created: the button is disabled, so a second click sends nothing (SCRUM-158). */
-  protected readonly creating = signal(false);
-  protected dutyDate = new Date().toISOString().slice(0, 10);
 
   protected readonly today = computed(() => new Date().toISOString().slice(0, 10));
   protected readonly todayPiquete = computed(
@@ -99,8 +94,9 @@ export class Schedule implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.reload();
+    this.loadRisk();
     // GET /api/v1/piquetes is the roster that already exists. Fire risk is not re-fetched here (SCRUM-76).
-    this.refreshTimer = window.setInterval(() => this.reload({ risk: false }), TODAY_REFRESH_MS);
+    this.refreshTimer = window.setInterval(() => this.reload(), TODAY_REFRESH_MS);
   }
 
   ngOnDestroy(): void {
@@ -120,80 +116,17 @@ export class Schedule implements OnInit, OnDestroy {
     return name ? name : null;
   }
 
-  protected create(): void {
-    if (this.creating()) {
-      return;
-    }
-    if (this.dutyDate === '') {
-      this.error.set('Fill in the date.');
-      return;
-    }
-    this.error.set(null);
-    this.creating.set(true);
-    this.http
-      .post<Piquete>('/api/v1/piquetes', { dutyDate: this.dutyDate })
-      .pipe(finalize(() => this.creating.set(false)))
-      .subscribe({
-        next: (created) => {
-          // The form is cleared, as "When I can't" does: a click that comes after the answer finds no date and
-          // sends nothing, so quick clicks create one piquete even when the API answers fast (SCRUM-158).
-          this.dutyDate = '';
-          this.reload();
-          this.pollUntilEligible(created.id);
-        },
-        error: () => this.error.set('Could not create the piquete.'),
-      });
-  }
-
-  private reload(options: { risk: boolean } = { risk: true }): void {
+  /** Today's slots only. The week view keeps its own cache (SCRUM-65). */
+  private reload(): void {
     this.http.get<Piquete[]>('/api/v1/piquetes').subscribe({
-      next: (list) => {
-        this.offline.set(false);
-        this.piquetes.set(list);
-        localStorage.setItem(LAST_PIQUETES_KEY, JSON.stringify(list));
-        if (options.risk) {
-          this.loadRisk();
-        }
-      },
+      next: (list) => this.piquetes.set(list),
       error: () => {
-        if (!this.auth.session()) {
-          // 401: the interceptor signed out; the shell shows the sign-in screen, with no roster.
-          this.piquetes.set([]);
-          return;
-        }
-        const cached = this.readCachedPiquetes();
-        if (cached !== null) {
-          this.offline.set(true);
-          this.piquetes.set(cached);
-          this.error.set(null);
-          return;
-        }
-        this.offline.set(false);
-        this.error.set('Could not load piquetes.');
+        // A failed refresh leaves the week and the last today list on screen.
       },
     });
   }
 
-  private pollUntilEligible(piqueteId: string, attempt = 0): void {
-    if (attempt > 15) {
-      return;
-    }
-    window.setTimeout(() => {
-      this.http.get<Piquete[]>('/api/v1/piquetes').subscribe({
-        next: (list) => {
-          this.piquetes.set(list);
-          const piquete = list.find((item) => item.id === piqueteId);
-          const eligible = piquete?.slots.some((slot) => slot.status === 'ELIGIBLE');
-          if (!eligible) {
-            this.pollUntilEligible(piqueteId, attempt + 1);
-          }
-        },
-        error: () => this.error.set('Could not load piquetes.'),
-      });
-    }, 1000);
-  }
-
-  /** Supervisor only. A failure leaves the roster on screen (ADR 0013: risk does not block the schedule). */
+  /** Supervisor only. A failure leaves the week on screen (ADR 0013: risk does not block the schedule). */
   private loadRisk(): void {
     if (!this.auth.isSupervisor()) {
       return;
@@ -202,18 +135,5 @@ export class Schedule implements OnInit, OnDestroy {
       next: (risk) => this.risk.set(risk),
       error: () => this.risk.set(null),
     });
-  }
-
-  private readCachedPiquetes(): Piquete[] | null {
-    const raw = localStorage.getItem(LAST_PIQUETES_KEY);
-    if (!raw) {
-      return null;
-    }
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      return Array.isArray(parsed) ? (parsed as Piquete[]) : null;
-    } catch {
-      return null;
-    }
   }
 }
