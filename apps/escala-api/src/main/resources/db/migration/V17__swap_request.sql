@@ -3,6 +3,7 @@
 -- The colleague is told in the app (RF20), with both shifts. A decline is stored so the member who asked can open the
 -- request and see it, then ask someone else. A shift that starts in less than the corps notice (2 h by default) is
 -- refused in the service, not stored.
+-- Version 17: the main branch already uses 16 for accepting a cover (SCRUM-73). This check keeps COVER_FILLED.
 
 -- One request between two confirmed assignments. PENDING until the colleague declines. At most one PENDING request for
 -- the same pair, so asking again while the first is still open does not send a second notification.
@@ -46,14 +47,14 @@ CREATE INDEX swap_request_colleague_idx ON swap_request (colleague_id, created_a
 
 -- The colleague is asked (SWAP_REQUESTED) and the member who asked is told of a decline (SWAP_DECLINED). Both shifts
 -- are the notification's own times (theirs: starts_at) and previous times (the colleague's shift). counterpart_role is
--- the function of that second shift. The PWA writes the text from these fields.
+-- the function of that second shift. The PWA writes the text from these fields. COVER_FILLED stays (SCRUM-73).
 ALTER TABLE notification
     ADD COLUMN swap_request_id uuid,
     ADD COLUMN counterpart_role character varying(11),
     DROP CONSTRAINT notification_type_check,
     ADD CONSTRAINT notification_type_check CHECK (type IN ('WEEKLY_SCHEDULE_PUBLISHED', 'ADDED_TO_SHIFT',
         'REMOVED_FROM_SHIFT', 'SHIFT_TIMES_CHANGED', 'SHIFT_CANCELLED', 'SLOT_OPENED', 'COVER_REQUESTED',
-        'COVER_ESCALATED', 'SWAP_REQUESTED', 'SWAP_DECLINED')),
+        'COVER_ESCALATED', 'COVER_FILLED', 'SWAP_REQUESTED', 'SWAP_DECLINED')),
     ADD CONSTRAINT notification_counterpart_role_check CHECK (counterpart_role IN ('CREW_CHIEF', 'DRIVER', 'CREW_MEMBER'));
 
 CREATE INDEX notification_swap_request_idx ON notification (swap_request_id);

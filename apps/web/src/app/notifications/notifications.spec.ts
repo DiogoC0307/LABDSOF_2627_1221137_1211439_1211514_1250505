@@ -127,6 +127,20 @@ describe('Notifications', () => {
       ).toBe('Swap declined');
     });
 
+    it('TC-SCRUM-73-01 tells the member who could not come, the others asked and the supervisor that the shift is covered', () => {
+      expect(
+        notificationCopy(
+          notification({
+            type: 'COVER_FILLED',
+            role: 'DRIVER',
+            coverRequestId: 'c-1',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+          }),
+        ),
+      ).toEqual({ title: 'Shift covered', detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day). Someone accepted it.' });
+    });
+
     it('finds the Monday of an ISO week, across years', () => {
       expect(mondayOfIsoWeek('2026-W49')).toBe('2026-11-30');
       expect(mondayOfIsoWeek('2026-W53')).toBe('2026-12-28');
@@ -398,6 +412,101 @@ describe('Notifications', () => {
       vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
       answer([notification({})]);
       expect(bell().querySelector('.badge')?.textContent).toBe('1');
+    });
+
+    describe('a request to cover', () => {
+      const asked = notification({
+        id: 'n-9',
+        type: 'COVER_REQUESTED',
+        role: 'DRIVER',
+        coverRequestId: 'c-1',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+      });
+
+      function accept(): void {
+        button('Accept').click();
+        fixture.detectChanges();
+      }
+
+      function accepted(answer: object, status = 200, statusText = 'OK'): void {
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-9/read').flush(null);
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-1/accept')
+          .flush(answer, { status, statusText });
+        fixture.detectChanges();
+      }
+
+      function note(): string | undefined {
+        return document.querySelector('.panel .cover-note')?.textContent?.trim();
+      }
+
+      it('TC-SCRUM-73-07 is accepted in one tap from the bell, and says the shift is theirs', () => {
+        answer([asked]);
+        openList();
+
+        accept();
+        expect(button('Accept').disabled).toBe(true);
+        accepted({ coverRequestId: 'c-1', slotId: 's-1', assignmentId: 'a-1' });
+
+        expect(button('Accept')).toBeUndefined();
+        expect(note()).toBe('You are covering this shift.');
+      });
+
+      it('TC-SCRUM-73-02 says when someone else covered it first', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, code: 'already_filled' }, 409, 'Conflict');
+
+        expect(button('Accept')).toBeUndefined();
+        expect(note()).toBe('Someone else covered it first.');
+      });
+
+      it('TC-SCRUM-73-04 says why the member can no longer take it: unavailable, or on another shift', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, code: 'no_longer_eligible', reason: 'UNAVAILABLE' }, 409, 'Conflict');
+        expect(note()).toBe('You can no longer take it: you are unavailable then.');
+      });
+
+      it('TC-SCRUM-73-05 says when the member is on another shift then', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, code: 'no_longer_eligible', reason: 'ON_DUTY' }, 409, 'Conflict');
+        expect(note()).toBe('You can no longer take it: you are on another shift then.');
+      });
+
+      it('says when the shift has already started', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, code: 'closed' }, 409, 'Conflict');
+        expect(note()).toBe('The shift has already started.');
+      });
+
+      it('keeps Accept when the answer is not one it knows, and says to try again', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({}, 503, 'Service Unavailable');
+
+        expect(button('Accept').disabled).toBe(false);
+        expect(note()).toBe('Could not accept. Try again.');
+      });
+
+      it('shows no Accept once the shift is covered', () => {
+        answer([
+          { ...notification({ id: 'n-10', type: 'COVER_FILLED', role: 'DRIVER', coverRequestId: 'c-1' }) },
+          { ...asked, read: true },
+        ]);
+        openList();
+
+        expect(button('Accept')).toBeUndefined();
+        expect(note()).toBe('Already covered.');
+      });
     });
   });
 });

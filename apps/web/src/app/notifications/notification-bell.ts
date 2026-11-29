@@ -11,10 +11,18 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
+import {
+  CoverAnswer,
+  coverAnswer,
+  groupNotifications,
+  notificationAge,
+  notificationCopy,
+  notificationLook,
+} from './notification-text';
 import { AppNotification, NotificationService } from './notification.service';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { SwapDialog } from '../schedule/swap-dialog';
@@ -32,7 +40,7 @@ const BELOW_RIGHT: ConnectedPosition[] = [
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: GAP_BELOW_BELL },
 ];
 
-// One notification as the list shows it
+// One notification as the list shows it; a request to cover can be accepted from it (SCRUM-73)
 interface Row {
   id: string;
   read: boolean;
@@ -41,6 +49,16 @@ interface Row {
   age: string;
   icon: string;
   kind: string;
+  coverRequestId: string | null;
+  canAccept: boolean;
+  accepting: boolean;
+  note: string | null;
+}
+
+// What happened to Accept on one notification: sent and waiting, or its answer
+interface CoverState {
+  accepting: boolean;
+  answer: CoverAnswer | null;
 }
 
 /**
@@ -167,6 +185,18 @@ interface Row {
             <span class="dot" role="img" aria-label="Unread"></span>
           }
         </button>
+        @if (item.canAccept || item.note) {
+          <div class="cover" [class.cover--unread]="!item.read">
+            @if (item.canAccept) {
+              <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
+                Accept
+              </button>
+            }
+            @if (item.note) {
+              <output class="cover-note">{{ item.note }}</output>
+            }
+          </div>
+        }
       </li>
     </ng-template>
   `,
@@ -174,6 +204,7 @@ interface Row {
 export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
+  private readonly http = inject(HttpClient);
   protected readonly positions = BELOW_RIGHT;
   protected readonly skeletons = [0, 1, 2];
   protected readonly open = signal(false);
@@ -185,6 +216,9 @@ export class NotificationBell {
 
   // Those that were unread when the list opened: they stay under "New" while it is open
   private readonly newWhenOpened = signal<ReadonlySet<string>>(new Set());
+
+  // Accept on each request to cover, by notification
+  private readonly covers = signal<Readonly<Record<string, CoverState>>>({});
 
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
@@ -208,14 +242,27 @@ export class NotificationBell {
   // Worked out again at every check for new notifications (every 30 seconds), so "Just now" does not stay
   protected readonly groups = computed(() => {
     const now = new Date();
-    const { fresh, earlier } = groupNotifications(this.notifications.list(), this.newWhenOpened());
-    const row = (each: AppNotification): Row => ({
-      id: each.id,
-      read: each.read,
-      ...notificationCopy(each),
-      age: notificationAge(each.createdAt, now),
-      ...notificationLook(each.type),
-    });
+    const list = this.notifications.list();
+    const { fresh, earlier } = groupNotifications(list, this.newWhenOpened());
+    // A request whose shift is covered can no longer be accepted
+    const filled = new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId));
+    const covers = this.covers();
+    const row = (each: AppNotification): Row => {
+      const asked = each.type === 'COVER_REQUESTED' && each.coverRequestId != null;
+      const state = covers[each.id];
+      const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
+      return {
+        id: each.id,
+        read: each.read,
+        ...notificationCopy(each),
+        age: notificationAge(each.createdAt, now),
+        ...notificationLook(each.type),
+        coverRequestId: asked ? each.coverRequestId! : null,
+        canAccept: asked && !covered && !state?.answer?.done,
+        accepting: state?.accepting ?? false,
+        note: covered ? 'Already covered.' : (state?.answer?.note ?? null),
+      };
+    };
     return { fresh: fresh.map(row), earlier: earlier.map(row) };
   });
 
@@ -277,6 +324,26 @@ export class NotificationBell {
     if ((found?.type === 'SWAP_REQUESTED' || found?.type === 'SWAP_DECLINED') && found.swapRequestId) {
       this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'request', requestId: found.swapRequestId }, 'dialog'));
     }
+  }
+
+  // One tap takes the slot (SCRUM-73): the answer says whether it is theirs, and why not
+  protected accept(item: Row): void {
+    if (!item.coverRequestId || item.accepting) {
+      return;
+    }
+    this.setCover(item.id, { accepting: true, answer: null });
+    if (!item.read) {
+      this.notifications.markRead(item.id);
+    }
+    this.http.post(`/api/v1/cover-requests/${item.coverRequestId}/accept`, null).subscribe({
+      next: () => this.setCover(item.id, { accepting: false, answer: coverAnswer(200, null) }),
+      error: (failure: HttpErrorResponse) =>
+        this.setCover(item.id, { accepting: false, answer: coverAnswer(failure.status, failure.error) }),
+    });
+  }
+
+  private setCover(id: string, state: CoverState): void {
+    this.covers.update((all) => ({ ...all, [id]: state }));
   }
 
   // Everything moves to "Earlier"; focus goes to the title, as the button it was on goes away

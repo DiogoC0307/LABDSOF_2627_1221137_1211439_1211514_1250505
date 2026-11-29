@@ -12,7 +12,8 @@ import java.util.UUID;
 /**
  * One member checked for a cover request (SCRUM-72). Its id is the assignmentId of AvaliacaoPedida (purpose COVER).
  * The member is asked (OFFERED) only when the eligibility rules accept them (ADR 0007); a refusal, or a check that could
- * not be made, leaves them NOT_OFFERED.
+ * not be made, leaves them NOT_OFFERED. The member who takes the slot is ACCEPTED (SCRUM-73). An offer whose member
+ * became unavailable or took another shift at the same time is withdrawn: NOT_OFFERED with the reason (ADR 0021).
  */
 @Entity
 @Table(name = "cover_offer")
@@ -21,7 +22,14 @@ class CoverOffer {
 	enum Status {
 		CHECKING,
 		OFFERED,
-		NOT_OFFERED
+		NOT_OFFERED,
+		ACCEPTED
+	}
+
+	/** Why an offer stopped being valid after the member was asked (ADR 0021). */
+	enum Withdrawal {
+		UNAVAILABLE,
+		ON_DUTY
 	}
 
 	enum EvaluationState {
@@ -66,6 +74,14 @@ class CoverOffer {
 
 	private Instant offeredAt;
 
+	@Enumerated(EnumType.STRING)
+	@Column(length = 11)
+	private Withdrawal withdrawnReason;
+
+	private Instant withdrawnAt;
+
+	private Instant acceptedAt;
+
 	protected CoverOffer() {
 	}
 
@@ -104,6 +120,22 @@ class CoverOffer {
 		return offeredAt;
 	}
 
+	String getEngineVersion() {
+		return engineVersion;
+	}
+
+	Withdrawal getWithdrawnReason() {
+		return withdrawnReason;
+	}
+
+	Instant getWithdrawnAt() {
+		return withdrawnAt;
+	}
+
+	Instant getAcceptedAt() {
+		return acceptedAt;
+	}
+
 	boolean isChecking() {
 		return status == Status.CHECKING;
 	}
@@ -121,7 +153,7 @@ class CoverOffer {
 		this.violatedRules = violated;
 		this.engineVersion = engine;
 		this.evaluatedAt = at;
-		if (ELIGIBLE.equals(answer) && requestOpen) {
+		if (ELIGIBLE.equals(answer) && requestOpen && withdrawnReason == null) {
 			this.status = Status.OFFERED;
 			this.offeredAt = at;
 		} else {
@@ -143,5 +175,29 @@ class CoverOffer {
 
 	boolean isOffered() {
 		return status == Status.OFFERED;
+	}
+
+	boolean isAccepted() {
+		return status == Status.ACCEPTED;
+	}
+
+	/**
+	 * The member's facts changed after they were checked (ADR 0021): the answer the check gave no longer holds, so the
+	 * member is not asked, or no longer. False when the offer was not waiting nor asked (refused, or already accepted).
+	 */
+	boolean withdraw(Withdrawal why, Instant at) {
+		if (status != Status.CHECKING && status != Status.OFFERED) {
+			return false;
+		}
+		this.status = Status.NOT_OFFERED;
+		this.withdrawnReason = why;
+		this.withdrawnAt = at;
+		return true;
+	}
+
+	/** The member took the slot (SCRUM-73), once their request was filled for them. */
+	void accept(Instant at) {
+		this.status = Status.ACCEPTED;
+		this.acceptedAt = at;
 	}
 }

@@ -12,6 +12,8 @@ public enum NotificationType {
 	COVER_REQUESTED,
 	/** To the supervisor: nobody is free and qualified, or nobody accepted in time (SCRUM-72 AC3, AC4). */
 	COVER_ESCALATED,
+	/** To the member who couldn't come, the others asked and the supervisor: the slot is covered (SCRUM-73 AC1). */
+	COVER_FILLED,
 	/** To the colleague: both shifts of a swap the member asked for (SCRUM-68 AC1). */
 	SWAP_REQUESTED,
 	/** To the member who asked: the colleague declined (SCRUM-68 AC2). */

@@ -14,6 +14,7 @@ export type NotificationType =
   | 'SLOT_OPENED'
   | 'COVER_REQUESTED'
   | 'COVER_ESCALATED'
+  | 'COVER_FILLED'
   | 'SWAP_REQUESTED'
   | 'SWAP_DECLINED';
 
