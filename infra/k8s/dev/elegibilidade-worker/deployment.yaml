@@ -23,8 +23,8 @@ spec:
             - name: SPRING_RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: rabbitmq-elegibilidade-worker, key: password } }
           resources:
-            requests: { cpu: 100m, memory: 256Mi }
-            limits: { memory: 1Gi }      # SCRUM-90: room for the Claude Code CLI with AI on (381Mi measured + 191 MiB peak)
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { memory: 512Mi }      # SCRUM-90: room for the Claude Code CLI with AI on (381Mi measured + 191 MiB peak)
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: 8081 }
             initialDelaySeconds: 30

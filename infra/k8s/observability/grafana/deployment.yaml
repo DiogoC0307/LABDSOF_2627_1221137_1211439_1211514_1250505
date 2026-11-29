@@ -25,7 +25,7 @@ spec:
             - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
             - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
           resources:
-            requests: { cpu: 50m, memory: 128Mi }
+            requests: { cpu: 25m, memory: 96Mi }
             limits: { memory: 256Mi }
           readinessProbe:
             httpGet: { path: /api/health, port: 3000 }
