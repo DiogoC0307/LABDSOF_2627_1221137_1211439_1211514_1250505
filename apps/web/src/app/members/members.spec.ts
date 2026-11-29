@@ -46,6 +46,9 @@ describe('Members', () => {
   afterEach(() => {
     flushWeekRequests();
     flushNotificationRequests();
+    http()
+      .match((req) => req.url === '/api/v1/piquetes' && !req.params.has('week'))
+      .forEach((request) => request.flush([]));
     http().verify();
     localStorage.clear();
   });
