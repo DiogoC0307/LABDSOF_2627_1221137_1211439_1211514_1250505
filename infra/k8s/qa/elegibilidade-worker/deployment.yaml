@@ -25,9 +25,16 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 192Mi }
             limits: { memory: 512Mi }   # SCRUM-90: room for the Claude Code CLI with AI on (381Mi measured + 191 MiB peak)
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            periodSeconds: 10
+            failureThreshold: 30
+            timeoutSeconds: 3
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: 8081 }
             initialDelaySeconds: 30
+            timeoutSeconds: 3
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: 8081 }
             initialDelaySeconds: 60
+            timeoutSeconds: 3
