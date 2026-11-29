@@ -58,6 +58,35 @@ public class Notifications {
 				null, null, null, clock.instant()).aboutSlot(slotId));
 	}
 
+	/**
+	 * A swap (SCRUM-68). startsAt is the shift of the member who asked; previousStartsAt is the colleague's shift, so
+	 * the notification carries both. {@code role} and {@code counterpartRole} are those shifts' functions.
+	 */
+	@SuppressWarnings("java:S107") // The member, both shifts, the request and both functions
+	public void swapRequested(UUID colleagueId, String week, UUID piqueteId, Instant requesterStartsAt,
+			Instant requesterEndsAt, Instant colleagueStartsAt, Instant colleagueEndsAt, UUID swapRequestId,
+			String requesterRole, String colleagueRole) {
+		save(swap(colleagueId, NotificationType.SWAP_REQUESTED, week, piqueteId, requesterStartsAt, requesterEndsAt,
+				colleagueStartsAt, colleagueEndsAt, swapRequestId, requesterRole, colleagueRole));
+	}
+
+	/** The colleague declined: the member who asked is told, with both shifts (SCRUM-68 AC2). */
+	@SuppressWarnings("java:S107") // The member, both shifts, the request and both functions
+	public void swapDeclined(UUID requesterId, String week, UUID piqueteId, Instant requesterStartsAt,
+			Instant requesterEndsAt, Instant colleagueStartsAt, Instant colleagueEndsAt, UUID swapRequestId,
+			String requesterRole, String colleagueRole) {
+		save(swap(requesterId, NotificationType.SWAP_DECLINED, week, piqueteId, requesterStartsAt, requesterEndsAt,
+				colleagueStartsAt, colleagueEndsAt, swapRequestId, requesterRole, colleagueRole));
+	}
+
+	@SuppressWarnings("java:S107")
+	private Notification swap(UUID memberId, NotificationType type, String week, UUID piqueteId, Instant startsAt,
+			Instant endsAt, Instant colleagueStartsAt, Instant colleagueEndsAt, UUID swapRequestId, String role,
+			String counterpartRole) {
+		return new Notification(memberId, type, week, piqueteId, startsAt, endsAt, colleagueStartsAt, colleagueEndsAt,
+				null, clock.instant()).aboutSwap(swapRequestId, role, counterpartRole);
+	}
+
 	// Gets member notifications
 	@Transactional(readOnly = true)
 	List<NotificationResponse> mine(UUID memberId) {
@@ -92,7 +121,8 @@ public class Notifications {
 		return new NotificationResponse(notification.getId(), notification.getType(), notification.getWeek(),
 				notification.getPiqueteId(), notification.getStartsAt(), notification.getEndsAt(),
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
-				notification.getCoverRequestId(), notification.getRole(), notification.getReason(), notification.getSlotId(),
-				notification.getCreatedAt(), notification.getReadAt() != null);
+				notification.getCoverRequestId(), notification.getRole(), notification.getReason(),
+				notification.getSlotId(), notification.getSwapRequestId(), notification.getCounterpartRole(), notification.getCreatedAt(),
+				notification.getReadAt() != null);
 	}
 }

@@ -20,6 +20,8 @@ record NotificationResponse(
 		String role,
 		String reason,
 		UUID slotId,
+		UUID swapRequestId,
+		String counterpartRole,
 		Instant createdAt,
 		boolean read) {
 }

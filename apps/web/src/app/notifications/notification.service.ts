@@ -15,6 +15,8 @@ export type NotificationType =
   | 'COVER_REQUESTED'
   | 'COVER_ESCALATED'
   | 'COVER_FILLED'
+  | 'SWAP_REQUESTED'
+  | 'SWAP_DECLINED'
   | 'SHIFT_CONFIRMATION_REQUESTED';
 
 /** Why a slot opened (SCRUM-71): its member can't come, or did not confirm in time. */
@@ -38,6 +40,10 @@ export interface AppNotification {
   slotId?: string | null; // The slot a SHIFT_CONFIRMATION_REQUESTED asks the member to answer for (SCRUM-70)
   role?: SlotRole | null;
   reason?: SlotOpening | CoverEscalation | null;
+  /** The swap this notification is about (SCRUM-68); null on every other type. */
+  swapRequestId?: string | null;
+  /** The function of the other shift on a swap notification. */
+  counterpartRole?: SlotRole | null;
   createdAt: string;
   read: boolean;
 }

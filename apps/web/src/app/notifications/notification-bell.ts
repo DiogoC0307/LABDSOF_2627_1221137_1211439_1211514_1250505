@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import {
   CoverAnswer,
@@ -25,6 +26,8 @@ import {
 } from './notification-text';
 import { PresenceDecision } from '../schedule/shift-panel';
 import { AppNotification, NotificationService } from './notification.service';
+import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
+import { SwapDialog } from '../schedule/swap-dialog';
 
 // How many notifications show before the list scrolls
 const ROWS_SHOWN = 4;
@@ -212,6 +215,7 @@ interface CoverState {
 })
 export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
+  private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
   protected readonly positions = BELOW_RIGHT;
   protected readonly skeletons = [0, 1, 2];
@@ -326,10 +330,14 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read; it has nowhere to go yet, so the list stays open
+  // Opening a notification marks it read. A swap opens the request; the others have nowhere to go yet.
   protected openItem(item: Row): void {
     if (!item.read) {
       this.notifications.markRead(item.id);
+    }
+    const found = this.notifications.list().find((each) => each.id === item.id);
+    if ((found?.type === 'SWAP_REQUESTED' || found?.type === 'SWAP_DECLINED') && found.swapRequestId) {
+      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'request', requestId: found.swapRequestId }, 'dialog'));
     }
   }
 

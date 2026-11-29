@@ -1,0 +1,236 @@
+package pt.isep.escala.escalaapi.piquete;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.server.ResponseStatusException;
+import pt.isep.escala.escalaapi.auth.SignedInMember;
+import pt.isep.escala.escalaapi.member.AccessRole;
+import pt.isep.escala.escalaapi.member.Member;
+import pt.isep.escala.escalaapi.member.MemberRepository;
+import pt.isep.escala.escalaapi.member.ServiceFunction;
+import pt.isep.escala.escalaapi.notification.Notifications;
+import pt.isep.escala.escalaapi.piquete.SwapRefusals.SwapRefusal;
+import pt.isep.escala.escalaapi.validation.InvalidRequestException;
+
+/**
+ * The branches of a swap request the integration test does not walk (SCRUM-68): a missing body, the same person,
+ * the wrong function, a second ask, a second decline, and who may see the request. Nothing is applied (SCRUM-69).
+ */
+@ExtendWith(MockitoExtension.class)
+class SwapRequestServiceTest {
+
+	private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+
+	private static final UUID ME = UUID.randomUUID();
+
+	private static final UUID COLLEAGUE = UUID.randomUUID();
+
+	@Mock
+	SwapRequestRepository requests;
+
+	@Mock
+	AssignmentRepository assignments;
+
+	@Mock
+	MemberRepository members;
+
+	@Mock
+	Notifications notifications;
+
+	private SwapRequestService service;
+
+	private SwapController http;
+
+	private Assignment mine;
+
+	private Assignment theirs;
+
+	@BeforeEach
+	void setUp() {
+		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+		service = new SwapRequestService(requests, assignments, members, notifications, clock, Duration.ofHours(2));
+		http = new SwapController(service);
+		mine = shift(ME, SlotRole.DRIVER, NOW.plus(Duration.ofDays(4)));
+		theirs = shift(COLLEAGUE, SlotRole.DRIVER, NOW.plus(Duration.ofDays(1)));
+	}
+
+	@Test
+	@DisplayName("a request needs both slots, and they must be two different shifts")
+	void missingOrSameSlot() {
+		assertThatThrownBy(() -> service.ask(ME, null)).isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), null)))
+				.isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(null, theirs.getSlotId())))
+				.isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), mine.getSlotId())))
+				.isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.options(ME, null)).isInstanceOf(InvalidRequestException.class);
+	}
+
+	@Test
+	@DisplayName("only the member who holds a published shift can ask, and not inside the 2 h notice")
+	void notHeldOrTooSoon() {
+		when(assignments.findBySlotIdAndStatus(mine.getSlotId(), Assignment.Status.CONFIRMED)).thenReturn(List.of());
+		assertThatThrownBy(() -> service.ask(ME, ask())).isInstanceOf(ResponseStatusException.class);
+
+		when(assignments.findBySlotIdAndStatus(mine.getSlotId(), Assignment.Status.CONFIRMED)).thenReturn(List.of(mine));
+		assertThatThrownBy(() -> service.ask(COLLEAGUE, ask())).isInstanceOf(ResponseStatusException.class);
+
+		Assignment soon = shift(ME, SlotRole.DRIVER, NOW.plus(Duration.ofMinutes(90)));
+		when(assignments.findBySlotIdAndStatus(soon.getSlotId(), Assignment.Status.CONFIRMED)).thenReturn(List.of(soon));
+		assertThatThrownBy(() -> service.options(ME, soon.getSlotId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This shift starts in less than 2 hours. Use \"I can't come\" instead.");
+	}
+
+	@Test
+	@DisplayName("the other shift must be a colleague who has the function, and not asked twice")
+	void functionAndDuplicate() {
+		holdBoth();
+		Member me = person(ME, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(assignments.findBySlotIdAndStatus(theirs.getSlotId(), Assignment.Status.CONFIRMED))
+				.thenReturn(List.of(theirs));
+
+		Assignment ownOther = shift(ME, SlotRole.DRIVER, NOW.plus(Duration.ofDays(2)));
+		when(assignments.findBySlotIdAndStatus(ownOther.getSlotId(), Assignment.Status.CONFIRMED))
+				.thenReturn(List.of(ownOther));
+		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), ownOther.getSlotId())))
+				.isInstanceOf(SwapRefusal.class).hasMessage("Choose a colleague's shift.");
+
+		Member crew = person(COLLEAGUE, ServiceFunction.CREW_MEMBER);
+		Assignment crewShift = shift(COLLEAGUE, SlotRole.CREW_MEMBER, NOW.plus(Duration.ofDays(2)));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(crew));
+		when(assignments.findBySlotIdAndStatus(crewShift.getSlotId(), Assignment.Status.CONFIRMED))
+				.thenReturn(List.of(crewShift));
+		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), crewShift.getSlotId())))
+				.isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be asked: you both need the function of the shift you would take.");
+
+		Member driver = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(driver));
+		when(requests.existsByRequesterAssignmentIdAndColleagueAssignmentIdAndStatus(mine.getId(), theirs.getId(),
+				SwapRequest.Status.PENDING)).thenReturn(true);
+		assertThatThrownBy(() -> service.ask(ME, ask())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("You already asked this colleague to swap these shifts.");
+	}
+
+	@Test
+	@DisplayName("asking notifies the colleague; declining tells the member who asked, once")
+	void askAndDecline() {
+		holdBoth();
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		when(assignments.findBySlotIdAndStatus(theirs.getSlotId(), Assignment.Status.CONFIRMED))
+				.thenReturn(List.of(theirs));
+		when(requests.existsByRequesterAssignmentIdAndColleagueAssignmentIdAndStatus(any(), any(), any()))
+				.thenReturn(false);
+		when(requests.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		SignedInMember signedIn = new SignedInMember(ME, AccessRole.MEMBER);
+		SwapResponse created = http.ask(ask(), signedIn).getBody();
+		assertThat(created.status()).isEqualTo(SwapRequest.Status.PENDING);
+		assertThat(created.colleagueName()).isEqualTo("N-" + COLLEAGUE);
+		verify(notifications).swapRequested(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+
+		when(requests.findById(created.id())).thenReturn(Optional.of(saved(created.id())));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		assertThat(http.decline(created.id(), new SignedInMember(COLLEAGUE, AccessRole.MEMBER)).status())
+				.isEqualTo(SwapRequest.Status.DECLINED);
+		verify(notifications).swapDeclined(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+		assertThatThrownBy(() -> service.decline(COLLEAGUE, created.id())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This request is already declined.");
+	}
+
+	@Test
+	@DisplayName("only the two members see the request, and the list offers the matching future shift")
+	void readAndOptions() {
+		holdBoth();
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		when(requests.findInvolving(ME)).thenReturn(List.of(pending));
+
+		assertThat(http.one(pending.getId(), new SignedInMember(ME, AccessRole.MEMBER)).requesterName())
+				.isEqualTo("N-" + ME);
+		assertThat(http.mine(new SignedInMember(ME, AccessRole.MEMBER))).hasSize(1);
+		assertThatThrownBy(() -> service.get(UUID.randomUUID(), pending.getId())).isInstanceOf(ResponseStatusException.class);
+		assertThatThrownBy(() -> service.decline(ME, pending.getId())).isInstanceOf(ResponseStatusException.class);
+		when(requests.findById(pending.getId())).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.get(ME, pending.getId())).isInstanceOf(ResponseStatusException.class);
+
+		Assignment started = shift(COLLEAGUE, SlotRole.DRIVER, NOW.minus(Duration.ofHours(1)));
+		Assignment otherRole = shift(COLLEAGUE, SlotRole.CREW_CHIEF, NOW.plus(Duration.ofDays(3)));
+		Assignment unknown = shift(UUID.randomUUID(), SlotRole.DRIVER, NOW.plus(Duration.ofDays(2)));
+		when(assignments.findByStatusAndEndsAtAfter(Assignment.Status.CONFIRMED, NOW))
+				.thenReturn(List.of(mine, theirs, started, otherRole, unknown));
+		List<SwapOption> options = http.options(mine.getSlotId(), new SignedInMember(ME, AccessRole.MEMBER));
+		assertThat(options).extracting(SwapOption::slotId).containsExactly(theirs.getSlotId());
+		assertThat(options.getFirst().memberName()).isEqualTo("N-" + COLLEAGUE);
+	}
+
+	@Test
+	@DisplayName("a refusal is the JSON error the app shows, with the code")
+	void refusalBody() {
+		var response = new SwapRefusals().refused(
+				new SwapRefusal("requesterSlotId", "too_soon",
+						"This shift starts in less than 2 hours. Use \"I can't come\" instead."),
+				new MockHttpServletRequest("POST", "/api/v1/swaps"));
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(response.getBody()).containsEntry("message",
+				"This shift starts in less than 2 hours. Use \"I can't come\" instead.");
+	}
+
+	private void holdBoth() {
+		when(assignments.findBySlotIdAndStatus(mine.getSlotId(), Assignment.Status.CONFIRMED)).thenReturn(List.of(mine));
+	}
+
+	private SwapAsk ask() {
+		return new SwapAsk(mine.getSlotId(), theirs.getSlotId());
+	}
+
+	private SwapRequest saved(UUID id) {
+		return new SwapRequest(id, mine, theirs, "2026-W49", NOW);
+	}
+
+	private static Assignment shift(UUID memberId, SlotRole role, Instant start) {
+		Assignment assignment = new Assignment(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+				UUID.randomUUID(), memberId, role, start, start.plus(Duration.ofHours(12)), start);
+		assignment.confirm(start);
+		return assignment;
+	}
+
+	private static Member person(UUID id, ServiceFunction... functions) {
+		Member member = org.mockito.Mockito.mock(Member.class);
+		lenient().when(member.getId()).thenReturn(id);
+		lenient().when(member.getFullName()).thenReturn("N-" + id);
+		lenient().when(member.getFunctions()).thenReturn(Set.copyOf(EnumSet.copyOf(List.of(functions))));
+		return member;
+	}
+}

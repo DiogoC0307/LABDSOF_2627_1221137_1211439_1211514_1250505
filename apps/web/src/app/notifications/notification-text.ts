@@ -45,6 +45,8 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   COVER_ESCALATED: { icon: 'warning', kind: 'cancelled' },
   COVER_FILLED: { icon: 'event_available', kind: 'assigned' },
   SHIFT_CONFIRMATION_REQUESTED: { icon: 'help', kind: 'changed' },
+  SWAP_REQUESTED: { icon: 'swap_horiz', kind: 'changed' },
+  SWAP_DECLINED: { icon: 'swap_horiz', kind: 'removed' },
 };
 
 /**
@@ -98,6 +100,16 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       return notification.reason === 'NO_ACCEPTANCE'
         ? { title: 'Nobody has covered yet', detail: `${slotWords(notification)}. Nobody accepted in time.` }
         : { title: 'Nobody can cover', detail: `${slotWords(notification)}. No member is free and qualified.` };
+    case 'SWAP_REQUESTED':
+      return {
+        title: 'Can you swap shifts?',
+        detail: `Yours: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Theirs: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}.`,
+      };
+    case 'SWAP_DECLINED':
+      return {
+        title: 'Swap declined',
+        detail: `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
+      };
   }
 }
 
@@ -202,6 +214,12 @@ function whenWords(notification: AppNotification): string {
   return `${day} at ${start.time}`;
 }
 
+// "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": a shift and its function, on the Lisbon clock
+export function formatShift(role: string | null | undefined, startsAt?: string | null, endsAt?: string | null): string {
+  const label = role && role in ROLE_LABELS ? ROLE_LABELS[role as keyof typeof ROLE_LABELS] : 'Shift';
+  return `${label}, ${dayOf(startsAt)}, ${times(startsAt, endsAt)}`;
+}
+
 // "Sat 5 Dec, 20:00 – 24:00"
 function shiftWords(notification: AppNotification): string {
   return `${dayOf(notification.startsAt)}, ${times(notification.startsAt, notification.endsAt)}`;
@@ -209,8 +227,10 @@ function shiftWords(notification: AppNotification): string {
 
 // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": the open slot's function and its shift
 function slotWords(notification: AppNotification): string {
-  const role = notification.role ? ROLE_LABELS[notification.role] : 'A slot';
-  return `${role}, ${shiftWords(notification)}`;
+  if (!notification.role) {
+    return `A slot, ${shiftWords(notification)}`;
+  }
+  return formatShift(notification.role, notification.startsAt, notification.endsAt);
 }
 
 // "Thu 3 Dec", the day the shift starts on the Lisbon clock

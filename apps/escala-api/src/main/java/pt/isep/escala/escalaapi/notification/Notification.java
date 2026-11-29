@@ -53,6 +53,11 @@ class Notification {
 
 	// The slot the member is asked to confirm (SCRUM-70)
 	private UUID slotId;
+	// The swap it is about, and the function of the other shift (SCRUM-68)
+	private UUID swapRequestId;
+
+	@Column(length = 11)
+	private String counterpartRole;
 
 	@Column(nullable = false)
 	private Instant createdAt;
@@ -94,6 +99,17 @@ class Notification {
 
 	UUID getSlotId() {
 		return slotId;
+	}
+
+	/**
+	 * About a swap (SCRUM-68). {@code role} is the function of the shift in startsAt (the member who asked).
+	 * {@code counterpartRole} is the function of the shift in previousStartsAt (the colleague's).
+	 */
+	Notification aboutSwap(UUID swapRequestId, String role, String counterpartRole) {
+		this.swapRequestId = swapRequestId;
+		this.role = role;
+		this.counterpartRole = counterpartRole;
+		return this;
 	}
 
 	UUID getId() {
@@ -146,6 +162,14 @@ class Notification {
 
 	String getReason() {
 		return reason;
+	}
+
+	UUID getSwapRequestId() {
+		return swapRequestId;
+	}
+
+	String getCounterpartRole() {
+		return counterpartRole;
 	}
 
 	Instant getCreatedAt() {

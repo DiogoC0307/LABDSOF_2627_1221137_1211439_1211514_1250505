@@ -16,6 +16,8 @@ interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
 	List<Assignment> findBySlotIdAndStatus(UUID slotId, Assignment.Status status);
 
+	List<Assignment> findByStatusAndEndsAtAfter(Assignment.Status status, Instant after);
+
 	List<Assignment> findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(UUID memberId, Assignment.Status status,
 			Instant to, Instant from);
 }
