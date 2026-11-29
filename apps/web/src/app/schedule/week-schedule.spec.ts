@@ -4,7 +4,10 @@ import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { WeekSchedule } from './week-schedule';
 import {
   SESSION_KEY,
+  flushDraftRequests,
   http,
+  isDraftRequest,
+  isWeekRequest,
   setValue,
   signInAs,
   testProviders,
@@ -24,15 +27,28 @@ describe('WeekSchedule', () => {
     return fixture;
   }
 
+  // Answers the week's piquetes and, for a supervisor, their draft of it saved on the server (none by default)
   function flushWeek(
     fixture: ComponentFixture<WeekSchedule>,
     week: string,
     body: object | string = [],
     options?: { status: number; statusText: string },
+    draft: object | null = null,
   ) {
     const request = weekRequest();
     expect(request.request.params.get('week')).toBe(week);
     request.flush(body, options);
+    http()
+      .match((req) => req.method === 'GET' && isDraftRequest(req))
+      .filter((each) => !each.cancelled)
+      .forEach((each) => {
+        expect(each.request.url).toBe(`/api/v1/schedule-drafts/${week}`);
+        if (draft) {
+          each.flush(draft);
+        } else {
+          each.flush(null, { status: 404, statusText: 'Not Found' });
+        }
+      });
     fixture.detectChanges();
   }
 
@@ -290,6 +306,7 @@ describe('WeekSchedule', () => {
 
   afterEach(() => {
     flushDirectory();
+    flushDraftRequests();
     http().verify();
     vi.useRealTimers();
     localStorage.clear();
@@ -942,8 +959,17 @@ describe('WeekSchedule', () => {
       expect(publish.request.body.shifts[0].crew).toContainEqual({ role: 'CREW_CHIEF', count: 1 });
       expect(status(fixture)).toBe('Publishing · checking members');
 
-      // Every member was checked and the week is published: it is loaded again, as the API now has it
+      // Every member was checked and the week is published: the draft on the server goes, after the saves still on
+      // their way, then the week is loaded again, as the API now has it
       publish.flush({ id: 'pub-1', week: '2026-W49', status: 'PUBLISHED', conflicts: [] });
+      fixture.detectChanges();
+      expect(http().match(isWeekRequest).length).toBe(0);
+      const saves = http().match(isDraftRequest);
+      expect(saves.map((each) => each.request.method)).toEqual(['PUT']);
+      saves[0].flush({});
+      const next = http().expectOne('/api/v1/schedule-drafts/2026-W49');
+      expect(next.request.method).toBe('DELETE');
+      next.flush(null, { status: 204, statusText: 'No Content' });
       fixture.detectChanges();
       flushWeek(fixture, '2026-W49', [
         {
@@ -1044,6 +1070,67 @@ describe('WeekSchedule', () => {
 
       expect(status(fixture)).toBe('1 unpublished change');
       expect(columns(fixture)[0].querySelector('.shift-card')?.textContent).toContain('New');
+    });
+
+    it('TC-SCRUM-65-25 finds the week as it was left, saved on the server, after a reload or on another device', () => {
+      const fixture = render('SUPERVISOR');
+      flushWeek(fixture, '2026-W48');
+      click(fixture, '[aria-label="Next week"]');
+      flushWeek(fixture, '2026-W49', [], undefined, {
+        week: '2026-W49',
+        updatedAt: '2026-11-25T09:00:00Z',
+        shifts: [
+          {
+            key: 'new-1',
+            id: null,
+            dutyDate: '2026-12-01',
+            period: 'DAY',
+            startsAt: '2026-12-01T08:00:00Z',
+            endsAt: '2026-12-01T20:00:00Z',
+            crew: [{ role: 'CREW_CHIEF', count: 1 }],
+            assigned: [{ role: 'CREW_CHIEF', memberId: 'm-ana' }],
+          },
+        ],
+      });
+
+      expect(status(fixture)).toBe('1 unpublished change');
+      const card = columns(fixture)[1].querySelector('.shift-card');
+      expect(card?.textContent).toContain('New');
+      expect(card?.textContent).toContain('1 of 1 firefighter');
+    });
+
+    it('TC-SCRUM-170-01 saves each change on the server, and "Discard changes" takes the saved draft away', async () => {
+      const fixture = await nextWeek();
+      await addShift(fixture, 0);
+
+      const save = http().expectOne('/api/v1/schedule-drafts/2026-W49');
+      expect(save.request.method).toBe('PUT');
+      expect(save.request.body.shifts).toEqual([
+        expect.objectContaining({ key: 'new-1', id: null, dutyDate: '2026-11-30' }),
+      ]);
+      save.flush({ ...save.request.body, updatedAt: '2026-11-25T10:00:00Z' });
+
+      press(fixture, 'Discard changes');
+      const discard = http().expectOne('/api/v1/schedule-drafts/2026-W49');
+      expect(discard.request.method).toBe('DELETE');
+      discard.flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
+      expect(status(fixture)).toBe('No shifts yet');
+    });
+
+    it('says so when a change could not be saved on the server, and keeps it on this device', async () => {
+      const fixture = await nextWeek();
+      await addShift(fixture, 0);
+
+      http()
+        .expectOne('/api/v1/schedule-drafts/2026-W49')
+        .flush('', { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+
+      expect(element(fixture).querySelector('.save-failed')?.textContent).toContain(
+        'Your latest changes could not be saved.',
+      );
+      expect(status(fixture)).toBe('1 unpublished change');
     });
   });
 
@@ -1201,6 +1288,15 @@ describe('WeekSchedule', () => {
 
     expect(element(member).querySelectorAll('.shift-card').length).toBe(0);
     expect(element(member).textContent).not.toContain('unpublished');
+  });
+
+  it('TC-SCRUM-65-25 never asks for a draft for a member: they see the week as last published', () => {
+    const fixture = render('MEMBER');
+    weekRequest().flush([thursdayNight]);
+    fixture.detectChanges();
+
+    expect(http().match(isDraftRequest).length).toBe(0);
+    expect(columns(fixture)[3].querySelector('.shift-card')).not.toBeNull();
   });
 
   it('gives a member neither "Edit schedule" nor "Publish schedule"', () => {

@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { App } from './app';
 import {
   SESSION_KEY,
+  flushDraftRequests,
   flushNotificationRequests,
   flushRosterRisk,
   flushWeekRequests,
@@ -72,6 +73,7 @@ describe('App', () => {
     expect(list.request.headers.get('Authorization')).toBe('Bearer mock.supervisor-token');
     list.flush([]);
     flushRosterRisk();
+    flushDraftRequests();
     fixture.detectChanges();
     expect(page.querySelector('.week-grid')).not.toBeNull();
 
@@ -109,6 +111,7 @@ describe('App', () => {
     const fixture = await start();
     weekRequest().flush([pending]);
     flushRosterRisk();
+    flushDraftRequests();
     fixture.detectChanges();
     expect(localStorage.getItem('escala.lastPiquetes')).not.toBeNull();
 

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Schedule, TODAY_REFRESH_MS } from './schedule';
 import {
   emptyRisk,
+  flushDraftRequests,
   flushRosterRisk,
   http,
   pending,
@@ -43,6 +44,7 @@ describe('Schedule', () => {
     if (role === 'SUPERVISOR') {
       http().expectOne('/api/v1/risk/today').flush(emptyRisk);
     }
+    flushDraftRequests();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -75,6 +77,7 @@ describe('Schedule', () => {
     fixture.detectChanges();
     todayRequest().flush([]);
     weekRequest().flush([]);
+    flushDraftRequests();
     http().expectOne('/api/v1/risk/today').flush({
       ...emptyRisk,
       rcm: 4,
@@ -95,6 +98,7 @@ describe('Schedule', () => {
     fixture.detectChanges();
     todayRequest().flush([]);
     weekRequest().flush([]);
+    flushDraftRequests();
     http().expectOne('/api/v1/risk/today').flush({
       ...emptyRisk,
       rcm: 4,
@@ -116,6 +120,7 @@ describe('Schedule', () => {
     fixture.detectChanges();
     todayRequest().flush([todayCrew()]);
     weekRequest().flush([]);
+    flushDraftRequests();
     flushRosterRisk();
     fixture.detectChanges();
     const card = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Today\'s piquete"]');
@@ -143,6 +148,7 @@ describe('Schedule', () => {
     const crew = todayCrew();
     todayRequest().flush([crew]);
     weekRequest().flush([]);
+    flushDraftRequests();
     flushRosterRisk();
     fixture.detectChanges();
     const page = () => fixture.nativeElement as HTMLElement;
@@ -169,6 +175,7 @@ describe('Schedule', () => {
     fixture.detectChanges();
     todayRequest().flush([{ ...pending, dutyDate: '2020-01-15' }]);
     weekRequest().flush([]);
+    flushDraftRequests();
     flushRosterRisk();
     fixture.detectChanges();
     const page = fixture.nativeElement as HTMLElement;

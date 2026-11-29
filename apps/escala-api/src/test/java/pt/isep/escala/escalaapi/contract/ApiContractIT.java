@@ -232,6 +232,28 @@ class ApiContractIT {
 	}
 
 	@Test
+	@DisplayName("SCRUM-170 the supervisor's draft of a week answers as the spec says: 200, 204, 400, 401, 403 and 404")
+	void scheduleDrafts() throws Exception {
+		String template = "/api/v1/schedule-drafts/{week}";
+		String drafts = "/api/v1/schedule-drafts/2026-W52";
+		String body = """
+				{"week":"2026-W52","shifts":[{"key":"new-1","id":null,"dutyDate":"2026-12-23","period":"DAY",
+				 "startsAt":"2026-12-23T08:00:00Z","endsAt":"2026-12-23T20:00:00Z",
+				 "crew":[{"role":"CREW_MEMBER","count":1}],"assigned":[{"role":"CREW_MEMBER","memberId":"%s"}]}]}
+				""".formatted(MockTokens.MEMBER_ID);
+		assertThat(call("GET", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(404);
+		assertThat(call("PUT", template, drafts, MockTokens.supervisor(), body).statusCode()).isEqualTo(200);
+		assertThat(call("GET", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(200);
+		assertThat(call("PUT", template, drafts, MockTokens.supervisor(), "{}", false).statusCode()).isEqualTo(400);
+		assertThat(call("GET", template, "/api/v1/schedule-drafts/2026-W60", MockTokens.supervisor(), null)
+				.statusCode()).isEqualTo(400);
+		assertThat(call("GET", template, drafts, MockTokens.member(), null).statusCode()).isEqualTo(403);
+		assertThat(call("PUT", template, drafts, null, body).statusCode()).isEqualTo(401);
+		assertThat(call("DELETE", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(204);
+		assertThat(call("DELETE", template, drafts, MockTokens.member(), null).statusCode()).isEqualTo(403);
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-96-03 the members and certification types endpoints answer as the spec says")
 	void members() throws Exception {
 		String member = """

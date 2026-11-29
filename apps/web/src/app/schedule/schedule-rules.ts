@@ -8,6 +8,7 @@ import {
   emptyAssigned,
   emptyCrew,
 } from './schedule-model';
+import type { PublishedShift } from './schedule-publication';
 import { lisbonTime } from './shift-time';
 
 // Schedule page's rules
@@ -267,16 +268,8 @@ export function fromPiquete(piquete: Piquete): DraftShift | null {
     return null;
   }
 
-  const start = lisbonTime(piquete.startsAt);
-  const end = lisbonTime(piquete.endsAt);
-  const days = Math.round(
-    (Date.parse(`${end.date}T00:00:00Z`) - Date.parse(`${piquete.dutyDate}T00:00:00Z`)) /
-      86_400_000,
-  );
-
-  const startMinutes = start.date === piquete.dutyDate ? start.minutes : 0;
-  const endMinutes = Math.min(days * MINUTES_IN_DAY + end.minutes, startMinutes + MINUTES_IN_DAY);
-  if (endMinutes <= startMinutes) {
+  const times = shiftMinutes(piquete.dutyDate, piquete.startsAt, piquete.endsAt);
+  if (!times) {
     return null;
   }
 
@@ -301,11 +294,108 @@ export function fromPiquete(piquete: Piquete): DraftShift | null {
   return {
     id: piquete.id,
     dutyDate: piquete.dutyDate,
-    start: startMinutes,
-    end: endMinutes,
+    start: times.start,
+    end: times.end,
     crew,
     assigned,
     slots: piquete.slots,
     change: 'published',
   };
+}
+
+/**
+ * A shift's start and end instants as minutes from the midnight of its duty date, on the Lisbon clock; the end is
+ * past 1440 when the shift ends the next day. Null when it ends before it starts.
+ */
+export function shiftMinutes(
+  dutyDate: string,
+  startsAt: string,
+  endsAt: string,
+): { start: number; end: number } | null {
+  const start = lisbonTime(startsAt);
+  const end = lisbonTime(endsAt);
+  const days = Math.round(
+    (Date.parse(`${end.date}T00:00:00Z`) - Date.parse(`${dutyDate}T00:00:00Z`)) / 86_400_000,
+  );
+
+  const startMinutes = start.date === dutyDate ? start.minutes : 0;
+  const endMinutes = Math.min(days * MINUTES_IN_DAY + end.minutes, startMinutes + MINUTES_IN_DAY);
+  return endMinutes > startMinutes ? { start: startMinutes, end: endMinutes } : null;
+}
+
+/**
+ * The week as the supervisor saved it on the server, over the week as it is now published
+ *
+ * Shifts on days that have passed are as published. A saved shift that is no longer published (deleted by a later
+ * publication) is left out
+ * 
+ * A saved shift is edited when it differs from the published one
+ */
+export function restoredWeek(
+  published: DraftShift[],
+  saved: PublishedShift[],
+  today: string,
+): WeekDraft {
+  const byId = new Map(published.map((shift) => [shift.id, shift]));
+  const kept = saved
+    .filter((shift) => shift.dutyDate >= today)
+    .map((shift) => fromSaved(shift, shift.id ? byId.get(shift.id) : undefined))
+    .filter((shift): shift is DraftShift => shift !== null);
+  const keptIds = new Set(kept.map((shift) => shift.id));
+
+  return {
+    published,
+    shifts: [...published.filter((shift) => shift.dutyDate < today), ...kept],
+    deleted: published
+      .filter((shift) => shift.dutyDate >= today && !keptIds.has(shift.id))
+      .map((shift) => shift.id),
+  };
+}
+
+// A saved shift as a draft shift
+function fromSaved(saved: PublishedShift, original: DraftShift | undefined): DraftShift | null {
+  if (saved.id && !original) {
+    return null;
+  }
+  const times = shiftMinutes(saved.dutyDate, saved.startsAt, saved.endsAt);
+  if (!times) {
+    return null;
+  }
+
+  const crew = emptyCrew();
+  for (const need of saved.crew) {
+    crew[need.role] = need.count;
+  }
+  const assigned = emptyAssigned();
+  for (const each of saved.assigned) {
+    assigned[each.role].push(each.memberId);
+  }
+
+  const shift: DraftShift = {
+    id: saved.id ?? saved.key,
+    dutyDate: saved.dutyDate,
+    start: times.start,
+    end: times.end,
+    crew,
+    assigned,
+    slots: original?.slots ?? [],
+    change: 'published',
+  };
+  if (!original) {
+    return { ...shift, change: 'new' };
+  }
+  return sameShift(shift, original) ? shift : { ...shift, change: 'edited' };
+}
+
+function sameShift(a: DraftShift, b: DraftShift): boolean {
+  const sorted = (list: string[]) => [...list].sort((x, y) => x.localeCompare(y)).join(',');
+  return (
+    a.dutyDate === b.dutyDate &&
+    a.start === b.start &&
+    a.end === b.end &&
+    SLOT_ROLES.every(
+      (role) =>
+        a.crew[role] === b.crew[role] && sorted(a.assigned[role]) === sorted(b.assigned[role]),
+    )
+  );
 }
