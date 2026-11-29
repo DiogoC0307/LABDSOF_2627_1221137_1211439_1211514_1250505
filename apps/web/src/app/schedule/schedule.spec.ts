@@ -1,6 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { Schedule } from './schedule';
-import { emptyRisk, http, signInAs, testProviders, weekRequest } from '../testing/test-support';
+import {
+  emptyRisk,
+  flushDraftRequests,
+  http,
+  signInAs,
+  testProviders,
+  weekRequest,
+} from '../testing/test-support';
 
 /** The Schedule page is the week's schedule (SCRUM-65); week-schedule.spec.ts tests the week view itself. */
 describe('Schedule', () => {
@@ -25,6 +32,7 @@ describe('Schedule', () => {
     if (role === 'SUPERVISOR') {
       http().expectOne('/api/v1/risk/today').flush(emptyRisk);
     }
+    flushDraftRequests();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -53,6 +61,7 @@ describe('Schedule', () => {
     const fixture = TestBed.createComponent(Schedule);
     fixture.detectChanges();
     weekRequest().flush([]);
+    flushDraftRequests();
     http().expectOne('/api/v1/risk/today').flush({
       ...emptyRisk,
       rcm: 4,
@@ -72,6 +81,7 @@ describe('Schedule', () => {
     const fixture = TestBed.createComponent(Schedule);
     fixture.detectChanges();
     weekRequest().flush([]);
+    flushDraftRequests();
     http().expectOne('/api/v1/risk/today').flush({
       ...emptyRisk,
       rcm: 4,

@@ -28,6 +28,7 @@ class SecurityConfig {
 	static final String RISK_TODAY = "/api/v1/risk/today";
 	static final String CANDIDATE_CHECKS = "/api/v1/candidate-checks";
 	static final String PUBLICATIONS = "/api/v1/schedule-publications";
+	static final String DRAFTS = "/api/v1/schedule-drafts";
 	static final String NOTIFICATIONS = "/api/v1/notifications";
 
 	private static final String MEMBER = "MEMBER";
@@ -73,6 +74,10 @@ class SecurityConfig {
 						// SCRUM-66: only the supervisor publishes a week and follows its checks
 						.requestMatchers(HttpMethod.POST, PUBLICATIONS).hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, PUBLICATIONS + "/*").hasRole(SUPERVISOR)
+						// SCRUM-170: each supervisor reads, saves and discards their own draft of a week; members never see one
+						.requestMatchers(HttpMethod.GET, DRAFTS + "/*").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.PUT, DRAFTS + "/*").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.DELETE, DRAFTS + "/*").hasRole(SUPERVISOR)
 						// SCRUM-66: every role reads and marks read its own notifications
 						.requestMatchers(HttpMethod.GET, NOTIFICATIONS).hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, NOTIFICATIONS + "/read", NOTIFICATIONS + "/*/read")

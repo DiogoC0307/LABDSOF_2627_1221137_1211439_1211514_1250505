@@ -79,6 +79,14 @@ class WeekPublication {
 		return plan;
 	}
 
+	UUID getRequestedBy() {
+		return requestedBy;
+	}
+
+	Instant getCreatedAt() {
+		return createdAt;
+	}
+
 	boolean isChecking() {
 		return status == Status.CHECKING;
 	}
