@@ -142,4 +142,4 @@ describe('SwapDialog', () => {
   function text(fixture: ComponentFixture<SwapDialog>): string {
     return (fixture.nativeElement as HTMLElement).textContent ?? '';
   }
-}
+});
