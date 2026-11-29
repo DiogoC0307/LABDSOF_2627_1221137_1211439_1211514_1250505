@@ -47,6 +47,7 @@ import tools.jackson.databind.ObjectMapper;
  * matches its schema; an error must have a body, which the spec describes (ErrorResponse, SCRUM-88). The request bodies
  * sent are checked against the spec too, except the invalid ones sent on purpose.
  * A real server (random port), not MockMvc, so the error bodies are the ones Spring Boot really writes.
+ * TC-SCRUM-89-02: the settings of the free text, the same way.
  * AI is on, so that free text is accepted (SCRUM-89); with AI off it answers 409, see UnavailabilityMessageAiOffIT.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -231,6 +232,28 @@ class ApiContractIT {
 	}
 
 	@Test
+	@DisplayName("SCRUM-170 the supervisor's draft of a week answers as the spec says: 200, 204, 400, 401, 403 and 404")
+	void scheduleDrafts() throws Exception {
+		String template = "/api/v1/schedule-drafts/{week}";
+		String drafts = "/api/v1/schedule-drafts/2026-W52";
+		String body = """
+				{"week":"2026-W52","shifts":[{"key":"new-1","id":null,"dutyDate":"2026-12-23","period":"DAY",
+				 "startsAt":"2026-12-23T08:00:00Z","endsAt":"2026-12-23T20:00:00Z",
+				 "crew":[{"role":"CREW_MEMBER","count":1}],"assigned":[{"role":"CREW_MEMBER","memberId":"%s"}]}]}
+				""".formatted(MockTokens.MEMBER_ID);
+		assertThat(call("GET", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(404);
+		assertThat(call("PUT", template, drafts, MockTokens.supervisor(), body).statusCode()).isEqualTo(200);
+		assertThat(call("GET", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(200);
+		assertThat(call("PUT", template, drafts, MockTokens.supervisor(), "{}", false).statusCode()).isEqualTo(400);
+		assertThat(call("GET", template, "/api/v1/schedule-drafts/2026-W60", MockTokens.supervisor(), null)
+				.statusCode()).isEqualTo(400);
+		assertThat(call("GET", template, drafts, MockTokens.member(), null).statusCode()).isEqualTo(403);
+		assertThat(call("PUT", template, drafts, null, body).statusCode()).isEqualTo(401);
+		assertThat(call("DELETE", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(204);
+		assertThat(call("DELETE", template, drafts, MockTokens.member(), null).statusCode()).isEqualTo(403);
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-96-03 the members and certification types endpoints answer as the spec says")
 	void members() throws Exception {
 		String member = """
@@ -320,10 +343,6 @@ class ApiContractIT {
 		assertThat(call("DELETE", oneTemplate, one, MockTokens.supervisor(), null).statusCode()).isEqualTo(404);
 		assertThat(call("POST", all, all, MockTokens.member(), "{\"text\":\"\"}", false).statusCode()).isEqualTo(400);
 		assertThat(call("POST", all, all, null, "{\"text\":\"Synthetic 96-19 c\"}").statusCode()).isEqualTo(401);
-		String settings = all + "/settings";
-		assertThat(call("GET", settings, settings, MockTokens.member(), null).statusCode()).as("settings, SCRUM-89")
-				.isEqualTo(200);
-		assertThat(call("GET", settings, settings, null, null).statusCode()).isEqualTo(401);
 
 		// at most 10 messages per member in an hour (the clock is fixed); the loop stops at the first that is refused
 		int status = 202;
@@ -331,6 +350,14 @@ class ApiContractIT {
 			status = call("POST", all, all, MockTokens.member(), "{\"text\":\"Synthetic 96-19 rate\"}").statusCode();
 		}
 		assertThat(status).as("the 11th message within the hour").isEqualTo(429);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-89-02 the free-text settings answer as the spec says: 200, and 401 without a token")
+	void unavailabilityMessageSettings() throws Exception {
+		String settings = "/api/v1/unavailability-messages/settings";
+		assertThat(call("GET", settings, settings, MockTokens.member(), null).statusCode()).isEqualTo(200);
+		assertThat(call("GET", settings, settings, null, null).statusCode()).isEqualTo(401);
 	}
 
 	/** One Saturday morning after the fixed clock, as the member confirms it. */
@@ -363,6 +390,16 @@ class ApiContractIT {
 				.statusCode()).isEqualTo(200);
 		assertThat(call("POST", signIn, signIn, null, "{\"memberId\":\"" + UUID.randomUUID() + "\"}").statusCode())
 				.isEqualTo(401);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-76-01 GET /api/v1/risk/today is the supervisor's read model: 200, 401 and 403")
+	void todayRisk() throws Exception {
+		String path = "/api/v1/risk/today";
+		assertThat(call("GET", path, path, MockTokens.supervisor(), null).statusCode()).isEqualTo(200);
+		assertThat(call("GET", path, path, null, null).statusCode()).isEqualTo(401);
+		assertThat(call("GET", path, path, MockTokens.member(), null).statusCode()).isEqualTo(403);
+		assertThat(call("GET", path, path, MockTokens.admin(), null).statusCode()).isEqualTo(403);
 	}
 
 	@Test

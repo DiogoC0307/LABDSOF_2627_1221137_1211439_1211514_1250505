@@ -33,6 +33,28 @@ export function http(): HttpTestingController {
   return TestBed.inject(HttpTestingController);
 }
 
+/** No cached RCM yet. Flushed when a supervisor opens the schedule (SCRUM-76). */
+export const emptyRisk = {
+  dico: '1312',
+  rcm: null,
+  fetchedAt: null,
+  dataAgeHours: null,
+  source: 'IPMA',
+  assumedHigher: false,
+};
+
+/** The schedule asks for today's risk only for a supervisor. */
+export function flushRosterRisk(): void {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (raw?.includes('"role":"SUPERVISOR"')) {
+    http().expectOne('/api/v1/risk/today').flush(emptyRisk);
+  }
+}
+
+export function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 /** Whether a request is the Schedule page's: GET /api/v1/piquetes?week= (SCRUM-65). */
 export function isWeekRequest(req: { url: string; params: { has(name: string): boolean } }): boolean {
   return req.url === '/api/v1/piquetes' && req.params.has('week');
@@ -44,13 +66,44 @@ export function weekRequest() {
 }
 
 /**
- * Answers, with an empty week, any request the Schedule page made for its week. Specs that open the Schedule page
- * for something else call it before http().verify(); week-schedule.spec.ts tests the week view itself.
+ * Answers, with an empty week, any request the Schedule page made for its week, and the supervisor's draft of it
+ * (none). Specs that open the Schedule page for something else call it before http().verify();
+ * week-schedule.spec.ts tests the week view itself.
  */
 export function flushWeekRequests(): void {
   http()
     .match(isWeekRequest)
     .forEach((request) => request.flush([]));
+  flushDraftRequests();
+}
+
+/** Whether a request is for the supervisor's draft of a week: /api/v1/schedule-drafts/{week} (SCRUM-170). */
+export function isDraftRequest(req: { url: string }): boolean {
+  return req.url.startsWith('/api/v1/schedule-drafts/');
+}
+
+/**
+ * Answers every request for the supervisor's drafts until none is left: a read finds no draft (404), a save or a
+ * discard succeeds. A save answered can send the next one, so it goes round again.
+ */
+export function flushDraftRequests(): void {
+  for (let round = 0; round < 20; round++) {
+    const open = http()
+      .match(isDraftRequest)
+      .filter((request) => !request.cancelled);
+    if (open.length === 0) {
+      return;
+    }
+    for (const request of open) {
+      if (request.request.method === 'GET') {
+        request.flush(null, { status: 404, statusText: 'Not Found' });
+      } else if (request.request.method === 'PUT') {
+        request.flush({ ...request.request.body, updatedAt: '2026-11-25T10:00:00Z' });
+      } else {
+        request.flush(null, { status: 204, statusText: 'No Content' });
+      }
+    }
+  }
 }
 
 /**

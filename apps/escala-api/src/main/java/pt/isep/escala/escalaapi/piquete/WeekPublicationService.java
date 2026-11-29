@@ -107,10 +107,7 @@ class WeekPublicationService {
 	PublicationResponse publish(PublicationRequest request, UUID supervisorId) {
 		IsoWeek week = week(request);
 		LocalDate today = piqueteService.today();
-		Map<UUID, Piquete> changeable = piquetes
-				.findByDutyDateBetweenOrderByDutyDateAsc(week.monday(), week.sunday()).stream()
-				.filter(piquete -> !piquete.getDutyDate().isBefore(today))
-				.collect(Collectors.toMap(Piquete::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+		Map<UUID, Piquete> changeable = changeable(week, today);
 		check(request, week, today, changeable);
 		PublicationPlan plan = plan(request, changeable);
 
@@ -143,6 +140,18 @@ class WeekPublicationService {
 			finish(publication);
 		}
 		return response(publication);
+	}
+
+	/**
+	 * Checks a drafted week without publishing it
+	 * 
+	 * Draft is saved only when it could be published as it is
+	 */
+	@Transactional(readOnly = true)
+	void validate(PublicationRequest request) {
+		IsoWeek week = week(request);
+		LocalDate today = piqueteService.today();
+		check(request, week, today, changeable(week, today));
 	}
 
 	@Transactional(readOnly = true)
@@ -331,6 +340,13 @@ class WeekPublicationService {
 			log.info("AvaliacaoPedida queued eventId={} assignmentId={} traceId={}", eventId, assignment.getId(),
 					TraceId.current());
 		}
+	}
+
+	// The shifts of a week that are changable (that have not yet passed)
+	private Map<UUID, Piquete> changeable(IsoWeek week, LocalDate today) {
+		return piquetes.findByDutyDateBetweenOrderByDutyDateAsc(week.monday(), week.sunday()).stream()
+				.filter(piquete -> !piquete.getDutyDate().isBefore(today))
+				.collect(Collectors.toMap(Piquete::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
 	}
 
 	private static IsoWeek week(PublicationRequest request) {

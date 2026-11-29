@@ -10,8 +10,11 @@ info:
     Implemented in escala-api today: GET and POST /api/v1/piquetes, GET and PUT /api/v1/piquetes/{id}, the two mocked sign-in endpoints
     under /api/v1/auth, the members and certification types under /api/v1/members and
     /api/v1/certification-types (SCRUM-77), the member's own unavailability under /api/v1/unavailabilities
-    (SCRUM-64), the candidate checks under /api/v1/candidate-checks (SCRUM-171), publishing a week under /api/v1/schedule-publications and the member's own notifications
-    under /api/v1/notifications (SCRUM-66), and the three Actuator health endpoints under /actuator/health. Every other path
+    (SCRUM-64), GET /api/v1/risk/today for the supervisor (SCRUM-76), the candidate checks under
+    /api/v1/candidate-checks (SCRUM-171), publishing a week under /api/v1/schedule-publications and the member's own
+    notifications under /api/v1/notifications (SCRUM-66), the supervisor's draft of a week under
+    /api/v1/schedule-drafts (SCRUM-170), and the three Actuator health
+    endpoints under /actuator/health. Every other path
     is the planned product API and does not exist yet; escala-api answers 401 or 403 on it.
 
 
@@ -688,6 +691,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/schedule-drafts/{week}:
+    parameters:
+      - name: week
+        in: path
+        required: true
+        description: The ISO week of the draft; a week that does not exist is 400 (week, invalid_week)
+        schema:
+          type: string
+          pattern: "^\\d{4}-W\\d{2}$"
+          example: "2026-W49"
+      - $ref: "#/components/parameters/TraceId"
+    get:
+      tags: [piquetes]
+      summary: The signed-in supervisor's draft of a week (SCRUM-170)
+      description: >
+        The week as the supervisor was building it, saved as they edited it, so a reload or another device finds it
+        again. Each supervisor has their own draft of a week. 404 when they have none: the week is as last published.
+        SUPERVISOR only; members only ever see the published week.
+      operationId: getScheduleDraft
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleDraft"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No draft of that week (the JSON error body)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [piquetes]
+      summary: Save the signed-in supervisor's draft of a week (SCRUM-170)
+      description: >
+        Replaces the supervisor's draft of the week with the week as they now have it, in the body
+        POST /api/v1/schedule-publications takes, and checked the same way (400 with a code per field): a saved draft
+        can always be published as it is. week in the body is the week of the path (not_path_week). Nothing on the schedule changes. The draft is removed when the week is published from it.
+        SUPERVISOR only.
+      operationId: saveScheduleDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicationRequest"
+      responses:
+        "200":
+          description: The draft as saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleDraft"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    delete:
+      tags: [piquetes]
+      summary: Discard the signed-in supervisor's draft of a week (SCRUM-170)
+      description: >
+        "Discard changes": the week goes back to how it was last published. 204 also when there was no draft.
+        SUPERVISOR only.
+      operationId: discardScheduleDraft
+      responses:
+        "204":
+          description: Discarded
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/notifications:
     get:
       tags: [notifications]
@@ -1337,16 +1422,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CoverRefusal"
-  /risk/today:
+  /api/v1/risk/today:
     get:
       tags: [risk]
-      summary: Observed RCM for today, age, and assumed-higher display warning
+      summary: Observed RCM for today, its age, and the assumed-higher warning
+      description: >
+        The corps municipality (DICO 1312). Display only: it does not change the schedule (ADR 0010, ADR 0013).
+        SUPERVISOR only. rcm is null until a value has been cached. assumedHigher is true when the value is at
+        least 3 hours old (configurable per corps) or the latest poll was unusable.
       operationId: getTodayRisk
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
       responses:
         "200":
-          description: Risk read model
+          description: Risk read model, including when nothing has been cached yet
+          headers:
+            X-Trace-Id:
+              $ref: "#/components/headers/TraceId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodayRisk"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     bearerAuth:
@@ -1625,6 +1725,22 @@ components:
         memberId:
           type: string
           format: uuid
+    ScheduleDraft:
+      type: object
+      required: [week, shifts, updatedAt]
+      properties:
+        week:
+          type: string
+          example: "2026-W49"
+        shifts:
+          type: array
+          description: Every shift of the week on a day that had not passed when it was saved, as it would be published
+          items:
+            $ref: "#/components/schemas/PublishedShift"
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the draft was last saved
     Publication:
       type: object
       required: [id, week, status, conflicts]
@@ -2153,6 +2269,39 @@ components:
               enum: [UNAVAILABLE, ON_DUTY]
               nullable: true
               description: Set only with no_longer_eligible
+    TodayRisk:
+      type: object
+      required: [dico, source, assumedHigher]
+      properties:
+        dico:
+          type: string
+          pattern: "^[0-9]{4}$"
+          example: "1312"
+        rcm:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+          description: Null until a usable value has been cached
+        label:
+          type: string
+          nullable: true
+          description: low, moderate, high, very high or maximum; null when rcm is null
+        fetchedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the shown value was taken, UTC (ADR 0012)
+        dataAgeHours:
+          type: number
+          nullable: true
+          minimum: 0
+        source:
+          type: string
+          enum: [IPMA, SIMULATOR]
+        assumedHigher:
+          type: boolean
+          description: The real level may be higher than shown. The schedule is unchanged.
     ErrorResponse:
       type: object
       description: >

@@ -1,7 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from '../app';
-import { flushNotificationRequests, flushWeekRequests, http, setValue, signInAs, testProviders, weekRequest } from '../testing/test-support';
+import {
+  flushNotificationRequests,
+  flushRosterRisk,
+  flushWeekRequests,
+  http,
+  setValue,
+  signInAs,
+  testProviders,
+  weekRequest,
+} from '../testing/test-support';
 
 const types = [
   { code: 'TAS', name: 'Tripulante de Ambulância de Socorro' },
@@ -384,6 +393,7 @@ describe('Members', () => {
     await start('/members/new');
     http().expectNone('/api/v1/certification-types');
     weekRequest().flush([]);
+    flushRosterRisk();
     expect(TestBed.inject(Router).url).toBe('/');
   });
 });

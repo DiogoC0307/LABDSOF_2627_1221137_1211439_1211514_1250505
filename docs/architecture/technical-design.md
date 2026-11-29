@@ -32,7 +32,7 @@ Why these technologies, not others. Each row is an accepted ADR; 0016 was accept
 | Claude Haiku via CLI, `AI_ENABLED` | Extraction of unavailability only; the `evaluation` profile turns it off | AI that decides swaps or cover | 0007, 0011, 0016 |
 | Docker Compose for evaluation | One command on a staff laptop (§12); Kubernetes with Argo CD stays the team's demo and release host | Kubernetes as the evaluation contract | 0018 |
 
-**Where it runs.** Evaluation / walking skeleton: Docker Compose (`docker compose up --build`). That stack is the web PWA, two Java services, two PostgreSQL databases and RabbitMQ. Profile `observability` adds Tempo and Grafana. A profile `evaluation` that adds `ipma-sim` and sets `AI_ENABLED=false` is planned [TODO: not in `compose.yaml` yet; the SCRUM-43 fixtures are in `tools/ipma-sim/fixtures/`, the container is still to build]. Team demo host: Kubernetes overlays under `infra/k8s` (dev / qa / prod, Argo CD, duckdns). Compose is the evaluation contract.
+**Where it runs.** Evaluation / walking skeleton: Docker Compose (`docker compose up --build`). That stack is the web PWA, two Java services, two PostgreSQL databases and RabbitMQ. Profile `observability` adds Tempo and Grafana. A profile `evaluation` adds `ipma-sim` (`tools/ipma-sim`, SCRUM-76) and is started with `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build`. Set `AI_ENABLED=false` for that profile. Team demo host: Kubernetes overlays under `infra/k8s` (dev / qa / prod, Argo CD, duckdns). Compose is the evaluation contract.
 
 ## System context
 
@@ -55,7 +55,7 @@ No component reads another component's database ([ADR 0003](../adr/0003-one-post
 | `escala-api` | Published schedule, members, unavailability, swaps, presence, cover, audit; DailyRisk display read model | `escala-db` | `web`; RabbitMQ | Sync REST (from `web`); async events (RabbitMQ) |
 | `elegibilidade-worker` | Function checks (RF21), extraction (RF31, ADR 0016), cached RCM (RF25, RF29) | `elegibilidade-db` | RabbitMQ; IPMA; Claude Code CLI | Async events (RabbitMQ); sync HTTP (IPMA); local process (Claude Code CLI) |
 | `web` | Member and supervisor screens; roster offline (RNF06) | None | `escala-api` | Sync REST |
-| `ipma-sim` | IPMA paths and §6.5 failures (`evaluation` profile; fixtures in SCRUM-43, container still to build) | None | `elegibilidade-worker` | Sync HTTP |
+| `ipma-sim` | IPMA paths and §6.5 failures (`evaluation` profile, SCRUM-76) | None | `elegibilidade-worker` | Sync HTTP |
 
 Split by question: published roster versus slow or external work. If the worker is down, `escala-api` still accepts unavailability, swap requests and cover accepts; applying a swap or filling a cover waits for a valid check (RF24).
 
@@ -125,7 +125,7 @@ Endpoints: RCM `rcm-d{0,1,2}.json`; warnings `warnings_www.json`. Poll hourly by
 | Incomplete | DICO missing | Keep last value for our municipality |
 | Invalid | Bad JSON or RCM not 1–5 | Reject; keep last valid |
 
-Fixtures (SCRUM-43): `tools/ipma-sim/fixtures/` holds the fetched `rcm-d0.json` and `warnings_www.json`, plus municipality-missing, invalid JSON and empty bodies. Simulator: `tools/ipma-sim`, `IPMA_SIM_MODE=ok` / `unavailable` / `delayed` / `incomplete` / `invalid`, for tests and the Compose profile `evaluation` (§12) [TODO: the container is not built yet].
+The simulator (`tools/ipma-sim`, Compose profile `evaluation`) serves the §6.5 modes `ok`, `unavailable`, `delayed`, `incomplete` and `invalid`. Fixtures (SCRUM-43): `tools/ipma-sim/fixtures/` holds the fetched `rcm-d0.json` and `warnings_www.json`, plus municipality-missing, invalid JSON and empty bodies.
 
 ## Degraded modes
 
@@ -141,7 +141,7 @@ If Escala itself is down, the corps uses the phone. Runbook: [Deployment and Ope
 
 Source: [`domain_model.puml`](domain_model.puml). Cross-service IDs are references on events, never foreign keys. Instants in UTC; PWA shows `Europe/Lisbon` ([ADR 0012](../adr/0012-store-instants-in-utc.md)).
 
-- `escala-db` (blue): Member (with its functions, migration V4), Certification (types TAS and TAT), DrivingLicence, ServiceHoursEntry, Vehicle, Piquete, Slot, Assignment, CoverRequest and CoverOffer (migrations V12 and V13), DailyRisk (display only), Unavailability, FreeTextMessage (table `unavailability_message`, migration V6; the text is deleted on confirmation, on discard or after 24 hours), SwapRequest, PresenceConfirmation, CoverRequest, Application, Notification, AuditRecord, outbox.
+- `escala-db` (blue): Member (with its functions, migration V4), Certification (types TAS and TAT), DrivingLicence, ServiceHoursEntry, Vehicle, Piquete, Slot, Assignment, CoverRequest and CoverOffer (migrations V12 and V16), DailyRisk (display only), Unavailability, FreeTextMessage (table `unavailability_message`, migration V6; the text is deleted on confirmation, on discard or after 24 hours), SwapRequest, PresenceConfirmation, CoverRequest, Application, Notification, AuditRecord, outbox.
 - `elegibilidade-db` (orange): EligibilityEvaluation (`purpose` SWAP/COVER/ASSIGNMENT), ViolatedRule, UnavailabilityExtraction, RiskObservation, WeatherWarning, outbox.
 
 ![Escala — Domain model](domain_model.png)
@@ -190,7 +190,7 @@ Consistency is strong inside each database and eventual between services (visibl
   - On `ELIGIBLE` the offer is `OFFERED` and the member gets `COVER_REQUESTED`; `INELIGIBLE` or a failed check leaves it `NOT_OFFERED`, and the member is not told.
   - The supervisor gets `COVER_ESCALATED` once: `NO_CANDIDATES` as soon as nobody else has the function or the last answer is back with nobody asked (AC3); `NO_ACCEPTANCE` when nobody accepted 30 min after the request or 2 h before the shift, whichever comes first (AC4; `escala.cover.no-acceptance-after` and `escala.cover.alert-before-shift`, checked every minute). A request whose shift has started is `CLOSED`.
   - Notifications are in the app only (RF20); the PWA writes the text from the slot's function and shift. Tests: TC-SCRUM-71-01, TC-SCRUM-72-01 to 07.
-- Accepting a cover (SCRUM-73, ADR 0021): `POST /api/v1/cover-requests/{id}/accept`, by the member asked (the member comes from the token; not asked answers `404`). Migration V13.
+- Accepting a cover (SCRUM-73, ADR 0021): `POST /api/v1/cover-requests/{id}/accept`, by the member asked (the member comes from the token; not asked answers `404`). Migration V16.
   - `200` at once: the request is `FILLED` by one conditional update (only the first stored answer wins), the offer is `ACCEPTED`, the slot is `FILLED` again with its presence back to `UNCONFIRMED`, and the member holds it through a `CONFIRMED` assignment with `cover_request_id` (no `publication_id`). The member who couldn't come, the others still asked and the supervisors get `COVER_FILLED`. Accepting again answers the same `200`.
   - `409` with `code`: `already_filled` (another answer was stored first; that member also gets `COVER_FILLED`), `closed` (the shift has started), `no_longer_eligible` with `reason` (`UNAVAILABLE`, `ON_DUTY`).
   - Offers are withdrawn (`NOT_OFFERED` with `withdrawn_reason`) when the member's facts change after they were asked: a declared unavailability (`UnavailabilityDeclared`, from the form or a free-text message) gives `UNAVAILABLE`; a `CONFIRMED` assignment at the same time (a published week or another accepted cover) gives `ON_DUTY`. No rule runs in `escala-api`. A request left with nobody asked nor being checked alerts the supervisor (`NO_CANDIDATES`).
@@ -203,7 +203,7 @@ Walking skeleton: `POST /api/v1/piquetes` (201 + `Location`, slot `PENDING`) · 
 
 ## Deployment view
 
-Source: [`c4-deployment.puml`](c4-deployment.puml). Local and evaluation: `docker compose up --build` (PWA `http://localhost:8000` proxies `/api/` to the API; API `http://localhost:8080/actuator/health`; worker `:8081`). Observability: Tempo and Grafana (`--profile observability`, Grafana `http://localhost:3000`). Evaluation profile with `ipma-sim`: the SCRUM-43 fixtures are in `tools/ipma-sim/fixtures/`; the container is still to build. Java images include the OpenTelemetry agent (`JAVA_TOOL_OPTIONS`); Compose sets `OTEL_JAVAAGENT_ENABLED=false` unless tracing is on. On some Windows hosts port 5672 is excluded by Hyper-V; map RabbitMQ to `RABBITMQ_PORT` in `.env` (container AMQP stays 5672).
+Source: [`c4-deployment.puml`](c4-deployment.puml). Local and evaluation: `docker compose up --build` (PWA `http://localhost:8000` proxies `/api/` to the API; API `http://localhost:8080/actuator/health`; worker `:8081`). Observability: Tempo and Grafana (`--profile observability`, Grafana `http://localhost:3000`). Evaluation profile with `ipma-sim`: `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build` (SCRUM-76). Java images include the OpenTelemetry agent (`JAVA_TOOL_OPTIONS`); Compose sets `OTEL_JAVAAGENT_ENABLED=false` unless tracing is on. On some Windows hosts port 5672 is excluded by Hyper-V; map RabbitMQ to `RABBITMQ_PORT` in `.env` (container AMQP stays 5672).
 
 ![Escala — Deployment view](c4-deployment.png)
 
@@ -224,7 +224,7 @@ Compose sets `SPRING_RABBITMQ_DYNAMIC=false`. Topology comes from `infra/rabbitm
 
 - Traces: OpenTelemetry Java agent in both images; Tempo; Grafana. Kubernetes also runs Loki and Alloy.
 - The trace breaks at the outbox today: the relay publishes outside any active span, so Tempo shows separate traces; the application `traceId` in the payload still passes (SCRUM-93).
-- Metrics (RF38, SCRUM-97): `/actuator/prometheus` on both services, scraped by Prometheus every 30 s and not forwarded by the web proxy. Checks requested and completed, the latency of SLI 1, outbox rows not published, DLQ depth and dead-lettered messages; tags only from closed lists (no IDs, no free text, T-07). IPMA age, extraction fallbacks and time-to-fill are not measured yet.
+- Metrics (RF38, SCRUM-97): `/actuator/prometheus` on both services, scraped by Prometheus every 30 s and not forwarded by the web proxy. Checks requested and completed, the latency of SLI 1, outbox rows not published, DLQ depth and dead-lettered messages, and the checks waiting for the worker (`escala_checks_waiting{purpose}`, counted in the `escala-api` database, SCRUM-98); tags only from closed lists (no IDs, no free text, T-07). IPMA age, extraction fallbacks and time-to-fill are not measured yet.
 - Dashboard: Grafana `http://localhost:3000` (RF39), *Escala - operations*, kept in Git in `infra/observability/dashboards/`
 - SLI 1: function-check p95 < 5 s (RNF01), from `AvaliacaoPedida` outbox to applied `AvaliacaoConcluida`: `escala_evaluation_latency_seconds`, measured in `escala-api` from the `created_at` of the request's outbox row
 - SLI 2: ≥ 95 % of checks without DLQ replay or exceptional assignment: dead-lettered messages of both services against `escala_evaluations_requested_total`; exceptional assignment has no metric yet

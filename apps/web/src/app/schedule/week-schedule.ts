@@ -18,7 +18,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription, forkJoin, map, of } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
 import { Piquete } from './piquete';
@@ -32,6 +32,7 @@ import {
   scheduleDialogConfig,
 } from './schedule-dialogs';
 import { ScheduleDirectory } from './schedule-directory';
+import { SavedDraft, ScheduleDraftApi } from './schedule-draft-api';
 import { ScheduleDraftService } from './schedule-draft.service';
 import {
   PublicationConflict,
@@ -146,6 +147,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
   protected readonly auth = inject(AuthService);
   protected readonly drafts = inject(ScheduleDraftService);
+  private readonly savedDrafts = inject(ScheduleDraftApi);
   private readonly directory = inject(ScheduleDirectory);
   private readonly publisher = inject(SchedulePublisher);
   private request?: Subscription;
@@ -366,9 +368,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
   }
 
-  // Replaces the week only when the API answers, so the open side panel keeps its shift meanwhile
+  // Refresh the week from the server after changes occur (Ex: a presence was confirmed)
   protected reloadFromServer(): void {
-    this.load(true);
+    this.load('refresh');
   }
 
   // Edit schedule and Stop editing, for this week
@@ -497,16 +499,22 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
     this.publisher.publish(publicationRequest(monday, draft.shifts, this.today)).subscribe({
       next: (outcome) => {
-        this.publishing.set(false);
         if (outcome.kind === 'published') {
-          if (this.monday() === monday) {
-            this.editing.set(false);
-            this.selectedId.set(null);
-            this.load(true);
-          } else {
-            this.drafts.forget(monday); // Loaded again, as published, when the supervisor comes back to it
-          }
-        } else if (outcome.kind === 'blocked') {
+          // The draft on the server goes first. A new save cannot overwrite it
+          this.drafts.published(monday).subscribe(() => {
+            this.publishing.set(false);
+            if (this.monday() === monday) {
+              this.editing.set(false);
+              this.selectedId.set(null);
+              this.load('published');
+            } else {
+              this.drafts.forget(monday); // Loaded again, as published, when the supervisor comes back to it
+            }
+          });
+          return;
+        }
+        this.publishing.set(false);
+        if (outcome.kind === 'blocked') {
           this.showConflicts(monday, outcome.conflicts);
         } else {
           this.publishNote.set(
@@ -594,22 +602,40 @@ export class WeekSchedule implements OnInit, OnDestroy {
     );
   }
 
-  // The week from the API; replace drops the draft, once the week is published
-  private load(replace = false): void {
+  /**
+   * Loads the API from the server
+   *
+   * Open: with the supervisor's draft saved on the server over it, the first time the week is shown
+   * Refresh: the published week again, keeping the supervisor's edits
+   * Published: the week as members now see it, with no draft left
+   */
+  private load(mode: 'open' | 'refresh' | 'published' = 'open'): void {
     const monday = this.monday();
     const week = isoWeek(monday);
+    const piquetes = this.http.get<Piquete[]>('/api/v1/piquetes', {
+      params: new HttpParams().set('week', week),
+    });
+    // Only the supervisor has a draft
+    const withDraft =
+      mode === 'open' && this.auth.isSupervisor() && this.drafts.week(monday) === undefined;
+    const saved: Observable<SavedDraft | null | undefined> = withDraft
+      ? this.savedDrafts.get(week)
+      : of(undefined);
+
     // A newer week replaces a request still on its way, so a slow answer never fills the wrong week.
     this.request?.unsubscribe();
-    this.request = this.http
-      .get<Piquete[]>('/api/v1/piquetes', { params: new HttpParams().set('week', week) })
+    this.request = forkJoin([piquetes, saved])
+      .pipe(map(([list, draft]) => ({ list, draft })))
       .subscribe({
-        next: (list) => {
+        next: ({ list, draft }) => {
           this.error.set(null);
           this.offline.set(false);
-          if (replace) {
+          if (mode === 'published') {
             this.drafts.replace(monday, toDraft(list));
+          } else if (mode === 'refresh') {
+            this.drafts.refresh(monday, toDraft(list));
           } else {
-            this.drafts.load(monday, toDraft(list));
+            this.drafts.load(monday, toDraft(list), draft);
           }
           writeCache({ week, piquetes: list });
         },
@@ -622,7 +648,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
           if (cached?.week === week) {
             this.error.set(null);
             this.offline.set(true);
-            this.drafts.load(monday, toDraft(cached.piquetes));
+            this.drafts.load(monday, toDraft(cached.piquetes)); // Without the saved draft: edits stay on this device
             return;
           }
           this.offline.set(false);
