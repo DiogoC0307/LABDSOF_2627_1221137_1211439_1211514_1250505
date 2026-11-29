@@ -19,6 +19,7 @@ record NotificationResponse(
 		UUID coverRequestId,
 		String role,
 		String reason,
+		UUID slotId,
 		Instant createdAt,
 		boolean read) {
 }

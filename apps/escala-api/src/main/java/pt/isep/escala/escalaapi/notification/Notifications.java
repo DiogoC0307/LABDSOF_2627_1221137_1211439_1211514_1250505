@@ -51,6 +51,13 @@ public class Notifications {
 				.aboutCover(coverRequestId, role, reason));
 	}
 
+	/** Asks the member to confirm they come to the shift of the slot (SCRUM-70, RF42). */
+	public void shiftConfirmation(UUID memberId, String week, UUID piqueteId, UUID slotId, Instant startsAt,
+			Instant endsAt) {
+		save(new Notification(memberId, NotificationType.SHIFT_CONFIRMATION_REQUESTED, week, piqueteId, startsAt, endsAt,
+				null, null, null, clock.instant()).aboutSlot(slotId));
+	}
+
 	// Gets member notifications
 	@Transactional(readOnly = true)
 	List<NotificationResponse> mine(UUID memberId) {
@@ -85,7 +92,7 @@ public class Notifications {
 		return new NotificationResponse(notification.getId(), notification.getType(), notification.getWeek(),
 				notification.getPiqueteId(), notification.getStartsAt(), notification.getEndsAt(),
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
-				notification.getCoverRequestId(), notification.getRole(), notification.getReason(),
+				notification.getCoverRequestId(), notification.getRole(), notification.getReason(), notification.getSlotId(),
 				notification.getCreatedAt(), notification.getReadAt() != null);
 	}
 }

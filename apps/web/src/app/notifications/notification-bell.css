@@ -267,7 +267,9 @@ mat-icon {
   background: #f3f8fd;
 }
 
-.accept {
+.accept,
+.confirm-coming,
+.confirm-cannot-come {
   min-height: 44px;
 }
 

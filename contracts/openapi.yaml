@@ -1805,6 +1805,8 @@ components:
         and the times are the shift of the open slot: SLOT_OPENED and COVER_ESCALATED go to the supervisor, COVER_REQUESTED
         to a member the eligibility rules accept, COVER_FILLED to the member who couldn't come, the others asked and the
         supervisor once a member accepted (SCRUM-73). reason is set only on SLOT_OPENED and COVER_ESCALATED.
+        SHIFT_CONFIRMATION_REQUESTED (SCRUM-70, RF42) goes to the member on the shift once the confirmation advance (24 h
+        by default) before its start has been reached, and names the slotId to answer for with POST /api/v1/slots/{id}/presence.
       properties:
         id:
           type: string
@@ -1812,7 +1814,7 @@ components:
         type:
           type: string
           enum: [WEEKLY_SCHEDULE_PUBLISHED, ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED,
-            SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED]
+            SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED, SHIFT_CONFIRMATION_REQUESTED]
         week:
           type: string
           example: "2026-W49"
@@ -1848,6 +1850,11 @@ components:
           enum: [CREW_CHIEF, DRIVER, CREW_MEMBER]
           nullable: true
           description: The slot's function (SlotRole)
+        slotId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set only on SHIFT_CONFIRMATION_REQUESTED, the slot the member confirms or can't come to
         reason:
           type: string
           enum: [CANNOT_COME, NO_ANSWER, NO_CANDIDATES, NO_ACCEPTANCE]

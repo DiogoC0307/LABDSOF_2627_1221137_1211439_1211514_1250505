@@ -51,6 +51,9 @@ class Notification {
 	@Column(length = 13)
 	private String reason;
 
+	// The slot the member is asked to confirm (SCRUM-70)
+	private UUID slotId;
+
 	@Column(nullable = false)
 	private Instant createdAt;
 
@@ -81,6 +84,16 @@ class Notification {
 		this.role = role;
 		this.reason = reason;
 		return this;
+	}
+
+	/** About a shift confirmation: the slot the member answers for. */
+	Notification aboutSlot(UUID slotId) {
+		this.slotId = slotId;
+		return this;
+	}
+
+	UUID getSlotId() {
+		return slotId;
 	}
 
 	UUID getId() {
