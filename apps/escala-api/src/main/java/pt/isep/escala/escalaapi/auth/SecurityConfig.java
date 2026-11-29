@@ -30,6 +30,7 @@ class SecurityConfig {
 	static final String PUBLICATIONS = "/api/v1/schedule-publications";
 	static final String DRAFTS = "/api/v1/schedule-drafts";
 	static final String NOTIFICATIONS = "/api/v1/notifications";
+	static final String SWAPS = "/api/v1/swaps";
 
 	private static final String MEMBER = "MEMBER";
 	private static final String SUPERVISOR = "SUPERVISOR";
@@ -103,6 +104,9 @@ class SecurityConfig {
 						.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.GET, UNAVAILABILITY_MESSAGES + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.DELETE, UNAVAILABILITY_MESSAGES + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						// SCRUM-68: any signed-in role asks a colleague to swap their own published shift, or declines one asked of them.
+						.requestMatchers(HttpMethod.GET, SWAPS, SWAPS + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						.requestMatchers(HttpMethod.POST, SWAPS, SWAPS + "/*/decline").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						// SCRUM-76: today's fire risk is information for the supervisor. It does not change the schedule.
 						.requestMatchers(HttpMethod.GET, RISK_TODAY).hasRole(SUPERVISOR)
 						.anyRequest().denyAll())

@@ -43,6 +43,9 @@
                 <span class="status">{{ slot.status }}</span>
               </p>
             }
+            @if (canAskSwap(slot)) {
+              <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(slot)">Ask to swap</button>
+            }
           </mat-list-item>
         } @empty {
           <p class="empty">No slot on today's piquete.</p>

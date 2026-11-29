@@ -1,12 +1,16 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { MatCard, MatCardContent } from '@angular/material/card';
+import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatList, MatListItem } from '@angular/material/list';
 import { WeekSchedule } from './week-schedule';
 import { AuthService } from '../auth/auth.service';
 import { formatLisbonClock } from '../unavailability/lisbon-time';
+import { scheduleDialogConfig } from './schedule-dialogs';
+import { SwapDialog } from './swap-dialog';
 
-/** Re-read today's roster inside the one-minute window (TC-SCRUM-78-02). Swap and cover are not this screen. */
+/** Re-read today's roster inside the one-minute window (TC-SCRUM-78-02). Cover is not this screen. */
 export const TODAY_REFRESH_MS = 30_000;
 
 interface Slot {
@@ -14,9 +18,10 @@ interface Slot {
   role: string;
   status: string;
   /**
-   * Assigned member, once SCRUM-65 puts it on the roster. GET /api/v1/piquetes does not send it yet.
+   * Assigned member, once SCRUM-65 puts it on the roster. GET /api/v1/piquetes sends memberId.
    * Contacts and reasons are never read: a member sees the name and the function only (SCRUM-78, 09).
    */
+  memberId?: string | null;
   memberName?: string | null;
 }
 
@@ -49,7 +54,7 @@ const RISK_LABELS: Record<number, string> = {
  */
 @Component({
   selector: 'app-schedule',
-  imports: [WeekSchedule, MatCard, MatCardContent, MatList, MatListItem],
+  imports: [WeekSchedule, MatCard, MatCardContent, MatList, MatListItem, MatButton],
   templateUrl: './schedule.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col flex-1 min-h-0' }, // Passes the height the page leaves under the menu on to the week.
@@ -62,6 +67,7 @@ const RISK_LABELS: Record<number, string> = {
 })
 export class Schedule implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
+  private readonly dialog = inject(MatDialog);
   protected readonly auth = inject(AuthService);
 
   protected readonly piquetes = signal<Piquete[]>([]);
@@ -114,6 +120,16 @@ export class Schedule implements OnInit, OnDestroy {
   protected memberName(slot: Slot): string | null {
     const name = slot.memberName?.trim();
     return name ? name : null;
+  }
+
+  /** Their own published slot on today: they can ask a colleague to swap it (SCRUM-68). */
+  protected canAskSwap(slot: Slot): boolean {
+    const memberId = this.auth.session()?.memberId;
+    return Boolean(memberId) && slot.memberId === memberId && !this.isOpen(slot);
+  }
+
+  protected askSwap(slot: Slot): void {
+    this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: slot.id }, 'dialog'));
   }
 
   /** Today's slots only. The week view keeps its own cache (SCRUM-65). */

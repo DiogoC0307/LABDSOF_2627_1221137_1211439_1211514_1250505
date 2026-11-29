@@ -1,0 +1,161 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { http, signInAs, testProviders } from '../testing/test-support';
+import { SwapDialog, SwapDialogData, swapRefusal } from './swap-dialog';
+
+const ME = '00000000-0000-4000-8000-000000000001';
+
+/** The swap dialog (SCRUM-68): who can be asked, a refusal, and a decline. Accepting is not here (SCRUM-69). */
+describe('SwapDialog', () => {
+  let configured = false;
+
+  afterEach(() => {
+    if (configured) {
+      http()
+        .match((req) => req.method === 'GET' || req.method === 'POST')
+        .filter((request) => !request.cancelled)
+        .forEach((request) => request.flush([]));
+      http().verify();
+      TestBed.resetTestingModule();
+      configured = false;
+    }
+    localStorage.clear();
+  });
+
+  it('turns a refusal code into the sentence the member reads', () => {
+    expect(swapRefusal(error({ message: 'Use "I can\'t come" instead.' }))).toBe('Use "I can\'t come" instead.');
+    expect(swapRefusal(error({ errors: [{ code: 'too_soon' }] }))).toContain("I can't come");
+    expect(swapRefusal(error({ errors: [{ code: 'wrong_function' }] }))).toContain('function');
+    expect(swapRefusal(error({ errors: [{ code: 'already_asked' }] }))).toContain('already asked');
+    expect(swapRefusal(error({ errors: [{ code: 'not_a_colleague' }] }))).toContain('colleague');
+    expect(swapRefusal(error({}))).toBe('Could not ask for this swap.');
+  });
+
+  it('lists a colleague and asks them', async () => {
+    const fixture = await open({ kind: 'ask', slotId: 'slot-mine' });
+    http()
+      .expectOne((req) => req.url === '/api/v1/swaps/options')
+      .flush([
+        {
+          slotId: 'slot-theirs',
+          memberId: 'm-2',
+          memberName: 'Synthetic Colleague',
+          role: 'CREW_MEMBER',
+          startsAt: '2026-12-01T08:00:00Z',
+          endsAt: '2026-12-01T20:00:00Z',
+        },
+      ]);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Ask Synthetic Colleague');
+
+    fixture.nativeElement.querySelector('button.ask-colleague').click();
+    const asked = http().expectOne({ method: 'POST', url: '/api/v1/swaps' });
+    expect(asked.request.body).toEqual({ requesterSlotId: 'slot-mine', colleagueSlotId: 'slot-theirs' });
+    asked.flush({ id: 'swap-1', status: 'PENDING' });
+    fixture.detectChanges();
+    expect(text(fixture)).toContain("They'll see both shifts");
+  });
+
+  it('says when nobody qualifies, and shows the 2 h sentence', async () => {
+    const empty = await open({ kind: 'ask', slotId: 'slot-mine' });
+    http().expectOne((req) => req.url === '/api/v1/swaps/options').flush([]);
+    empty.detectChanges();
+    expect(text(empty)).toContain('Nobody with the right function');
+
+    const soon = await open({ kind: 'ask', slotId: 'slot-soon' });
+    http()
+      .expectOne((req) => req.url === '/api/v1/swaps/options')
+      .flush({ errors: [{ code: 'too_soon' }] }, { status: 409, statusText: 'Conflict' });
+    soon.detectChanges();
+    expect(text(soon)).toContain("I can't come");
+  });
+
+  it('shows Declined to the member who asked, who can then ask someone else', async () => {
+    const fixture = await open({ kind: 'request', requestId: 'swap-1' });
+    http().expectOne('/api/v1/swaps/swap-1').flush(swap('DECLINED'));
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Declined');
+
+    fixture.nativeElement.querySelector('button.ask-someone-else').click();
+    http().expectOne((req) => req.url === '/api/v1/swaps/options').flush([]);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Nobody with the right function');
+  });
+
+  it('shows that the asker is waiting, and lets the colleague decline', async () => {
+    const waiting = await open({ kind: 'request', requestId: 'swap-1' });
+    http().expectOne('/api/v1/swaps/swap-1').flush(swap('PENDING'));
+    waiting.detectChanges();
+    expect(text(waiting)).toContain('Waiting for an answer.');
+    expect(waiting.nativeElement.querySelector('button.decline-swap')).toBeNull();
+
+    const colleague = await open({ kind: 'request', requestId: 'swap-2' });
+    http().expectOne('/api/v1/swaps/swap-2').flush({
+      ...swap('PENDING'),
+      id: 'swap-2',
+      requesterId: 'other',
+      colleagueId: ME,
+    });
+    colleague.detectChanges();
+    colleague.nativeElement.querySelector('button.decline-swap').click();
+    http()
+      .expectOne({ method: 'POST', url: '/api/v1/swaps/swap-2/decline' })
+      .flush({ errors: [{ code: 'already_asked' }] }, { status: 409, statusText: 'Conflict' });
+    colleague.detectChanges();
+    expect(text(colleague)).toContain('already asked');
+
+    const missing = await open({ kind: 'request', requestId: 'gone' });
+    http().expectOne('/api/v1/swaps/gone').flush(null, { status: 404, statusText: 'Not Found' });
+    missing.detectChanges();
+    expect(text(missing)).toContain('Could not open this swap.');
+  });
+
+  function error(body: unknown): HttpErrorResponse {
+    return new HttpErrorResponse({ status: 409, error: body });
+  }
+
+  function swap(status: 'PENDING' | 'DECLINED') {
+    return {
+      id: 'swap-1',
+      status,
+      requesterId: ME,
+      colleagueId: 'm-2',
+      requesterName: 'Synthetic Member',
+      colleagueName: 'Synthetic Colleague',
+      requesterRole: 'DRIVER',
+      requesterStartsAt: '2026-12-05T20:00:00Z',
+      requesterEndsAt: '2026-12-06T08:00:00Z',
+      colleagueRole: 'DRIVER',
+      colleagueStartsAt: '2026-12-01T08:00:00Z',
+      colleagueEndsAt: '2026-12-01T20:00:00Z',
+      requesterSlotId: 'slot-mine',
+      colleagueSlotId: 'slot-theirs',
+      week: '2026-W49',
+    };
+  }
+
+  async function open(data: SwapDialogData): Promise<ComponentFixture<SwapDialog>> {
+    localStorage.clear();
+    signInAs('MEMBER');
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [SwapDialog],
+      providers: [
+        ...testProviders,
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        { provide: MAT_DIALOG_DATA, useValue: data },
+        { provide: MatDialogRef, useValue: { close: () => undefined } },
+      ],
+    }).compileComponents();
+    configured = true;
+    const fixture = TestBed.createComponent(SwapDialog);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function text(fixture: ComponentFixture<SwapDialog>): string {
+    return (fixture.nativeElement as HTMLElement).textContent ?? '';
+  }
+});
