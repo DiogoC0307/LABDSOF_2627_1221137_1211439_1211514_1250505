@@ -23,8 +23,8 @@ spec:
             - name: SPRING_RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: rabbitmq-escala-api, key: password } }
           resources:
-            requests: { cpu: 100m, memory: 256Mi }
-            limits: { memory: 640Mi }
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { memory: 448Mi }
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: 8080 }
             initialDelaySeconds: 30
