@@ -22,7 +22,9 @@ import {
   notificationAge,
   notificationCopy,
   notificationLook,
+  presenceAnswer,
 } from './notification-text';
+import { PresenceDecision } from '../schedule/shift-panel';
 import { AppNotification, NotificationService } from './notification.service';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { SwapDialog } from '../schedule/swap-dialog';
@@ -52,6 +54,8 @@ interface Row {
   coverRequestId: string | null;
   canAccept: boolean;
   accepting: boolean;
+  slotId: string | null;
+  canConfirm: boolean;
   note: string | null;
 }
 
@@ -185,11 +189,19 @@ interface CoverState {
             <span class="dot" role="img" aria-label="Unread"></span>
           }
         </button>
-        @if (item.canAccept || item.note) {
+        @if (item.canAccept || item.canConfirm || item.note) {
           <div class="cover" [class.cover--unread]="!item.read">
             @if (item.canAccept) {
               <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
                 Accept
+              </button>
+            }
+            @if (item.canConfirm) {
+              <button matButton="filled" type="button" class="confirm-coming" [disabled]="item.accepting" (click)="confirm(item, 'COMING')">
+                I'm coming
+              </button>
+              <button matButton="outlined" type="button" class="confirm-cannot-come" [disabled]="item.accepting" (click)="confirm(item, 'CANNOT_COME')">
+                I can't come
               </button>
             }
             @if (item.note) {
@@ -250,6 +262,7 @@ export class NotificationBell {
     const row = (each: AppNotification): Row => {
       const asked = each.type === 'COVER_REQUESTED' && each.coverRequestId != null;
       const state = covers[each.id];
+      const confirming = each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null;
       const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
       return {
         id: each.id,
@@ -260,6 +273,8 @@ export class NotificationBell {
         coverRequestId: asked ? each.coverRequestId! : null,
         canAccept: asked && !covered && !state?.answer?.done,
         accepting: state?.accepting ?? false,
+        slotId: confirming ? each.slotId! : null,
+        canConfirm: confirming && !state?.answer?.done,
         note: covered ? 'Already covered.' : (state?.answer?.note ?? null),
       };
     };
@@ -339,6 +354,22 @@ export class NotificationBell {
       next: () => this.setCover(item.id, { accepting: false, answer: coverAnswer(200, null) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, { accepting: false, answer: coverAnswer(failure.status, failure.error) }),
+    });
+  }
+
+  // Says whether the member comes to the shift (SCRUM-70); "I can't come" frees the slot as in SCRUM-71
+  protected confirm(item: Row, decision: PresenceDecision): void {
+    if (!item.slotId || item.accepting) {
+      return;
+    }
+    this.setCover(item.id, { accepting: true, answer: null });
+    if (!item.read) {
+      this.notifications.markRead(item.id);
+    }
+    this.http.post(`/api/v1/slots/${item.slotId}/presence`, { decision }).subscribe({
+      next: () => this.setCover(item.id, { accepting: false, answer: presenceAnswer(decision) }),
+      error: () =>
+        this.setCover(item.id, { accepting: false, answer: { note: 'Could not send your answer. Try again.', done: false } }),
     });
   }
 

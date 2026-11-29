@@ -10,6 +10,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -104,10 +105,17 @@ class Slot {
 		this.confirmationPromptSentAt = sentAt;
 	}
 
-	String confirmationPromptText(ZoneId zoneId) {
-		var localTime = shiftStartsAt.atZone(zoneId).toLocalTime();
-		return "Confirm your shift tomorrow at %02d:%02d: I'm coming / I can't come"
-				.formatted(localTime.getHour(), localTime.getMinute());
+	/** "Confirm your shift tomorrow at 20:00: ..."; "today" when the question is sent on the shift's own day (SCRUM-70). */
+	String confirmationPromptText(Instant now, ZoneId zoneId) {
+		var start = shiftStartsAt.atZone(zoneId);
+		long days = ChronoUnit.DAYS.between(now.atZone(zoneId).toLocalDate(), start.toLocalDate());
+		String when = switch ((int) days) {
+			case 0 -> "today";
+			case 1 -> "tomorrow";
+			default -> "on " + start.toLocalDate();
+		};
+		return "Confirm your shift %s at %02d:%02d: I'm coming / I can't come"
+				.formatted(when, start.getHour(), start.getMinute());
 	}
 
 	/** Records member presence; returns true if the slot was freed because the member cannot come (AC3 / SCRUM-71). */

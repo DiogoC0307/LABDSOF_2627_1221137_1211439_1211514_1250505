@@ -508,5 +508,72 @@ describe('Notifications', () => {
         expect(note()).toBe('Already covered.');
       });
     });
+
+    describe('a shift confirmation', () => {
+      const asked = notification({
+        id: 'n-20',
+        type: 'SHIFT_CONFIRMATION_REQUESTED',
+        slotId: 's-1',
+        createdAt: '2026-11-25T20:00:00Z',
+        startsAt: '2026-11-26T20:00:00Z',
+        endsAt: '2026-11-27T08:00:00Z',
+      });
+
+      function press(text: string, decision: string, status = 202): void {
+        button(text).click();
+        fixture.detectChanges();
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-20/read').flush(null);
+        const request = http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/slots/s-1/presence');
+        expect(request.request.body).toEqual({ decision });
+        request.flush(status === 202 ? {} : 'fail', { status, statusText: status === 202 ? 'Accepted' : 'Server Error' });
+        fixture.detectChanges();
+      }
+
+      function note(): string | undefined {
+        return document.querySelector('.panel .cover-note')?.textContent?.trim();
+      }
+
+      it("TC-SCRUM-70-01 asks 'Confirm your shift tomorrow at 20:00' with I'm coming and I can't come", () => {
+        answer([asked]);
+        openList();
+
+        expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Confirm your shift tomorrow at 20:00');
+        expect(button("I'm coming")).toBeDefined();
+        expect(button("I can't come")).toBeDefined();
+      });
+
+      it('TC-SCRUM-70-03 lets a member who is coming still press I can\'t come', () => {
+        answer([asked]);
+        openList();
+
+        press("I'm coming", 'COMING');
+        expect(note()).toBe("Thanks, you're coming.");
+        expect(button("I'm coming")).toBeUndefined();
+      });
+
+      it("sends I can't come and says others are being asked", () => {
+        answer([asked]);
+        openList();
+
+        press("I can't come", 'CANNOT_COME');
+        expect(note()).toBe("Thanks, you can't come. Others are being asked to cover.");
+      });
+
+      it('keeps the buttons when the answer could not be sent', () => {
+        answer([asked]);
+        openList();
+
+        press("I'm coming", 'COMING', 500);
+        expect(note()).toBe('Could not send your answer. Try again.');
+        expect(button("I'm coming").disabled).toBe(false);
+      });
+
+      it("says 'today' when the question is sent on the shift's own day (an advance of 12 h)", () => {
+        answer([]);
+        expect(
+          notificationCopy({ ...asked, createdAt: '2026-11-26T08:00:00Z' }).title,
+        ).toBe('Confirm your shift today at 20:00');
+      });
+    });
   });
 });
