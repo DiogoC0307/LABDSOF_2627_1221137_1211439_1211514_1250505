@@ -791,12 +791,13 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:d01385fea84f75569ae76db4e6bf390d19d1233b
+        image: ghcr.io/diogoc0307/elegibilidade-worker:392665a5b6c188696669e83f1b3a8a81b730a053
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 8081
           initialDelaySeconds: 60
+          timeoutSeconds: 3
         name: elegibilidade-worker
         ports:
         - containerPort: 8081
@@ -805,12 +806,20 @@ spec:
             path: /actuator/health/readiness
             port: 8081
           initialDelaySeconds: 30
+          timeoutSeconds: 3
         resources:
           limits:
             memory: 512Mi
           requests:
             cpu: 50m
             memory: 192Mi
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8081
+          periodSeconds: 10
+          timeoutSeconds: 3
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -852,12 +861,13 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:d01385fea84f75569ae76db4e6bf390d19d1233b
+        image: ghcr.io/diogoc0307/escala-api:392665a5b6c188696669e83f1b3a8a81b730a053
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 8080
           initialDelaySeconds: 60
+          timeoutSeconds: 3
         name: escala-api
         ports:
         - containerPort: 8080
@@ -866,12 +876,20 @@ spec:
             path: /actuator/health/readiness
             port: 8080
           initialDelaySeconds: 30
+          timeoutSeconds: 3
         resources:
           limits:
             memory: 448Mi
           requests:
             cpu: 50m
             memory: 192Mi
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 3
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -978,7 +996,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:d01385fea84f75569ae76db4e6bf390d19d1233b
+      - image: ghcr.io/diogoc0307/escala-web:392665a5b6c188696669e83f1b3a8a81b730a053
         name: web
         ports:
         - containerPort: 80
