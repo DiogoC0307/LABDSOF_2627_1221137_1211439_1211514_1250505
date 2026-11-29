@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../auth/auth.service';
-import { signInAs, testProviders } from '../testing/test-support';
+import { http, isDraftRequest, signInAs, testProviders } from '../testing/test-support';
 import { ScheduleDraftService } from './schedule-draft.service';
 import { DraftShift, emptyAssigned } from './schedule-model';
+import { SlotRole } from './piquete';
+import { PublishedShift } from './schedule-publication';
 
 const MONDAY = '2026-11-30';
 const CREW = { CREW_CHIEF: 1, DRIVER: 0, CREW_MEMBER: 2 };
@@ -132,5 +134,193 @@ describe('ScheduleDraftService', () => {
 
     expect(drafts.changes(MONDAY)).toBe(1);
     expect(drafts.changes('2026-12-07')).toBe(0);
+  });
+});
+
+/**
+ * The draft saved on the server as the supervisor edits it
+ */
+describe('ScheduleDraftService on the server', () => {
+  let drafts: ScheduleDraftService;
+  const URL = '/api/v1/schedule-drafts/2026-W49';
+
+  // A saved shift as it was published on the server
+  function savedShift(
+    key: string,
+    id: string | null,
+    assigned: { role: SlotRole; memberId: string }[] = [],
+  ): PublishedShift {
+    return {
+      key,
+      id,
+      dutyDate: '2026-12-01',
+      period: 'DAY',
+      startsAt: '2026-12-01T08:00:00Z',
+      endsAt: '2026-12-01T20:00:00Z',
+      crew: [
+        { role: 'CREW_CHIEF', count: 1 },
+        { role: 'DRIVER', count: 1 },
+        { role: 'CREW_MEMBER', count: 3 },
+      ],
+      assigned,
+    };
+  }
+
+  function saved(...shifts: PublishedShift[]) {
+    return { week: '2026-W49', shifts, updatedAt: '2026-11-25T09:00:00Z' };
+  }
+
+  function open() {
+    return http().match(isDraftRequest);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
+    signInAs('SUPERVISOR');
+    TestBed.configureTestingModule({ providers: testProviders });
+    drafts = TestBed.inject(ScheduleDraftService);
+  });
+
+  afterEach(() => {
+    http().verify();
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  it('TC-SCRUM-65-25 brings back the saved week over the published one, counting what changed', () => {
+    drafts.load(
+      MONDAY,
+      [published('a'), published('b')],
+      saved(
+        savedShift('a', 'a', [{ role: 'CREW_CHIEF', memberId: 'm-ana' }]),
+        savedShift('new-1', null),
+      ),
+    );
+
+    const shifts = drafts.shifts(MONDAY);
+    expect(shifts.map((shift) => [shift.id, shift.change])).toEqual([
+      ['a', 'edited'],
+      ['new-1', 'new'],
+    ]);
+    expect(shifts[0].assigned.CREW_CHIEF).toEqual(['m-ana']);
+    expect(shifts[1]).toMatchObject({
+      start: 8 * 60,
+      end: 20 * 60,
+      crew: { CREW_CHIEF: 1, DRIVER: 1, CREW_MEMBER: 3 },
+    });
+    expect(drafts.week(MONDAY)?.deleted).toEqual(['b']);
+    expect(drafts.changes(MONDAY)).toBe(3);
+
+    // A new shift never takes the id of one already in the saved week
+    expect(drafts.add(MONDAY, '2026-12-02', 8 * 60, 20 * 60, CREW).id).not.toBe('new-1');
+    open().forEach((request) => request.flush({}));
+  });
+
+  it('leaves out a saved shift that is no longer published; one equal to the published shift is no change', () => {
+    drafts.load(MONDAY, [published('a')], saved(savedShift('a', 'a'), savedShift('gone', 'gone')));
+
+    expect(drafts.shifts(MONDAY).map((shift) => [shift.id, shift.change])).toEqual([
+      ['a', 'published'],
+    ]);
+    expect(drafts.changes(MONDAY)).toBe(0);
+  });
+
+  it('saves each edit, one request at a time and always the week as it now is', () => {
+    drafts.load(MONDAY, [published('a')], null);
+    drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-ana');
+    drafts.assign(MONDAY, 'a', 'DRIVER', 'm-rui');
+    drafts.assign(MONDAY, 'a', 'CREW_MEMBER', 'm-joao');
+
+    const first = open();
+    expect(first.length).toBe(1);
+    expect(first[0].request.method).toBe('PUT');
+    expect(first[0].request.url).toBe(URL);
+    expect(first[0].request.body.shifts[0].assigned).toEqual([
+      { role: 'CREW_CHIEF', memberId: 'm-ana' },
+    ]);
+    first[0].flush({});
+
+    const second = open();
+    expect(second.length).toBe(1);
+    expect(second[0].request.body.shifts[0].assigned).toEqual([
+      { role: 'CREW_CHIEF', memberId: 'm-ana' },
+      { role: 'DRIVER', memberId: 'm-rui' },
+      { role: 'CREW_MEMBER', memberId: 'm-joao' },
+    ]);
+    second[0].flush({});
+    expect(open().length).toBe(0);
+  });
+
+  it('TC-SCRUM-170-01 discards the draft on the server with "Discard changes", and when nothing is changed any more', () => {
+    drafts.load(MONDAY, [published('a')], null);
+    drafts.remove(MONDAY, 'a');
+    open()[0].flush({});
+    drafts.discard(MONDAY);
+    const discard = open();
+    expect(discard.map((request) => request.request.method)).toEqual(['DELETE']);
+    expect(discard[0].request.url).toBe(URL);
+    discard[0].flush(null, { status: 204, statusText: 'No Content' });
+
+    // A new shift deleted again is no change: the draft goes too
+    const added = drafts.add(MONDAY, '2026-12-02', 8 * 60, 20 * 60, CREW);
+    open()[0].flush({});
+    drafts.remove(MONDAY, added.id);
+    const gone = open();
+    expect(gone.map((request) => request.request.method)).toEqual(['DELETE']);
+    gone[0].flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('never saves a week loaded without its saved draft (offline, or a member), so it never overwrites it', () => {
+    drafts.load(MONDAY, [published('a')]);
+    drafts.remove(MONDAY, 'a');
+    expect(open().length).toBe(0);
+  });
+
+  it('says so when a change could not be saved, until one is', () => {
+    drafts.load(MONDAY, [published('a')], null);
+    drafts.remove(MONDAY, 'a');
+    open()[0].flush('', { status: 503, statusText: 'Service Unavailable' });
+    expect(drafts.saveFailed()).toBe(true);
+    expect(drafts.changes(MONDAY)).toBe(1);
+
+    drafts.add(MONDAY, '2026-12-02', 8 * 60, 20 * 60, CREW);
+    open()[0].flush({});
+    expect(drafts.saveFailed()).toBe(false);
+  });
+
+  it('once published, removes the draft on the server after the save still on its way', () => {
+    drafts.load(MONDAY, [published('a')], null);
+    drafts.remove(MONDAY, 'a');
+    let done = false;
+    drafts.published(MONDAY).subscribe(() => (done = true));
+
+    const save = open();
+    expect(save.map((request) => request.request.method)).toEqual(['PUT']);
+    save[0].flush({});
+    expect(done).toBe(false);
+
+    const discard = open();
+    expect(discard.map((request) => request.request.method)).toEqual(['DELETE']);
+    discard[0].flush(null, { status: 204, statusText: 'No Content' });
+    expect(done).toBe(true);
+  });
+
+  it('keeps the edits when the published week is read again, with its slots as they now are', () => {
+    drafts.load(MONDAY, [published('a'), published('b')], null);
+    drafts.setNeeded(MONDAY, 'a', 'DRIVER', 2);
+    open()[0].flush({});
+
+    const confirmed: DraftShift = {
+      ...published('a'),
+      slots: [{ id: 's1', role: 'DRIVER', status: 'FILLED', presenceStatus: 'COMING' }],
+    };
+    drafts.refresh(MONDAY, [confirmed, published('b')]);
+
+    const a = drafts.shifts(MONDAY).find((shift) => shift.id === 'a')!;
+    expect(a.crew.DRIVER).toBe(2);
+    expect(a.slots[0].presenceStatus).toBe('COMING');
+    expect(drafts.changes(MONDAY)).toBe(1);
+    expect(open().length).toBe(0);
   });
 });

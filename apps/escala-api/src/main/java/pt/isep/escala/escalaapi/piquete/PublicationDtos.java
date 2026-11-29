@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -47,4 +48,9 @@ record PublicationConflict(
 		INELIGIBLE,
 		NOT_CHECKED
 	}
+}
+
+
+// Weekly schedule draft, as it was last saved
+record ScheduleDraftResponse(String week, List<PublishedShift> shifts, Instant updatedAt) {
 }
