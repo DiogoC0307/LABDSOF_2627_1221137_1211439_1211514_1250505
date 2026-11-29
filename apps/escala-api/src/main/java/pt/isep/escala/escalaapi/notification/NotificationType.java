@@ -11,5 +11,9 @@ public enum NotificationType {
 	/** To a member the eligibility rules accept: can they cover the slot? (SCRUM-72 AC1) */
 	COVER_REQUESTED,
 	/** To the supervisor: nobody is free and qualified, or nobody accepted in time (SCRUM-72 AC3, AC4). */
-	COVER_ESCALATED
+	COVER_ESCALATED,
+	/** To the colleague: both shifts of a swap the member asked for (SCRUM-68 AC1). */
+	SWAP_REQUESTED,
+	/** To the member who asked: the colleague declined (SCRUM-68 AC2). */
+	SWAP_DECLINED
 }

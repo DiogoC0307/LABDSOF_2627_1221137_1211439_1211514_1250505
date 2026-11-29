@@ -1251,6 +1251,49 @@ describe('WeekSchedule', () => {
       click(fixture, '[data-shift-id="p-other"]');
       expect(panel(fixture)?.querySelector('button.confirm-coming')).toBeNull();
       expect(panel(fixture)?.querySelector('button.confirm-cannot-come')).toBeNull();
+      expect(panel(fixture)?.querySelector('button.ask-swap')).toBeNull();
+    });
+
+    it('TC-SCRUM-68 asks a colleague to swap the member\'s own published shift', async () => {
+      const fixture = render('MEMBER');
+      flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
+
+      click(fixture, '[data-shift-id="p-confirm"]');
+      const ask = panel(fixture)?.querySelector<HTMLButtonElement>('button.ask-swap');
+      expect(ask?.textContent).toContain('Ask to swap');
+      ask!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const options = http().expectOne(
+        (req) => req.method === 'GET' && req.url === '/api/v1/swaps/options',
+      );
+      expect(options.request.params.get('slotId')).toBe('slot-1');
+      options.flush([
+        {
+          slotId: 'slot-2',
+          memberId: 'm-2',
+          memberName: 'Synthetic Colleague',
+          role: 'CREW_MEMBER',
+          startsAt: '2026-12-01T08:00:00Z',
+          endsAt: '2026-12-01T20:00:00Z',
+        },
+      ]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const dialog = document.querySelector<HTMLElement>('mat-dialog-container');
+      expect(dialog?.textContent).toContain('Ask Synthetic Colleague');
+      dialog?.querySelector<HTMLButtonElement>('button.ask-colleague')?.click();
+      const asked = http().expectOne({ method: 'POST', url: '/api/v1/swaps' });
+      expect(asked.request.body).toEqual({ requesterSlotId: 'slot-1', colleagueSlotId: 'slot-2' });
+      asked.flush({ id: 'swap-1', status: 'PENDING' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.querySelector('mat-dialog-container')?.textContent).toContain(
+        "They'll see both shifts",
+      );
+      press(fixture, 'Close');
     });
   });
 

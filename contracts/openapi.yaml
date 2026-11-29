@@ -1279,16 +1279,173 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /swaps:
-    post:
+  /api/v1/swaps:
+    get:
       tags: [swaps]
-      summary: Request a swap with a named colleague
-      operationId: requestSwap
+      summary: The signed-in member's swap requests, newest first (SCRUM-68)
+      description: >
+        Requests they asked for and requests a colleague asked of them. Any signed-in role, only those. Accepting a
+        swap and changing the schedules is not this API (SCRUM-69).
+      operationId: listSwaps
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
       responses:
-        "201":
-          description: Created
+        "200":
+          description: The requests (an empty array when there are none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Swap"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [swaps]
+      summary: Ask a colleague to swap two published shifts (SCRUM-68)
+      description: >
+        The caller holds requesterSlotId and the colleague holds colleagueSlotId, both confirmed on a published week.
+        The colleague must have the function of the caller's shift, and the caller the function of the colleague's
+        shift. The colleague is notified with both shifts (SWAP_REQUESTED). The schedules do not change. A shift that
+        starts in less than the corps notice (escala.swap.minimum-notice, 2 hours by default) is refused: the member
+        uses "I can't come".
+      operationId: requestSwap
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwapAsk"
+      responses:
+        "201":
+          description: Asked. The colleague has a notification with both shifts. Nothing on the schedule changed.
+          headers:
+            Location:
+              description: The new request
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swap"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No confirmed assignment on that slot for the caller, or the colleague's slot is not published
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/SwapRefusal"
+  /api/v1/swaps/options:
+    get:
+      tags: [swaps]
+      summary: Colleague shifts the caller may ask to swap with one of their own (SCRUM-68)
+      description: >
+        Only shifts whose holder has the function of the caller's shift, and whose function the caller has. A shift
+        inside the corps notice answers 409 with the "I can't come" sentence.
+      operationId: listSwapOptions
+      parameters:
+        - name: slotId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: The shifts, soonest first (an empty array when nobody with the function has one)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SwapOption"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The caller does not hold a confirmed assignment on that slot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/SwapRefusal"
+  /api/v1/swaps/{id}:
+    get:
+      tags: [swaps]
+      summary: One swap request, for either member on it (SCRUM-68)
+      description: >
+        The member who asked opens it to see Declined and ask someone else. Anyone else answers 404.
+      operationId: getSwap
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swap"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such request for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/swaps/{id}/decline:
+    post:
+      tags: [swaps]
+      summary: The colleague declines the swap (SCRUM-68 AC2)
+      description: >
+        Only the colleague. The member who asked is notified (SWAP_DECLINED) and, when they open the request, sees
+        Declined and can ask someone else. The schedules do not change.
+      operationId: declineSwap
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: Declined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swap"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such request for this colleague
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/SwapRefusal"
   /swaps/{id}/accept:
     post:
       tags: [swaps]
@@ -1468,6 +1625,33 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    SwapRefusal:
+      description: >
+        A swap the API will not ask for (SCRUM-68). Spring Boot's error fields, message (the sentence the app shows)
+        and errors with a code: too_soon (the shift starts in less than the corps notice; use "I can't come"),
+        wrong_function (one of them does not have the function of the shift they would take), already_asked,
+        not_a_colleague, or already_closed.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ErrorResponse"
+              - type: object
+                required: [message, errors]
+                properties:
+                  message:
+                    type: string
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      required: [field, code]
+                      properties:
+                        field:
+                          type: string
+                        code:
+                          type: string
+                          enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed]
   parameters:
     TraceId:
       name: X-Trace-Id
@@ -1772,11 +1956,13 @@ components:
       type: object
       required: [id, type, week, createdAt, read]
       description: >
-        About the member's own shifts, or a cover request; the PWA writes the text. shiftId and the times are null on
-        WEEKLY_SCHEDULE_PUBLISHED; previousStartsAt and previousEndsAt are set only on SHIFT_TIMES_CHANGED, shiftCount only on
-        WEEKLY_SCHEDULE_PUBLISHED. coverRequestId and role are set only on the cover notifications (SCRUM-72), where shiftId
-        and the times are the shift of the open slot: SLOT_OPENED and COVER_ESCALATED go to the supervisor, COVER_REQUESTED
-        to a member the eligibility rules accept. reason is set only on SLOT_OPENED and COVER_ESCALATED.
+        About the member's own shifts, a cover request, or a swap; the PWA writes the text. shiftId and the times are
+        null on WEEKLY_SCHEDULE_PUBLISHED; previousStartsAt and previousEndsAt are set on SHIFT_TIMES_CHANGED and on the
+        swap notifications, shiftCount only on WEEKLY_SCHEDULE_PUBLISHED. coverRequestId and role are set on the cover
+        notifications (SCRUM-72), where shiftId and the times are the shift of the open slot. On SWAP_REQUESTED and
+        SWAP_DECLINED (SCRUM-68), startsAt is the shift of the member who asked, previousStartsAt is the colleague's
+        shift, role and counterpartRole are those functions, and swapRequestId is the request. reason is set only on
+        SLOT_OPENED and COVER_ESCALATED.
       properties:
         id:
           type: string
@@ -1784,7 +1970,7 @@ components:
         type:
           type: string
           enum: [WEEKLY_SCHEDULE_PUBLISHED, ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED,
-            SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED]
+            SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, SWAP_REQUESTED, SWAP_DECLINED]
         week:
           type: string
           example: "2026-W49"
@@ -1828,11 +2014,99 @@ components:
             Why. On SLOT_OPENED, why the slot opened: CANNOT_COME when the member said they can't come, NO_ANSWER when
             they did not confirm in time (SCRUM-71). On COVER_ESCALATED, why nobody covers it: NO_CANDIDATES when nobody
             is free and qualified (SCRUM-72 AC3), NO_ACCEPTANCE when nobody accepted in time (SCRUM-72 AC4)
+        swapRequestId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The swap this notification is about (SCRUM-68); null on every other type
+        counterpartRole:
+          type: string
+          enum: [CREW_CHIEF, DRIVER, CREW_MEMBER]
+          nullable: true
+          description: The function of the colleague's shift on a swap notification (SCRUM-68)
         createdAt:
           type: string
           format: date-time
         read:
           type: boolean
+    SwapAsk:
+      type: object
+      required: [requesterSlotId, colleagueSlotId]
+      properties:
+        requesterSlotId:
+          type: string
+          format: uuid
+          description: The published slot the caller holds
+        colleagueSlotId:
+          type: string
+          format: uuid
+          description: The published slot the colleague holds
+    Swap:
+      type: object
+      required: [id, status, requesterId, colleagueId, requesterName, colleagueName, requesterRole, requesterStartsAt,
+        requesterEndsAt, colleagueRole, colleagueStartsAt, colleagueEndsAt, requesterSlotId, colleagueSlotId, week]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, DECLINED]
+        requesterId:
+          type: string
+          format: uuid
+        colleagueId:
+          type: string
+          format: uuid
+        requesterName:
+          type: string
+        colleagueName:
+          type: string
+        requesterRole:
+          $ref: "#/components/schemas/SlotRole"
+        requesterStartsAt:
+          type: string
+          format: date-time
+        requesterEndsAt:
+          type: string
+          format: date-time
+        colleagueRole:
+          $ref: "#/components/schemas/SlotRole"
+        colleagueStartsAt:
+          type: string
+          format: date-time
+        colleagueEndsAt:
+          type: string
+          format: date-time
+        requesterSlotId:
+          type: string
+          format: uuid
+        colleagueSlotId:
+          type: string
+          format: uuid
+        week:
+          type: string
+          example: "2026-W49"
+    SwapOption:
+      type: object
+      required: [slotId, memberId, memberName, role, startsAt, endsAt]
+      properties:
+        slotId:
+          type: string
+          format: uuid
+        memberId:
+          type: string
+          format: uuid
+        memberName:
+          type: string
+        role:
+          $ref: "#/components/schemas/SlotRole"
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
     CandidateCheckRequest:
       type: object
       required: [startsAt, endsAt, role]

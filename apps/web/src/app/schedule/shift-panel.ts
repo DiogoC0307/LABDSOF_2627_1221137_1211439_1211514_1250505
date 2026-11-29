@@ -15,13 +15,16 @@ import {
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { finalize } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
-import { longDay } from './iso-week';
+import { longDay, todayInLisbon } from './iso-week';
 import { PresenceStatus, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import { ScheduleDirectory } from './schedule-directory';
 import { ScheduleDraftService } from './schedule-draft.service';
+import { scheduleDialogConfig } from './schedule-dialogs';
+import { SwapDialog } from './swap-dialog';
 import { DraftShift } from './schedule-model';
 import {
   Candidate,
@@ -56,6 +59,7 @@ export interface AssignedPersonView {
   slotId?: string;
   presenceStatus?: PresenceStatus | null;
   canConfirm: boolean;
+  canAskSwap: boolean;
 }
 
 interface RoleSection {
@@ -83,6 +87,7 @@ interface RoleSection {
 })
 export class ShiftPanel {
   private readonly http = inject(HttpClient);
+  private readonly dialog = inject(MatDialog);
   protected readonly auth = inject(AuthService);
   private readonly draft = inject(ScheduleDraftService);
   private readonly directory = inject(ScheduleDirectory);
@@ -190,12 +195,18 @@ export class ShiftPanel {
         const matchingSlot = shift.slots.find((slot) => slot.role === role && slot.memberId === id);
         const key = matchingSlot?.id ?? `${shift.id}-${role}-${index}`;
         const presenceStatus = overrides[key] ?? matchingSlot?.presenceStatus ?? null;
+        const canConfirm = Boolean(matchingSlot?.id) && (isSupervisor || id === currentMemberId);
         return {
           id,
           name: this.directory.name(id),
           slotId: matchingSlot?.id,
           presenceStatus,
-          canConfirm: Boolean(matchingSlot?.id) && (isSupervisor || id === currentMemberId),
+          canConfirm,
+          canAskSwap:
+            id === currentMemberId &&
+            !this.editable() &&
+            Boolean(matchingSlot?.id) &&
+            shift.dutyDate >= todayInLisbon(),
         };
       });
       const state = roleState(required, people.length);
@@ -255,6 +266,13 @@ export class ShiftPanel {
         afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
       });
     });
+  }
+
+  protected askSwap(person: AssignedPersonView): void {
+    if (!person.slotId) {
+      return;
+    }
+    this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: person.slotId }, 'dialog'));
   }
 
   protected confirmPresence(person: AssignedPersonView, decision: PresenceDecision): void {

@@ -1,0 +1,45 @@
+package pt.isep.escala.escalaapi.piquete;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/**
+ * A swap the API will not ask for (SCRUM-68): Spring Boot's JSON error fields, plus {@code message} (the sentence the
+ * app shows) and {@code errors: [{field, code}]}. The message is one of the fixed sentences, never a value from the
+ * request.
+ */
+@RestControllerAdvice(assignableTypes = SwapController.class)
+class SwapRefusals {
+
+	static final class SwapRefusal extends RuntimeException {
+
+		private final String field;
+		private final String code;
+
+		SwapRefusal(String field, String code, String message) {
+			super(message);
+			this.field = field;
+			this.code = code;
+		}
+	}
+
+	@ExceptionHandler(SwapRefusal.class)
+	ResponseEntity<Map<String, Object>> refused(SwapRefusal refusal, HttpServletRequest request) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("timestamp", Instant.now().toString());
+		body.put("status", HttpStatus.CONFLICT.value());
+		body.put("error", HttpStatus.CONFLICT.getReasonPhrase());
+		body.put("path", request.getRequestURI());
+		body.put("message", refusal.getMessage());
+		body.put("errors", List.of(Map.of("field", refusal.field, "code", refusal.code)));
+		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
+	}
+}

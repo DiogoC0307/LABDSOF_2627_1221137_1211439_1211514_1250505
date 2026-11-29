@@ -19,6 +19,8 @@ record NotificationResponse(
 		UUID coverRequestId,
 		String role,
 		String reason,
+		UUID swapRequestId,
+		String counterpartRole,
 		Instant createdAt,
 		boolean read) {
 }

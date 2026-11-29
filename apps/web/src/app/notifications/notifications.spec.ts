@@ -93,6 +93,40 @@ describe('Notifications', () => {
       });
     });
 
+    it('TC-SCRUM-68-01 names both shifts when a colleague is asked to swap', () => {
+      expect(
+        notificationCopy(
+          notification({
+            type: 'SWAP_REQUESTED',
+            role: 'DRIVER',
+            counterpartRole: 'DRIVER',
+            swapRequestId: 'swap-1',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+            previousStartsAt: '2026-12-01T08:00:00Z',
+            previousEndsAt: '2026-12-01T20:00:00Z',
+          }),
+        ),
+      ).toEqual({
+        title: 'Can you swap shifts?',
+        detail:
+          'Yours: Driver, Tue 1 Dec, 08:00 – 20:00. Theirs: Driver, Sat 5 Dec, 20:00 – 08:00 (next day).',
+      });
+      expect(
+        notificationCopy(
+          notification({
+            type: 'SWAP_DECLINED',
+            role: 'DRIVER',
+            counterpartRole: 'DRIVER',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+            previousStartsAt: '2026-12-01T08:00:00Z',
+            previousEndsAt: '2026-12-01T20:00:00Z',
+          }),
+        ).title,
+      ).toBe('Swap declined');
+    });
+
     it('finds the Monday of an ISO week, across years', () => {
       expect(mondayOfIsoWeek('2026-W49')).toBe('2026-11-30');
       expect(mondayOfIsoWeek('2026-W53')).toBe('2026-12-28');
