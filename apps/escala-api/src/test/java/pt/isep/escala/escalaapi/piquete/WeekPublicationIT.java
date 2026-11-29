@@ -525,4 +525,34 @@ class WeekPublicationIT {
 						.header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor()))
 				.andExpect(status().isNotFound());
 	}
+
+	@Test
+	@DisplayName("TC-SCRUM-73-06 a member asked to cover a slot who is then published on another shift at the same time is no longer asked (ON_DUTY)")
+	void aPublishedShiftWithdrawsACoverOfferAtTheSameTime() throws Exception {
+		Week week = nextWeek();
+		UUID holder = member("Rui Turno");
+		UUID asked = member("Tania Convidada");
+		publishedAfterChecks(week(week,
+				shift("w", null, week.wednesday(), "08:00", "20:00", crew(0, 1, 0), "DRIVER:" + holder)));
+		UUID wednesday = onlyShiftId(week, week.wednesday());
+		UUID slot = jdbc.queryForObject("SELECT id FROM slot WHERE piquete_id = ?", UUID.class, wednesday);
+		// Tania was asked to cover Wednesday's driver (as SCRUM-72 does when the holder can't come)
+		UUID cover = UUID.randomUUID();
+		UUID offer = UUID.randomUUID();
+		jdbc.update("INSERT INTO cover_request (id, slot_id, piquete_id, role, starts_at, ends_at, vacated_member_id, "
+				+ "reason, status, opened_at) VALUES (?, ?, ?, 'DRIVER', ?, ?, ?, 'CANNOT_COME', 'OPEN', now())", cover,
+				slot, wednesday, java.sql.Timestamp.from(instant(week.wednesday(), "08:00")),
+				java.sql.Timestamp.from(instant(week.wednesday(), "20:00")), holder);
+		jdbc.update("INSERT INTO cover_offer (id, cover_request_id, member_id, status, evaluation_state, result, "
+				+ "created_at, evaluated_at, offered_at) VALUES (?, ?, ?, 'OFFERED', 'EVALUATED', 'ELIGIBLE', now(), now(), now())",
+				offer, cover, asked);
+
+		// The week is published again with Tania on another shift that day, from 10:00 to 14:00
+		publishedAfterChecks(week(week,
+				shift("w", wednesday, week.wednesday(), "08:00", "20:00", crew(0, 1, 0), "DRIVER:" + holder),
+				shift("w2", null, week.wednesday(), "10:00", "14:00", crew(0, 1, 0), "DRIVER:" + asked)));
+
+		assertThat(jdbc.queryForMap("SELECT status, withdrawn_reason FROM cover_offer WHERE id = ?", offer))
+				.containsEntry("status", "NOT_OFFERED").containsEntry("withdrawn_reason", "ON_DUTY");
+	}
 }

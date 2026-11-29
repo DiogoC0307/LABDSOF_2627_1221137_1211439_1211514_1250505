@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.escala.escalaapi.piquete.IsoWeek;
@@ -36,10 +37,12 @@ class UnavailabilityService {
 
 	private final UnavailabilityRepository periods;
 	private final Clock clock;
+	private final ApplicationEventPublisher events;
 
-	UnavailabilityService(UnavailabilityRepository periods, Clock clock) {
+	UnavailabilityService(UnavailabilityRepository periods, Clock clock, ApplicationEventPublisher events) {
 		this.periods = periods;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	@Transactional
@@ -49,6 +52,7 @@ class UnavailabilityService {
 		Unavailability period = periods.save(new Unavailability(
 				memberId, request.startsAt().toInstant(), request.endsAt().toInstant(), now));
 		log.info("unavailability declared id={} memberId={}", period.getId(), memberId);
+		events.publishEvent(new UnavailabilityDeclared(memberId, period.getStartsAt(), period.getEndsAt()));
 		return view(period);
 	}
 
@@ -62,6 +66,7 @@ class UnavailabilityService {
 		for (Interval interval : intervals) {
 			saved.add(view(periods.save(new Unavailability(
 					memberId, interval.start(), interval.end(), Unavailability.SOURCE_FREE_TEXT, now))));
+			events.publishEvent(new UnavailabilityDeclared(memberId, interval.start(), interval.end()));
 		}
 		log.info("unavailability declared from text memberId={} periods={}", memberId, saved.size());
 		return saved;
