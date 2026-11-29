@@ -108,7 +108,8 @@ class SwapRequestServiceTest {
 	@DisplayName("the other shift must be a colleague who has the function, and not asked twice")
 	void functionAndDuplicate() {
 		holdBoth();
-		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(person(ME, ServiceFunction.DRIVER)));
+		Member me = person(ME, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
 		when(assignments.findBySlotIdAndStatus(theirs.getSlotId(), Assignment.Status.CONFIRMED))
 				.thenReturn(List.of(theirs));
 
@@ -127,7 +128,8 @@ class SwapRequestServiceTest {
 				.isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be asked: you both need the function of the shift you would take.");
 
-		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(person(COLLEAGUE, ServiceFunction.DRIVER)));
+		Member driver = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(driver));
 		when(requests.existsByRequesterAssignmentIdAndColleagueAssignmentIdAndStatus(mine.getId(), theirs.getId(),
 				SwapRequest.Status.PENDING)).thenReturn(true);
 		assertThatThrownBy(() -> service.ask(ME, ask())).isInstanceOf(SwapRefusal.class)
