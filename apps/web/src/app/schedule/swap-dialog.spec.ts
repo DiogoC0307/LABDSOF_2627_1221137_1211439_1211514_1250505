@@ -10,8 +10,13 @@ const ME = '00000000-0000-4000-8000-000000000001';
 /** The swap dialog (SCRUM-68): who can be asked, a refusal, and a decline. Accepting is not here (SCRUM-69). */
 describe('SwapDialog', () => {
   afterEach(() => {
+    http()
+      .match((req) => req.method === 'GET' || req.method === 'POST')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush([]));
     http().verify();
     localStorage.clear();
+    TestBed.resetTestingModule();
   });
 
   it('turns a refusal code into the sentence the member reads', () => {
