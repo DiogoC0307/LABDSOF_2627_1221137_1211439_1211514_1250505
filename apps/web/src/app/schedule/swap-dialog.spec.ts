@@ -9,14 +9,19 @@ const ME = '00000000-0000-4000-8000-000000000001';
 
 /** The swap dialog (SCRUM-68): who can be asked, a refusal, and a decline. Accepting is not here (SCRUM-69). */
 describe('SwapDialog', () => {
+  let configured = false;
+
   afterEach(() => {
-    http()
-      .match((req) => req.method === 'GET' || req.method === 'POST')
-      .filter((request) => !request.cancelled)
-      .forEach((request) => request.flush([]));
-    http().verify();
+    if (configured) {
+      http()
+        .match((req) => req.method === 'GET' || req.method === 'POST')
+        .filter((request) => !request.cancelled)
+        .forEach((request) => request.flush([]));
+      http().verify();
+      TestBed.resetTestingModule();
+      configured = false;
+    }
     localStorage.clear();
-    TestBed.resetTestingModule();
   });
 
   it('turns a refusal code into the sentence the member reads', () => {
@@ -87,7 +92,12 @@ describe('SwapDialog', () => {
     expect(waiting.nativeElement.querySelector('button.decline-swap')).toBeNull();
 
     const colleague = await open({ kind: 'request', requestId: 'swap-2' });
-    http().expectOne('/api/v1/swaps/swap-2').flush({ ...swap('PENDING'), requesterId: 'other', colleagueId: ME });
+    http().expectOne('/api/v1/swaps/swap-2').flush({
+      ...swap('PENDING'),
+      id: 'swap-2',
+      requesterId: 'other',
+      colleagueId: ME,
+    });
     colleague.detectChanges();
     colleague.nativeElement.querySelector('button.decline-swap').click();
     http()
@@ -139,6 +149,7 @@ describe('SwapDialog', () => {
         { provide: MatDialogRef, useValue: { close: () => undefined } },
       ],
     }).compileComponents();
+    configured = true;
     const fixture = TestBed.createComponent(SwapDialog);
     fixture.detectChanges();
     return fixture;
