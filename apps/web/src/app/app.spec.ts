@@ -4,13 +4,14 @@ import { App } from './app';
 import {
   SESSION_KEY,
   flushNotificationRequests,
+  flushRosterRisk,
   flushWeekRequests,
-  weekRequest,
   http,
   pending,
   signInAs,
   testProviders,
   users,
+  weekRequest,
 } from './testing/test-support';
 
 /** The shell: sign-in, the navbar by role, the router with its role guards, sign-out and the install prompt. */
@@ -67,6 +68,7 @@ describe('App', () => {
     const list = weekRequest();
     expect(list.request.headers.get('Authorization')).toBe('Bearer mock.supervisor-token');
     list.flush([]);
+    flushRosterRisk();
     fixture.detectChanges();
     expect(page.querySelector('.week-grid')).not.toBeNull();
 
@@ -84,11 +86,15 @@ describe('App', () => {
     const list = weekRequest();
     expect(list.request.headers.get('Authorization')).toBe('Bearer mock.SUPERVISOR');
     list.flush([]);
+    flushRosterRisk();
   });
 
   it('goes back to the sign-in screen when the API answers 401', async () => {
     const fixture = await start();
     weekRequest().flush('', { status: 401, statusText: 'Unauthorized' });
+    http().match('/api/v1/risk/today').forEach((request) =>
+      request.flush('', { status: 401, statusText: 'Unauthorized' }),
+    );
     fixture.detectChanges();
     http().expectOne('/api/v1/auth/mock-users').flush(users);
     fixture.detectChanges();
@@ -99,6 +105,7 @@ describe('App', () => {
   it('sign out clears the session and the last loaded roster', async () => {
     const fixture = await start();
     weekRequest().flush([pending]);
+    flushRosterRisk();
     fixture.detectChanges();
     expect(localStorage.getItem('escala.lastPiquetes')).not.toBeNull();
 
@@ -116,6 +123,7 @@ describe('App', () => {
     signInAs(role);
     const fixture = await start();
     weekRequest().flush([]);
+    flushRosterRisk();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('nav[aria-label="Main"] a[href="/members"]')).not.toBeNull();
   });
@@ -134,6 +142,7 @@ describe('App', () => {
   it('TC-SCRUM-46-02 offers install when the browser fires beforeinstallprompt', async () => {
     const fixture = await start();
     weekRequest().flush([]);
+    flushRosterRisk();
 
     const prompt = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
       prompt: async () => undefined,
