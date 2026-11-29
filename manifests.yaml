@@ -7,7 +7,9 @@ metadata:
 ---
 apiVersion: v1
 data:
+  AI_ENABLED: "false"
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
+  LOGGING_LEVEL_PT_ISEP_ESCALA: INFO
   LOGGING_LEVEL_ROOT: WARN
   LOGGING_PATTERN_LEVEL: '%5p [%X{trace_id:-},%X{span_id:-}]'
   OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo.observability.svc.cluster.local:4318
@@ -27,7 +29,9 @@ metadata:
 ---
 apiVersion: v1
 data:
+  AI_ENABLED: "false"
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
+  LOGGING_LEVEL_PT_ISEP_ESCALA: INFO
   LOGGING_LEVEL_ROOT: WARN
   LOGGING_PATTERN_LEVEL: '%5p [%X{trace_id:-},%X{span_id:-}]'
   OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo.observability.svc.cluster.local:4318
@@ -604,6 +608,11 @@ data:
 
     rabbitmqctl import_definitions /etc/rabbitmq/definitions.json
     echo "rabbitmq topology imported"
+
+    # Shovel plugin: an operator replays a dead-letter queue by moving its messages back to the queue (SCRUM-95,
+    # docs/operations/deployment-and-operations.md). Enabled at run time, so the image and its entrypoint are unchanged.
+    rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management >/dev/null
+    echo "rabbitmq shovel plugin enabled"
 kind: ConfigMap
 metadata:
   name: rabbitmq-config
@@ -618,11 +627,17 @@ data:
 
       # browser calls /api/... -> escala-api, so no CORS is needed. The /api prefix is kept (the controllers are
       # mapped under /api/v1, as in Docker Compose); only the Actuator is served by the service at /actuator.
-      location /api/actuator/ {
-        proxy_pass http://escala-api:8080/actuator/;
+      # Only the health endpoints are forwarded (SCRUM-97): /actuator/prometheus and every other Actuator endpoint
+      # are for Prometheus inside the cluster, never for the ingress, so anything else under /api/actuator/ is a 404.
+      location /api/actuator/health {
+        proxy_pass http://escala-api:8080/actuator/health;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+      }
+
+      location /api/actuator/ {
+        return 404;
       }
 
       location /api/ {
@@ -776,10 +791,10 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:0.3.0
+        image: ghcr.io/diogoc0307/elegibilidade-worker:0.4.0
         livenessProbe:
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/liveness
             port: 8081
           initialDelaySeconds: 60
         name: elegibilidade-worker
@@ -787,15 +802,15 @@ spec:
         - containerPort: 8081
         readinessProbe:
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/readiness
             port: 8081
           initialDelaySeconds: 30
         resources:
           limits:
-            memory: 768Mi
+            memory: 512Mi
           requests:
-            cpu: 200m
-            memory: 256Mi
+            cpu: 50m
+            memory: 192Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -837,10 +852,10 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:0.3.0
+        image: ghcr.io/diogoc0307/escala-api:0.4.0
         livenessProbe:
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/liveness
             port: 8080
           initialDelaySeconds: 60
         name: escala-api
@@ -848,15 +863,15 @@ spec:
         - containerPort: 8080
         readinessProbe:
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/readiness
             port: 8080
           initialDelaySeconds: 30
         resources:
           limits:
-            memory: 768Mi
+            memory: 448Mi
           requests:
-            cpu: 200m
-            memory: 256Mi
+            cpu: 50m
+            memory: 192Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -929,10 +944,10 @@ spec:
           timeoutSeconds: 15
         resources:
           limits:
-            memory: 512Mi
-          requests:
-            cpu: 50m
             memory: 256Mi
+          requests:
+            cpu: 25m
+            memory: 128Mi
         volumeMounts:
         - mountPath: /setup/setup.sh
           name: config
@@ -963,16 +978,16 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:0.3.0
+      - image: ghcr.io/diogoc0307/escala-web:0.4.0
         name: web
         ports:
         - containerPort: 80
         resources:
           limits:
-            memory: 96Mi
+            memory: 64Mi
           requests:
-            cpu: 20m
-            memory: 32Mi
+            cpu: 10m
+            memory: 24Mi
         volumeMounts:
         - mountPath: /etc/nginx/conf.d
           name: nginx-conf
@@ -1017,10 +1032,10 @@ spec:
           periodSeconds: 10
         resources:
           limits:
-            memory: 256Mi
+            memory: 192Mi
           requests:
             cpu: 10m
-            memory: 128Mi
+            memory: 96Mi
         volumeMounts:
         - mountPath: /var/lib/postgresql/data
           name: data
@@ -1078,10 +1093,10 @@ spec:
           periodSeconds: 10
         resources:
           limits:
-            memory: 256Mi
+            memory: 192Mi
           requests:
             cpu: 10m
-            memory: 128Mi
+            memory: 96Mi
         volumeMounts:
         - mountPath: /var/lib/postgresql/data
           name: data
@@ -1157,10 +1172,10 @@ spec:
             name: pg-dump
             resources:
               limits:
-                memory: 256Mi
+                memory: 128Mi
               requests:
-                cpu: 25m
-                memory: 64Mi
+                cpu: 10m
+                memory: 32Mi
             volumeMounts:
             - mountPath: /backups
               name: backups
@@ -1227,10 +1242,10 @@ spec:
             name: pg-dump
             resources:
               limits:
-                memory: 256Mi
+                memory: 128Mi
               requests:
-                cpu: 25m
-                memory: 64Mi
+                cpu: 10m
+                memory: 32Mi
             volumeMounts:
             - mountPath: /backups
               name: backups
@@ -1252,7 +1267,7 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 4
+  maxReplicas: 2
   metrics:
   - resource:
       name: cpu
@@ -1275,7 +1290,7 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 4
+  maxReplicas: 2
   metrics:
   - resource:
       name: cpu
@@ -1283,7 +1298,7 @@ spec:
         averageUtilization: 70
         type: Utilization
     type: Resource
-  minReplicas: 2
+  minReplicas: 1
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
@@ -1298,7 +1313,7 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 4
+  maxReplicas: 2
   metrics:
   - resource:
       name: cpu
@@ -1306,7 +1321,7 @@ spec:
         averageUtilization: 70
         type: Utilization
     type: Resource
-  minReplicas: 2
+  minReplicas: 1
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
