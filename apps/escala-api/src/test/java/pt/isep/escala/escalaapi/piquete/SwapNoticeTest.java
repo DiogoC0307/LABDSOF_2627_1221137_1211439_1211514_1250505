@@ -29,4 +29,13 @@ class SwapNoticeTest {
 		assertThat(notice.tooSoon(NOW.plus(Duration.ofMinutes(29)), NOW)).isTrue();
 		assertThat(notice.tooSoonMessage()).isEqualTo("This shift starts in less than 30 minutes. Use \"I can't come\" instead.");
 	}
+
+	@Test
+	@DisplayName("one hour and one minute are named in the singular")
+	void singularUnits() {
+		assertThat(new SwapNotice(Duration.ofHours(1)).tooSoonMessage())
+				.isEqualTo("This shift starts in less than 1 hour. Use \"I can't come\" instead.");
+		assertThat(new SwapNotice(Duration.ofMinutes(1)).tooSoonMessage())
+				.isEqualTo("This shift starts in less than 1 minute. Use \"I can't come\" instead.");
+	}
 }
