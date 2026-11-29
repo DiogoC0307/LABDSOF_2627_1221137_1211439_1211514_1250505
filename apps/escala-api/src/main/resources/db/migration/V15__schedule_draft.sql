@@ -1,7 +1,7 @@
 -- The week a supervisor is building, saved on the server as they edit it (SCRUM-170), so a reload or another device
 -- finds it again. One draft per supervisor and week. plan is the week as POST /api/v1/schedule-publications takes it
 -- (JSON), checked the same way when it is saved. Members never see it: they see the week as last published. The draft
--- is removed when the supervisor discards it or when the week is published.
+-- is removed when the supervisor discards it, and is no longer returned once they publish the week after saving it.
 CREATE TABLE schedule_draft (
     id uuid NOT NULL,
     week character varying(8) NOT NULL,

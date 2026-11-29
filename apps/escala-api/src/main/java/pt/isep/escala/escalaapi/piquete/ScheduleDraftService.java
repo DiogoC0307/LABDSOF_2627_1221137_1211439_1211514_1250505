@@ -2,6 +2,8 @@ package pt.isep.escala.escalaapi.piquete;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.IsoFields;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,21 +30,30 @@ class ScheduleDraftService {
 
 	private final ScheduleDraftRepository drafts;
 	private final WeekPublicationService publications;
+	private final WeekPublicationRepository published;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 
-	ScheduleDraftService(ScheduleDraftRepository drafts, WeekPublicationService publications, ObjectMapper objectMapper,
-			Clock clock) {
+	ScheduleDraftService(ScheduleDraftRepository drafts, WeekPublicationService publications,
+			WeekPublicationRepository published, ObjectMapper objectMapper, Clock clock) {
 		this.drafts = drafts;
 		this.publications = publications;
+		this.published = published;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
 	}
 
+	/**
+	 * The supervisor's draft of the week, unless they published the week after they last saved it: the draft is then
+	 * what members see, and there is nothing left to show
+	 */
 	@Transactional(readOnly = true)
 	Optional<ScheduleDraftResponse> get(String week, UUID supervisorId) {
-		checkWeek(week);
-		return drafts.findByWeekAndSupervisorId(week, supervisorId).map(this::response);
+		String isoWeek = checkWeek(week);
+		return drafts.findByWeekAndSupervisorId(isoWeek, supervisorId)
+				.filter(draft -> !published.existsByWeekAndRequestedByAndStatusAndCreatedAtGreaterThanEqual(isoWeek,
+						supervisorId, WeekPublication.Status.PUBLISHED, draft.getUpdatedAt()))
+				.map(this::response);
 	}
 
 	/** 
@@ -50,21 +61,21 @@ class ScheduleDraftService {
 	 * */
 	@Transactional
 	ScheduleDraftResponse save(String week, PublicationRequest request, UUID supervisorId) {
-		checkWeek(week);
+		String isoWeek = checkWeek(week);
 		publications.validate(request);
-		if (!request.week().equals(week)) {
+		if (!request.week().equals(isoWeek)) {
 			throw new InvalidRequestException(List.of(new InvalidField(WEEK, "not_path_week")));
 		}
 
 		String plan = objectMapper.writeValueAsString(request);
 		Instant now = clock.instant();
-		ScheduleDraft saved = drafts.findByWeekAndSupervisorId(week, supervisorId)
+		ScheduleDraft saved = drafts.findByWeekAndSupervisorId(isoWeek, supervisorId)
 				.map(existing -> {
 					existing.replace(plan, now);
 					return existing;
 				})
-				.orElseGet(() -> drafts.save(new ScheduleDraft(UUID.randomUUID(), week, supervisorId, plan, now)));
-		log.info("schedule draft saved week={} shifts={}", week, request.shifts().size());
+				.orElseGet(() -> drafts.save(new ScheduleDraft(UUID.randomUUID(), isoWeek, supervisorId, plan, now)));
+		log.info("schedule draft saved week={} shifts={}", isoWeek, request.shifts().size());
 		return response(saved);
 	}
 
@@ -73,9 +84,9 @@ class ScheduleDraftService {
 	 */
 	@Transactional
 	void discard(String week, UUID supervisorId) {
-		checkWeek(week);
-		if (drafts.deleteDraft(week, supervisorId) > 0) {
-			log.info("schedule draft discarded week={}", week);
+		String isoWeek = checkWeek(week);
+		if (drafts.deleteDraft(isoWeek, supervisorId) > 0) {
+			log.info("schedule draft discarded week={}", isoWeek);
 		}
 	}
 
@@ -84,9 +95,14 @@ class ScheduleDraftService {
 		return new ScheduleDraftResponse(draft.getWeek(), plan.shifts(), draft.getUpdatedAt());
 	}
 
-	private static void checkWeek(String week) {
+	/**
+	 * The week as "2026-W49", written from the week it parses to and never copied from the request, so it is safe to
+	 * store and to log
+	 */
+	private static String checkWeek(String week) {
 		try {
-			IsoWeek.parse(week);
+			LocalDate monday = IsoWeek.parse(week).monday();
+			return "%d-W%02d".formatted(monday.get(IsoFields.WEEK_BASED_YEAR), monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
 		} catch (IllegalArgumentException e) {
 			throw new InvalidRequestException(List.of(new InvalidField(WEEK, "invalid_week")));
 		}

@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,4 +25,8 @@ interface WeekPublicationRepository extends JpaRepository<WeekPublication, UUID>
 	List<WeekPublication> findByWeekAndStatus(String week, WeekPublication.Status status);
 
 	boolean existsByWeekAndStatus(String week, WeekPublication.Status status);
+
+	/** Whether the supervisor published the week at or after that instant: a draft saved before it is what was published. */
+	boolean existsByWeekAndRequestedByAndStatusAndCreatedAtGreaterThanEqual(String week, UUID requestedBy,
+			WeekPublication.Status status, Instant createdAt);
 }

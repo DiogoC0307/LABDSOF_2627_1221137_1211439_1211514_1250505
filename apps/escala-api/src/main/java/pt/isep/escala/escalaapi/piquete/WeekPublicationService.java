@@ -74,7 +74,6 @@ class WeekPublicationService {
 	private final EvaluationMetrics metrics;
 	private final Notifications notifications;
 	private final PiqueteService piqueteService;
-	private final ScheduleDraftRepository drafts;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 
@@ -82,8 +81,7 @@ class WeekPublicationService {
 	WeekPublicationService(PiqueteRepository piquetes, AssignmentRepository assignments,
 			WeekPublicationRepository publications, MemberRepository members, UnavailabilityPeriods unavailabilities,
 			AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox, EvaluationMetrics metrics,
-			Notifications notifications, PiqueteService piqueteService, ScheduleDraftRepository drafts,
-			ObjectMapper objectMapper, Clock clock) {
+			Notifications notifications, PiqueteService piqueteService, ObjectMapper objectMapper, Clock clock) {
 		this.piquetes = piquetes;
 		this.assignments = assignments;
 		this.publications = publications;
@@ -94,7 +92,6 @@ class WeekPublicationService {
 		this.metrics = metrics;
 		this.notifications = notifications;
 		this.piqueteService = piqueteService;
-		this.drafts = drafts;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
 	}
@@ -228,10 +225,7 @@ class WeekPublicationService {
 		}
 		previous.forEach(Assignment::cancel);
 		checked.forEach(assignment -> assignment.confirm(now));
-
-		// Publishes draft and deletes it
 		publication.published(now);
-		drafts.deletePublishedDraft(publication.getWeek(), publication.getRequestedBy(), publication.getCreatedAt());
 		notifyMembers(publication.getWeek(), firstPublication, previous, checked, Set.copyOf(plan.deleted()));
 		log.info("week published id={} week={} assignments={} firstPublication={}", publication.getId(),
 				publication.getWeek(), checked.size(), firstPublication);
