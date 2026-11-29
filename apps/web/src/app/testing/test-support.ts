@@ -33,6 +33,28 @@ export function http(): HttpTestingController {
   return TestBed.inject(HttpTestingController);
 }
 
+/** No cached RCM yet. Flushed when a supervisor opens the schedule (SCRUM-76). */
+export const emptyRisk = {
+  dico: '1312',
+  rcm: null,
+  fetchedAt: null,
+  dataAgeHours: null,
+  source: 'IPMA',
+  assumedHigher: false,
+};
+
+/** The schedule asks for today's risk only for a supervisor. */
+export function flushRosterRisk(): void {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (raw?.includes('"role":"SUPERVISOR"')) {
+    http().expectOne('/api/v1/risk/today').flush(emptyRisk);
+  }
+}
+
+export function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 /** Whether a request is the Schedule page's: GET /api/v1/piquetes?week= (SCRUM-65). */
 export function isWeekRequest(req: { url: string; params: { has(name: string): boolean } }): boolean {
   return req.url === '/api/v1/piquetes' && req.params.has('week');
