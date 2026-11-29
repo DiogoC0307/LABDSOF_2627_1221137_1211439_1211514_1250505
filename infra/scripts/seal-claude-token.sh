@@ -10,6 +10,8 @@
 # log or the screen: the unencrypted Secret exists only in the pipe from kubectl to kubeseal.
 # Files that already exist are KEPT; use --force to reseal both with a new token (renewal or leak).
 # Needs: kubectl pointed at the cluster, kubeseal, and the sealed-secrets controller installed (as seal-secrets.sh).
+# On the k3s VM kubeseal does not find /etc/rancher/k3s/k3s.yaml by itself, and only root can read it:
+#   sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml infra/scripts/seal-claude-token.sh
 set -euo pipefail
 set +x   # never trace this script: a trace would print the token
 FORCE=${1:-}
