@@ -7,7 +7,7 @@ import { SwapDialog, SwapDialogData, swapRefusal } from './swap-dialog';
 
 const ME = '00000000-0000-4000-8000-000000000001';
 
-/** The swap dialog (SCRUM-68): who can be asked, a refusal, and a decline. Accepting is not here (SCRUM-69). */
+/** The swap dialog (SCRUM-68, SCRUM-69): who can be asked, a refusal, a decline, and an accept. */
 describe('SwapDialog', () => {
   let configured = false;
 
@@ -30,6 +30,7 @@ describe('SwapDialog', () => {
     expect(swapRefusal(error({ errors: [{ code: 'wrong_function' }] }))).toContain('function');
     expect(swapRefusal(error({ errors: [{ code: 'already_asked' }] }))).toContain('already asked');
     expect(swapRefusal(error({ errors: [{ code: 'not_a_colleague' }] }))).toContain('colleague');
+    expect(swapRefusal(error({ errors: [{ code: 'no_driver' }] }))).toContain('no driver');
     expect(swapRefusal(error({}))).toBe('Could not ask for this swap.');
   });
 
@@ -125,6 +126,42 @@ describe('SwapDialog', () => {
     http().expectOne('/api/v1/swaps/gone').flush(null, { status: 404, statusText: 'Not Found' });
     missing.detectChanges();
     expect(text(missing)).toContain('Could not open this swap.');
+  });
+
+  it('shows Done when the colleague accepts, and the no-driver sentence when it cannot be done', async () => {
+    const accepted = await open({ kind: 'request', requestId: 'swap-3' });
+    http().expectOne('/api/v1/swaps/swap-3').flush({
+      ...swap('PENDING'),
+      id: 'swap-3',
+      requesterId: 'other',
+      colleagueId: ME,
+    });
+    accepted.detectChanges();
+    const accept = accepted.nativeElement.querySelector('button.accept-swap') as HTMLButtonElement;
+    accept.click();
+    accept.click();
+    const posted = http().expectOne({ method: 'POST', url: '/api/v1/swaps/swap-3/accept' });
+    posted.flush({ ...swap('ACCEPTED'), id: 'swap-3', requesterId: 'other', colleagueId: ME });
+    accepted.detectChanges();
+    expect(text(accepted)).toContain('Done');
+    expect(accepted.nativeElement.querySelector('button.accept-swap')).toBeNull();
+
+    const refused = await open({ kind: 'request', requestId: 'swap-4' });
+    http().expectOne('/api/v1/swaps/swap-4').flush({
+      ...swap('PENDING'),
+      id: 'swap-4',
+      requesterId: 'other',
+      colleagueId: ME,
+    });
+    refused.detectChanges();
+    refused.nativeElement.querySelector('button.accept-swap').click();
+    http().expectOne({ method: 'POST', url: '/api/v1/swaps/swap-4/accept' }).flush(
+      { message: "This swap can't be done: the Saturday piquete would have no driver." },
+      { status: 409, statusText: 'Conflict' },
+    );
+    refused.detectChanges();
+    expect(text(refused)).toContain('the Saturday piquete would have no driver');
+    expect(refused.nativeElement.querySelector('button.accept-swap')).not.toBeNull();
   });
 
   function error(body: unknown): HttpErrorResponse {

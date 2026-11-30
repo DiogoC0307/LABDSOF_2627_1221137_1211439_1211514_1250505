@@ -125,6 +125,22 @@ describe('Notifications', () => {
           }),
         ).title,
       ).toBe('Swap declined');
+      expect(
+        notificationCopy(
+          notification({
+            type: 'SWAP_APPLIED',
+            role: 'DRIVER',
+            counterpartRole: 'DRIVER',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+            previousStartsAt: '2026-12-01T08:00:00Z',
+            previousEndsAt: '2026-12-01T20:00:00Z',
+          }),
+        ),
+      ).toEqual({
+        title: 'Swap done',
+        detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day) and Driver, Tue 1 Dec, 08:00 – 20:00.',
+      });
     });
 
     it('TC-SCRUM-73-01 tells the member who could not come, the others asked and the supervisor that the shift is covered', () => {
@@ -573,6 +589,72 @@ describe('Notifications', () => {
         expect(
           notificationCopy({ ...asked, createdAt: '2026-11-26T08:00:00Z' }).title,
         ).toBe('Confirm your shift today at 20:00');
+      });
+    });
+
+    describe('a request to swap', () => {
+      const asked = notification({
+        id: 'n-30',
+        type: 'SWAP_REQUESTED',
+        role: 'DRIVER',
+        counterpartRole: 'DRIVER',
+        swapRequestId: 'swap-1',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        previousStartsAt: '2026-12-01T08:00:00Z',
+        previousEndsAt: '2026-12-01T20:00:00Z',
+      });
+
+      function accept(): void {
+        button('Accept').click();
+        fixture.detectChanges();
+      }
+
+      function note(): string | undefined {
+        return document.querySelector('.panel .cover-note')?.textContent?.trim();
+      }
+
+      it('TC-SCRUM-69-01 accepts from the bell and says the swap is done', () => {
+        answer([asked]);
+        openList();
+        expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Can you swap shifts?');
+
+        accept();
+        expect(button('Accept').disabled).toBe(true);
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-30/read').flush(null);
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept').flush({});
+        fixture.detectChanges();
+
+        expect(button('Accept')).toBeUndefined();
+        expect(note()).toBe('Swap done.');
+      });
+
+      it('shows the reason when the swap can no longer be done', () => {
+        answer([{ ...asked, read: true }]);
+        openList();
+        accept();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept')
+          .flush(
+            { message: "This swap can't be done: the Saturday piquete would have no driver." },
+            { status: 409, statusText: 'Conflict' },
+          );
+        fixture.detectChanges();
+
+        expect(button('Accept')).toBeUndefined();
+        expect(note()).toBe("This swap can't be done: the Saturday piquete would have no driver.");
+      });
+
+      it('says the swap cannot be done when the answer has no sentence', () => {
+        answer([{ ...asked, id: 'n-31', read: true }]);
+        openList();
+        accept();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept')
+          .flush(null, { status: 409, statusText: 'Conflict' });
+        fixture.detectChanges();
+
+        expect(note()).toBe("This swap can't be done.");
       });
     });
   });

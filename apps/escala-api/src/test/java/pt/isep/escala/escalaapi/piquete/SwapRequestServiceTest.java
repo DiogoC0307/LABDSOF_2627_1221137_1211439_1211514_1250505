@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -48,6 +49,10 @@ class SwapRequestServiceTest {
 	private static final UUID ME = UUID.randomUUID();
 
 	private static final UUID COLLEAGUE = UUID.randomUUID();
+
+	private static final UUID BOSS = UUID.randomUUID();
+
+	private static final UUID ADMIN = UUID.randomUUID();
 
 	@Mock
 	SwapRequestRepository requests;
@@ -198,24 +203,26 @@ class SwapRequestServiceTest {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-69-01 accepting exchanges the two published holders and tells both")
-	void acceptExchangesHolders() {
-		Member me = person(ME, ServiceFunction.DRIVER);
+	@DisplayName("TC-SCRUM-69-01 accepting exchanges the two published holders and tells both members and the supervisor")
+	void acceptExchangesHoldersAndTellsTheSupervisor() {
+		Member me = person(ME, AccessRole.SUPERVISOR, ServiceFunction.DRIVER);
 		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		Member boss = person(BOSS, AccessRole.SUPERVISOR, ServiceFunction.CREW_CHIEF);
+		Member admin = person(ADMIN, AccessRole.ADMIN, ServiceFunction.DRIVER);
 		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
-		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
-		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
-		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
-		when(assignments.findById(mine.getId())).thenReturn(Optional.of(mine));
-		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague, boss, admin));
+		SwapRequest pending = pendingBetween(mine, theirs);
 
-		SwapResponse applied = service.accept(COLLEAGUE, pending.getId());
+		SwapResponse applied = http.accept(pending.getId(), new SignedInMember(COLLEAGUE, AccessRole.MEMBER));
 
 		assertThat(applied.status()).isEqualTo(SwapRequest.Status.ACCEPTED);
 		assertThat(mine.getMemberId()).isEqualTo(COLLEAGUE);
 		assertThat(theirs.getMemberId()).isEqualTo(ME);
-		verify(notifications, times(2)).swapApplied(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+		ArgumentCaptor<UUID> told = ArgumentCaptor.forClass(UUID.class);
+		verify(notifications, times(3)).swapApplied(told.capture(), any(), any(), any(), any(), any(), any(), any(), any(),
+				any());
+		assertThat(told.getAllValues()).containsExactlyInAnyOrder(ME, COLLEAGUE, BOSS);
 	}
 
 	@Test
@@ -232,6 +239,82 @@ class SwapRequestServiceTest {
 
 		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be done: the Saturday piquete would have no driver.");
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-69-02 any other missing function is refused, and the holders stay")
+	void acceptRejectsWhenEitherLacksTheFunctionTheyWouldTake() {
+		Assignment chiefShift = shift(COLLEAGUE, SlotRole.CREW_CHIEF, NOW.plus(Duration.ofDays(1)));
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER, ServiceFunction.CREW_CHIEF);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		SwapRequest pending = pendingBetween(mine, chiefShift);
+
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be asked: you both need the function of the shift you would take.");
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+		assertThat(chiefShift.getMemberId()).isEqualTo(COLLEAGUE);
+	}
+
+	@Test
+	@DisplayName("accept is only for the colleague, and only while the request is still pending")
+	void acceptOnlyWhilePending() {
+		UUID missing = UUID.randomUUID();
+		when(requests.findById(missing)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, missing)).isInstanceOf(ResponseStatusException.class)
+				.extracting(exception -> ((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		assertThatThrownBy(() -> service.accept(ME, pending.getId())).isInstanceOf(ResponseStatusException.class)
+				.extracting(exception -> ((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+		pending.decline(NOW);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This request is already closed.");
+		assertThat(pending.accept(NOW)).isFalse();
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+	}
+
+	@Test
+	@DisplayName("accept does nothing when a published shift is gone or no longer held by the same person")
+	void acceptRejectsWhenTheShiftsChanged() {
+		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		when(assignments.findById(mine.getId())).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(ResponseStatusException.class);
+
+		when(assignments.findById(mine.getId())).thenReturn(Optional.of(mine));
+		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
+		mine.cancel();
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be done: the shifts have changed.");
+
+		mine.confirm(NOW);
+		theirs.cancel();
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be done: the shifts have changed.");
+
+		theirs.confirm(NOW);
+		mine.giveTo(UUID.randomUUID());
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be done: the shifts have changed.");
+
+		mine.giveTo(ME);
+		theirs.giveTo(UUID.randomUUID());
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be done: the shifts have changed.");
+		theirs.giveTo(COLLEAGUE);
+
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(ResponseStatusException.class);
+
+		Member requester = person(ME, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(requester));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(ResponseStatusException.class);
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
 
@@ -259,6 +342,14 @@ class SwapRequestServiceTest {
 		return new SwapRequest(id, mine, theirs, "2026-W49", NOW);
 	}
 
+	private SwapRequest pendingBetween(Assignment requesterShift, Assignment colleagueShift) {
+		SwapRequest pending = new SwapRequest(UUID.randomUUID(), requesterShift, colleagueShift, "2026-W49", NOW);
+		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		when(assignments.findById(requesterShift.getId())).thenReturn(Optional.of(requesterShift));
+		when(assignments.findById(colleagueShift.getId())).thenReturn(Optional.of(colleagueShift));
+		return pending;
+	}
+
 	private static Assignment shift(UUID memberId, SlotRole role, Instant start) {
 		Assignment assignment = new Assignment(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
 				UUID.randomUUID(), memberId, role, start, start.plus(Duration.ofHours(12)), start);
@@ -271,6 +362,12 @@ class SwapRequestServiceTest {
 		lenient().when(member.getId()).thenReturn(id);
 		lenient().when(member.getFullName()).thenReturn("N-" + id);
 		lenient().when(member.getFunctions()).thenReturn(Set.copyOf(EnumSet.copyOf(List.of(functions))));
+		return member;
+	}
+
+	private static Member person(UUID id, AccessRole role, ServiceFunction... functions) {
+		Member member = person(id, functions);
+		lenient().when(member.getAccessRole()).thenReturn(role);
 		return member;
 	}
 }
