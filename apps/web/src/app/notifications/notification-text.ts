@@ -47,6 +47,7 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   SHIFT_CONFIRMATION_REQUESTED: { icon: 'help', kind: 'changed' },
   SWAP_REQUESTED: { icon: 'swap_horiz', kind: 'changed' },
   SWAP_DECLINED: { icon: 'swap_horiz', kind: 'removed' },
+  SWAP_APPLIED: { icon: 'swap_horiz', kind: 'assigned' },
 };
 
 /**
@@ -109,6 +110,11 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       return {
         title: 'Swap declined',
         detail: `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
+      };
+    case 'SWAP_APPLIED':
+      return {
+        title: 'Swap done',
+        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
       };
   }
 }

@@ -18,7 +18,7 @@ export type SwapDialogData = { kind: 'ask'; slotId: string } | { kind: 'request'
 
 export interface SwapView {
   id: string;
-  status: 'PENDING' | 'DECLINED';
+  status: 'PENDING' | 'DECLINED' | 'ACCEPTED';
   requesterId: string;
   colleagueId: string;
   requesterName: string;
@@ -61,6 +61,8 @@ export function swapRefusal(error: HttpErrorResponse): string {
       return 'This swap can\'t be asked: you both need the function of the shift you would take.';
     case 'already_asked':
       return 'You already asked this colleague to swap these shifts.';
+    case 'no_driver':
+      return "This swap can't be done: the shift you would take would have no driver.";
     case 'not_a_colleague':
       return 'Choose a colleague\'s shift.';
     default:
@@ -70,7 +72,7 @@ export function swapRefusal(error: HttpErrorResponse): string {
 
 /**
  * Ask a colleague to swap a published shift, or open that request (SCRUM-68). Angular Material dialog.
- * Accepting the swap is not here (SCRUM-69).
+ * The colleague accepts here and the two published shifts exchange holders (SCRUM-69).
  */
 @Component({
   selector: 'app-swap-dialog',
@@ -124,10 +126,18 @@ export class SwapDialog {
     if (request.status === 'DECLINED') {
       return 'Declined';
     }
+    if (request.status === 'ACCEPTED') {
+      return 'Done';
+    }
     return this.mine() ? 'Waiting for an answer.' : null;
   }
 
   protected canDecline(): boolean {
+    const request = this.request();
+    return request?.status === 'PENDING' && request.colleagueId === this.auth.session()?.memberId;
+  }
+
+  protected canAccept(): boolean {
     const request = this.request();
     return request?.status === 'PENDING' && request.colleagueId === this.auth.session()?.memberId;
   }
@@ -156,6 +166,25 @@ export class SwapDialog {
           this.error.set(swapRefusal(error));
         },
       });
+  }
+
+  protected accept(): void {
+    const request = this.request();
+    if (!request || this.asking()) {
+      return;
+    }
+    this.error.set(null);
+    this.asking.set(true);
+    this.http.post<SwapView>(`/api/v1/swaps/${request.id}/accept`, null).subscribe({
+      next: (updated) => {
+        this.asking.set(false);
+        this.request.set(updated);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.asking.set(false);
+        this.error.set(swapRefusal(error));
+      },
+    });
   }
 
   protected decline(): void {

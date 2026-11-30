@@ -1446,6 +1446,41 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           $ref: "#/components/responses/SwapRefusal"
+  /api/v1/swaps/{id}/accept:
+    post:
+      tags: [swaps]
+      summary: The colleague accepts and the two published shifts exchange holders (SCRUM-69)
+      description: >
+        Only the colleague, and only while the request is pending. Each person must have the function of the shift
+        they take. Both members and the supervisor are told (SWAP_APPLIED). No check is sent to the worker (SCRUM-79).
+      operationId: acceptSwapRequest
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: Applied. The schedules have changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swap"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such request for this colleague
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/SwapRefusal"
   /swaps/{id}/accept:
     post:
       tags: [swaps]
@@ -1678,7 +1713,7 @@ components:
                           type: string
                         code:
                           type: string
-                          enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed]
+                          enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed, no_driver]
   parameters:
     TraceId:
       name: X-Trace-Id
@@ -2008,7 +2043,7 @@ components:
           type: string
           enum: [WEEKLY_SCHEDULE_PUBLISHED, ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED,
             SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED, SWAP_REQUESTED, SWAP_DECLINED,
-            SHIFT_CONFIRMATION_REQUESTED]
+            SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED]
         week:
           type: string
           example: "2026-W49"
@@ -2094,7 +2129,7 @@ components:
           format: uuid
         status:
           type: string
-          enum: [PENDING, DECLINED]
+          enum: [PENDING, DECLINED, ACCEPTED]
         requesterId:
           type: string
           format: uuid

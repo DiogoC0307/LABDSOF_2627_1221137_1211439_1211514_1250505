@@ -53,6 +53,8 @@ interface Row {
   kind: string;
   coverRequestId: string | null;
   canAccept: boolean;
+  swapRequestId: string | null;
+  canAcceptSwap: boolean;
   accepting: boolean;
   slotId: string | null;
   canConfirm: boolean;
@@ -189,10 +191,15 @@ interface CoverState {
             <span class="dot" role="img" aria-label="Unread"></span>
           }
         </button>
-        @if (item.canAccept || item.canConfirm || item.note) {
+        @if (item.canAccept || item.canAcceptSwap || item.canConfirm || item.note) {
           <div class="cover" [class.cover--unread]="!item.read">
             @if (item.canAccept) {
               <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
+                Accept
+              </button>
+            }
+            @if (item.canAcceptSwap) {
+              <button matButton="filled" type="button" class="accept-swap" [disabled]="item.accepting" (click)="acceptSwap(item)">
                 Accept
               </button>
             }
@@ -263,6 +270,7 @@ export class NotificationBell {
       const asked = each.type === 'COVER_REQUESTED' && each.coverRequestId != null;
       const state = covers[each.id];
       const confirming = each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null;
+      const swap = each.type === 'SWAP_REQUESTED' && each.swapRequestId != null;
       const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
       return {
         id: each.id,
@@ -272,6 +280,8 @@ export class NotificationBell {
         ...notificationLook(each.type),
         coverRequestId: asked ? each.coverRequestId! : null,
         canAccept: asked && !covered && !state?.answer?.done,
+        swapRequestId: swap ? each.swapRequestId! : null,
+        canAcceptSwap: swap && !state?.answer?.done,
         accepting: state?.accepting ?? false,
         slotId: confirming ? each.slotId! : null,
         canConfirm: confirming && !state?.answer?.done,
@@ -354,6 +364,25 @@ export class NotificationBell {
       next: () => this.setCover(item.id, { accepting: false, answer: coverAnswer(200, null) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, { accepting: false, answer: coverAnswer(failure.status, failure.error) }),
+    });
+  }
+
+  /** The colleague accepts: the two published shifts exchange holders (SCRUM-69). */
+  protected acceptSwap(item: Row): void {
+    if (!item.swapRequestId || item.accepting) {
+      return;
+    }
+    this.setCover(item.id, { accepting: true, answer: null });
+    if (!item.read) {
+      this.notifications.markRead(item.id);
+    }
+    this.http.post(`/api/v1/swaps/${item.swapRequestId}/accept`, null).subscribe({
+      next: () => this.setCover(item.id, { accepting: false, answer: { note: 'Swap done.', done: true } }),
+      error: (failure: HttpErrorResponse) =>
+        this.setCover(item.id, {
+          accepting: false,
+          answer: { note: failure.error?.message ?? "This swap can't be done.", done: true },
+        }),
     });
   }
 

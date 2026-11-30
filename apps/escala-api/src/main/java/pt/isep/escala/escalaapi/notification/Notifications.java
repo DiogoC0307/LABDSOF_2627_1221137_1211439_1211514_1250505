@@ -79,6 +79,15 @@ public class Notifications {
 				colleagueStartsAt, colleagueEndsAt, swapRequestId, requesterRole, colleagueRole));
 	}
 
+	/** The swap was applied (SCRUM-69): both shifts, for a member or the supervisor. */
+	@SuppressWarnings("java:S107")
+	public void swapApplied(UUID memberId, String week, UUID piqueteId, Instant requesterStartsAt,
+			Instant requesterEndsAt, Instant colleagueStartsAt, Instant colleagueEndsAt, UUID swapRequestId,
+			String requesterRole, String colleagueRole) {
+		save(swap(memberId, NotificationType.SWAP_APPLIED, week, piqueteId, requesterStartsAt, requesterEndsAt,
+				colleagueStartsAt, colleagueEndsAt, swapRequestId, requesterRole, colleagueRole));
+	}
+
 	@SuppressWarnings("java:S107")
 	private Notification swap(UUID memberId, NotificationType type, String week, UUID piqueteId, Instant startsAt,
 			Instant endsAt, Instant colleagueStartsAt, Instant colleagueEndsAt, UUID swapRequestId, String role,

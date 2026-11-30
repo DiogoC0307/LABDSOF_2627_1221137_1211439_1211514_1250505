@@ -4,10 +4,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.TextStyle;
 import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -19,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import pt.isep.escala.escalaapi.member.AccessRole;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.MemberRepository;
 import pt.isep.escala.escalaapi.member.ServiceFunction;
@@ -32,7 +35,8 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
  * both shifts. A decline is kept so the member who asked can open the request and ask someone else. A shift that
  * starts in less than the corps notice points them to "I can't come".
  *
- * <p>Accepting the swap and changing both schedules is SCRUM-69. No evaluation is sent to the worker (SCRUM-79).
+ * <p>When the colleague accepts (SCRUM-69), the two published assignments exchange holders. Each person must still have
+ * the function of the shift they take. No evaluation is sent to the worker (SCRUM-79).
  */
 @Service
 class SwapRequestService {
@@ -159,6 +163,76 @@ class SwapRequestService {
 				request.getColleagueRole().name());
 		log.info("swap declined id={} colleagueId={}", request.getId(), memberId);
 		return view(request, roster());
+	}
+
+	/**
+	 * The colleague accepts. The two published shifts exchange holders, both members are told, and so is every
+	 * supervisor. Nothing is sent to the eligibility worker.
+	 */
+	@Transactional
+	SwapResponse accept(UUID memberId, UUID id) {
+		SwapRequest request = requests.findById(id).orElseThrow(SwapRequestService::notFound);
+		if (!memberId.equals(request.getColleagueId())) {
+			throw notFound();
+		}
+		if (!request.isPending()) {
+			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This request is already closed.");
+		}
+		Assignment requesterShift = assignments.findById(request.getRequesterAssignmentId())
+				.orElseThrow(SwapRequestService::notFound);
+		Assignment colleagueShift = assignments.findById(request.getColleagueAssignmentId())
+				.orElseThrow(SwapRequestService::notFound);
+		if (requesterShift.getStatus() != Assignment.Status.CONFIRMED
+				|| colleagueShift.getStatus() != Assignment.Status.CONFIRMED
+				|| !request.getRequesterId().equals(requesterShift.getMemberId())
+				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
+			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
+		}
+		Member requester = active(request.getRequesterId());
+		Member colleague = active(memberId);
+		requireFunctions(requester, requesterShift, colleague, colleagueShift);
+		requesterShift.giveTo(colleague.getId());
+		colleagueShift.giveTo(requester.getId());
+		request.accept(clock.instant());
+		tellApplied(request);
+		log.info("swap applied id={} requesterId={} colleagueId={}", request.getId(), requester.getId(), memberId);
+		return view(request, roster());
+	}
+
+	private void requireFunctions(Member requester, Assignment requesterShift, Member colleague,
+			Assignment colleagueShift) {
+		if (canSwap(requester, requesterShift, colleague, colleagueShift)) {
+			return;
+		}
+		// canSwap is false when the colleague is missing. Do not read them then: that is the same refusal.
+		if (colleague != null && requesterShift.getRole() == SlotRole.DRIVER
+				&& !colleague.getFunctions().contains(ServiceFunction.DRIVER)) {
+			String day = requesterShift.getStartsAt().atZone(PiqueteService.LISBON).getDayOfWeek()
+					.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+			throw new SwapRefusals.SwapRefusal("id", "no_driver",
+					"This swap can't be done: the " + day + " piquete would have no driver.");
+		}
+		throw new SwapRefusals.SwapRefusal("id", "wrong_function",
+				"This swap can't be asked: you both need the function of the shift you would take.");
+	}
+
+	private void tellApplied(SwapRequest request) {
+		notifications.swapApplied(request.getRequesterId(), request.getWeek(), request.getRequesterPiqueteId(),
+				request.getRequesterStartsAt(), request.getRequesterEndsAt(), request.getColleagueStartsAt(),
+				request.getColleagueEndsAt(), request.getId(), request.getRequesterRole().name(),
+				request.getColleagueRole().name());
+		notifications.swapApplied(request.getColleagueId(), request.getWeek(), request.getRequesterPiqueteId(),
+				request.getRequesterStartsAt(), request.getRequesterEndsAt(), request.getColleagueStartsAt(),
+				request.getColleagueEndsAt(), request.getId(), request.getRequesterRole().name(),
+				request.getColleagueRole().name());
+		members.findByActiveTrue().stream()
+				.filter(member -> member.getAccessRole() == AccessRole.SUPERVISOR)
+				.filter(member -> !member.getId().equals(request.getRequesterId())
+						&& !member.getId().equals(request.getColleagueId()))
+				.forEach(supervisor -> notifications.swapApplied(supervisor.getId(), request.getWeek(),
+						request.getRequesterPiqueteId(), request.getRequesterStartsAt(), request.getRequesterEndsAt(),
+						request.getColleagueStartsAt(), request.getColleagueEndsAt(), request.getId(),
+						request.getRequesterRole().name(), request.getColleagueRole().name()));
 	}
 
 	private Assignment heldBy(UUID slotId, UUID memberId) {

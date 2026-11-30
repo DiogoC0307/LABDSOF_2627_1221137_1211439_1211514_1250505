@@ -17,6 +17,7 @@ export type NotificationType =
   | 'COVER_FILLED'
   | 'SWAP_REQUESTED'
   | 'SWAP_DECLINED'
+  | 'SWAP_APPLIED'
   | 'SHIFT_CONFIRMATION_REQUESTED';
 
 /** Why a slot opened (SCRUM-71): its member can't come, or did not confirm in time. */
