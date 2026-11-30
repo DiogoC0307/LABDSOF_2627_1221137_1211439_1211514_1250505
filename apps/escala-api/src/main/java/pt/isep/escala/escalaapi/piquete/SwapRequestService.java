@@ -204,7 +204,9 @@ class SwapRequestService {
 		if (canSwap(requester, requesterShift, colleague, colleagueShift)) {
 			return;
 		}
-		if (requesterShift.getRole() == SlotRole.DRIVER && !colleague.getFunctions().contains(ServiceFunction.DRIVER)) {
+		// canSwap is false when the colleague is missing. Do not read them then: that is the same refusal.
+		if (colleague != null && requesterShift.getRole() == SlotRole.DRIVER
+				&& !colleague.getFunctions().contains(ServiceFunction.DRIVER)) {
 			String day = requesterShift.getStartsAt().atZone(PiqueteService.LISBON).getDayOfWeek()
 					.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
 			throw new SwapRefusals.SwapRefusal("id", "no_driver",
