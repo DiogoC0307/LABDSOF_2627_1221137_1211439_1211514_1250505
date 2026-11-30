@@ -8,6 +8,8 @@ metadata:
 apiVersion: v1
 data:
   AI_ENABLED: "true"
+  JAVA_OPTS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+    -XX:+ExitOnOutOfMemoryError
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
   LOGGING_LEVEL_PT_ISEP_ESCALA: DEBUG
   LOGGING_LEVEL_ROOT: INFO
@@ -18,6 +20,8 @@ data:
   OTEL_METRICS_EXPORTER: none
   OTEL_RESOURCE_ATTRIBUTES: deployment.environment=dev
   OTEL_SERVICE_NAME: elegibilidade-worker
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.25"
   SPRING_DATASOURCE_URL: jdbc:postgresql://pg-elegibilidade-worker:5432/elegibilidade
   SPRING_PROFILES_ACTIVE: dev
   SPRING_RABBITMQ_DYNAMIC: "false"
@@ -30,6 +34,8 @@ metadata:
 apiVersion: v1
 data:
   AI_ENABLED: "true"
+  JAVA_OPTS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+    -XX:+ExitOnOutOfMemoryError
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
   LOGGING_LEVEL_PT_ISEP_ESCALA: DEBUG
   LOGGING_LEVEL_ROOT: INFO
@@ -40,6 +46,8 @@ data:
   OTEL_METRICS_EXPORTER: none
   OTEL_RESOURCE_ATTRIBUTES: deployment.environment=dev
   OTEL_SERVICE_NAME: escala-api
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.25"
   SPRING_DATASOURCE_URL: jdbc:postgresql://pg-escala-api:5432/escala
   SPRING_PROFILES_ACTIVE: dev
   SPRING_RABBITMQ_DYNAMIC: "false"
@@ -761,6 +769,11 @@ spec:
   selector:
     matchLabels:
       app: elegibilidade-worker
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -791,7 +804,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:16da49bf77fdb48f0b2b3038efd8d27fa6fe24ca
+        image: ghcr.io/diogoc0307/elegibilidade-worker:fe2e11bbd72ef85f39d458028bd781e93b15a7cf
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -831,6 +844,11 @@ spec:
   selector:
     matchLabels:
       app: escala-api
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -861,7 +879,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:16da49bf77fdb48f0b2b3038efd8d27fa6fe24ca
+        image: ghcr.io/diogoc0307/escala-api:fe2e11bbd72ef85f39d458028bd781e93b15a7cf
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -944,6 +962,8 @@ spec:
             secretKeyRef:
               key: password
               name: rabbitmq-elegibilidade-worker
+        - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
+          value: +S 1:1 +sbwt none +sbwtdcpu none +sbwtdio none
         image: rabbitmq:4-management-alpine
         name: rabbitmq
         ports:
@@ -958,8 +978,8 @@ spec:
             - -c
             - rabbitmqctl list_queues -q name | grep -q '^worker.avaliacao-pedida$'
           initialDelaySeconds: 30
-          periodSeconds: 15
-          timeoutSeconds: 15
+          periodSeconds: 30
+          timeoutSeconds: 20
         resources:
           limits:
             memory: 256Mi
@@ -996,7 +1016,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:16da49bf77fdb48f0b2b3038efd8d27fa6fe24ca
+      - image: ghcr.io/diogoc0307/escala-web:fe2e11bbd72ef85f39d458028bd781e93b15a7cf
         name: web
         ports:
         - containerPort: 80
@@ -1285,7 +1305,7 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 2
+  maxReplicas: 1
   metrics:
   - resource:
       name: cpu
@@ -1308,7 +1328,7 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 2
+  maxReplicas: 1
   metrics:
   - resource:
       name: cpu
@@ -1331,7 +1351,7 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 2
+  maxReplicas: 1
   metrics:
   - resource:
       name: cpu
