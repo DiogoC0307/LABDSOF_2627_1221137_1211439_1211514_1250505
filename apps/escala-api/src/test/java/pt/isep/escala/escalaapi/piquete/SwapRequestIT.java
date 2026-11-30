@@ -115,6 +115,25 @@ class SwapRequestIT {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-69-01 the colleague accepts and the two published shifts exchange holders")
+	void acceptSwapsThePublishedShifts() throws Exception {
+		Pair pair = drivers();
+		String swapId = ask(pair.asker(), pair.saturdaySlot(), pair.tuesdaySlot());
+
+		mockMvc.perform(post("/api/v1/swaps/" + swapId + "/accept")
+						.header(HttpHeaders.AUTHORIZATION, token(pair.colleague())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+		assertThat(holder(pair.saturdaySlot())).isEqualTo(pair.colleague());
+		assertThat(holder(pair.tuesdaySlot())).isEqualTo(pair.asker());
+		assertThat(notification(pair.asker(), "SWAP_APPLIED", swapId).path("type").asString()).isEqualTo("SWAP_APPLIED");
+		assertThat(notification(pair.colleague(), "SWAP_APPLIED", swapId).path("type").asString()).isEqualTo("SWAP_APPLIED");
+		assertThat(notification(MockTokens.SUPERVISOR_ID, "SWAP_APPLIED", swapId).path("type").asString())
+				.isEqualTo("SWAP_APPLIED");
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-68-02 a decline is shown to the member who asked, who can then ask someone else")
 	void declineIsShownAndSomeoneElseCanBeAsked() throws Exception {
 		Pair pair = drivers();
@@ -252,13 +271,20 @@ class SwapRequestIT {
 		assignments.save(assignment);
 	}
 
+	private UUID holder(UUID slotId) {
+		return jdbc.queryForObject(
+				"SELECT member_id FROM assignment WHERE slot_id = ? AND status = 'CONFIRMED'", UUID.class, slotId);
+	}
+
 	private String assignmentStatus(UUID slotId) {
 		return jdbc.queryForObject("SELECT status FROM assignment WHERE slot_id = ? AND status = 'CONFIRMED'", String.class,
 				slotId);
 	}
 
 	private JsonNode notification(UUID memberId, String type, String swapId) throws Exception {
-		String body = mockMvc.perform(get("/api/v1/notifications").header(HttpHeaders.AUTHORIZATION, token(memberId)))
+		// The seeded supervisor is only signed in with the supervisor role. A member token for that id stays anonymous.
+		String authorization = MockTokens.SUPERVISOR_ID.equals(memberId) ? MockTokens.supervisor() : token(memberId);
+		String body = mockMvc.perform(get("/api/v1/notifications").header(HttpHeaders.AUTHORIZATION, authorization))
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
 		assertThat(Contracts.responseErrors("GET", "/api/v1/notifications", 200, "application/json", body)).isEmpty();

@@ -13,7 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/** Both shifts of a swap are stored on the notification (SCRUM-68). Applying the swap is not here (SCRUM-69). */
+/** Both shifts of a swap are stored on the notification (SCRUM-68). Applying one stores SWAP_APPLIED (SCRUM-69). */
 @ExtendWith(MockitoExtension.class)
 class NotificationsSwapTest {
 
@@ -50,5 +50,27 @@ class NotificationsSwapTest {
 		assertThat(asked.getCounterpartRole()).isEqualTo("CREW_MEMBER");
 		assertThat(asked.getWeek()).isEqualTo("2026-W49");
 		assertThat(asked.getPiqueteId()).isEqualTo(shift);
+	}
+
+	@Test
+	void appliedCarriesBothShifts() {
+		Clock clock = Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
+		Notifications notifications = new Notifications(repository, clock);
+		UUID swap = UUID.randomUUID();
+		UUID shift = UUID.randomUUID();
+		Instant saturday = Instant.parse("2026-12-05T20:00:00Z");
+		Instant sunday = Instant.parse("2026-12-06T08:00:00Z");
+		Instant tuesday = Instant.parse("2026-12-01T08:00:00Z");
+		Instant tuesdayEnd = Instant.parse("2026-12-01T20:00:00Z");
+
+		notifications.swapApplied(UUID.randomUUID(), "2026-W49", shift, saturday, sunday, tuesday, tuesdayEnd, swap,
+				"DRIVER", "DRIVER");
+
+		ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
+		verify(repository).save(saved.capture());
+		assertThat(saved.getValue().getType()).isEqualTo(NotificationType.SWAP_APPLIED);
+		assertThat(saved.getValue().getStartsAt()).isEqualTo(saturday);
+		assertThat(saved.getValue().getPreviousStartsAt()).isEqualTo(tuesday);
+		assertThat(saved.getValue().getSwapRequestId()).isEqualTo(swap);
 	}
 }

@@ -106,6 +106,21 @@ describe('SwapDialog', () => {
     colleague.detectChanges();
     expect(text(colleague)).toContain('already asked');
 
+    const accepted = await open({ kind: 'request', requestId: 'swap-3' });
+    http().expectOne('/api/v1/swaps/swap-3').flush({
+      ...swap('PENDING'),
+      id: 'swap-3',
+      requesterId: 'other',
+      colleagueId: ME,
+    });
+    accepted.detectChanges();
+    accepted.nativeElement.querySelector('button.accept-swap').click();
+    http()
+      .expectOne({ method: 'POST', url: '/api/v1/swaps/swap-3/accept' })
+      .flush({ ...swap('ACCEPTED'), id: 'swap-3', requesterId: 'other', colleagueId: ME });
+    accepted.detectChanges();
+    expect(text(accepted)).toContain('Done');
+
     const missing = await open({ kind: 'request', requestId: 'gone' });
     http().expectOne('/api/v1/swaps/gone').flush(null, { status: 404, statusText: 'Not Found' });
     missing.detectChanges();
@@ -116,7 +131,7 @@ describe('SwapDialog', () => {
     return new HttpErrorResponse({ status: 409, error: body });
   }
 
-  function swap(status: 'PENDING' | 'DECLINED') {
+  function swap(status: 'PENDING' | 'DECLINED' | 'ACCEPTED') {
     return {
       id: 'swap-1',
       status,

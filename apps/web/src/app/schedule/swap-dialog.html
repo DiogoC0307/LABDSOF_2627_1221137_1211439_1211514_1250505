@@ -36,6 +36,9 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions>
+  @if (canAccept()) {
+    <button mat-stroked-button type="button" class="accept-swap" [disabled]="asking()" (click)="accept()">Accept</button>
+  }
   @if (canDecline()) {
     <button mat-stroked-button type="button" class="decline-swap" [disabled]="asking()" (click)="decline()">
       Decline

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,8 +36,9 @@ import pt.isep.escala.escalaapi.piquete.SwapRefusals.SwapRefusal;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException;
 
 /**
- * The branches of a swap request the integration test does not walk (SCRUM-68): a missing body, the same person,
- * the wrong function, a second ask, a second decline, and who may see the request. Nothing is applied (SCRUM-69).
+ * The branches of a swap request the integration test does not walk (SCRUM-68, SCRUM-69): a missing body, the same
+ * person, the wrong function, a second ask, a second decline, who may see the request, and accepting so the holders
+ * exchange.
  */
 @ExtendWith(MockitoExtension.class)
 class SwapRequestServiceTest {
@@ -193,6 +195,44 @@ class SwapRequestServiceTest {
 		List<SwapOption> options = http.options(mine.getSlotId(), new SignedInMember(ME, AccessRole.MEMBER));
 		assertThat(options).extracting(SwapOption::slotId).containsExactly(theirs.getSlotId());
 		assertThat(options.getFirst().memberName()).isEqualTo("N-" + COLLEAGUE);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-69-01 accepting exchanges the two published holders and tells both")
+	void acceptExchangesHolders() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		when(assignments.findById(mine.getId())).thenReturn(Optional.of(mine));
+		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
+
+		SwapResponse applied = service.accept(COLLEAGUE, pending.getId());
+
+		assertThat(applied.status()).isEqualTo(SwapRequest.Status.ACCEPTED);
+		assertThat(mine.getMemberId()).isEqualTo(COLLEAGUE);
+		assertThat(theirs.getMemberId()).isEqualTo(ME);
+		verify(notifications, times(2)).swapApplied(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-69-02 a colleague who is not a driver cannot take the only driver shift")
+	void acceptRejectsAColleagueWhoIsNotADriver() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.CREW_MEMBER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		when(assignments.findById(mine.getId())).thenReturn(Optional.of(mine));
+		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
+
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be done: the Saturday piquete would have no driver.");
+		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
 
 	@Test

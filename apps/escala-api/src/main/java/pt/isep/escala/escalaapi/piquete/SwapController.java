@@ -53,4 +53,9 @@ class SwapController {
 	SwapResponse decline(@PathVariable UUID id, @AuthenticationPrincipal SignedInMember member) {
 		return swaps.decline(member.memberId(), id);
 	}
+
+	@PostMapping("/{id}/accept")
+	SwapResponse accept(@PathVariable UUID id, @AuthenticationPrincipal SignedInMember member) {
+		return swaps.accept(member.memberId(), id);
+	}
 }

@@ -227,4 +227,9 @@ class Assignment {
 	void cancel() {
 		this.status = Status.CANCELLED;
 	}
+
+	/** The published shift changes hands (SCRUM-69). */
+	void giveTo(UUID memberId) {
+		this.memberId = memberId;
+	}
 }

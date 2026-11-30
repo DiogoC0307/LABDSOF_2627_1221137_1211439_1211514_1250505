@@ -10,8 +10,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A member asks one colleague to swap two published shifts (SCRUM-68). PENDING until the colleague declines. Applying
- * the swap is SCRUM-69 and does not happen here.
+ * A member asks one colleague to swap two published shifts (SCRUM-68). PENDING until the colleague declines or accepts.
+ * Accepting exchanges the two published holders (SCRUM-69).
  */
 @Entity
 @Table(name = "swap_request")
@@ -19,7 +19,8 @@ class SwapRequest {
 
 	enum Status {
 		PENDING,
-		DECLINED
+		DECLINED,
+		ACCEPTED
 	}
 
 	@Id
@@ -77,6 +78,8 @@ class SwapRequest {
 	private Instant createdAt;
 
 	private Instant declinedAt;
+
+	private Instant acceptedAt;
 
 	protected SwapRequest() {
 	}
@@ -181,6 +184,16 @@ class SwapRequest {
 		}
 		this.status = Status.DECLINED;
 		this.declinedAt = at;
+		return true;
+	}
+
+	/** The colleague accepts and the schedules change. False when the request is no longer pending. */
+	boolean accept(Instant at) {
+		if (!isPending()) {
+			return false;
+		}
+		this.status = Status.ACCEPTED;
+		this.acceptedAt = at;
 		return true;
 	}
 }
