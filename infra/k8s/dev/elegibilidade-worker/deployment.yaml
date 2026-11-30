@@ -3,6 +3,7 @@ kind: Deployment
 metadata: { name: elegibilidade-worker, namespace: escala-dev }
 spec:
   revisionHistoryLimit: 0      # keep only the ReplicaSet that has pods (rollback is done with Argo CD / Git)
+  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 0, maxUnavailable: 1 } }   # one VM: never 2 JVMs of this service during a rollout
   selector: { matchLabels: { app: elegibilidade-worker } }
   template:
     metadata: { labels: { app: elegibilidade-worker } }

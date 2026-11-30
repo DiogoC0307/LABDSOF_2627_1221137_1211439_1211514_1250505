@@ -25,7 +25,7 @@ spec:
             - -config.file=/etc/tempo/tempo.yaml
           env:
             - name: GOMEMLIMIT
-              value: 800MiB
+              value: 400MiB   # must stay BELOW the container limit (512Mi), or Go never frees memory before the OOM kill
           ports:
             - name: http
               containerPort: 3200

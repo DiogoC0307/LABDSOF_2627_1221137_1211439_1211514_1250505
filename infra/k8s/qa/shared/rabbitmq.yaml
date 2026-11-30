@@ -29,14 +29,16 @@ spec:
               valueFrom: { secretKeyRef: { name: rabbitmq-elegibilidade-worker, key: username } }
             - name: ELEGIBILIDADE_WORKER_PASSWORD
               valueFrom: { secretKeyRef: { name: rabbitmq-elegibilidade-worker, key: password } }
+            - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
+              value: "+S 1:1 +sbwt none +sbwtdcpu none +sbwtdio none"   # 1 scheduler, no busy-waiting: small shared VM
           resources:
             requests: { cpu: 25m, memory: 128Mi }
             limits: { memory: 256Mi }
           readinessProbe:
             exec: { command: ["/bin/sh", "-c", "rabbitmqctl list_queues -q name | grep -q '^worker.avaliacao-pedida$'"] }
             initialDelaySeconds: 30
-            periodSeconds: 15
-            timeoutSeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 20
           volumeMounts:
             - { name: config, mountPath: /setup/setup.sh, subPath: setup.sh, readOnly: true }
             - { name: config, mountPath: /etc/rabbitmq/definitions.json, subPath: definitions.json, readOnly: true }

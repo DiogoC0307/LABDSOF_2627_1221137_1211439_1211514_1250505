@@ -3,6 +3,7 @@ kind: Deployment
 metadata: { name: escala-api, namespace: escala-prod }
 spec:
   revisionHistoryLimit: 0      # keep only the ReplicaSet that has pods (rollback is done with Argo CD / Git)
+  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }   # prod: keep serving during a rollout
   selector: { matchLabels: { app: escala-api } }
   template:
     metadata: { labels: { app: escala-api } }
@@ -23,7 +24,7 @@ spec:
             - name: SPRING_RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: rabbitmq-escala-api, key: password } }
           resources:
-            requests: { cpu: 50m, memory: 192Mi }
+            requests: { cpu: 150m, memory: 192Mi }
             limits: { memory: 448Mi }
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: 8080 }

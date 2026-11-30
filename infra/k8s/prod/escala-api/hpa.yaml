@@ -9,6 +9,7 @@ spec:
     - type: Resource
       resource:
         name: cpu
-        target: { type: Utilization, averageUtilization: 70 }
+        target: { type: Utilization, averageUtilization: 80 }
   behavior:
+    scaleUp: { stabilizationWindowSeconds: 300 }   # a JVM start-up burst must not add a pod
     scaleDown: { stabilizationWindowSeconds: 300 }

@@ -42,4 +42,7 @@ ENV CLAUDE_CONFIG_DIR=/tmp/claude-config \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 COPY --from=build /src/target/*-SNAPSHOT.jar app.jar
 USER 1000
-ENTRYPOINT ["java","-XX:MaxRAMPercentage=70","-jar","/app/app.jar"]
+# JVM flags come from JAVA_OPTS so each environment can size its JVM in its ConfigMap (infra/k8s/<env>/*/configmap.yaml).
+# A flag written in this ENTRYPOINT would win over JAVA_TOOL_OPTIONS, which is why none is hardcoded here.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=70"
+ENTRYPOINT ["sh","-c","exec java $JAVA_OPTS -jar /app/app.jar"]

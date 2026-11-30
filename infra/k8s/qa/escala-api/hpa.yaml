@@ -4,7 +4,7 @@ metadata: { name: escala-api, namespace: escala-qa }
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: escala-api }
   minReplicas: 1
-  maxReplicas: 2
+  maxReplicas: 1   # one VM runs 3 environments: scaling out would exhaust its RAM
   metrics:
     - type: Resource
       resource:
