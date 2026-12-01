@@ -25,12 +25,12 @@ class AiExtractionConfigurationTest {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-38-07 with the flag true there is one, with the 10 s timeout of ADR 0016 unless configured")
+	@DisplayName("TC-SCRUM-38-07 with the flag true there is one, with the 7 s timeout of ADR 0016 unless configured")
 	void onWithTheFlag() {
 		runner.withPropertyValues("escala.ai.enabled=true").run(context -> {
 			assertThat(context).hasSingleBean(ClaudeCliExtractor.class);
 			ClaudeCliExtractor.Settings settings = context.getBean(ClaudeCliExtractor.class).settings();
-			assertThat(settings.timeout()).isEqualTo(Duration.ofSeconds(10));
+			assertThat(settings.timeout()).isEqualTo(Duration.ofSeconds(7));
 			assertThat(settings.model()).isEqualTo("haiku");
 			assertThat(settings.command()).containsExactly("claude");
 		});
@@ -43,7 +43,7 @@ class AiExtractionConfigurationTest {
 	void readFromAiEnabled() throws IOException {
 		try (InputStream in = getClass().getResourceAsStream("/application.properties")) {
 			String properties = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-			assertThat(properties).contains("escala.ai.enabled=${AI_ENABLED:false}").contains("escala.ai.timeout=10s");
+			assertThat(properties).contains("escala.ai.enabled=${AI_ENABLED:false}").contains("escala.ai.timeout=7s");
 		}
 	}
 }
