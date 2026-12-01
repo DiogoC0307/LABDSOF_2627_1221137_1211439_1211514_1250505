@@ -29,18 +29,18 @@ class ExtracaoConcluidaContractTest {
 		return Stream.of(
 				Arguments.of("FALLBACK, no periods",
 						new Proposal(List.of(), Method.FALLBACK, null, null, ExtractionResult.Outcome.TIMEOUT,
-								"TIMEOUT")),
+								"TIMEOUT", null)),
 				Arguments.of("MODEL, whole days",
 						new Proposal(List.of(UnavailabilityPeriod.ofDays(monday, monday.plusDays(2))), Method.MODEL,
-								"claude-haiku", 1830L, ExtractionResult.Outcome.OK, "OK")),
+								"claude-haiku", 1830L, ExtractionResult.Outcome.OK, "OK", 0.0012)),
 				Arguments.of("MODEL, weekdays and a window across midnight",
 						new Proposal(List.of(new UnavailabilityPeriod(monday, monday.plusWeeks(3),
 								Set.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), LocalTime.of(20, 0), LocalTime.of(8, 0)),
 								UnavailabilityPeriod.ofDays(monday.plusDays(1), monday.plusDays(1))), Method.MODEL,
-								"claude-haiku", 2210L, ExtractionResult.Outcome.OK, "OK")),
+								"claude-haiku", 2210L, ExtractionResult.Outcome.OK, "OK", 0.0015)),
 				Arguments.of("BASELINE",
 						new Proposal(List.of(UnavailabilityPeriod.ofDays(monday, monday)), Method.BASELINE,
-								"rule-based v0", 1L, ExtractionResult.Outcome.OK, "OK")));
+								"rule-based v0", 1L, ExtractionResult.Outcome.OK, "OK", null)));
 	}
 
 	@ParameterizedTest(name = "{0}")
