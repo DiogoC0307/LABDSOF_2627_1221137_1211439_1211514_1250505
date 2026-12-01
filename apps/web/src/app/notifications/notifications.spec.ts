@@ -93,6 +93,56 @@ describe('Notifications', () => {
       });
     });
 
+    it('TC-SCRUM-68-01 names both shifts when a colleague is asked to swap', () => {
+      expect(
+        notificationCopy(
+          notification({
+            type: 'SWAP_REQUESTED',
+            role: 'DRIVER',
+            counterpartRole: 'DRIVER',
+            swapRequestId: 'swap-1',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+            previousStartsAt: '2026-12-01T08:00:00Z',
+            previousEndsAt: '2026-12-01T20:00:00Z',
+          }),
+        ),
+      ).toEqual({
+        title: 'Can you swap shifts?',
+        detail:
+          'Yours: Driver, Tue 1 Dec, 08:00 – 20:00. Theirs: Driver, Sat 5 Dec, 20:00 – 08:00 (next day).',
+      });
+      expect(
+        notificationCopy(
+          notification({
+            type: 'SWAP_DECLINED',
+            role: 'DRIVER',
+            counterpartRole: 'DRIVER',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+            previousStartsAt: '2026-12-01T08:00:00Z',
+            previousEndsAt: '2026-12-01T20:00:00Z',
+          }),
+        ).title,
+      ).toBe('Swap declined');
+      expect(
+        notificationCopy(
+          notification({
+            type: 'SWAP_APPLIED',
+            role: 'DRIVER',
+            counterpartRole: 'DRIVER',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+            previousStartsAt: '2026-12-01T08:00:00Z',
+            previousEndsAt: '2026-12-01T20:00:00Z',
+          }),
+        ),
+      ).toEqual({
+        title: 'Swap done',
+        detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day) and Driver, Tue 1 Dec, 08:00 – 20:00.',
+      });
+    });
+
     it('TC-SCRUM-73-01 tells the member who could not come, the others asked and the supervisor that the shift is covered', () => {
       expect(
         notificationCopy(
@@ -472,6 +522,139 @@ describe('Notifications', () => {
 
         expect(button('Accept')).toBeUndefined();
         expect(note()).toBe('Already covered.');
+      });
+    });
+
+    describe('a shift confirmation', () => {
+      const asked = notification({
+        id: 'n-20',
+        type: 'SHIFT_CONFIRMATION_REQUESTED',
+        slotId: 's-1',
+        createdAt: '2026-11-25T20:00:00Z',
+        startsAt: '2026-11-26T20:00:00Z',
+        endsAt: '2026-11-27T08:00:00Z',
+      });
+
+      function press(text: string, decision: string, status = 202): void {
+        button(text).click();
+        fixture.detectChanges();
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-20/read').flush(null);
+        const request = http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/slots/s-1/presence');
+        expect(request.request.body).toEqual({ decision });
+        request.flush(status === 202 ? {} : 'fail', { status, statusText: status === 202 ? 'Accepted' : 'Server Error' });
+        fixture.detectChanges();
+      }
+
+      function note(): string | undefined {
+        return document.querySelector('.panel .cover-note')?.textContent?.trim();
+      }
+
+      it("TC-SCRUM-70-01 asks 'Confirm your shift tomorrow at 20:00' with I'm coming and I can't come", () => {
+        answer([asked]);
+        openList();
+
+        expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Confirm your shift tomorrow at 20:00');
+        expect(button("I'm coming")).toBeDefined();
+        expect(button("I can't come")).toBeDefined();
+      });
+
+      it('TC-SCRUM-70-03 lets a member who is coming still press I can\'t come', () => {
+        answer([asked]);
+        openList();
+
+        press("I'm coming", 'COMING');
+        expect(note()).toBe("Thanks, you're coming.");
+        expect(button("I'm coming")).toBeUndefined();
+      });
+
+      it("sends I can't come and says others are being asked", () => {
+        answer([asked]);
+        openList();
+
+        press("I can't come", 'CANNOT_COME');
+        expect(note()).toBe("Thanks, you can't come. Others are being asked to cover.");
+      });
+
+      it('keeps the buttons when the answer could not be sent', () => {
+        answer([asked]);
+        openList();
+
+        press("I'm coming", 'COMING', 500);
+        expect(note()).toBe('Could not send your answer. Try again.');
+        expect(button("I'm coming").disabled).toBe(false);
+      });
+
+      it("says 'today' when the question is sent on the shift's own day (an advance of 12 h)", () => {
+        answer([]);
+        expect(
+          notificationCopy({ ...asked, createdAt: '2026-11-26T08:00:00Z' }).title,
+        ).toBe('Confirm your shift today at 20:00');
+      });
+    });
+
+    describe('a request to swap', () => {
+      const asked = notification({
+        id: 'n-30',
+        type: 'SWAP_REQUESTED',
+        role: 'DRIVER',
+        counterpartRole: 'DRIVER',
+        swapRequestId: 'swap-1',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        previousStartsAt: '2026-12-01T08:00:00Z',
+        previousEndsAt: '2026-12-01T20:00:00Z',
+      });
+
+      function accept(): void {
+        button('Accept').click();
+        fixture.detectChanges();
+      }
+
+      function note(): string | undefined {
+        return document.querySelector('.panel .cover-note')?.textContent?.trim();
+      }
+
+      it('TC-SCRUM-69-01 accepts from the bell and says the swap is done', () => {
+        answer([asked]);
+        openList();
+        expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Can you swap shifts?');
+
+        accept();
+        expect(button('Accept').disabled).toBe(true);
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-30/read').flush(null);
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept').flush({});
+        fixture.detectChanges();
+
+        expect(button('Accept')).toBeUndefined();
+        expect(note()).toBe('Swap done.');
+      });
+
+      it('shows the reason when the swap can no longer be done', () => {
+        answer([{ ...asked, read: true }]);
+        openList();
+        accept();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept')
+          .flush(
+            { message: "This swap can't be done: the Saturday piquete would have no driver." },
+            { status: 409, statusText: 'Conflict' },
+          );
+        fixture.detectChanges();
+
+        expect(button('Accept')).toBeUndefined();
+        expect(note()).toBe("This swap can't be done: the Saturday piquete would have no driver.");
+      });
+
+      it('says the swap cannot be done when the answer has no sentence', () => {
+        answer([{ ...asked, id: 'n-31', read: true }]);
+        openList();
+        accept();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept')
+          .flush(null, { status: 409, statusText: 'Conflict' });
+        fixture.detectChanges();
+
+        expect(note()).toBe("This swap can't be done.");
       });
     });
   });

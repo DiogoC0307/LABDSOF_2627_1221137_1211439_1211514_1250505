@@ -42,6 +42,13 @@ class CoverRequestController {
 				.body(body(HttpStatus.NOT_FOUND, request));
 	}
 
+	@ExceptionHandler(CoverAcceptService.CheckBlocked.class)
+	ResponseEntity<Map<String, Object>> blocked(CoverAcceptService.CheckBlocked blocked, HttpServletRequest request) {
+		Map<String, Object> body = body(HttpStatus.CONFLICT, request);
+		body.put("message", blocked.getMessage());
+		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
+	}
+
 	// With the code and the reason the PWA shows
 	@ExceptionHandler(CoverAcceptService.Refused.class)
 	ResponseEntity<Map<String, Object>> refused(CoverAcceptService.Refused refused, HttpServletRequest request) {

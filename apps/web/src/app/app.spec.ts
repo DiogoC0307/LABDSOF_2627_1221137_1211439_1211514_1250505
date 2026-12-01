@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { App } from './app';
 import {
   SESSION_KEY,
+  emptyRisk,
   flushDraftRequests,
   flushNotificationRequests,
   flushRosterRisk,
@@ -29,9 +30,7 @@ describe('App', () => {
   afterEach(() => {
     flushWeekRequests();
     flushNotificationRequests();
-    http()
-      .match((req) => req.url === '/api/v1/piquetes' && !req.params.has('week'))
-      .forEach((request) => request.flush([]));
+    flushLeftoverGets();
     http().verify();
     localStorage.clear();
   });
@@ -164,3 +163,44 @@ describe('App', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.install')).toBeNull();
   });
 });
+
+/**
+ * GETs the shell can still have open when a test ends: today's roster (refreshed on a timer), today's risk, and a
+ * swap the schedule asked for. Left open, verify() fails and the next test cannot configure TestBed again.
+ */
+function flushLeftoverGets(): void {
+  for (let round = 0; round < 5; round++) {
+    const open = http()
+      .match((req) => req.method === 'GET')
+      .filter((request) => !request.cancelled);
+    if (open.length === 0) {
+      return;
+    }
+    for (const request of open) {
+      const url = request.request.url;
+      if (url === '/api/v1/risk/today') {
+        request.flush(emptyRisk);
+      } else if (url.startsWith('/api/v1/swaps/') && !url.endsWith('/options')) {
+        request.flush({
+          id: 'swap',
+          status: 'PENDING',
+          requesterId: users[0].id,
+          colleagueId: users[1].id,
+          requesterName: 'Synthetic Member',
+          colleagueName: 'Synthetic Supervisor',
+          requesterRole: 'CREW_MEMBER',
+          requesterStartsAt: '2026-12-05T20:00:00Z',
+          requesterEndsAt: '2026-12-06T08:00:00Z',
+          colleagueRole: 'CREW_MEMBER',
+          colleagueStartsAt: '2026-12-01T08:00:00Z',
+          colleagueEndsAt: '2026-12-01T20:00:00Z',
+          requesterSlotId: 'slot',
+          colleagueSlotId: 'other',
+          week: '2026-W49',
+        });
+      } else {
+        request.flush([]);
+      }
+    }
+  }
+}

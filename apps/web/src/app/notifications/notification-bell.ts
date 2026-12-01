@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import {
   CoverAnswer,
@@ -21,8 +22,12 @@ import {
   notificationAge,
   notificationCopy,
   notificationLook,
+  presenceAnswer,
 } from './notification-text';
+import { PresenceDecision } from '../schedule/shift-panel';
 import { AppNotification, NotificationService } from './notification.service';
+import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
+import { SwapDialog } from '../schedule/swap-dialog';
 
 // How many notifications show before the list scrolls
 const ROWS_SHOWN = 4;
@@ -48,7 +53,11 @@ interface Row {
   kind: string;
   coverRequestId: string | null;
   canAccept: boolean;
+  swapRequestId: string | null;
+  canAcceptSwap: boolean;
   accepting: boolean;
+  slotId: string | null;
+  canConfirm: boolean;
   note: string | null;
 }
 
@@ -182,11 +191,24 @@ interface CoverState {
             <span class="dot" role="img" aria-label="Unread"></span>
           }
         </button>
-        @if (item.canAccept || item.note) {
+        @if (item.canAccept || item.canAcceptSwap || item.canConfirm || item.note) {
           <div class="cover" [class.cover--unread]="!item.read">
             @if (item.canAccept) {
               <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
                 Accept
+              </button>
+            }
+            @if (item.canAcceptSwap) {
+              <button matButton="filled" type="button" class="accept-swap" [disabled]="item.accepting" (click)="acceptSwap(item)">
+                Accept
+              </button>
+            }
+            @if (item.canConfirm) {
+              <button matButton="filled" type="button" class="confirm-coming" [disabled]="item.accepting" (click)="confirm(item, 'COMING')">
+                I'm coming
+              </button>
+              <button matButton="outlined" type="button" class="confirm-cannot-come" [disabled]="item.accepting" (click)="confirm(item, 'CANNOT_COME')">
+                I can't come
               </button>
             }
             @if (item.note) {
@@ -200,6 +222,7 @@ interface CoverState {
 })
 export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
+  private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
   protected readonly positions = BELOW_RIGHT;
   protected readonly skeletons = [0, 1, 2];
@@ -246,6 +269,8 @@ export class NotificationBell {
     const row = (each: AppNotification): Row => {
       const asked = each.type === 'COVER_REQUESTED' && each.coverRequestId != null;
       const state = covers[each.id];
+      const confirming = each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null;
+      const swap = each.type === 'SWAP_REQUESTED' && each.swapRequestId != null;
       const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
       return {
         id: each.id,
@@ -255,7 +280,11 @@ export class NotificationBell {
         ...notificationLook(each.type),
         coverRequestId: asked ? each.coverRequestId! : null,
         canAccept: asked && !covered && !state?.answer?.done,
+        swapRequestId: swap ? each.swapRequestId! : null,
+        canAcceptSwap: swap && !state?.answer?.done,
         accepting: state?.accepting ?? false,
+        slotId: confirming ? each.slotId! : null,
+        canConfirm: confirming && !state?.answer?.done,
         note: covered ? 'Already covered.' : (state?.answer?.note ?? null),
       };
     };
@@ -311,10 +340,14 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read; it has nowhere to go yet, so the list stays open
+  // Opening a notification marks it read. A swap opens the request; the others have nowhere to go yet.
   protected openItem(item: Row): void {
     if (!item.read) {
       this.notifications.markRead(item.id);
+    }
+    const found = this.notifications.list().find((each) => each.id === item.id);
+    if ((found?.type === 'SWAP_REQUESTED' || found?.type === 'SWAP_DECLINED') && found.swapRequestId) {
+      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'request', requestId: found.swapRequestId }, 'dialog'));
     }
   }
 
@@ -331,6 +364,41 @@ export class NotificationBell {
       next: () => this.setCover(item.id, { accepting: false, answer: coverAnswer(200, null) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, { accepting: false, answer: coverAnswer(failure.status, failure.error) }),
+    });
+  }
+
+  /** The colleague accepts: the two published shifts exchange holders (SCRUM-69). */
+  protected acceptSwap(item: Row): void {
+    if (!item.swapRequestId || item.accepting) {
+      return;
+    }
+    this.setCover(item.id, { accepting: true, answer: null });
+    if (!item.read) {
+      this.notifications.markRead(item.id);
+    }
+    this.http.post(`/api/v1/swaps/${item.swapRequestId}/accept`, null).subscribe({
+      next: () => this.setCover(item.id, { accepting: false, answer: { note: 'Swap done.', done: true } }),
+      error: (failure: HttpErrorResponse) =>
+        this.setCover(item.id, {
+          accepting: false,
+          answer: { note: failure.error?.message ?? "This swap can't be done.", done: true },
+        }),
+    });
+  }
+
+  // Says whether the member comes to the shift (SCRUM-70); "I can't come" frees the slot as in SCRUM-71
+  protected confirm(item: Row, decision: PresenceDecision): void {
+    if (!item.slotId || item.accepting) {
+      return;
+    }
+    this.setCover(item.id, { accepting: true, answer: null });
+    if (!item.read) {
+      this.notifications.markRead(item.id);
+    }
+    this.http.post(`/api/v1/slots/${item.slotId}/presence`, { decision }).subscribe({
+      next: () => this.setCover(item.id, { accepting: false, answer: presenceAnswer(decision) }),
+      error: () =>
+        this.setCover(item.id, { accepting: false, answer: { note: 'Could not send your answer. Try again.', done: false } }),
     });
   }
 

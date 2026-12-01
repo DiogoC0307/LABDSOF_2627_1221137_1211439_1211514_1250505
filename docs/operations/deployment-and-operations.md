@@ -432,3 +432,15 @@ The waiting requests are processed:
 - [ ] Reviewed by another team member
 - [ ] Guidance and example blocks removed
 - [ ] Status set to Done
+
+## Running dev, qa and prod on one VM (escala-vm, 7.7 GiB)
+
+The three environments and the observability stack share one k3s node. What keeps it stable:
+
+- **One replica per service in dev and qa.** The HPAs have `maxReplicas: 1` there. With a CPU request of 50m, a JVM start-up alone is above 70% of the request, so a higher maximum scaled every service to 2 pods and doubled the JVMs. Prod keeps `maxReplicas: 2`, with a 150m request, a target of 80% and a 5-minute scale-up window.
+- **Small JVMs.** The image reads `JAVA_OPTS` (default `-XX:MaxRAMPercentage=70`, for Compose). Each ConfigMap sets `-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:+ExitOnOutOfMemoryError`. A flag written in the `ENTRYPOINT` would win over `JAVA_TOOL_OPTIONS`, so none is hardcoded there.
+- **No second pod during a rollout in dev and qa** (`maxSurge: 0`). Prod keeps `maxSurge: 1, maxUnavailable: 0`.
+- **Trace sampling** `parentbased_traceidratio`: 0.25 in dev and qa, 0.1 in prod (`OTEL_TRACES_SAMPLER_ARG`). Probes from three environments no longer fill Tempo. The `trace_id` in the logs is still there. Raise it while debugging.
+- **Tempo:** `GOMEMLIMIT` must stay below the container limit (400MiB under 512Mi), and retention is 3 days.
+- **RabbitMQ:** one Erlang scheduler without busy-waiting, and a readiness probe every 30 s (each run starts an Erlang VM).
+- **Start the environments one at a time** (dev, then qa, then prod) after a VM restart, and wait for `kubectl get pods -A` to settle. Argo CD self-heal is on in dev and qa, so a `kubectl scale` there is reverted: change Git, or pause the Application first.

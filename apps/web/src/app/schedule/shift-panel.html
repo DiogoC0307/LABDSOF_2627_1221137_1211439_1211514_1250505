@@ -141,6 +141,11 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
+                @if (person.canAskSwap) {
+                  <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(person)">
+                    Ask to swap
+                  </button>
+                }
                 @if (person.canConfirm) {
                   <button
                     mat-stroked-button

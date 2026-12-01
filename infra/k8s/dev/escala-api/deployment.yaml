@@ -3,6 +3,7 @@ kind: Deployment
 metadata: { name: escala-api, namespace: escala-dev }
 spec:
   revisionHistoryLimit: 0      # keep only the ReplicaSet that has pods (rollback is done with Argo CD / Git)
+  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 0, maxUnavailable: 1 } }   # one VM: never 2 JVMs of this service during a rollout
   selector: { matchLabels: { app: escala-api } }
   template:
     metadata: { labels: { app: escala-api } }
@@ -25,9 +26,16 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 192Mi }
             limits: { memory: 448Mi }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 10
+            failureThreshold: 30
+            timeoutSeconds: 3
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: 8080 }
             initialDelaySeconds: 30
+            timeoutSeconds: 3
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: 8080 }
             initialDelaySeconds: 60
+            timeoutSeconds: 3

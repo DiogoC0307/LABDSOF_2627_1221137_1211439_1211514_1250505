@@ -44,6 +44,10 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   COVER_REQUESTED: { icon: 'front_hand', kind: 'assigned' },
   COVER_ESCALATED: { icon: 'warning', kind: 'cancelled' },
   COVER_FILLED: { icon: 'event_available', kind: 'assigned' },
+  SHIFT_CONFIRMATION_REQUESTED: { icon: 'help', kind: 'changed' },
+  SWAP_REQUESTED: { icon: 'swap_horiz', kind: 'changed' },
+  SWAP_DECLINED: { icon: 'swap_horiz', kind: 'removed' },
+  SWAP_APPLIED: { icon: 'swap_horiz', kind: 'assigned' },
 };
 
 /**
@@ -88,11 +92,38 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       };
     case 'COVER_FILLED':
       return { title: 'Shift covered', detail: `${slotWords(notification)}. Someone accepted it.` };
+    case 'SHIFT_CONFIRMATION_REQUESTED':
+      return {
+        title: `Confirm your shift ${whenWords(notification)}`,
+        detail: `${shiftWords(notification)}. Are you coming?`,
+      };
     case 'COVER_ESCALATED':
       return notification.reason === 'NO_ACCEPTANCE'
         ? { title: 'Nobody has covered yet', detail: `${slotWords(notification)}. Nobody accepted in time.` }
         : { title: 'Nobody can cover', detail: `${slotWords(notification)}. No member is free and qualified.` };
+    case 'SWAP_REQUESTED':
+      return {
+        title: 'Can you swap shifts?',
+        detail: `Yours: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Theirs: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}.`,
+      };
+    case 'SWAP_DECLINED':
+      return {
+        title: 'Swap declined',
+        detail: `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
+      };
+    case 'SWAP_APPLIED':
+      return {
+        title: 'Swap done',
+        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
+      };
   }
+}
+
+/** What the member sees under a shift confirmation after answering it (SCRUM-70). */
+export function presenceAnswer(decision: 'COMING' | 'CANNOT_COME'): CoverAnswer {
+  return decision === 'COMING'
+    ? { note: "Thanks, you're coming.", done: true }
+    : { note: "Thanks, you can't come. Others are being asked to cover.", done: true };
 }
 
 /** What the member sees under a request to cover, after tapping Accept; done: the request can no longer be taken. */
@@ -178,6 +209,23 @@ export function groupNotifications<T extends Pick<AppNotification, 'id' | 'read'
   return { fresh: newestFirst.filter(isNew), earlier: newestFirst.filter((each) => !isNew(each)) };
 }
 
+// "tomorrow at 20:00": the shift's day against the day the question was sent, on the Lisbon calendar
+function whenWords(notification: AppNotification): string {
+  if (!notification.startsAt) {
+    return '';
+  }
+  const start = lisbonTime(notification.startsAt);
+  const sent = lisbonTime(notification.createdAt).date;
+  const day = start.date === sent ? 'today' : start.date === addDays(sent, 1) ? 'tomorrow' : `on ${dayOf(notification.startsAt)}`;
+  return `${day} at ${start.time}`;
+}
+
+// "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": a shift and its function, on the Lisbon clock
+export function formatShift(role: string | null | undefined, startsAt?: string | null, endsAt?: string | null): string {
+  const label = role && role in ROLE_LABELS ? ROLE_LABELS[role as keyof typeof ROLE_LABELS] : 'Shift';
+  return `${label}, ${dayOf(startsAt)}, ${times(startsAt, endsAt)}`;
+}
+
 // "Sat 5 Dec, 20:00 – 24:00"
 function shiftWords(notification: AppNotification): string {
   return `${dayOf(notification.startsAt)}, ${times(notification.startsAt, notification.endsAt)}`;
@@ -185,8 +233,10 @@ function shiftWords(notification: AppNotification): string {
 
 // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": the open slot's function and its shift
 function slotWords(notification: AppNotification): string {
-  const role = notification.role ? ROLE_LABELS[notification.role] : 'A slot';
-  return `${role}, ${shiftWords(notification)}`;
+  if (!notification.role) {
+    return `A slot, ${shiftWords(notification)}`;
+  }
+  return formatShift(notification.role, notification.startsAt, notification.endsAt);
 }
 
 // "Thu 3 Dec", the day the shift starts on the Lisbon clock

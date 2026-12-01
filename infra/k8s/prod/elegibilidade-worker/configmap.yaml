@@ -12,6 +12,12 @@ data:
   SPRING_DATASOURCE_URL: "jdbc:postgresql://pg-elegibilidade-worker:5432/elegibilidade"
   AI_ENABLED: "false"
   JAVA_TOOL_OPTIONS: "-javaagent:/otel/opentelemetry-javaagent.jar"
+  # Read by the image ENTRYPOINT (JAVA_OPTS). One VM runs dev, qa and prod, so every JVM is small:
+  # serial GC and C1 only keep CPU and memory low; heap is 60% of the container limit.
+  JAVA_OPTS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:+ExitOnOutOfMemoryError"
+  # Health probes from three environments would otherwise flood Tempo with spans nobody reads
+  OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
   OTEL_SERVICE_NAME: "elegibilidade-worker"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo.observability.svc.cluster.local:4318"
   OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"

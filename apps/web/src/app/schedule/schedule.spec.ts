@@ -222,6 +222,52 @@ describe('Schedule', () => {
     expect(page.querySelector('form')).toBeNull();
     expect(page.textContent).not.toContain('Fire risk:');
   });
+
+  it("TC-SCRUM-68 lets the member ask to swap their own slot on today's piquete", async () => {
+    signInAs('MEMBER');
+    const fixture = TestBed.createComponent(Schedule);
+    fixture.detectChanges();
+    todayRequest().flush([
+      {
+        id: 'today',
+        dutyDate: todayIso(),
+        slots: [
+          {
+            id: 'slot-mine',
+            role: 'DRIVER',
+            status: 'FILLED',
+            memberId: '00000000-0000-4000-8000-000000000001',
+            memberName: 'Synthetic Member',
+          },
+        ],
+      },
+    ]);
+    weekRequest().flush([]);
+    flushDraftRequests();
+    fixture.detectChanges();
+
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.ask-swap');
+    expect(button?.textContent).toContain('Ask to swap');
+    button!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const options = http().expectOne((req) => req.method === 'GET' && req.url === '/api/v1/swaps/options');
+    expect(options.request.params.get('slotId')).toBe('slot-mine');
+    options.flush(
+      {
+        status: 409,
+        error: 'Conflict',
+        message: 'This shift starts in less than 2 hours. Use "I can\'t come" instead.',
+        errors: [{ field: 'requesterSlotId', code: 'too_soon' }],
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain("I can't come");
+    document.querySelector<HTMLButtonElement>('mat-dialog-container button.dialog-secondary')?.click();
+  });
 });
 
 /** Four seats: three named, one open. memberName is not on the API until SCRUM-65. */

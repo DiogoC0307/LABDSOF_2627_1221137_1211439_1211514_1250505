@@ -1,0 +1,276 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import {
+  MAT_DIALOG_DATA,
+  MatDialogActions,
+  MatDialogClose,
+  MatDialogContent,
+  MatDialogRef,
+  MatDialogTitle,
+} from '@angular/material/dialog';
+import { AuthService } from '../auth/auth.service';
+import { formatShift } from '../notifications/notification-text';
+import { SlotRole } from './piquete';
+
+/** Ask to swap one of my published slots, or open a request to see it and decline. */
+export type SwapDialogData = { kind: 'ask'; slotId: string } | { kind: 'request'; requestId: string };
+
+export interface SwapView {
+  id: string;
+  status: 'PENDING' | 'DECLINED' | 'ACCEPTED';
+  requesterId: string;
+  colleagueId: string;
+  requesterName: string;
+  colleagueName: string;
+  requesterRole: SlotRole;
+  requesterStartsAt: string;
+  requesterEndsAt: string;
+  colleagueRole: SlotRole;
+  colleagueStartsAt: string;
+  colleagueEndsAt: string;
+  requesterSlotId: string;
+  colleagueSlotId: string;
+  week: string;
+}
+
+export interface SwapOption {
+  slotId: string;
+  memberId: string;
+  memberName: string;
+  role: SlotRole;
+  startsAt: string;
+  endsAt: string;
+}
+
+interface SwapErrorBody {
+  message?: string;
+  errors?: { code?: string }[];
+}
+
+/** The sentence for a refusal, from the API when it sends one. */
+export function swapRefusal(error: HttpErrorResponse): string {
+  const body = error.error as SwapErrorBody | null;
+  if (body && typeof body.message === 'string' && body.message.length > 0) {
+    return body.message;
+  }
+  switch (body?.errors?.[0]?.code) {
+    case 'too_soon':
+      return 'This shift starts in less than 2 hours. Use "I can\'t come" instead.';
+    case 'wrong_function':
+      return 'This swap can\'t be asked: you both need the function of the shift you would take.';
+    case 'already_asked':
+      return 'You already asked this colleague to swap these shifts.';
+    case 'no_driver':
+      return "This swap can't be done: the shift you would take would have no driver.";
+    case 'not_a_colleague':
+      return 'Choose a colleague\'s shift.';
+    default:
+      return 'Could not ask for this swap.';
+  }
+}
+
+/**
+ * Ask a colleague to swap a published shift, or open that request (SCRUM-68). Angular Material dialog.
+ * The colleague accepts here and the two published shifts exchange holders (SCRUM-69).
+ */
+@Component({
+  selector: 'app-swap-dialog',
+  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './swap-dialog.html',
+})
+export class SwapDialog {
+  private readonly http = inject(HttpClient);
+  private readonly dialogRef = inject<MatDialogRef<SwapDialog>>(MatDialogRef);
+  private readonly data = inject<SwapDialogData>(MAT_DIALOG_DATA);
+  private readonly auth = inject(AuthService);
+
+  protected readonly loading = signal(true);
+  protected readonly error = signal<string | null>(null);
+  protected readonly options = signal<SwapOption[]>([]);
+  protected readonly request = signal<SwapView | null>(null);
+  protected readonly asking = signal(false);
+  protected readonly asked = signal(false);
+  private slotId: string | null = this.data.kind === 'ask' ? this.data.slotId : null;
+
+  constructor() {
+    if (this.data.kind === 'ask') {
+      this.loadOptions(this.data.slotId);
+    } else {
+      this.loadRequest(this.data.requestId);
+    }
+  }
+
+  protected shiftLine(option: SwapOption): string {
+    return formatShift(option.role, option.startsAt, option.endsAt);
+  }
+
+  protected yours(): string | null {
+    return this.lines()?.yours ?? null;
+  }
+
+  protected theirs(): string | null {
+    return this.lines()?.theirs ?? null;
+  }
+
+  protected theirName(): string | null {
+    return this.lines()?.theirName ?? null;
+  }
+
+  protected statusLabel(): string | null {
+    const request = this.request();
+    if (!request) {
+      return null;
+    }
+    if (request.status === 'DECLINED') {
+      return 'Declined';
+    }
+    if (request.status === 'ACCEPTED') {
+      return 'Done';
+    }
+    return this.mine() ? 'Waiting for an answer.' : null;
+  }
+
+  protected canDecline(): boolean {
+    const request = this.request();
+    return request?.status === 'PENDING' && request.colleagueId === this.auth.session()?.memberId;
+  }
+
+  protected canAccept(): boolean {
+    const request = this.request();
+    return request?.status === 'PENDING' && request.colleagueId === this.auth.session()?.memberId;
+  }
+
+  protected canAskSomeoneElse(): boolean {
+    const request = this.request();
+    return request?.status === 'DECLINED' && request.requesterId === this.auth.session()?.memberId;
+  }
+
+  protected ask(option: SwapOption): void {
+    if (!this.slotId || this.asking()) {
+      return;
+    }
+    this.error.set(null);
+    this.asking.set(true);
+    this.http
+      .post<SwapView>('/api/v1/swaps', { requesterSlotId: this.slotId, colleagueSlotId: option.slotId })
+      .subscribe({
+        next: () => {
+          this.asking.set(false);
+          this.asked.set(true);
+          this.options.set([]);
+        },
+        error: (error: HttpErrorResponse) => {
+          this.asking.set(false);
+          this.error.set(swapRefusal(error));
+        },
+      });
+  }
+
+  protected accept(): void {
+    const request = this.request();
+    if (!request || this.asking()) {
+      return;
+    }
+    this.error.set(null);
+    this.asking.set(true);
+    this.http.post<SwapView>(`/api/v1/swaps/${request.id}/accept`, null).subscribe({
+      next: (updated) => {
+        this.asking.set(false);
+        this.request.set(updated);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.asking.set(false);
+        this.error.set(swapRefusal(error));
+      },
+    });
+  }
+
+  protected decline(): void {
+    const request = this.request();
+    if (!request || this.asking()) {
+      return;
+    }
+    this.error.set(null);
+    this.asking.set(true);
+    this.http.post<SwapView>(`/api/v1/swaps/${request.id}/decline`, null).subscribe({
+      next: (updated) => {
+        this.asking.set(false);
+        this.request.set(updated);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.asking.set(false);
+        this.error.set(swapRefusal(error));
+      },
+    });
+  }
+
+  protected askSomeoneElse(): void {
+    const request = this.request();
+    if (!request) {
+      return;
+    }
+    this.request.set(null);
+    this.asked.set(false);
+    this.slotId = request.requesterSlotId;
+    this.loadOptions(request.requesterSlotId);
+  }
+
+  protected close(): void {
+    this.dialogRef.close();
+  }
+
+  private mine(): boolean {
+    return this.request()?.requesterId === this.auth.session()?.memberId;
+  }
+
+  private lines(): { yours: string; theirs: string; theirName: string } | null {
+    const request = this.request();
+    if (!request) {
+      return null;
+    }
+    const mine = this.mine();
+    return {
+      yours: mine
+        ? formatShift(request.requesterRole, request.requesterStartsAt, request.requesterEndsAt)
+        : formatShift(request.colleagueRole, request.colleagueStartsAt, request.colleagueEndsAt),
+      theirs: mine
+        ? formatShift(request.colleagueRole, request.colleagueStartsAt, request.colleagueEndsAt)
+        : formatShift(request.requesterRole, request.requesterStartsAt, request.requesterEndsAt),
+      theirName: mine ? request.colleagueName : request.requesterName,
+    };
+  }
+
+  private loadOptions(slotId: string): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.http.get<SwapOption[]>('/api/v1/swaps/options', { params: { slotId } }).subscribe({
+      next: (options) => {
+        this.loading.set(false);
+        this.options.set(options);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.loading.set(false);
+        this.options.set([]);
+        this.error.set(swapRefusal(error));
+      },
+    });
+  }
+
+  private loadRequest(id: string): void {
+    this.loading.set(true);
+    this.error.set(null);
+    this.http.get<SwapView>(`/api/v1/swaps/${id}`).subscribe({
+      next: (request) => {
+        this.loading.set(false);
+        this.request.set(request);
+        this.slotId = request.requesterSlotId;
+      },
+      error: () => {
+        this.loading.set(false);
+        this.error.set('Could not open this swap.');
+      },
+    });
+  }
+}

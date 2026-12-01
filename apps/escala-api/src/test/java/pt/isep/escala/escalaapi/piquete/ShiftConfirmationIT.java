@@ -18,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
@@ -25,6 +26,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import pt.isep.escala.escalaapi.auth.MockTokens;
+import pt.isep.escala.escalaapi.notification.Notifications;
 
 @SpringBootTest(properties = {
 		"spring.rabbitmq.dynamic=true",
@@ -54,8 +56,44 @@ class ShiftConfirmationIT {
 	@Autowired
 	CoverRequestService covers;
 
+	@Autowired
+	AssignmentRepository assignments;
+
+	@Autowired
+	Notifications notifications;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	private ShiftConfirmationService serviceAt(String now, long advanceHours) {
+		return new ShiftConfirmationService(slots, assignments, notifications,
+				Clock.fixed(Instant.parse(now), ZoneOffset.UTC), advanceHours, covers);
+	}
+
+	// The member holds the slot through a CONFIRMED assignment, as a published week leaves it
+	private void holds(Slot slot, UUID memberId) {
+		Instant start = slot.getShiftStartsAt();
+		UUID publication = UUID.randomUUID();
+		jdbc.update("INSERT INTO week_publication (id, week, status, requested_by, plan, created_at) "
+				+ "VALUES (?, '2026-W48', 'PUBLISHED', ?, '{}', now())", publication, MockTokens.SUPERVISOR_ID);
+		Assignment assignment = new Assignment(UUID.randomUUID(), publication, slot.getPiquete().getId(), slot.getId(), memberId,
+				slot.getRole(), start, start.plusSeconds(12 * 3600), Instant.now());
+		assignment.confirm(Instant.now());
+		assignments.save(assignment);
+	}
+
+	private List<String> confirmationNotifications(UUID memberId) {
+		return jdbc.queryForList(
+				"SELECT slot_id || '|' || week FROM notification WHERE member_id = ? AND type = 'SHIFT_CONFIRMATION_REQUESTED'",
+				String.class, memberId);
+	}
+
 	@BeforeEach
 	void clean() {
+		jdbc.update("DELETE FROM notification");
+		jdbc.update("DELETE FROM cover_request");
+		jdbc.update("DELETE FROM assignment");
+		jdbc.update("DELETE FROM week_publication");
 		piquetes.deleteAll();
 	}
 
@@ -74,28 +112,33 @@ class ShiftConfirmationIT {
 		Instant nowTodayAt2000 = Instant.parse("2026-11-25T20:00:00Z");
 		Slot slot = saveShiftSlot(shiftTomorrowAt2000);
 
-		var service = new ShiftConfirmationService(slots, Clock.fixed(nowTodayAt2000, ZoneOffset.UTC), 24, covers);
+		holds(slot, MockTokens.MEMBER_ID);
+		var service = serviceAt(nowTodayAt2000.toString(), 24);
 		List<PresencePrompt> prompts = service.dispatchDuePrompts();
 
 		assertThat(prompts).hasSize(1);
 		assertThat(prompts.get(0).slotId()).isEqualTo(slot.getId());
 		assertThat(prompts.get(0).message())
 				.isEqualTo("Confirm your shift tomorrow at 20:00: I'm coming / I can't come");
+		assertThat(confirmationNotifications(MockTokens.MEMBER_ID)).containsExactly(slot.getId() + "|2026-W48");
+		assertThat(service.dispatchDuePrompts()).as("asked only once").isEmpty();
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-70-02 when advance is set to 12 h, prompt is sent at 12 h before shift, not at 24 h")
 	void ac2PromptsAt12HoursWhenConfigured() {
 		Instant shiftTomorrowAt2000 = Instant.parse("2026-11-26T20:00:00Z");
-		saveShiftSlot(shiftTomorrowAt2000);
+		Slot slot = saveShiftSlot(shiftTomorrowAt2000);
+		holds(slot, MockTokens.MEMBER_ID);
 
-		var at24h = new ShiftConfirmationService(
-				slots, Clock.fixed(Instant.parse("2026-11-25T20:00:00Z"), ZoneOffset.UTC), 12, covers);
-		assertThat(at24h.dispatchDuePrompts()).isEmpty();
+		assertThat(serviceAt("2026-11-25T20:00:00Z", 12).dispatchDuePrompts()).isEmpty();
+		assertThat(confirmationNotifications(MockTokens.MEMBER_ID)).isEmpty();
 
-		var at12h = new ShiftConfirmationService(
-				slots, Clock.fixed(Instant.parse("2026-11-26T08:00:00Z"), ZoneOffset.UTC), 12, covers);
-		assertThat(at12h.dispatchDuePrompts()).hasSize(1);
+		List<PresencePrompt> prompts = serviceAt("2026-11-26T08:00:00Z", 12).dispatchDuePrompts();
+		assertThat(prompts).hasSize(1);
+		assertThat(prompts.get(0).message())
+				.isEqualTo("Confirm your shift today at 20:00: I'm coming / I can't come");
+		assertThat(confirmationNotifications(MockTokens.MEMBER_ID)).hasSize(1);
 	}
 
 	@Test

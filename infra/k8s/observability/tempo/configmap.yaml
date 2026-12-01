@@ -15,7 +15,7 @@ data:
               endpoint: 0.0.0.0:4317
     compactor:
       compaction:
-        block_retention: 168h        # 7 days
+        block_retention: 72h         # 3 days: one small VM, three environments
     storage:
       trace:
         backend: local

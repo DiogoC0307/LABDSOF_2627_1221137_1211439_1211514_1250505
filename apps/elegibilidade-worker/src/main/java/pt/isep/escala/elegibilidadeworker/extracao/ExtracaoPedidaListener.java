@@ -27,8 +27,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p><b>The free text is never stored and never logged by the worker.</b> It is read from the message, given to the
  * extractor and dropped; the outbox row, the processed-event row and the log lines carry IDs, the method, the number
- * of periods and the latency only. The model call (up to 10 s) runs outside the database transaction, so no
- * connection is held while the model answers.
+ * of periods, the latency, and the model that answered with the cost it reports (SCRUM-90) only. The model call
+ * (up to 10 s) runs outside the database transaction, so no connection is held while the model answers.
  */
 @Component
 class ExtracaoPedidaListener {
@@ -84,9 +84,10 @@ class ExtracaoPedidaListener {
 			}));
 			if (written) {
 				log.info("ExtracaoConcluida written requestEventId={} unavailabilityRequestId={} resultEventId={} "
-						+ "method={} periods={} outcome={} reason={} latencyMs={} traceId={}", requestEventId,
-						unavailabilityRequestId, resultEventId, proposal.method(), proposal.periods().size(),
-						proposal.outcome(), proposal.reason(), proposal.latencyMs(), traceId);
+						+ "method={} periods={} outcome={} reason={} latencyMs={} model={} costUsd={} traceId={}",
+						requestEventId, unavailabilityRequestId, resultEventId, proposal.method(),
+						proposal.periods().size(), proposal.outcome(), proposal.reason(), proposal.latencyMs(),
+						proposal.model(), proposal.costUsd(), traceId);
 			}
 			else {
 				log.info("ExtracaoPedida duplicate ignored eventId={} traceId={}", requestEventId, traceId);

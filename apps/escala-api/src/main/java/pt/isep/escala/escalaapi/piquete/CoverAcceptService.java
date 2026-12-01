@@ -66,6 +66,14 @@ class CoverAcceptService {
 		}
 	}
 
+	/** The cover cannot be taken until a current eligible evaluation exists (SCRUM-79). */
+	static final class CheckBlocked extends RuntimeException {
+
+		CheckBlocked(String message) {
+			super(message);
+		}
+	}
+
 	/** What the member now holds. */
 	record Accepted(UUID coverRequestId, UUID slotId, UUID piqueteId, UUID assignmentId, SlotRole role,
 			Instant startsAt, Instant endsAt, Instant filledAt) {
@@ -104,6 +112,13 @@ class CoverAcceptService {
 		if (offer.isAccepted()) {
 			// A second tap, or a retry: the slot is already theirs
 			return accepted(requests.findById(coverRequestId).orElseThrow(NotAsked::new));
+		}
+		if (offer.getEvaluationState() == CoverOffer.EvaluationState.PENDING) {
+			throw new CheckBlocked(AssignmentBlock.CHECK_PENDING);
+		}
+		if (offer.getEvaluationState() == CoverOffer.EvaluationState.FAILED
+				|| CoverOffer.INELIGIBLE.equals(offer.getResult())) {
+			throw new CheckBlocked(RuleReasons.text(offer.getViolatedRules()));
 		}
 		if (offer.getWithdrawnReason() != null) {
 			throw new Refused(Refusal.NO_LONGER_ELIGIBLE, offer.getWithdrawnReason());

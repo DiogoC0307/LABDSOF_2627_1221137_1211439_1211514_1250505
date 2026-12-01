@@ -1,0 +1,53 @@
+<h2 mat-dialog-title>Swap a shift</h2>
+<mat-dialog-content>
+  @if (loading()) {
+    <p>Loading…</p>
+  } @else if (asked()) {
+    <p>Asked. They'll see both shifts in their notifications.</p>
+  } @else if (request(); as swap) {
+    <p class="m-0">Yours: {{ yours() }}</p>
+    <p class="m-0">Theirs ({{ theirName() }}): {{ theirs() }}</p>
+    @if (statusLabel(); as status) {
+      <p class="swap-status m-0 font-bold" role="status">{{ status }}</p>
+    }
+  } @else if (options().length > 0) {
+    <p class="m-0">Choose a colleague's shift. They need the function of yours, and you need the function of theirs.</p>
+    <ul class="m-0 flex list-none flex-col gap-2 p-0">
+      @for (option of options(); track option.slotId) {
+        <li>
+          <button
+            mat-stroked-button
+            type="button"
+            class="ask-colleague"
+            [disabled]="asking()"
+            (click)="ask(option)"
+          >
+            Ask {{ option.memberName }} · {{ shiftLine(option) }}
+          </button>
+        </li>
+      }
+    </ul>
+  } @else if (!error()) {
+    <p class="m-0">Nobody with the right function has another shift you can swap.</p>
+  }
+
+  @if (error(); as message) {
+    <p class="error m-0" role="alert">{{ message }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions>
+  @if (canAccept()) {
+    <button mat-stroked-button type="button" class="accept-swap" [disabled]="asking()" (click)="accept()">Accept</button>
+  }
+  @if (canDecline()) {
+    <button mat-stroked-button type="button" class="decline-swap" [disabled]="asking()" (click)="decline()">
+      Decline
+    </button>
+  }
+  @if (canAskSomeoneElse()) {
+    <button mat-stroked-button type="button" class="ask-someone-else" (click)="askSomeoneElse()">
+      Ask someone else
+    </button>
+  }
+  <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">Close</button>
+</mat-dialog-actions>
