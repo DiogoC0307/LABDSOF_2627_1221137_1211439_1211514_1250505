@@ -592,6 +592,30 @@ describe('Notifications', () => {
       });
     });
 
+    describe('a shift not confirmed in time (SCRUM-71)', () => {
+      it('TC-SCRUM-71-02 tells the member the slot was opened', () => {
+        answer([]);
+        const copy = notificationCopy(
+          notification({
+            id: 'n-40',
+            type: 'SHIFT_CONFIRMATION_EXPIRED',
+            slotId: 's-1',
+            startsAt: '2026-11-26T20:00:00Z',
+            endsAt: '2026-11-27T08:00:00Z',
+          }),
+        );
+        expect(copy.title).toBe('You did not confirm your shift');
+        expect(copy.detail).toContain('The slot was opened for others to cover.');
+      });
+
+      it("TC-SCRUM-71-01 tells the supervisor the member can't come, or didn't confirm", () => {
+        answer([]);
+        const slot = { id: 'n-41', type: 'SLOT_OPENED' as const, role: 'DRIVER' as const, startsAt: '2026-11-26T20:00:00Z', endsAt: '2026-11-27T08:00:00Z' };
+        expect(notificationCopy(notification({ ...slot, reason: 'CANNOT_COME' })).detail).toContain("The member can't come");
+        expect(notificationCopy(notification({ ...slot, reason: 'NO_ANSWER' })).detail).toContain("The member didn't confirm");
+      });
+    });
+
     describe('a request to swap', () => {
       const asked = notification({
         id: 'n-30',
