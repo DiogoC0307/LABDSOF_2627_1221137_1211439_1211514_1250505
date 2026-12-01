@@ -173,6 +173,10 @@ class SwapRequest {
 		return createdAt;
 	}
 
+	Instant getAcceptedAt() {
+		return acceptedAt;
+	}
+
 	boolean isPending() {
 		return status == Status.PENDING;
 	}
@@ -185,6 +189,13 @@ class SwapRequest {
 		this.status = Status.DECLINED;
 		this.declinedAt = at;
 		return true;
+	}
+
+	/** The colleague has agreed. The schedules change only once a current eligible evaluation exists (SCRUM-79). */
+	void markColleagueAccepted(Instant at) {
+		if (acceptedAt == null) {
+			this.acceptedAt = at;
+		}
 	}
 
 	/** The colleague accepts and the schedules change. False when the request is no longer pending. */

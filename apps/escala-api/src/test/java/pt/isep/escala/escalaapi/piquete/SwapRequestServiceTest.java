@@ -66,6 +66,12 @@ class SwapRequestServiceTest {
 	@Mock
 	Notifications notifications;
 
+	@Mock
+	SwapCheckRepository swapChecks;
+
+	@Mock
+	SwapChecks evaluations;
+
 	private SwapRequestService service;
 
 	private SwapController http;
@@ -77,7 +83,8 @@ class SwapRequestServiceTest {
 	@BeforeEach
 	void setUp() {
 		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-		service = new SwapRequestService(requests, assignments, members, notifications, clock, Duration.ofHours(2));
+		service = new SwapRequestService(requests, assignments, members, notifications, swapChecks, evaluations, clock,
+				Duration.ofHours(2));
 		http = new SwapController(service);
 		mine = shift(ME, SlotRole.DRIVER, NOW.plus(Duration.ofDays(4)));
 		theirs = shift(COLLEAGUE, SlotRole.DRIVER, NOW.plus(Duration.ofDays(1)));
@@ -212,6 +219,8 @@ class SwapRequestServiceTest {
 		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
 		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague, boss, admin));
+		eligible(mine);
+		eligible(theirs);
 		SwapRequest pending = pendingBetween(mine, theirs);
 
 		SwapResponse applied = http.accept(pending.getId(), new SignedInMember(COLLEAGUE, AccessRole.MEMBER));
@@ -239,6 +248,42 @@ class SwapRequestServiceTest {
 
 		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be done: the Saturday piquete would have no driver.");
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-79-04 a swap with no evaluation yet is accepted and not applied")
+	void acceptWaitsWhenTheCheckIsPending() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		SwapRequest pending = pendingBetween(mine, theirs);
+
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId()))
+				.isInstanceOf(SwapRefusals.SwapAwaiting.class);
+		assertThat(pending.getStatus()).isEqualTo(SwapRequest.Status.PENDING);
+		assertThat(pending.getAcceptedAt()).isNotNull();
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+		assertThat(theirs.getMemberId()).isEqualTo(COLLEAGUE);
+		verify(evaluations).request(pending, mine, theirs);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-79-02 an ineligible evaluation refuses the swap and the holders stay")
+	void acceptRefusesAnIneligibleEvaluation() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		mine.evaluated(Assignment.INELIGIBLE, List.of("RN01"), "REGRAS_V1", mine.getChangedAt().plusSeconds(1),
+				UUID.randomUUID());
+		eligible(theirs);
+		SwapRequest pending = pendingBetween(mine, theirs);
+
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("Not on the active roster.");
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
 
@@ -355,6 +400,11 @@ class SwapRequestServiceTest {
 				UUID.randomUUID(), memberId, role, start, start.plus(Duration.ofHours(12)), start);
 		assignment.confirm(start);
 		return assignment;
+	}
+
+	private static void eligible(Assignment assignment) {
+		assignment.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", assignment.getChangedAt().plusSeconds(1),
+				UUID.randomUUID());
 	}
 
 	private static Member person(UUID id, ServiceFunction... functions) {

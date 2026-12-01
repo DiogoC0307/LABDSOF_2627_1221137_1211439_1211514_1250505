@@ -31,6 +31,7 @@ class SecurityConfig {
 	static final String DRAFTS = "/api/v1/schedule-drafts";
 	static final String NOTIFICATIONS = "/api/v1/notifications";
 	static final String SWAPS = "/api/v1/swaps";
+	static final String ASSIGNMENTS = "/api/v1/assignments";
 
 	private static final String MEMBER = "MEMBER";
 	private static final String SUPERVISOR = "SUPERVISOR";
@@ -108,6 +109,8 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, SWAPS, SWAPS + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, SWAPS, SWAPS + "/*/decline", SWAPS + "/*/accept")
 								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						// SCRUM-79: only the supervisor confirms an assignment, and only with a current eligible evaluation.
+						.requestMatchers(HttpMethod.POST, ASSIGNMENTS + "/*/confirm").hasRole(SUPERVISOR)
 						// SCRUM-76: today's fire risk is information for the supervisor. It does not change the schedule.
 						.requestMatchers(HttpMethod.GET, RISK_TODAY).hasRole(SUPERVISOR)
 						.anyRequest().denyAll())

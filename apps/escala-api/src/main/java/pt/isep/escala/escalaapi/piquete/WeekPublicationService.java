@@ -165,17 +165,17 @@ class WeekPublicationService {
 	 * The last answer of a CHECKING publication publishes or blocks the week.
 	 */
 	@Transactional
-	boolean onEvaluated(UUID assignmentId, String result, List<String> violatedRules, String engineVersion) {
+	boolean onEvaluated(UUID assignmentId, String result, List<String> violatedRules, String engineVersion,
+			Instant occurredAt, UUID eventId) {
 		Optional<Assignment> found = assignments.findById(assignmentId);
-		if (found.isEmpty()) {
+		if (found.isEmpty() || found.get().getPublicationId() == null) {
 			return false;
 		}
 		WeekPublication publication = publications.lockById(found.get().getPublicationId()).orElseThrow();
 		Assignment assignment = found.get();
-		Instant now = clock.instant();
 		boolean applied = "FAILED".equals(result)
-				? assignment.failed(now)
-				: assignment.evaluated(result, violatedRules, engineVersion, now);
+				? assignment.failed(occurredAt)
+				: assignment.evaluated(result, violatedRules, engineVersion, occurredAt, eventId);
 		if (applied && publication.isChecking()
 				&& assignments.countByPublicationIdAndEvaluationState(publication.getId(),
 						Assignment.EvaluationState.PENDING) == 0) {
