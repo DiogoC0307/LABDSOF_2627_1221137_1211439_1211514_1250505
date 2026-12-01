@@ -2,6 +2,7 @@ package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
@@ -25,7 +26,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import pt.isep.escala.escalaapi.auth.SignedInMember;
 import pt.isep.escala.escalaapi.member.AccessRole;
@@ -253,7 +256,7 @@ class SwapRequestServiceTest {
 
 	@Test
 	@DisplayName("TC-SCRUM-79-04 a swap with no evaluation yet is accepted and not applied")
-	void acceptWaitsWhenTheCheckIsPending() {
+	void acceptWaitsWhenTheCheckIsPending() throws Exception {
 		Member me = person(ME, ServiceFunction.DRIVER);
 		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
 		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
@@ -268,6 +271,13 @@ class SwapRequestServiceTest {
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 		assertThat(theirs.getMemberId()).isEqualTo(COLLEAGUE);
 		verify(evaluations).request(pending, mine, theirs);
+		SwapRefusals.SwapAwaiting awaiting = (SwapRefusals.SwapAwaiting) catchThrowable(
+				() -> service.accept(COLLEAGUE, pending.getId()));
+		ResponseEntity<SwapResponse> response = new SwapRefusals().awaiting(awaiting);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+		assertThat(response.getBody().status()).isEqualTo(SwapRequest.Status.PENDING);
+		assertThat(SwapRequestService.class.getDeclaredMethod("accept", UUID.class, UUID.class)
+				.getAnnotation(Transactional.class).noRollbackFor()).contains(SwapRefusals.SwapAwaiting.class);
 	}
 
 	@Test
@@ -285,6 +295,92 @@ class SwapRequestServiceTest {
 		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
 				.hasMessage("Not on the active roster.");
 		assertThat(mine.getMemberId()).isEqualTo(ME);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-79-02 RN05 and an outdated evaluation refuse the swap")
+	void acceptRefusesOutdatedAndTheOtherRules() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		eligible(mine);
+		theirs.evaluated(Assignment.INELIGIBLE, List.of("RN05"), "REGRAS_V1", theirs.getChangedAt().plusSeconds(1),
+				UUID.randomUUID());
+		SwapRequest pending = pendingBetween(mine, theirs);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("Already on another shift then.");
+
+		eligible(theirs);
+		mine.noteChange(mine.getEvaluatedAt().plusSeconds(5));
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This check is outdated.");
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+	}
+
+	@Test
+	@DisplayName("a refused swap check stays unapplied, and two current checks apply the exchange")
+	void swapChecksDecideWhetherTheExchangeHappens() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		SwapRequest pending = pendingBetween(mine, theirs);
+		SwapCheck refused = new SwapCheck(UUID.randomUUID(), pending.getId(), COLLEAGUE, mine.getSlotId());
+		refused.evaluated(Assignment.INELIGIBLE, List.of("RN06"), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
+		when(swapChecks.findBySwapRequestId(pending.getId())).thenReturn(List.of(refused));
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+				.hasMessage("Unavailable then.");
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+
+		SwapCheck requesterSide = new SwapCheck(UUID.randomUUID(), pending.getId(), ME, theirs.getSlotId());
+		SwapCheck colleagueSide = new SwapCheck(UUID.randomUUID(), pending.getId(), COLLEAGUE, mine.getSlotId());
+		requesterSide.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
+		colleagueSide.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
+		when(swapChecks.findBySwapRequestId(pending.getId())).thenReturn(List.of(requesterSide, colleagueSide));
+		SwapResponse applied = service.accept(COLLEAGUE, pending.getId());
+		assertThat(applied.status()).isEqualTo(SwapRequest.Status.ACCEPTED);
+		assertThat(mine.getMemberId()).isEqualTo(COLLEAGUE);
+		assertThat(theirs.getMemberId()).isEqualTo(ME);
+	}
+
+	@Test
+	@DisplayName("the exchange after both checks are eligible does nothing unless the colleague already agreed")
+	void applyWhenEligibleNeedsBothFreshChecks() {
+		UUID missing = UUID.randomUUID();
+		when(requests.findById(missing)).thenReturn(Optional.empty());
+		SwapRequest pending = pendingBetween(mine, theirs);
+		service.applyWhenEligible(missing);
+		service.applyWhenEligible(pending.getId());
+		pending.decline(NOW);
+		service.applyWhenEligible(pending.getId());
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+
+		SwapRequest agreed = pendingBetween(mine, theirs);
+		agreed.markColleagueAccepted(NOW);
+		when(swapChecks.findBySwapRequestId(agreed.getId())).thenReturn(List.of());
+		service.applyWhenEligible(agreed.getId());
+		assertThat(agreed.getStatus()).isEqualTo(SwapRequest.Status.PENDING);
+
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		SwapCheck requesterSide = new SwapCheck(UUID.randomUUID(), agreed.getId(), ME, theirs.getSlotId());
+		SwapCheck colleagueSide = new SwapCheck(UUID.randomUUID(), agreed.getId(), COLLEAGUE, mine.getSlotId());
+		requesterSide.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
+		colleagueSide.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
+		when(swapChecks.findBySwapRequestId(agreed.getId())).thenReturn(List.of(requesterSide, colleagueSide));
+		when(assignments.findById(mine.getId())).thenReturn(Optional.empty());
+		when(assignments.findById(theirs.getId())).thenReturn(Optional.empty());
+		service.applyWhenEligible(agreed.getId());
+		assertThat(agreed.getStatus()).isEqualTo(SwapRequest.Status.PENDING);
+
+		when(assignments.findById(mine.getId())).thenReturn(Optional.of(mine));
+		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
+		service.applyWhenEligible(agreed.getId());
+		assertThat(agreed.getStatus()).isEqualTo(SwapRequest.Status.ACCEPTED);
+		assertThat(mine.getMemberId()).isEqualTo(COLLEAGUE);
 	}
 
 	@Test
