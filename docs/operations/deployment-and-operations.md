@@ -352,7 +352,7 @@ docker compose exec rabbitmq rabbitmqctl list_queues -q name messages consumers 
 **2. Stop the worker.**
 
 - **Compose:** `docker compose stop elegibilidade-worker`
-- **Cluster** (dev; written for Diogo Pereira or Diogo Costa, who has the kubeconfig, and not run yet):
+- **Cluster** (dev; written for Diogo Pereira or Diogo Costa, who has the kubeconfig, and run on dev on 2026-12-01, see the [dev record](rehearsals/2026-12-01-worker-down-dev.md)):
 
   ```bash
   kubectl -n escala-dev scale deployment/elegibilidade-worker --replicas=0
@@ -439,4 +439,4 @@ The three environments and the observability stack share one k3s node. What keep
 - **Trace sampling** `parentbased_traceidratio`: 0.25 in dev and qa, 0.1 in prod (`OTEL_TRACES_SAMPLER_ARG`). Probes from three environments no longer fill Tempo. The `trace_id` in the logs is still there. Raise it while debugging.
 - **Tempo:** `GOMEMLIMIT` must stay below the container limit (400MiB under 512Mi), and retention is 3 days.
 - **RabbitMQ:** one Erlang scheduler without busy-waiting, and a readiness probe every 30 s (each run starts an Erlang VM).
-- **Start the environments one at a time** (dev, then qa, then prod) after a VM restart, and wait for `kubectl get pods -A` to settle. Argo CD self-heal is on in dev and qa, so a `kubectl scale` there is reverted: change Git, or pause the Application first.
+- **Start the environments one at a time** (dev, then qa, then prod) after a VM restart, and wait for `kubectl get pods -A` to settle. Argo CD autosync and self-heal have been off since 2026-11-29: syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. Even with self-heal on, a `kubectl scale` of `escala-api`, `elegibilidade-worker` or `web` would not be reverted, because their Deployments do not set `replicas` in Git (their HPAs do). The `rabbitmq` Deployment and the PostgreSQL StatefulSets do set `replicas: 1`, so self-heal would revert a scale of those. `infra/argocd/apps.yaml` still has `automated` for `escala-dev`; see the note for Diogo Costa in [Runbook — degraded modes](#runbook--degraded-modes).
