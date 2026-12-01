@@ -30,6 +30,7 @@ class ShiftConfirmationService {
 	private final Clock clock;
 	private final long advanceHours;
 	private final CoverRequestService covers;
+	private final long answerDeadlineHours;
 
 	ShiftConfirmationService(
 			SlotRepository slots,
@@ -37,13 +38,15 @@ class ShiftConfirmationService {
 			Notifications notifications,
 			Clock clock,
 			@Value("${escala.shift-confirmation.advance-hours:24}") long advanceHours,
-			CoverRequestService covers) {
+			CoverRequestService covers,
+			@Value("${escala.shift-confirmation.answer-deadline-hours:4}") long answerDeadlineHours) {
 		this.slots = slots;
 		this.assignments = assignments;
 		this.notifications = notifications;
 		this.clock = clock;
 		this.advanceHours = advanceHours;
 		this.covers = covers;
+		this.answerDeadlineHours = answerDeadlineHours;
 	}
 
 	@Scheduled(fixedDelayString = "${escala.shift-confirmation.poll-ms:60000}")
@@ -65,11 +68,41 @@ class ShiftConfirmationService {
 		return dispatched;
 	}
 
+	/**
+	 * SCRUM-71 AC2: a member who has not answered by the deadline (4 h before the shift by default) loses the slot. It
+	 * is opened as for "I can't come", with a cover request and the supervisor told, and the member is told too.
+	 */
+	@Scheduled(fixedDelayString = "${escala.shift-confirmation.poll-ms:60000}")
+	@Transactional
+	public List<UUID> expireUnanswered() {
+		Instant now = clock.instant();
+		List<UUID> opened = new ArrayList<>();
+		for (Slot slot : slots.findAll()) {
+			if (!slot.answerDeadlinePassed(now, answerDeadlineHours)) {
+				continue;
+			}
+			Piquete piquete = slot.getPiquete();
+			List<Assignment> held = assignments.findBySlotIdAndStatus(slot.getId(), Assignment.Status.CONFIRMED);
+			slot.markNoAnswer();
+			slots.save(slot);
+			covers.open(slot.getId(), CoverRequest.Reason.NO_ANSWER, now);
+			held.stream().findFirst().ifPresent(each -> notifications.shiftConfirmationExpired(each.getMemberId(),
+					weekOf(piquete), piquete.getId(), slot.getId(), slot.getShiftStartsAt(), piquete.getEndsAt()));
+			log.info("Slot opened, no answer by the deadline slotId={} deadlineHours={}", slot.getId(), answerDeadlineHours);
+			opened.add(slot.getId());
+		}
+		return opened;
+	}
+
+	private static String weekOf(Piquete piquete) {
+		return "%d-W%02d".formatted(piquete.getDutyDate().get(IsoFields.WEEK_BASED_YEAR),
+				piquete.getDutyDate().get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
+	}
+
 	// The member holding the slot is asked, in their notifications, to say whether they come
 	private void notifyHolder(Slot slot) {
 		Piquete piquete = slot.getPiquete();
-		String week = "%d-W%02d".formatted(piquete.getDutyDate().get(IsoFields.WEEK_BASED_YEAR),
-				piquete.getDutyDate().get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
+		String week = weekOf(piquete);
 		assignments.findBySlotIdAndStatus(slot.getId(), Assignment.Status.CONFIRMED).stream().findFirst()
 				.ifPresent(held -> notifications.shiftConfirmation(held.getMemberId(), week, piquete.getId(),
 						slot.getId(), slot.getShiftStartsAt(), piquete.getEndsAt()));
