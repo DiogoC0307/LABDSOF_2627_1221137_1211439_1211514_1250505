@@ -6,6 +6,8 @@
 #   <env>\elegibilidade-worker\sealed-secret-rabbitmq.yaml its RabbitMQ login
 #   <env>\shared\sealed-secret.yaml                        RabbitMQ admin login (management UI)
 #   observability\grafana\sealed-secret.yaml               Grafana admin login
+# Not here: <env>\elegibilidade-worker\sealed-secret-claude.yaml, the Claude Code CLI token (dev and qa only), which is
+# not random; seal it with infra/scripts/seal-claude-token.sh (see the README).
 # Files that already exist are KEPT, so running it again only creates what is missing and never changes the
 # passwords of databases that are already running. Use -Force only to rotate (see the README before doing that).
 # Needs: kubectl pointed at the cluster, kubeseal.exe on PATH, and the sealed-secrets controller installed.
