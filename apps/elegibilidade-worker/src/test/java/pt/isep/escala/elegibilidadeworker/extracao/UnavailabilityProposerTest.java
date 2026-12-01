@@ -53,6 +53,7 @@ class UnavailabilityProposerTest {
 		assertThat(proposal.method()).isEqualTo(Method.MODEL);
 		assertThat(proposal.periods()).containsExactly(FRIDAY);
 		assertThat(proposal.model()).isEqualTo("claude-haiku-x");
+		assertThat(proposal.costUsd()).isEqualTo(0.001);
 		assertThat(proposal.latencyMs()).isNotNull().isNotNegative();
 	}
 

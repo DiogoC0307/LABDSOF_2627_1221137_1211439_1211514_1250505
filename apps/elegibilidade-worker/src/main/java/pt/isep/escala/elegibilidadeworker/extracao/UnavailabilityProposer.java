@@ -26,9 +26,12 @@ public class UnavailabilityProposer {
 		MODEL, BASELINE, FALLBACK
 	}
 
-	/** What ExtracaoConcluida carries, plus the outcome and reason for the worker's own log. */
+	/**
+	 * What ExtracaoConcluida carries, plus the outcome, the reason and the cost the model reports (SCRUM-90), for the
+	 * worker's own log only.
+	 */
 	public record Proposal(List<UnavailabilityPeriod> periods, Method method, String model, Long latencyMs,
-			ExtractionResult.Outcome outcome, String reason) {
+			ExtractionResult.Outcome outcome, String reason, Double costUsd) {
 
 		public Proposal {
 			periods = List.copyOf(periods);
@@ -36,7 +39,7 @@ public class UnavailabilityProposer {
 		}
 
 		static Proposal fallback(Long latencyMs, ExtractionResult.Outcome outcome, String reason) {
-			return new Proposal(List.of(), Method.FALLBACK, null, latencyMs, outcome, reason);
+			return new Proposal(List.of(), Method.FALLBACK, null, latencyMs, outcome, reason, null);
 		}
 	}
 
@@ -61,9 +64,10 @@ public class UnavailabilityProposer {
 			return Proposal.fallback(latencyMs, result.outcome(), result.reason());
 		}
 		if (!ProposalRules.withinWindow(result.periods(), referenceDate)) {
-			return new Proposal(List.of(), Method.MODEL, result.model(), latencyMs, result.outcome(), "OUT_OF_WINDOW");
+			return new Proposal(List.of(), Method.MODEL, result.model(), latencyMs, result.outcome(), "OUT_OF_WINDOW",
+					result.costUsd());
 		}
 		return new Proposal(result.periods(), Method.MODEL, result.model(), latencyMs, result.outcome(),
-				result.reason());
+				result.reason(), result.costUsd());
 	}
 }
