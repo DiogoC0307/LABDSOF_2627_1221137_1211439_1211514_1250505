@@ -3,10 +3,10 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 /**
  * The principal journey (SCRUM-100, §7.2.2 row 10), in a browser against the Compose stack, with synthetic data only.
  *
- * The parts in main run: the supervisor builds a week, assigns a member and publishes; the eligibility rules in
- * elegibilidade-worker check the assignment; the member is told "Schedule published". The member then says they can't
- * come; the worker checks who else is free and qualified, a colleague is asked and accepts, and the shift shows the
- * colleague. The part that waits for another story is test.fixme, so it shows in the report as not done yet.
+ * The supervisor builds a week, assigns a member and publishes; the eligibility rules in elegibilidade-worker check
+ * the assignment; the member is told "Schedule published" and sees their shift on the published week. The member then
+ * says they can't come; the worker checks who else is free and qualified, a colleague is asked and accepts, and the
+ * shift shows the colleague.
  *
  * Each run registers its own member and colleague, named after the CI run, and uses a week no earlier run used, so a
  * run stopped halfway leaves nothing that the next run picks up by mistake. The worker's answers are waited for with
@@ -21,6 +21,31 @@ const ROLE = 'Crew member';
 
 /** The worker evaluates in seconds; the PWA itself gives up following a publication after 60 s. */
 const WORKER_ANSWER = 60_000;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The Saturday of the week `ahead` weeks from this one, as the corps sees it in Lisbon, worked out here and not taken
+ * from the PWA: "Saturday 12 December" (the shift panel) and "Sat 12" (the day's column).
+ */
+function saturdayOf(ahead: number): { long: string; short: string } {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Lisbon',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const [year, month, day] = today.split('-').map(Number);
+  const date = Date.UTC(year, month - 1, day);
+  const monday = date - ((new Date(date).getUTCDay() + 6) % 7) * DAY_MS;
+  const saturday = new Date(monday + (7 * ahead + 5) * DAY_MS);
+  const words = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(saturday).replace(',', '');
+  return {
+    long: words({ weekday: 'long', day: 'numeric', month: 'long' }),
+    short: words({ weekday: 'short', day: 'numeric' }),
+  };
+}
 
 function startsWith(text: string): RegExp {
   return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
@@ -72,7 +97,7 @@ async function registerMember(request: APIRequestContext, fullName: string): Pro
 
 test.describe.serial('Principal journey (SCRUM-100)', () => {
   let publicationId = '';
-  // How many weeks from this one the week of this run is: TC-01 finds it, TC-04 and TC-06 go back to it
+  // How many weeks from this one the week of this run is: TC-01 finds it, TC-03, TC-04 and TC-06 go back to it
   let ahead = 0;
 
   test.beforeAll(async ({ request }) => {
@@ -176,8 +201,30 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
     await expect(panel.getByText(/You are on 1 shift\b/)).toBeVisible();
   });
 
-  // Switched on when SCRUM-67 is in main (SCRUM-100 depends on SCRUM-63, 66, 67, 70, 71, 72, 73).
-  test.fixme('TC-SCRUM-100-03 the member sees their shift on the schedule (SCRUM-67)', async () => {});
+  test('TC-SCRUM-100-03 the member opens the published week and sees their own shift: the day and the role', async ({
+    page,
+  }) => {
+    await signIn(page, MEMBER);
+    await showWeek(page, ahead);
+    await expect(page.locator('output.week-status')).toHaveText('Published');
+
+    // the shift is in the column of the right Saturday
+    const saturday = saturdayOf(ahead);
+    const shift = page
+      .getByRole('listitem', { name: saturday.short, exact: true })
+      .getByRole('button', { name: /^Saturday .*, 1 of 1 firefighter$/ });
+    await expect(shift).toBeVisible();
+    await shift.click();
+
+    const panel = page.getByRole('region', { name: 'Shift details' });
+    await expect(panel.getByText(saturday.long, { exact: true })).toBeVisible();
+    // the member's own row: only the member on it (or a supervisor) is offered the presence answers. The name is not
+    // checked: the PWA loads the members' names for supervisors only
+    const crew = panel.getByRole('region', { name: ROLE });
+    await expect(crew.getByRole('heading', { name: ROLE, exact: true })).toBeVisible();
+    await expect(crew.getByRole('button', { name: "I'm coming" })).toBeVisible();
+    await expect(crew.getByRole('button', { name: "I can't come" })).toBeVisible();
+  });
 
   test("TC-SCRUM-100-04 the member says they can't come; the slot is open again (SCRUM-70, SCRUM-71)", async ({
     page,
