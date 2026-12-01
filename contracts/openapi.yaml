@@ -1617,7 +1617,7 @@ paths:
                     format: uuid
                   presenceStatus:
                     type: string
-                    enum: [UNCONFIRMED, COMING, CANNOT_COME]
+                    enum: [UNCONFIRMED, COMING, CANNOT_COME, NO_ANSWER]
                   slotStatus:
                     type: string
                     enum: [OPEN, PENDING, ELIGIBLE, PROPOSED, FILLED, EVALUATION_FAILED]
@@ -2079,14 +2079,6 @@ components:
       type: object
       required: [id, type, week, createdAt, read]
       description: >
-        About the member's own shifts, or a cover request; the PWA writes the text. shiftId and the times are null on
-        WEEKLY_SCHEDULE_PUBLISHED; previousStartsAt and previousEndsAt are set only on SHIFT_TIMES_CHANGED, shiftCount only on
-        WEEKLY_SCHEDULE_PUBLISHED. coverRequestId and role are set only on the cover notifications (SCRUM-72), where shiftId
-        and the times are the shift of the open slot: SLOT_OPENED and COVER_ESCALATED go to the supervisor, COVER_REQUESTED
-        to a member the eligibility rules accept, COVER_FILLED to the member who couldn't come, the others asked and the
-        supervisor once a member accepted (SCRUM-73). reason is set only on SLOT_OPENED and COVER_ESCALATED.
-        SHIFT_CONFIRMATION_REQUESTED (SCRUM-70, RF42) goes to the member on the shift once the confirmation advance (24 h
-        by default) before its start has been reached, and names the slotId to answer for with POST /api/v1/slots/{id}/presence.
         About the member's own shifts, a cover request, or a swap; the PWA writes the text. shiftId and the times are
         null on WEEKLY_SCHEDULE_PUBLISHED; previousStartsAt and previousEndsAt are set on SHIFT_TIMES_CHANGED and on the
         swap notifications, shiftCount only on WEEKLY_SCHEDULE_PUBLISHED. coverRequestId and role are set on the cover
@@ -2096,6 +2088,10 @@ components:
         SWAP_DECLINED (SCRUM-68), startsAt is the shift of the member who asked, previousStartsAt is the colleague's
         shift, role and counterpartRole are those functions, and swapRequestId is the request. reason is set only on
         SLOT_OPENED and COVER_ESCALATED.
+        SHIFT_CONFIRMATION_REQUESTED (SCRUM-70, RF42) goes to the member on the shift once the confirmation advance (24 h
+        by default) before its start has been reached, and names the slotId to answer for with POST /api/v1/slots/{id}/presence.
+        SHIFT_CONFIRMATION_EXPIRED (SCRUM-71 AC2) goes to the member who did not answer by the deadline (4 h before the
+        shift by default), because their slot was opened; the supervisor gets SLOT_OPENED with reason NO_ANSWER.
       properties:
         id:
           type: string
@@ -2104,7 +2100,7 @@ components:
           type: string
           enum: [WEEKLY_SCHEDULE_PUBLISHED, ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED,
             SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED, SWAP_REQUESTED, SWAP_DECLINED,
-            SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED]
+            SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED, SHIFT_CONFIRMATION_EXPIRED]
         week:
           type: string
           example: "2026-W49"
