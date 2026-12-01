@@ -339,7 +339,8 @@ In the UI: Queues, the `.dlq` queue, "Move messages", destination the queue with
 | Worker down | `docker compose stop elegibilidade-worker`; in the cluster, scale the Deployment to 0 (see [Worker down](#worker-down)) | The API keeps answering; the week stays `CHECKING`, "who can come" fails after 20 s with *Check again*, free text falls back to the form after 10 s; nothing is applied or notified (RNF04). Rehearsed on Compose on 2026-11-28 | `docker compose start elegibilidade-worker` (or scale to 1): the waiting checks complete, the week is published and the members are notified; check the queues and the DLQs |
 
 - The other §6.5 cases are `IPMA_SIM_MODE=delayed`, `incomplete` and `invalid` (SCRUM-76). An invalid or incomplete body keeps the last valid RCM and raises the warning. A delayed body keeps the newer of the cache and the old file.
-- The "worker down" scenario was tried on Compose only, not on Kubernetes.
+- The "worker down" scenario was run on Compose (2026-11-28) and on dev in k3s (2026-12-01): the worker was scaled to 0 for 5 min 54 s, the pod was ready 72 s after the scale-up and the queues drained 39 s later, with nothing in a DLQ; see the [dev record](rehearsals/2026-12-01-worker-down-dev.md).
+- **Argo CD autosync has been off since 2026-11-29:** syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. `infra/argocd/apps.yaml` still has `automated` (prune, self-heal) for `escala-dev`, and re-applying it would turn autosync back on. **For Diogo Costa** (platform owner): align `apps.yaml` with the manual syncs.
 - **Seen on dev, 2026-11-01: `POST /api/v1/piquetes` answers `500` while `GET` and the health check answer `200`.** The log of `escala-api` (Grafana, Loki) showed `new row for relation "slot" violates check constraint "slot_status_check"`: the dev database was created when a slot status had three values (`OPEN`, `PROPOSED`, `FILLED`) and `ddl-auto=update` did not change the constraint when `PENDING` and `ELIGIBLE` were added. Fixed in Argo CD, not in Git: delete the PVC `data-pg-escala-api-0` and the pod `pg-escala-api-0` of `escala-dev` (the data of dev was test data only), then delete the pod of `escala-api` so it creates the tables again. Afterwards `POST` answered `201` and the slot went from `PENDING` to `ELIGIBLE` in 3 seconds. qa and prod were not affected: version `0.2.0` had no `slot` table. The missing migration tool is the TODO in [Deploy](#deploy).
 - Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28. [TODO: the other scenarios, Diogo Pereira]
 
@@ -356,7 +357,7 @@ docker compose exec rabbitmq rabbitmqctl list_queues -q name messages consumers 
 **2. Stop the worker.**
 
 - **Compose:** `docker compose stop elegibilidade-worker`
-- **Cluster** (dev; written for Diogo Pereira or Diogo Costa, who has the kubeconfig, and not run yet):
+- **Cluster** (dev; written for Diogo Pereira or Diogo Costa, who has the kubeconfig, and run on dev on 2026-12-01, see the [dev record](rehearsals/2026-12-01-worker-down-dev.md)):
 
   ```bash
   kubectl -n escala-dev scale deployment/elegibilidade-worker --replicas=0
@@ -443,4 +444,4 @@ The three environments and the observability stack share one k3s node. What keep
 - **Trace sampling** `parentbased_traceidratio`: 0.25 in dev and qa, 0.1 in prod (`OTEL_TRACES_SAMPLER_ARG`). Probes from three environments no longer fill Tempo. The `trace_id` in the logs is still there. Raise it while debugging.
 - **Tempo:** `GOMEMLIMIT` must stay below the container limit (400MiB under 512Mi), and retention is 3 days.
 - **RabbitMQ:** one Erlang scheduler without busy-waiting, and a readiness probe every 30 s (each run starts an Erlang VM).
-- **Start the environments one at a time** (dev, then qa, then prod) after a VM restart, and wait for `kubectl get pods -A` to settle. Argo CD self-heal is on in dev and qa, so a `kubectl scale` there is reverted: change Git, or pause the Application first.
+- **Start the environments one at a time** (dev, then qa, then prod) after a VM restart, and wait for `kubectl get pods -A` to settle. Argo CD autosync and self-heal have been off since 2026-11-29: syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. Even with self-heal on, a `kubectl scale` of `escala-api`, `elegibilidade-worker` or `web` would not be reverted, because their Deployments do not set `replicas` in Git (their HPAs do). The `rabbitmq` Deployment and the PostgreSQL StatefulSets do set `replicas: 1`, so self-heal would revert a scale of those. `infra/argocd/apps.yaml` still has `automated` for `escala-dev`; see the note for Diogo Costa in [Runbook — degraded modes](#runbook--degraded-modes).
