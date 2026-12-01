@@ -23,6 +23,8 @@ spec:
               valueFrom: { secretKeyRef: { name: rabbitmq-elegibilidade-worker, key: username } }
             - name: SPRING_RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: rabbitmq-elegibilidade-worker, key: password } }
+            - name: CLAUDE_CODE_OAUTH_TOKEN      # SCRUM-90 / ADR 0016: the Claude Code CLI login; prod has none (AI off)
+              valueFrom: { secretKeyRef: { name: claude-code-auth, key: token } }
           resources:
             requests: { cpu: 50m, memory: 192Mi }
             limits: { memory: 512Mi }      # SCRUM-90: room for the Claude Code CLI with AI on (381Mi measured + 191 MiB peak)

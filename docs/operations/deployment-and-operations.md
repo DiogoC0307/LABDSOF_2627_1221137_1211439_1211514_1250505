@@ -123,7 +123,12 @@ Policy and threat analysis are on **09 · Security and Privacy Assessment**; thi
 - **GitHub Actions:** the SonarQube analysis uses the repository secrets `SONAR_TOKEN` and `SONAR_HOST_URL`; pushing images to GHCR uses the workflow's `GITHUB_TOKEN`. The pipeline holds no cluster credentials (Argo CD pulls from Git).
 - **Repository check:** the `security` job of `build.yml` runs gitleaks over the history. It only reports for now and does not fail the build [TODO: make it fail the build on a real finding (RNF07, SCRUM-20), Diogo Costa].
 - **Separation:** each component has its own database login and its own RabbitMQ login.
-- **Claude Code CLI in the worker (planned, SCRUM-90; ADR 0016 is still Proposed):** a long-lived OAuth token created with `claude setup-token` (valid for one year), sealed as the Secret `claude-code-auth` in the worker's folder and passed to the container as `CLAUDE_CODE_OAUTH_TOKEN` with `secretKeyRef`. `ANTHROPIC_API_KEY` must never be set in the worker, because it takes precedence over the token. AI stays off in prod.
+- **Claude Code CLI in the worker (SCRUM-90, ADR 0016), dev and qa only:** the login is a long-lived OAuth token created with `claude setup-token` (valid for one year). It is the Secret `claude-code-auth`, key `token`, sealed in `infra/k8s/{dev,qa}/elegibilidade-worker/sealed-secret-claude.yaml` and passed to the container as `CLAUDE_CODE_OAUTH_TOKEN` with `secretKeyRef`. The reference is not optional: without the Secret the worker pod does not start. prod has neither the Secret nor the variable, and AI stays off there (`AI_ENABLED=false`). `ANTHROPIC_API_KEY` must never be set in the worker, because it takes precedence over the token; the worker refuses to start with it. To seal the token, or renew it:
+  1. On a machine with `kubectl` pointed at the cluster and `kubeseal` (the VM), run `claude setup-token` and copy the token.
+  2. Run `bash infra/scripts/seal-claude-token.sh` (`--force` to replace existing files) and paste the token at the hidden prompt. The script reads it with `read -rs`, gives it to `kubectl` on stdin (never as an argument), seals it with the controller `sealed-secrets` in `kube-system` for `escala-dev` and `escala-qa`, and unsets it at the end. The token is never written to a file, a log or the screen; only the encrypted files are.
+  3. Commit the two `sealed-secret-claude.yaml` files in a pull request. After the merge, Argo CD applies them to dev; qa gets them with the next `release/X.Y.Z` branch.
+  4. A pod reads the token when it starts, so after a renewal restart the worker: `kubectl -n escala-<env> rollout restart deploy/elegibilidade-worker`.
+  5. Check: an unavailability in the member's own words is read and shown to confirm, instead of the form.
 - **Argo CD:** the initial `admin` password was changed (confirmed by Diogo Costa on 2026-11-07).
 - **Encryption at rest:** k3s does not encrypt Secrets at rest by default; the procedure to enable it is in the [README](../../README.md#where-the-passwords-are-stored). [TODO: has it been enabled on the VM, Diogo Costa]
 - **Leak:** rotate the secret at once, redeploy, and record a Jira issue labelled `risk`.
@@ -136,7 +141,7 @@ Policy and threat analysis are on **09 · Security and Privacy Assessment**; thi
 | `rabbitmq-credentials` | RabbitMQ admin login | same | [TODO: when and how, Diogo Costa] |
 | `grafana-admin` | Grafana `admin` | same, in the namespace `observability` | [TODO: when and how, Diogo Costa] |
 | `SONAR_TOKEN`, `SONAR_HOST_URL` | `build.yml` | GitHub Actions secrets | [TODO: when and how, Diogo Costa] |
-| `claude-code-auth` (planned, SCRUM-90) | `elegibilidade-worker` (`CLAUDE_CODE_OAUTH_TOKEN`) | Sealed Secret in git; Secret in the environment's namespace | Before the token expires (one year): run `claude setup-token` again and reseal [TODO: who renews it and how the expiry is tracked, Diogo Pereira or Diogo Sousa (account owner)] |
+| `claude-code-auth` (SCRUM-90; dev and qa only) | `elegibilidade-worker` (`CLAUDE_CODE_OAUTH_TOKEN`, key `token`) | Sealed Secret in git (`sealed-secret-claude.yaml`, made by `infra/scripts/seal-claude-token.sh`); Secret in `escala-dev` and `escala-qa` | Before the token expires (one year), or at once on a leak: `claude setup-token`, `seal-claude-token.sh --force`, commit, then restart the worker [TODO: who renews it and how the expiry is tracked, Diogo Pereira or Diogo Sousa (account owner)] |
 
 ## Profiles
 
