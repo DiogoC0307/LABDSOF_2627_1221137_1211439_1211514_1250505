@@ -16,6 +16,8 @@ public enum NotificationType {
 	COVER_FILLED,
 	/** To the member on a shift, ahead of its start: do they come? Answered with POST /slots/{id}/presence (SCRUM-70). */
 	SHIFT_CONFIRMATION_REQUESTED,
+	/** To the member who did not answer in time: their slot was opened (SCRUM-71 AC2). */
+	SHIFT_CONFIRMATION_EXPIRED,
 	/** To the colleague: both shifts of a swap the member asked for (SCRUM-68 AC1). */
 	SWAP_REQUESTED,
 	/** To the member who asked: the colleague declined (SCRUM-68 AC2). */

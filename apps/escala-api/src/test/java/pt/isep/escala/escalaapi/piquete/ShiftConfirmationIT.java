@@ -67,7 +67,7 @@ class ShiftConfirmationIT {
 
 	private ShiftConfirmationService serviceAt(String now, long advanceHours) {
 		return new ShiftConfirmationService(slots, assignments, notifications,
-				Clock.fixed(Instant.parse(now), ZoneOffset.UTC), advanceHours, covers);
+				Clock.fixed(Instant.parse(now), ZoneOffset.UTC), advanceHours, covers, 4);
 	}
 
 	// The member holds the slot through a CONFIRMED assignment, as a published week leaves it
@@ -164,5 +164,73 @@ class ShiftConfirmationIT {
 				.andExpect(jsonPath("$.presenceStatus").value("CANNOT_COME"))
 				.andExpect(jsonPath("$.slotStatus").value("OPEN"))
 				.andExpect(jsonPath("$.slotFreed").value(true));
+	}
+
+	private long count(String sql, Object... args) {
+		return jdbc.queryForObject(sql, Long.class, args);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-71-01 member says I can't come: slot open, cover request created, supervisor informed")
+	void scrum71Ac1CannotComeOpensSlotAndInformsSupervisor() throws Exception {
+		Slot slot = saveShiftSlot(Instant.parse("2026-11-26T20:00:00Z"));
+		holds(slot, MockTokens.MEMBER_ID);
+
+		mockMvc.perform(post("/api/v1/slots/" + slot.getId() + "/presence")
+						.header(HttpHeaders.AUTHORIZATION, MockTokens.member())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"decision\":\"CANNOT_COME\"}"))
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.slotStatus").value("OPEN"));
+
+		assertThat(slots.findById(slot.getId()).orElseThrow().getStatus()).isEqualTo(SlotStatus.OPEN);
+		assertThat(count("SELECT count(*) FROM cover_request WHERE slot_id = ? AND reason = 'CANNOT_COME' AND status = 'OPEN'",
+				slot.getId())).isEqualTo(1);
+		assertThat(count("SELECT count(*) FROM notification WHERE type = 'SLOT_OPENED' AND reason = 'CANNOT_COME'"))
+				.isPositive();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-71-02 no answer 4 h before the shift: slot opened as in AC1 and the member is told")
+	void scrum71Ac2NoAnswerByDeadlineOpensSlot() {
+		Instant shift = Instant.parse("2026-11-26T20:00:00Z");
+		Slot slot = saveShiftSlot(shift);
+		holds(slot, MockTokens.MEMBER_ID);
+		serviceAt("2026-11-25T20:00:00Z", 24).dispatchDuePrompts();
+
+		assertThat(serviceAt("2026-11-26T15:59:00Z", 24).expireUnanswered()).as("before the deadline").isEmpty();
+		assertThat(slots.findById(slot.getId()).orElseThrow().getStatus()).isEqualTo(SlotStatus.FILLED);
+
+		assertThat(serviceAt("2026-11-26T16:00:00Z", 24).expireUnanswered()).containsExactly(slot.getId());
+
+		Slot opened = slots.findById(slot.getId()).orElseThrow();
+		assertThat(opened.getStatus()).isEqualTo(SlotStatus.OPEN);
+		assertThat(opened.getPresenceStatus()).isEqualTo(PresenceStatus.NO_ANSWER);
+		assertThat(count("SELECT count(*) FROM cover_request WHERE slot_id = ? AND reason = 'NO_ANSWER' AND status = 'OPEN'",
+				slot.getId())).isEqualTo(1);
+		assertThat(count("SELECT count(*) FROM notification WHERE type = 'SLOT_OPENED' AND reason = 'NO_ANSWER'"))
+				.isPositive();
+		assertThat(count("SELECT count(*) FROM notification WHERE member_id = ? AND type = 'SHIFT_CONFIRMATION_EXPIRED' "
+				+ "AND slot_id = ?", MockTokens.MEMBER_ID, slot.getId())).isEqualTo(1);
+		assertThat(serviceAt("2026-11-26T16:30:00Z", 24).expireUnanswered()).as("only once").isEmpty();
+	}
+
+	@Test
+	@DisplayName("a member who answered, or was asked too late to answer, keeps the slot at the deadline")
+	void answeredOrAskedTooLateKeepsSlot() {
+		Slot answered = saveShiftSlot(Instant.parse("2026-11-26T20:00:00Z"));
+		holds(answered, MockTokens.MEMBER_ID);
+		serviceAt("2026-11-25T20:00:00Z", 24).dispatchDuePrompts();
+		Slot coming = slots.findById(answered.getId()).orElseThrow();
+		coming.recordPresence(PresenceRequest.PresenceDecision.COMING);
+		slots.save(coming);
+
+		Slot late = saveShiftSlot(Instant.parse("2026-11-27T20:00:00Z"));
+		holds(late, MockTokens.MEMBER_ID);
+		serviceAt("2026-11-27T17:00:00Z", 24).dispatchDuePrompts();
+
+		assertThat(serviceAt("2026-11-27T17:30:00Z", 24).expireUnanswered()).isEmpty();
+		assertThat(slots.findById(answered.getId()).orElseThrow().getStatus()).isEqualTo(SlotStatus.FILLED);
+		assertThat(slots.findById(late.getId()).orElseThrow().getStatus()).isEqualTo(SlotStatus.FILLED);
 	}
 }

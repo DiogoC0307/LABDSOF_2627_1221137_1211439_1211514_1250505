@@ -118,6 +118,24 @@ class Slot {
 				.formatted(when, start.getHour(), start.getMinute());
 	}
 
+	/**
+	 * Nobody answered the question by the deadline (SCRUM-71 AC2): a held slot that was asked in time, still
+	 * unanswered, with the shift not yet started. A question sent after the deadline gave the member no time to answer.
+	 */
+	boolean answerDeadlinePassed(Instant now, long deadlineHours) {
+		if (status != SlotStatus.FILLED || presenceStatus != PresenceStatus.UNCONFIRMED || confirmationPromptSentAt == null) {
+			return false;
+		}
+		Instant deadline = shiftStartsAt.minusSeconds(deadlineHours * 3600L);
+		return !now.isBefore(deadline) && now.isBefore(shiftStartsAt) && !confirmationPromptSentAt.isAfter(deadline);
+	}
+
+	/** Opens the slot because the member did not answer (SCRUM-71 AC2). */
+	void markNoAnswer() {
+		this.presenceStatus = PresenceStatus.NO_ANSWER;
+		this.status = SlotStatus.OPEN;
+	}
+
 	/** Records member presence; returns true if the slot was freed because the member cannot come (AC3 / SCRUM-71). */
 	boolean recordPresence(PresenceRequest.PresenceDecision decision) {
 		if (decision == PresenceRequest.PresenceDecision.COMING) {

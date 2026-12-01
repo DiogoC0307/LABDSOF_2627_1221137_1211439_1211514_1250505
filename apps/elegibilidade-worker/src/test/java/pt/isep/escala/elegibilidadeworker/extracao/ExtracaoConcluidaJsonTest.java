@@ -52,7 +52,7 @@ class ExtracaoConcluidaJsonTest {
 				Set.of(DayOfWeek.SUNDAY), LocalTime.of(8, 0), LocalTime.of(14, 0));
 		var friday = UnavailabilityPeriod.ofDays(LocalDate.parse("2026-10-30"), LocalDate.parse("2026-10-30"));
 		JsonNode event = write(new Proposal(List.of(sundays, friday), Method.MODEL, "claude-haiku-x", 2310L,
-				ExtractionResult.Outcome.OK, null));
+				ExtractionResult.Outcome.OK, null, 0.0012));
 		JsonNode schema = schema();
 
 		Set<String> required = new HashSet<>();
