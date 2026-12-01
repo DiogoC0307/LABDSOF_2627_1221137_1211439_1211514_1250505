@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import pt.isep.escala.escalaapi.piquete.AssignmentConfirmService.Blocked;
 import pt.isep.escala.escalaapi.piquete.AssignmentConfirmService.Confirmed;
 
@@ -70,6 +72,26 @@ class AssignmentConfirmServiceTest {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-79-02 RN01, RN05 and RN06 are shown from the rule template, and a failed check too")
+	void everyRuleAndAFailedCheckAreRefused() {
+		assignment.evaluated(Assignment.INELIGIBLE, List.of("RN01", "RN05", "RN06"), "REGRAS_V1", NOW.plusSeconds(1),
+				UUID.randomUUID());
+		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
+				.hasMessage("Not on the active roster. Already on another shift then. Unavailable then.");
+
+		Assignment failed = new Assignment(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+				UUID.randomUUID(), SlotRole.DRIVER, NOW.plus(Duration.ofDays(1)),
+				NOW.plus(Duration.ofDays(1)).plus(Duration.ofHours(12)), NOW);
+		failed.failed(NOW.plusSeconds(1));
+		when(assignments.findById(failed.getId())).thenReturn(Optional.of(failed));
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, failed.getId())).isInstanceOf(Blocked.class)
+				.hasMessage("The eligibility rules refuse this assignment.");
+		assertThat(failed.getStatus()).isEqualTo(Assignment.Status.PROPOSED);
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-79-03 a current eligible evaluation confirms and stores the evaluation")
 	void eligibleConfirmsAndAudits() {
 		UUID evaluation = UUID.randomUUID();
@@ -91,11 +113,51 @@ class AssignmentConfirmServiceTest {
 		assignment.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", NOW, UUID.randomUUID());
 		assertThat(assignment.evaluated(Assignment.INELIGIBLE, List.of("RN01"), "REGRAS_V1", NOW.minusSeconds(1),
 				UUID.randomUUID())).isFalse();
+		assertThat(assignment.failed(NOW.minusSeconds(2))).isFalse();
 		assertThat(assignment.getResult()).isEqualTo(Assignment.ELIGIBLE);
 		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
 
 		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
 				.hasMessage("This check is outdated.");
 		assertThat(assignment.getStatus()).isEqualTo(Assignment.Status.PROPOSED);
+	}
+
+	@Test
+	@DisplayName("a missing assignment is 404, a cancelled one is outdated, and confirming again keeps the audit")
+	void missingCancelledAndAlreadyConfirmed() {
+		UUID missing = UUID.randomUUID();
+		when(assignments.findById(missing)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, missing)).isInstanceOf(ResponseStatusException.class)
+				.extracting(exception -> ((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+		assignment.cancel();
+		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
+				.hasMessage("This check is outdated.");
+		assertThat(assignment.getStatus()).isEqualTo(Assignment.Status.CANCELLED);
+
+		Assignment again = new Assignment(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+				UUID.randomUUID(), SlotRole.CREW_MEMBER, NOW.plus(Duration.ofDays(2)),
+				NOW.plus(Duration.ofDays(2)).plus(Duration.ofHours(12)), NOW);
+		again.evaluated(Assignment.ELIGIBLE, List.of(), null, NOW.plusSeconds(1), null);
+		again.confirm(NOW);
+		when(assignments.findById(again.getId())).thenReturn(Optional.of(again));
+		when(confirmations.save(any())).thenAnswer(call -> call.getArgument(0));
+		Confirmed confirmed = service.confirm(SUPERVISOR, again.getId());
+		assertThat(again.getStatus()).isEqualTo(Assignment.Status.CONFIRMED);
+		assertThat(confirmed.engineVersion()).isEmpty();
+		assertThat(AssignmentBlock.refusal(null, null, null, null, null)).isEqualTo("Check pending");
+		assertThat(AssignmentBlock.refusal(Assignment.EvaluationState.EVALUATED, Assignment.ELIGIBLE, NOW, null, List.of()))
+				.isEqualTo("This check is outdated.");
+		assertThat(RuleReasons.text(null)).isEqualTo("The eligibility rules refuse this assignment.");
+		assertThat(RuleReasons.text(List.of("RN99"))).isEqualTo("RN99");
+	}
+
+	@Test
+	void theConflictBodyCarriesTheSentence() {
+		var response = new AssignmentConfirmController(service).blocked(new Blocked("Check pending"),
+				new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/v1/assignments/x/confirm"));
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(response.getBody()).containsEntry("message", "Check pending");
 	}
 }
