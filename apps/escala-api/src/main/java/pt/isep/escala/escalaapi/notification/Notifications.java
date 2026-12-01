@@ -58,6 +58,13 @@ public class Notifications {
 				null, null, null, clock.instant()).aboutSlot(slotId));
 	}
 
+	/** Tells the member who did not answer before the deadline that the slot was opened (SCRUM-71 AC2). */
+	public void shiftConfirmationExpired(UUID memberId, String week, UUID piqueteId, UUID slotId, Instant startsAt,
+			Instant endsAt) {
+		save(new Notification(memberId, NotificationType.SHIFT_CONFIRMATION_EXPIRED, week, piqueteId, startsAt, endsAt,
+				null, null, null, clock.instant()).aboutSlot(slotId));
+	}
+
 	/**
 	 * A swap (SCRUM-68). startsAt is the shift of the member who asked; previousStartsAt is the colleague's shift, so
 	 * the notification carries both. {@code role} and {@code counterpartRole} are those shifts' functions.

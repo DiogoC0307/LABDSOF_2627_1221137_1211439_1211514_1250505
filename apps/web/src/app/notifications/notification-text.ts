@@ -45,6 +45,7 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   COVER_ESCALATED: { icon: 'warning', kind: 'cancelled' },
   COVER_FILLED: { icon: 'event_available', kind: 'assigned' },
   SHIFT_CONFIRMATION_REQUESTED: { icon: 'help', kind: 'changed' },
+  SHIFT_CONFIRMATION_EXPIRED: { icon: 'event_busy', kind: 'changed' },
   SWAP_REQUESTED: { icon: 'swap_horiz', kind: 'changed' },
   SWAP_DECLINED: { icon: 'swap_horiz', kind: 'removed' },
   SWAP_APPLIED: { icon: 'swap_horiz', kind: 'assigned' },
@@ -96,6 +97,11 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       return {
         title: `Confirm your shift ${whenWords(notification)}`,
         detail: `${shiftWords(notification)}. Are you coming?`,
+      };
+    case 'SHIFT_CONFIRMATION_EXPIRED':
+      return {
+        title: 'You did not confirm your shift',
+        detail: `${shiftWords(notification)}. The slot was opened for others to cover.`,
       };
     case 'COVER_ESCALATED':
       return notification.reason === 'NO_ACCEPTANCE'

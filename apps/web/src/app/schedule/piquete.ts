@@ -9,7 +9,7 @@ export const ROLE_LABELS: Record<SlotRole, string> = {
   CREW_MEMBER: 'Crew member',
 };
 
-export type PresenceStatus = 'UNCONFIRMED' | 'COMING' | 'CANNOT_COME';
+export type PresenceStatus = 'UNCONFIRMED' | 'COMING' | 'CANNOT_COME' | 'NO_ANSWER';
 
 export interface Slot {
   id: string;
