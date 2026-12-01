@@ -64,7 +64,7 @@ One monorepo, one folder per deployable component. `tools/` is still empty, and 
 │   ├── k8s/                    Kustomize manifests: dev, qa, prod and observability
 │   ├── argocd/                 Argo CD applications and ingress
 │   ├── cluster/                cluster-wide settings (certificate issuer)
-│   └── scripts/                seal-secrets, db-access, rabbitmq-ui (.sh and .ps1)
+│   └── scripts/                seal-secrets, db-access, rabbitmq-ui (.sh and .ps1); seal-claude-token (.sh)
 ├── compose.yaml                one command to run everything locally
 ├── docs/                       ADRs, technical design, test strategy, operations, security, reports
 ├── .github/                    CODEOWNERS, pull request template, workflows
@@ -204,7 +204,7 @@ Each service connects with its own RabbitMQ user and can only touch its own queu
 | Where | What is there |
 |---|---|
 | Git | Only **encrypted** `sealed-secret*.yaml` files. They can be decrypted only by the Sealed Secrets controller in the cluster. |
-| Cluster | Kubernetes Secrets in each namespace (`db-escala-api`, `db-elegibilidade`, `rabbitmq-credentials`, `rabbitmq-escala-api`, `rabbitmq-elegibilidade-worker`, `grafana-admin`), created by the controller from the sealed files. They live in k3s's datastore on the VM (`/var/lib/rancher/k3s/server/`, readable only by root). |
+| Cluster | Kubernetes Secrets in each namespace (`db-escala-api`, `db-elegibilidade`, `rabbitmq-credentials`, `rabbitmq-escala-api`, `rabbitmq-elegibilidade-worker`, `grafana-admin`, and `claude-code-auth` in dev and qa only), created by the controller from the sealed files. They live in k3s's datastore on the VM (`/var/lib/rancher/k3s/server/`, readable only by root). |
 | Containers | Passed to the pods as environment variables from the Secrets. They are **not** in a `.env` file on the VM, not in Docker secrets, and not in the images. |
 | Your machine (Docker Compose) | Throwaway defaults in `compose.yaml` or your git-ignored `.env`. |
 
@@ -223,6 +223,8 @@ sudo k3s secrets-encrypt status        # expect: Enabled, reencrypt_finished
 The encryption key lives on the VM in `/var/lib/rancher/k3s/server/cred/encryption-config.json`; do not delete it, because the Secrets stored in the datastore cannot be read without it.
 
 `infra/scripts/seal-secrets` only creates files that do not exist yet, so running it again never changes the password of a database that is already running. To rotate, run it with `-Force` (`--force` in bash) for that environment, then change the password inside PostgreSQL to match (`ALTER USER ... PASSWORD '...'`), because PostgreSQL sets its password only when its volume is first created. Back up the Sealed Secrets key outside Git; without it the committed files cannot be decrypted on a rebuilt cluster.
+
+The Claude Code CLI token of `elegibilidade-worker` (`claude-code-auth`, key `token`, dev and qa only) is not random, so `seal-secrets` does not create it. Seal it with `bash infra/scripts/seal-claude-token.sh` (`--force` to renew it, before it expires after one year): paste the token from `claude setup-token` at the hidden prompt, then commit `infra/k8s/dev/elegibilidade-worker/sealed-secret-claude.yaml` and `infra/k8s/qa/elegibilidade-worker/sealed-secret-claude.yaml`. The steps and the check are in [Secrets handling](docs/operations/deployment-and-operations.md#secrets-handling).
 
 ### Database backups
 
