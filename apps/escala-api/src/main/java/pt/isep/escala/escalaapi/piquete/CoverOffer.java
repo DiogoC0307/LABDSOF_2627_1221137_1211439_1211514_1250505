@@ -124,6 +124,20 @@ class CoverOffer {
 		return engineVersion;
 	}
 
+	String getResult() {
+		return result;
+	}
+
+	EvaluationState getEvaluationState() {
+		return evaluationState;
+	}
+
+	java.util.List<String> getViolatedRules() {
+		return violatedRules == null || violatedRules.isBlank()
+				? java.util.List.of()
+				: java.util.Arrays.asList(violatedRules.split(","));
+	}
+
 	Withdrawal getWithdrawnReason() {
 		return withdrawnReason;
 	}

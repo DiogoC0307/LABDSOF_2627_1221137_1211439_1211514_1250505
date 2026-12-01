@@ -927,6 +927,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/assignments/{id}/confirm:
+    post:
+      tags: [assignments]
+      summary: Confirm an assignment once a current eligible evaluation exists (SCRUM-79)
+      description: >
+        Supervisor only. PENDING answers 409 "Check pending". INELIGIBLE answers 409 with the rule-code template.
+        An evaluation that is not newer than the last change to the slot or the member is outdated and the slot is
+        not changed. A current ELIGIBLE evaluation confirms the assignment and stores the evaluation id and engine
+        version.
+      operationId: confirmAssignmentV1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assignmentId, status, engineVersion]
+                properties:
+                  assignmentId:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                  evaluationId:
+                    type: string
+                    format: uuid
+                    nullable: true
+                  engineVersion:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such assignment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Check pending, not eligible, or outdated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /assignments/{id}/confirm:
     post:
       tags: [assignments]
@@ -1452,7 +1506,8 @@ paths:
       summary: The colleague accepts and the two published shifts exchange holders (SCRUM-69)
       description: >
         Only the colleague, and only while the request is pending. Each person must have the function of the shift
-        they take. Both members and the supervisor are told (SWAP_APPLIED). No check is sent to the worker (SCRUM-79).
+        they take. Both members and the supervisor are told (SWAP_APPLIED). When either shift has no current eligible
+        evaluation, the answer is 202 and nothing is applied until that check arrives (SCRUM-79).
       operationId: acceptSwapRequest
       parameters:
         - name: id
@@ -1481,6 +1536,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           $ref: "#/components/responses/SwapRefusal"
+        "202":
+          description: The colleague agreed. The swap stays pending until a current eligible evaluation arrives.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swap"
   /swaps/{id}/accept:
     post:
       tags: [swaps]
@@ -1713,7 +1774,7 @@ components:
                           type: string
                         code:
                           type: string
-                          enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed, no_driver]
+                          enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed, no_driver, not_eligible, outdated]
   parameters:
     TraceId:
       name: X-Trace-Id

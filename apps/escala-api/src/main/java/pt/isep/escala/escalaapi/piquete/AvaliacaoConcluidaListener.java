@@ -32,15 +32,17 @@ class AvaliacaoConcluidaListener {
 	private final CandidateCheckService candidateChecks;
 	private final WeekPublicationService publications;
 	private final CoverRequestService covers;
+	private final SwapChecks swapChecks;
 
 	AvaliacaoConcluidaListener(
 			ObjectMapper objectMapper, ProcessedEventRepository processed, SlotRepository slots,
 			EvaluationMetrics metrics, CandidateCheckService candidateChecks, WeekPublicationService publications,
-			CoverRequestService covers) {
+			CoverRequestService covers, SwapChecks swapChecks) {
 		this.metrics = metrics;
 		this.candidateChecks = candidateChecks;
 		this.publications = publications;
 		this.covers = covers;
+		this.swapChecks = swapChecks;
 		this.objectMapper = objectMapper;
 		this.processed = processed;
 		this.slots = slots;
@@ -60,20 +62,22 @@ class AvaliacaoConcluidaListener {
 			}
 			UUID assignmentId = EventFields.uuid(body, "assignmentId");
 			String result = body.path("result").asText();
-			// A walking-skeleton check of a new slot, a member checked for a shift being built (SCRUM-171), a member of a
-			// week being published (SCRUM-66), or a member checked before being asked to cover (SCRUM-72)
-			boolean applied = slots.findByAssignmentId(assignmentId).map(slot -> {
-				boolean changed = switch (result) {
-					case "ELIGIBLE" -> slot.markEligible();
-					case "FAILED" -> slot.markEvaluationFailed();
-					default -> false;
-				};
-				if (changed) {
-					slots.save(slot);
-				}
-				return changed;
-			}).orElseGet(() -> answered(assignmentId, result, violatedRules(body),
-					body.path("engineVersion").asString("")));
+			Instant occurredAt = Instant.parse(body.path("occurredAt").asText());
+			List<String> rules = violatedRules(body);
+			String engineVersion = body.path("engineVersion").asString("");
+			// A swap check is not a slot. An answer older than the one stored is ignored (SCRUM-79).
+			boolean applied = swapChecks.onEvaluated(assignmentId, result, rules, engineVersion, occurredAt, eventId)
+					|| slots.findByAssignmentId(assignmentId).map(slot -> {
+						boolean changed = switch (result) {
+							case "ELIGIBLE" -> slot.markEligible();
+							case "FAILED" -> slot.markEvaluationFailed();
+							default -> false;
+						};
+						if (changed) {
+							slots.save(slot);
+						}
+						return changed;
+					}).orElseGet(() -> answered(assignmentId, result, rules, engineVersion, occurredAt, eventId));
 			processed.save(new ProcessedEvent(eventId, Instant.now()));
 			metrics.completed(requestEventId(body), result, applied, Instant.now());
 			log.info("AvaliacaoConcluida applied assignmentId={} result={} traceId={}", assignmentId, result, traceId);
@@ -83,9 +87,10 @@ class AvaliacaoConcluidaListener {
 	}
 
 	// The answer for a candidate check, else for an assignment of a week being published, else for a cover offer
-	private boolean answered(UUID assignmentId, String result, List<String> violatedRules, String engineVersion) {
+	private boolean answered(UUID assignmentId, String result, List<String> violatedRules, String engineVersion,
+			Instant occurredAt, UUID eventId) {
 		return candidateChecks.onEvaluated(assignmentId, result, violatedRules, engineVersion)
-				|| publications.onEvaluated(assignmentId, result, violatedRules, engineVersion)
+				|| publications.onEvaluated(assignmentId, result, violatedRules, engineVersion, occurredAt, eventId)
 				|| covers.onEvaluated(assignmentId, result, violatedRules, engineVersion);
 	}
 

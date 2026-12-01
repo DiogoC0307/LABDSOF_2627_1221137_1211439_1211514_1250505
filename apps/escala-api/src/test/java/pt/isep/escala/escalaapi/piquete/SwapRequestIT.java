@@ -87,6 +87,9 @@ class SwapRequestIT {
 	PiqueteRepository piquetes;
 
 	@Autowired
+	SlotRepository slots;
+
+	@Autowired
 	AssignmentRepository assignments;
 
 	@Test
@@ -118,6 +121,8 @@ class SwapRequestIT {
 	@DisplayName("TC-SCRUM-69-01 the colleague accepts and the two published shifts exchange holders")
 	void acceptSwapsThePublishedShifts() throws Exception {
 		Pair pair = drivers();
+		eligible(slots.findById(pair.saturdaySlot()).orElseThrow());
+		eligible(slots.findById(pair.tuesdaySlot()).orElseThrow());
 		String swapId = ask(pair.asker(), pair.saturdaySlot(), pair.tuesdaySlot());
 
 		mockMvc.perform(post("/api/v1/swaps/" + swapId + "/accept")
@@ -131,6 +136,24 @@ class SwapRequestIT {
 		assertThat(notification(pair.colleague(), "SWAP_APPLIED", swapId).path("type").asString()).isEqualTo("SWAP_APPLIED");
 		assertThat(notification(MockTokens.SUPERVISOR_ID, "SWAP_APPLIED", swapId).path("type").asString())
 				.isEqualTo("SWAP_APPLIED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-79-04 the colleague accepts while the check is pending, and the shifts stay")
+	void acceptWaitsForTheEvaluation() throws Exception {
+		Pair pair = drivers();
+		String swapId = ask(pair.asker(), pair.saturdaySlot(), pair.tuesdaySlot());
+
+		mockMvc.perform(post("/api/v1/swaps/" + swapId + "/accept")
+						.header(HttpHeaders.AUTHORIZATION, token(pair.colleague())))
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.status").value("PENDING"));
+
+		assertThat(holder(pair.saturdaySlot())).isEqualTo(pair.asker());
+		assertThat(holder(pair.tuesdaySlot())).isEqualTo(pair.colleague());
+		assertThat(jdbc.queryForObject(
+				"SELECT count(*) FROM outbox_event WHERE payload LIKE '%\"purpose\":\"SWAP\"%'", Long.class))
+				.isEqualTo(2L);
 	}
 
 	@Test
@@ -269,6 +292,15 @@ class SwapRequestIT {
 				slot.getRole(), slot.getShiftStartsAt(), slot.getShiftStartsAt().plus(Duration.ofHours(12)), Instant.now());
 		assignment.confirm(Instant.now());
 		assignments.save(assignment);
+	}
+
+	private void eligible(Slot slot) {
+		jdbc.update("""
+				UPDATE assignment
+				SET evaluation_state = 'EVALUATED', result = 'ELIGIBLE', engine_version = 'REGRAS_V1',
+				    evaluated_at = changed_at + interval '1 second', evaluation_event_id = ?
+				WHERE slot_id = ? AND status = 'CONFIRMED'
+				""", UUID.randomUUID(), slot.getId());
 	}
 
 	private UUID holder(UUID slotId) {

@@ -42,4 +42,24 @@ class SwapRefusals {
 		body.put("errors", List.of(Map.of("field", refusal.field, "code", refusal.code)));
 		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
 	}
+
+	/** The colleague agreed, and the swap stays pending until a current eligible evaluation arrives (SCRUM-79). */
+	static final class SwapAwaiting extends RuntimeException {
+
+		private final transient SwapResponse swap;
+
+		SwapAwaiting(SwapResponse swap) {
+			super(AssignmentBlock.CHECK_PENDING);
+			this.swap = swap;
+		}
+
+		SwapResponse swap() {
+			return swap;
+		}
+	}
+
+	@ExceptionHandler(SwapAwaiting.class)
+	ResponseEntity<SwapResponse> awaiting(SwapAwaiting awaiting) {
+		return ResponseEntity.accepted().body(awaiting.swap());
+	}
 }

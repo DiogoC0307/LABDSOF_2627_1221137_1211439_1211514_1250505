@@ -1,0 +1,36 @@
+package pt.isep.escala.escalaapi.piquete;
+
+import java.util.List;
+
+/**
+ * The sentence for a rule code (RF22). The worker sends the code; the API shows this template, never free text from
+ * the event.
+ */
+final class RuleReasons {
+
+	private RuleReasons() {
+	}
+
+	static String text(List<String> codes) {
+		if (codes == null || codes.isEmpty()) {
+			return "The eligibility rules refuse this assignment.";
+		}
+		StringBuilder sentence = new StringBuilder();
+		for (String code : codes) {
+			if (!sentence.isEmpty()) {
+				sentence.append(' ');
+			}
+			sentence.append(one(code));
+		}
+		return sentence.toString();
+	}
+
+	private static String one(String code) {
+		return switch (code) {
+			case "RN01" -> "Not on the active roster.";
+			case "RN05" -> "Already on another shift then.";
+			case "RN06" -> "Unavailable then.";
+			default -> code;
+		};
+	}
+}
