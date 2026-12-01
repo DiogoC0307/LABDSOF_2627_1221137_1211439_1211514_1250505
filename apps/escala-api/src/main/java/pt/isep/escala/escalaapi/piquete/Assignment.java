@@ -84,8 +84,14 @@ class Assignment {
 	@Column(length = 64)
 	private String engineVersion;
 
+	private UUID evaluationEventId;
+
 	@Column(nullable = false)
 	private Instant proposedAt;
+
+	/** When the slot or the member on it last changed. An evaluation older than this is outdated (SCRUM-79). */
+	@Column(nullable = false)
+	private Instant changedAt;
 
 	// When the answer (or the failure) came back
 	@Column
@@ -112,6 +118,7 @@ class Assignment {
 		this.status = Status.PROPOSED;
 		this.evaluationState = EvaluationState.PENDING;
 		this.proposedAt = proposedAt;
+		this.changedAt = proposedAt;
 	}
 
 	/**
@@ -182,6 +189,22 @@ class Assignment {
 		return engineVersion;
 	}
 
+	UUID getEvaluationEventId() {
+		return evaluationEventId;
+	}
+
+	Instant getProposedAt() {
+		return proposedAt;
+	}
+
+	Instant getEvaluatedAt() {
+		return evaluatedAt;
+	}
+
+	Instant getChangedAt() {
+		return changedAt;
+	}
+
 	List<String> getViolatedRules() {
 		return violatedRules == null || violatedRules.isBlank() ? List.of() : Arrays.asList(violatedRules.split(","));
 	}
@@ -195,28 +218,40 @@ class Assignment {
 		return evaluationState == EvaluationState.FAILED || INELIGIBLE.equals(result);
 	}
 
-	// The worker's answer
-	boolean evaluated(String answer, List<String> violated, String engine, Instant at) {
-		if (!isPending() || !(ELIGIBLE.equals(answer) || INELIGIBLE.equals(answer))) {
+	/**
+	 * The worker's answer. An answer that is not newer than the one already stored is ignored (outdated, SCRUM-79):
+	 * the slot is not changed.
+	 */
+	boolean evaluated(String answer, List<String> violated, String engine, Instant at, UUID eventId) {
+		if (at == null || !(ELIGIBLE.equals(answer) || INELIGIBLE.equals(answer))) {
 			return false;
 		}
-		
+		if (evaluatedAt != null && !at.isAfter(evaluatedAt)) {
+			return false;
+		}
 		this.evaluationState = EvaluationState.EVALUATED;
 		this.result = answer;
-		this.violatedRules = String.join(",", violated);
+		this.violatedRules = violated == null ? "" : String.join(",", violated);
 		this.engineVersion = engine;
 		this.evaluatedAt = at;
-
+		this.evaluationEventId = eventId;
 		return true;
 	}
 
 	boolean failed(Instant at) {
-		if (!isPending()) {
+		if (at == null || (evaluatedAt != null && !at.isAfter(evaluatedAt))) {
 			return false;
 		}
 		this.evaluationState = EvaluationState.FAILED;
 		this.evaluatedAt = at;
 		return true;
+	}
+
+	/** The holder or the shift changed, so an evaluation from before this moment is no longer valid. */
+	void noteChange(Instant at) {
+		if (at != null && (changedAt == null || at.isAfter(changedAt))) {
+			this.changedAt = at;
+		}
 	}
 
 	void confirm(Instant at) {
