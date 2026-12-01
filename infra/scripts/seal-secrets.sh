@@ -4,6 +4,7 @@
 # Files that already exist are KEPT (so databases that are already running keep their passwords);
 # use --force only to rotate (see the README before doing that).
 # Needs: kubectl pointed at the cluster, kubeseal, and the sealed-secrets controller installed.
+# The Claude Code CLI token (Secret claude-code-auth, dev and qa only) is not random: seal it with seal-claude-token.sh.
 set -euo pipefail
 ENV=${1:?usage: seal-secrets.sh dev|qa|prod|observability [--force]}
 FORCE=${2:-}
