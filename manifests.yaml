@@ -801,10 +801,15 @@ spec:
             secretKeyRef:
               key: password
               name: rabbitmq-elegibilidade-worker
+        - name: CLAUDE_CODE_OAUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: token
+              name: claude-code-auth
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:91f044fdfed239592bf58129ecbb5ba7d4c26285
+        image: ghcr.io/diogoc0307/elegibilidade-worker:e605584f023f38e763052182930e0807cfd391b6
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -879,7 +884,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:91f044fdfed239592bf58129ecbb5ba7d4c26285
+        image: ghcr.io/diogoc0307/escala-api:e605584f023f38e763052182930e0807cfd391b6
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -1016,7 +1021,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:91f044fdfed239592bf58129ecbb5ba7d4c26285
+      - image: ghcr.io/diogoc0307/escala-web:e605584f023f38e763052182930e0807cfd391b6
         name: web
         ports:
         - containerPort: 80
@@ -1364,6 +1369,19 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: web
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: claude-code-auth
+  namespace: escala-dev
+spec:
+  encryptedData:
+    token: AgCooKwl9FpwejaGEriQdz63biMx5lCboZesRAU6uHL528gq8Z1XNevxu6neiywxeAOPd2YuETl/iOWhSmNbhF29oGynBa1c/xigMErwF7gCl+5UEYZSWAQwtaH4UN7J6ETym2D8NKY1iDL9p9wv1cK2mJ2PAIQxscmB+QFlCUSqPBLKY6y3tYgg9mz7rSrIEdvSoiSB1SoRIWV5Qu8cpMA4g8fEXh2uuCZ9Pdfvx7uiQUV4GWfQKTZlvW/DZg0BsFG49cH4JKbz2qRAxJ8X8UEG4rmAS0AmdoUQjNfKZv/0ZFoNtfZ3O1B6iNIIIzIbMoCmldbQXA3mPqBiQWPZc0zAuPZEKSuv+qpF0H2AGn1eA4XsGZ2LPGcctqBS2nw4VNoKin4bYHL3aC1aW2BxA6dipXFEucjZISjs7ZCR0xXd31xPoLiZnt/V9z0CFOWZdD0hCDvZswVMpx+62DiezIcR6m4umMXfhQUc+kfPzNPuo1gtuT6piHc9CGi+WJ4X0RePOhiIlUAsTtWv6ZITVZ8EA8bpwi+SNBjg75ikhvUS+CPgv4ot61ArJtkcs3TWUAtK1bqGK0bnE7behtr9QkX3/2LRld9Vnh8QARXCJ76Sr+zo1Or+fnB/V9pWjbOY9gOFc7doyw22hDslWfhjqP5Oy/x5QWY67053GgC81EBdt0sMW56XHqpoOc9xo3DCQX0w9X4PYOb4lgF+JRCZkgOvq/S3qB5EecK1xXJ6fH4arG0sKM9y1xvRTcQ6Qic49XbxJ4Zyu+sCx9Fh5NcHljHAOQCnFxacpSahdgzc/Y/un9F3s7QED87guY5qezgCBOiqMjb4nrLLACklZkU=
+  template:
+    metadata:
+      name: claude-code-auth
+      namespace: escala-dev
 ---
 apiVersion: bitnami.com/v1alpha1
 kind: SealedSecret
