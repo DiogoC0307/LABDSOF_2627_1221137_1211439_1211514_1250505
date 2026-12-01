@@ -53,9 +53,10 @@ class AssignmentConfirmServiceTest {
 	@Test
 	@DisplayName("TC-SCRUM-79-01 a pending evaluation is not confirmed")
 	void pendingIsNotConfirmed() {
-		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+		UUID id = assignment.getId();
+		when(assignments.findById(id)).thenReturn(Optional.of(assignment));
 
-		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, id)).isInstanceOf(Blocked.class)
 				.hasMessage("Check pending");
 		assertThat(assignment.getStatus()).isEqualTo(Assignment.Status.PROPOSED);
 	}
@@ -63,10 +64,11 @@ class AssignmentConfirmServiceTest {
 	@Test
 	@DisplayName("TC-SCRUM-79-02 an ineligible evaluation is refused with the rule template")
 	void ineligibleShowsTheRule() {
+		UUID id = assignment.getId();
 		assignment.evaluated(Assignment.INELIGIBLE, List.of("RN06"), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
-		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+		when(assignments.findById(id)).thenReturn(Optional.of(assignment));
 
-		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, id)).isInstanceOf(Blocked.class)
 				.hasMessage("Unavailable then.");
 		assertThat(assignment.getStatus()).isEqualTo(Assignment.Status.PROPOSED);
 	}
@@ -74,19 +76,21 @@ class AssignmentConfirmServiceTest {
 	@Test
 	@DisplayName("TC-SCRUM-79-02 RN01, RN05 and RN06 are shown from the rule template, and a failed check too")
 	void everyRuleAndAFailedCheckAreRefused() {
+		UUID id = assignment.getId();
 		assignment.evaluated(Assignment.INELIGIBLE, List.of("RN01", "RN05", "RN06"), "REGRAS_V1", NOW.plusSeconds(1),
 				UUID.randomUUID());
-		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+		when(assignments.findById(id)).thenReturn(Optional.of(assignment));
 
-		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, id)).isInstanceOf(Blocked.class)
 				.hasMessage("Not on the active roster. Already on another shift then. Unavailable then.");
 
 		Assignment failed = new Assignment(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
 				UUID.randomUUID(), SlotRole.DRIVER, NOW.plus(Duration.ofDays(1)),
 				NOW.plus(Duration.ofDays(1)).plus(Duration.ofHours(12)), NOW);
 		failed.failed(NOW.plusSeconds(1));
-		when(assignments.findById(failed.getId())).thenReturn(Optional.of(failed));
-		assertThatThrownBy(() -> service.confirm(SUPERVISOR, failed.getId())).isInstanceOf(Blocked.class)
+		UUID failedId = failed.getId();
+		when(assignments.findById(failedId)).thenReturn(Optional.of(failed));
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, failedId)).isInstanceOf(Blocked.class)
 				.hasMessage("The eligibility rules refuse this assignment.");
 		assertThat(failed.getStatus()).isEqualTo(Assignment.Status.PROPOSED);
 	}
@@ -115,9 +119,10 @@ class AssignmentConfirmServiceTest {
 				UUID.randomUUID())).isFalse();
 		assertThat(assignment.failed(NOW.minusSeconds(2))).isFalse();
 		assertThat(assignment.getResult()).isEqualTo(Assignment.ELIGIBLE);
-		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+		UUID id = assignment.getId();
+		when(assignments.findById(id)).thenReturn(Optional.of(assignment));
 
-		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, id)).isInstanceOf(Blocked.class)
 				.hasMessage("This check is outdated.");
 		assertThat(assignment.getStatus()).isEqualTo(Assignment.Status.PROPOSED);
 	}
@@ -131,8 +136,9 @@ class AssignmentConfirmServiceTest {
 				.extracting(exception -> ((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
 		assignment.cancel();
-		when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment));
-		assertThatThrownBy(() -> service.confirm(SUPERVISOR, assignment.getId())).isInstanceOf(Blocked.class)
+		UUID id = assignment.getId();
+		when(assignments.findById(id)).thenReturn(Optional.of(assignment));
+		assertThatThrownBy(() -> service.confirm(SUPERVISOR, id)).isInstanceOf(Blocked.class)
 				.hasMessage("This check is outdated.");
 		assertThat(assignment.getStatus()).isEqualTo(Assignment.Status.CANCELLED);
 

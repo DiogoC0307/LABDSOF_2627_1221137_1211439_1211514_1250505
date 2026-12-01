@@ -96,13 +96,15 @@ class SwapRequestServiceTest {
 	@Test
 	@DisplayName("a request needs both slots, and they must be two different shifts")
 	void missingOrSameSlot() {
+		UUID mineSlot = mine.getSlotId();
+		UUID theirsSlot = theirs.getSlotId();
+		SwapAsk missingColleague = new SwapAsk(mineSlot, null);
+		SwapAsk missingOwn = new SwapAsk(null, theirsSlot);
+		SwapAsk sameSlot = new SwapAsk(mineSlot, mineSlot);
 		assertThatThrownBy(() -> service.ask(ME, null)).isInstanceOf(InvalidRequestException.class);
-		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), null)))
-				.isInstanceOf(InvalidRequestException.class);
-		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(null, theirs.getSlotId())))
-				.isInstanceOf(InvalidRequestException.class);
-		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), mine.getSlotId())))
-				.isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.ask(ME, missingColleague)).isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.ask(ME, missingOwn)).isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.ask(ME, sameSlot)).isInstanceOf(InvalidRequestException.class);
 		assertThatThrownBy(() -> service.options(ME, null)).isInstanceOf(InvalidRequestException.class);
 	}
 
@@ -110,14 +112,17 @@ class SwapRequestServiceTest {
 	@DisplayName("only the member who holds a published shift can ask, and not inside the 2 h notice")
 	void notHeldOrTooSoon() {
 		when(assignments.findBySlotIdAndStatus(mine.getSlotId(), Assignment.Status.CONFIRMED)).thenReturn(List.of());
-		assertThatThrownBy(() -> service.ask(ME, ask())).isInstanceOf(ResponseStatusException.class);
+		SwapAsk notHeld = ask();
+		assertThatThrownBy(() -> service.ask(ME, notHeld)).isInstanceOf(ResponseStatusException.class);
 
 		when(assignments.findBySlotIdAndStatus(mine.getSlotId(), Assignment.Status.CONFIRMED)).thenReturn(List.of(mine));
-		assertThatThrownBy(() -> service.ask(COLLEAGUE, ask())).isInstanceOf(ResponseStatusException.class);
+		SwapAsk notTheHolder = ask();
+		assertThatThrownBy(() -> service.ask(COLLEAGUE, notTheHolder)).isInstanceOf(ResponseStatusException.class);
 
 		Assignment soon = shift(ME, SlotRole.DRIVER, NOW.plus(Duration.ofMinutes(90)));
-		when(assignments.findBySlotIdAndStatus(soon.getSlotId(), Assignment.Status.CONFIRMED)).thenReturn(List.of(soon));
-		assertThatThrownBy(() -> service.options(ME, soon.getSlotId())).isInstanceOf(SwapRefusal.class)
+		UUID soonId = soon.getSlotId();
+		when(assignments.findBySlotIdAndStatus(soonId, Assignment.Status.CONFIRMED)).thenReturn(List.of(soon));
+		assertThatThrownBy(() -> service.options(ME, soonId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This shift starts in less than 2 hours. Use \"I can't come\" instead.");
 	}
 
@@ -133,7 +138,8 @@ class SwapRequestServiceTest {
 		Assignment ownOther = shift(ME, SlotRole.DRIVER, NOW.plus(Duration.ofDays(2)));
 		when(assignments.findBySlotIdAndStatus(ownOther.getSlotId(), Assignment.Status.CONFIRMED))
 				.thenReturn(List.of(ownOther));
-		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), ownOther.getSlotId())))
+		SwapAsk ownShift = new SwapAsk(mine.getSlotId(), ownOther.getSlotId());
+		assertThatThrownBy(() -> service.ask(ME, ownShift))
 				.isInstanceOf(SwapRefusal.class).hasMessage("Choose a colleague's shift.");
 
 		Member crew = person(COLLEAGUE, ServiceFunction.CREW_MEMBER);
@@ -141,7 +147,8 @@ class SwapRequestServiceTest {
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(crew));
 		when(assignments.findBySlotIdAndStatus(crewShift.getSlotId(), Assignment.Status.CONFIRMED))
 				.thenReturn(List.of(crewShift));
-		assertThatThrownBy(() -> service.ask(ME, new SwapAsk(mine.getSlotId(), crewShift.getSlotId())))
+		SwapAsk crewAsk = new SwapAsk(mine.getSlotId(), crewShift.getSlotId());
+		assertThatThrownBy(() -> service.ask(ME, crewAsk))
 				.isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be asked: you both need the function of the shift you would take.");
 
@@ -149,7 +156,8 @@ class SwapRequestServiceTest {
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(driver));
 		when(requests.existsByRequesterAssignmentIdAndColleagueAssignmentIdAndStatus(mine.getId(), theirs.getId(),
 				SwapRequest.Status.PENDING)).thenReturn(true);
-		assertThatThrownBy(() -> service.ask(ME, ask())).isInstanceOf(SwapRefusal.class)
+		SwapAsk duplicate = ask();
+		assertThatThrownBy(() -> service.ask(ME, duplicate)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("You already asked this colleague to swap these shifts.");
 	}
 
@@ -178,7 +186,8 @@ class SwapRequestServiceTest {
 		assertThat(http.decline(created.id(), new SignedInMember(COLLEAGUE, AccessRole.MEMBER)).status())
 				.isEqualTo(SwapRequest.Status.DECLINED);
 		verify(notifications).swapDeclined(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-		assertThatThrownBy(() -> service.decline(COLLEAGUE, created.id())).isInstanceOf(SwapRefusal.class)
+		UUID createdId = created.id();
+		assertThatThrownBy(() -> service.decline(COLLEAGUE, createdId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This request is already declined.");
 	}
 
@@ -197,10 +206,12 @@ class SwapRequestServiceTest {
 		assertThat(http.one(pending.getId(), new SignedInMember(ME, AccessRole.MEMBER)).requesterName())
 				.isEqualTo("N-" + ME);
 		assertThat(http.mine(new SignedInMember(ME, AccessRole.MEMBER))).hasSize(1);
-		assertThatThrownBy(() -> service.get(UUID.randomUUID(), pending.getId())).isInstanceOf(ResponseStatusException.class);
-		assertThatThrownBy(() -> service.decline(ME, pending.getId())).isInstanceOf(ResponseStatusException.class);
-		when(requests.findById(pending.getId())).thenReturn(Optional.empty());
-		assertThatThrownBy(() -> service.get(ME, pending.getId())).isInstanceOf(ResponseStatusException.class);
+		UUID pendingId = pending.getId();
+		UUID stranger = UUID.randomUUID();
+		assertThatThrownBy(() -> service.get(stranger, pendingId)).isInstanceOf(ResponseStatusException.class);
+		assertThatThrownBy(() -> service.decline(ME, pendingId)).isInstanceOf(ResponseStatusException.class);
+		when(requests.findById(pendingId)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.get(ME, pendingId)).isInstanceOf(ResponseStatusException.class);
 
 		Assignment started = shift(COLLEAGUE, SlotRole.DRIVER, NOW.minus(Duration.ofHours(1)));
 		Assignment otherRole = shift(COLLEAGUE, SlotRole.CREW_CHIEF, NOW.plus(Duration.ofDays(3)));
@@ -245,11 +256,12 @@ class SwapRequestServiceTest {
 		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
 		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
-		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		UUID swapId = pending.getId();
+		when(requests.findById(swapId)).thenReturn(Optional.of(pending));
 		when(assignments.findById(mine.getId())).thenReturn(Optional.of(mine));
 		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
 
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be done: the Saturday piquete would have no driver.");
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
@@ -263,8 +275,9 @@ class SwapRequestServiceTest {
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
 		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
 		SwapRequest pending = pendingBetween(mine, theirs);
+		UUID swapId = pending.getId();
 
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId()))
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId))
 				.isInstanceOf(SwapRefusals.SwapAwaiting.class);
 		assertThat(pending.getStatus()).isEqualTo(SwapRequest.Status.PENDING);
 		assertThat(pending.getAcceptedAt()).isNotNull();
@@ -272,7 +285,7 @@ class SwapRequestServiceTest {
 		assertThat(theirs.getMemberId()).isEqualTo(COLLEAGUE);
 		verify(evaluations).request(pending, mine, theirs);
 		SwapRefusals.SwapAwaiting awaiting = (SwapRefusals.SwapAwaiting) catchThrowable(
-				() -> service.accept(COLLEAGUE, pending.getId()));
+				() -> service.accept(COLLEAGUE, swapId));
 		ResponseEntity<SwapResponse> response = new SwapRefusals().awaiting(awaiting);
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
 		assertThat(response.getBody().status()).isEqualTo(SwapRequest.Status.PENDING);
@@ -291,8 +304,9 @@ class SwapRequestServiceTest {
 				UUID.randomUUID());
 		eligible(theirs);
 		SwapRequest pending = pendingBetween(mine, theirs);
+		UUID swapId = pending.getId();
 
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("Not on the active roster.");
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
@@ -308,12 +322,13 @@ class SwapRequestServiceTest {
 		theirs.evaluated(Assignment.INELIGIBLE, List.of("RN05"), "REGRAS_V1", theirs.getChangedAt().plusSeconds(1),
 				UUID.randomUUID());
 		SwapRequest pending = pendingBetween(mine, theirs);
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		UUID swapId = pending.getId();
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("Already on another shift then.");
 
 		eligible(theirs);
 		mine.noteChange(mine.getEvaluatedAt().plusSeconds(5));
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This check is outdated.");
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
@@ -327,10 +342,11 @@ class SwapRequestServiceTest {
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
 		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
 		SwapRequest pending = pendingBetween(mine, theirs);
-		SwapCheck refused = new SwapCheck(UUID.randomUUID(), pending.getId(), COLLEAGUE, mine.getSlotId());
+		UUID swapId = pending.getId();
+		SwapCheck refused = new SwapCheck(UUID.randomUUID(), swapId, COLLEAGUE, mine.getSlotId());
 		refused.evaluated(Assignment.INELIGIBLE, List.of("RN06"), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
-		when(swapChecks.findBySwapRequestId(pending.getId())).thenReturn(List.of(refused));
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		when(swapChecks.findBySwapRequestId(swapId)).thenReturn(List.of(refused));
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("Unavailable then.");
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 
@@ -392,8 +408,9 @@ class SwapRequestServiceTest {
 		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
 		SwapRequest pending = pendingBetween(mine, chiefShift);
+		UUID swapId = pending.getId();
 
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be asked: you both need the function of the shift you would take.");
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 		assertThat(chiefShift.getMemberId()).isEqualTo(COLLEAGUE);
@@ -408,12 +425,13 @@ class SwapRequestServiceTest {
 				.extracting(exception -> ((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
 		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
-		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
-		assertThatThrownBy(() -> service.accept(ME, pending.getId())).isInstanceOf(ResponseStatusException.class)
+		UUID swapId = pending.getId();
+		when(requests.findById(swapId)).thenReturn(Optional.of(pending));
+		assertThatThrownBy(() -> service.accept(ME, swapId)).isInstanceOf(ResponseStatusException.class)
 				.extracting(exception -> ((ResponseStatusException) exception).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
 		pending.decline(NOW);
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This request is already closed.");
 		assertThat(pending.accept(NOW)).isFalse();
 		assertThat(mine.getMemberId()).isEqualTo(ME);
@@ -423,39 +441,40 @@ class SwapRequestServiceTest {
 	@DisplayName("accept does nothing when a published shift is gone or no longer held by the same person")
 	void acceptRejectsWhenTheShiftsChanged() {
 		SwapRequest pending = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
-		when(requests.findById(pending.getId())).thenReturn(Optional.of(pending));
+		UUID swapId = pending.getId();
+		when(requests.findById(swapId)).thenReturn(Optional.of(pending));
 		when(assignments.findById(mine.getId())).thenReturn(Optional.empty());
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(ResponseStatusException.class);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(ResponseStatusException.class);
 
 		when(assignments.findById(mine.getId())).thenReturn(Optional.of(mine));
 		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
 		mine.cancel();
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be done: the shifts have changed.");
 
 		mine.confirm(NOW);
 		theirs.cancel();
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be done: the shifts have changed.");
 
 		theirs.confirm(NOW);
 		mine.giveTo(UUID.randomUUID());
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be done: the shifts have changed.");
 
 		mine.giveTo(ME);
 		theirs.giveTo(UUID.randomUUID());
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(SwapRefusal.class)
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be done: the shifts have changed.");
 		theirs.giveTo(COLLEAGUE);
 
 		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.empty());
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(ResponseStatusException.class);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(ResponseStatusException.class);
 
 		Member requester = person(ME, ServiceFunction.DRIVER);
 		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(requester));
 		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.empty());
-		assertThatThrownBy(() -> service.accept(COLLEAGUE, pending.getId())).isInstanceOf(ResponseStatusException.class);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(ResponseStatusException.class);
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
 
