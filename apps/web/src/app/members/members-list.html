@@ -13,7 +13,7 @@
   @for (member of list(); track member.id) {
     <li [attr.data-member-id]="member.id">
       <strong>{{ member.fullName }}</strong>
-      <span>{{ member.rank }} · {{ member.rosterStatus }} · {{ member.accessRole }}</span>
+      <span>{{ member.rank }} · <span class="service-type">{{ serviceTypeLabel(member) }}</span> · {{ member.rosterStatus }} · {{ member.accessRole }}</span>
       <span>Functions: {{ member.functions.join(', ') || 'none' }}</span>
       @for (licence of member.licences; track licence.licenceClass) {
         <span class="licence">Licence {{ licence.licenceClass }} until {{ licence.expiresOn }}</span>

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
-import { Member, MemberService } from './member.service';
+import { Member, MemberService, SERVICE_TYPES } from './member.service';
 
 /** The members with their functions, licences and certifications; registering and editing for the admin only. */
 @Component({
@@ -17,6 +17,11 @@ export class MembersList implements OnInit {
   protected readonly list = signal<Member[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly isAdmin = computed(() => this.auth.session()?.role === 'ADMIN');
+
+  /** Professional or Volunteer, as the form shows it (SCRUM-159). */
+  protected serviceTypeLabel(member: Member): string {
+    return SERVICE_TYPES.find((type) => type.value === member.serviceType)?.label ?? member.serviceType;
+  }
 
   ngOnInit(): void {
     this.members.list().subscribe({

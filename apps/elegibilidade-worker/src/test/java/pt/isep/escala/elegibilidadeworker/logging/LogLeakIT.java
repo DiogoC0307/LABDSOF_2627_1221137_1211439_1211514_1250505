@@ -50,7 +50,7 @@ class LogLeakIT {
 				 "purpose":"ASSIGNMENT","assignmentId":"%s",
 				 "slot":{"slotId":"%s","start":"2026-11-02T00:00:00Z","end":"2026-11-03T00:00:00Z",
 				         "requiredCertification":null,"requiredLicenceClass":null},
-				 "candidate":{"memberId":"00000000-0000-4000-8000-000000000001","inActiveRoster":true,
+				 "candidate":{"memberId":"00000000-0000-4000-8000-000000000001","serviceType":"VOLUNTEER","inActiveRoster":true,
 				              "withinAgeLimit":true,"certifications":[],"licenceClasses":[],"unavailabilities":[],
 				              "otherAssignments":[]},
 				 "note":"%s"}

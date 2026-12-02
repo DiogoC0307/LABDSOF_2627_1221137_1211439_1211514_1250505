@@ -14,6 +14,11 @@ export const RANKS = [
   'OFFICER',
   'COMMANDER',
 ] as const;
+/** Professional or volunteer (SCRUM-159): the API value and how the app shows it. */
+export const SERVICE_TYPES = [
+  { value: 'PROFESSIONAL', label: 'Professional' },
+  { value: 'VOLUNTEER', label: 'Volunteer' },
+] as const;
 export const ROSTER_STATUSES = ['COMMAND_ROSTER', 'ACTIVE_ROSTER', 'RESERVE_ROSTER', 'HONORARY_ROSTER'] as const;
 export const LICENCE_CLASSES = ['B', 'C1', 'C', 'C1E', 'CE'] as const;
 
@@ -35,6 +40,7 @@ export interface Member {
   accessRole: string;
   active: boolean;
   rank: string | null;
+  serviceType: string;
   rosterStatus: string;
   withinAgeLimit: boolean;
   /** Only for the admin and the member themself (09). */
@@ -52,6 +58,7 @@ export interface CertificationType {
 export interface MemberDetails {
   fullName: string;
   rank: string;
+  serviceType: string;
   rosterStatus: string;
   withinAgeLimit: boolean;
   contact: string | null;

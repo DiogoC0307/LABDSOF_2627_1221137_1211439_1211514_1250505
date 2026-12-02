@@ -23,6 +23,7 @@ const driver = {
   accessRole: 'MEMBER',
   active: true,
   rank: 'FIREFIGHTER_1ST_CLASS',
+  serviceType: 'VOLUNTEER',
   rosterStatus: 'ACTIVE_ROSTER',
   withinAgeLimit: true,
   functions: ['DRIVER'],
@@ -32,7 +33,7 @@ const driver = {
   ],
 };
 
-/** Members: registration and editing by the admin, the list for supervisor and admin (SCRUM-77). */
+/** Members: registration and editing by the admin, the list for supervisor and admin (SCRUM-77, SCRUM-159). */
 describe('Members', () => {
   beforeEach(async () => {
     localStorage.clear();
@@ -82,6 +83,7 @@ describe('Members', () => {
 
     setValue(field(fixture, 'fullName'), 'Synthetic Driver One');
     setValue(field(fixture, 'rank'), 'FIREFIGHTER_1ST_CLASS');
+    setValue(field(fixture, 'serviceType'), 'VOLUNTEER');
     setValue(field(fixture, 'rosterStatus'), 'ACTIVE_ROSTER');
     field<HTMLInputElement>(fixture, 'function-DRIVER').click();
     setValue(field(fixture, 'licenceClass-0'), 'C');
@@ -102,6 +104,7 @@ describe('Members', () => {
     expect(post.request.body).toEqual({
       fullName: 'Synthetic Driver One',
       rank: 'FIREFIGHTER_1ST_CLASS',
+      serviceType: 'VOLUNTEER',
       rosterStatus: 'ACTIVE_ROSTER',
       withinAgeLimit: true,
       contact: null,
@@ -123,6 +126,71 @@ describe('Members', () => {
     expect(row?.querySelector('.licence')?.textContent).toContain('C');
     expect(row?.querySelector('.certification')?.textContent).toContain('TAS');
     expect(row?.querySelector('.certification')?.textContent).toContain('2027-03-31');
+  });
+
+  it('TC-SCRUM-159-01 the Professional or volunteer dropdown sits between Rank and Roster and starts empty on a new member', async () => {
+    const fixture = await start('/members/new');
+    http().expectOne('/api/v1/certification-types').flush(types);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const selects = [...page(fixture).querySelectorAll<HTMLSelectElement>('form select')].map((select) => select.name);
+    expect(selects.slice(0, 3)).toEqual(['rank', 'serviceType', 'rosterStatus']);
+    const serviceType = field<HTMLSelectElement>(fixture, 'serviceType');
+    expect(serviceType.value).toBe('');
+    expect([...serviceType.options].map((option) => option.textContent?.trim())).toEqual([
+      'Choose…',
+      'Professional',
+      'Volunteer',
+    ]);
+  });
+
+  it('TC-SCRUM-159-01 a member registered as a volunteer is listed as Volunteer, and editing them to professional sends it', async () => {
+    const fixture = await start('/members/new');
+    await fillDriver(fixture, '2027-03-31');
+
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    const post = http().expectOne({ method: 'POST', url: '/api/v1/members' });
+    expect(post.request.body.serviceType).toBe('VOLUNTEER');
+    post.flush(driver, { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    http().expectOne('/api/v1/members').flush([driver]);
+    fixture.detectChanges();
+    expect(page(fixture).querySelector(`[data-member-id="${driver.id}"] .service-type`)?.textContent).toBe('Volunteer');
+
+    await TestBed.inject(Router).navigateByUrl(`/members/${driver.id}/edit`);
+    fixture.detectChanges();
+    await openEdit(fixture);
+    expect(field<HTMLSelectElement>(fixture, 'serviceType').value).toBe('VOLUNTEER');
+    setValue(field(fixture, 'serviceType'), 'PROFESSIONAL');
+    await fixture.whenStable();
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+
+    const details = http().expectOne({ method: 'PUT', url: `/api/v1/members/${driver.id}` });
+    expect(details.request.body.serviceType).toBe('PROFESSIONAL');
+    const professional = { ...driver, serviceType: 'PROFESSIONAL' };
+    details.flush(professional);
+    http().expectOne({ method: 'PUT', url: `/api/v1/members/${driver.id}/certifications` }).flush(professional);
+    await fixture.whenStable();
+    http().expectOne('/api/v1/members').flush([professional]);
+    fixture.detectChanges();
+    expect(page(fixture).querySelector(`[data-member-id="${driver.id}"] .service-type`)?.textContent).toBe(
+      'Professional',
+    );
+  });
+
+  it('TC-SCRUM-159-02 a member without Professional or volunteer chosen shows an error and nothing is sent', async () => {
+    const fixture = await start('/members/new');
+    await fillDriver(fixture, '2027-03-31');
+    setValue(field(fixture, 'serviceType'), '');
+    await fixture.whenStable();
+
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    fixture.detectChanges();
+
+    http().expectNone({ method: 'POST', url: '/api/v1/members' });
+    expect(page(fixture).querySelector('[role="alert"] [data-field="serviceType"]')?.textContent).toContain('required');
+    expect(TestBed.inject(Router).url).toBe('/members/new');
   });
 
   it('TC-SCRUM-77-02 a certification that expires before it was issued shows an error and nothing is sent', async () => {
@@ -211,6 +279,7 @@ describe('Members', () => {
     expect(details.request.body).toEqual({
       fullName: 'Synthetic Driver One',
       rank: 'FIREFIGHTER_1ST_CLASS',
+      serviceType: 'VOLUNTEER',
       rosterStatus: 'ACTIVE_ROSTER',
       withinAgeLimit: true,
       contact: 'synthetic@example.test',
@@ -269,6 +338,7 @@ describe('Members', () => {
 
     const expected: Record<string, string> = {
       rank: 'Rank',
+      serviceType: 'Professional or volunteer',
       rosterStatus: 'Roster',
       'licenceClass-0': 'Licence class 1',
       'licenceExpiresOn-0': 'Licence 1 expires on',

@@ -35,6 +35,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import pt.isep.escala.escalaapi.auth.MockTokens;
+import pt.isep.escala.escalaapi.contract.Contracts;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -71,16 +72,22 @@ class CandidateCheckIT {
 	@Autowired
 	ObjectMapper objectMapper;
 
-	// A new member with these functions on that roster, registered by the admin.
+	// A new professional with these functions on that roster, registered by the admin.
 	private UUID member(String name, String rosterStatus, String... functions) throws Exception {
+		return memberServingAs(name, "PROFESSIONAL", rosterStatus, functions);
+	}
+
+	// A new member, professional or volunteer, with these functions on that roster, registered by the admin.
+	private UUID memberServingAs(String name, String serviceType, String rosterStatus, String... functions)
+			throws Exception {
 		String list = java.util.Arrays.stream(functions).map(each -> "\"" + each + "\"").collect(Collectors.joining(","));
 		String licences = List.of(functions).contains("DRIVER")
 				? "[{\"licenceClass\":\"C\",\"expiresOn\":\"2033-06-30\"}]"
 				: "[]";
 		String body = """
-				{"fullName":"%s","rank":"FIREFIGHTER_1ST_CLASS","rosterStatus":"%s","withinAgeLimit":true,
-				 "contact":null,"functions":[%s],"licences":%s,"certifications":[]}
-				""".formatted(name, rosterStatus, list, licences);
+				{"fullName":"%s","rank":"FIREFIGHTER_1ST_CLASS","serviceType":"%s","rosterStatus":"%s",
+				 "withinAgeLimit":true,"contact":null,"functions":[%s],"licences":%s,"certifications":[]}
+				""".formatted(name, serviceType, rosterStatus, list, licences);
 		String response = mockMvc.perform(post("/api/v1/members").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
 						.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isCreated())
@@ -179,6 +186,23 @@ class CandidateCheckIT {
 		assertThat(pedidoOf(checks.get(driver.away())).path("candidate").path("unavailabilities")).hasSize(1);
 		assertThat(read(driver.id()).path("status").asString()).isEqualTo("CHECKING");
 		assertThat(read(driver.id()).path("candidates").get(0).path("result").asString()).isEqualTo("PENDING");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-159-03 each candidate's AvaliacaoPedida carries whether they are a professional or a volunteer, and matches the schema")
+	void theCandidateCarriesTheirServiceType() throws Exception {
+		UUID volunteer = memberServingAs("Yara Voluntária", "VOLUNTEER", "ACTIVE_ROSTER", "CREW_MEMBER");
+		UUID professional = memberServingAs("Zeca Profissional", "PROFESSIONAL", "ACTIVE_ROSTER", "CREW_MEMBER");
+
+		Map<UUID, UUID> checks = checksOf(start(request("CREW_MEMBER", "")));
+
+		Map<UUID, String> expected = Map.of(volunteer, "VOLUNTEER", professional, "PROFESSIONAL");
+		expected.forEach((memberId, serviceType) -> {
+			JsonNode pedido = pedidoOf(checks.get(memberId));
+			assertThat(pedido.path("candidate").path("serviceType").asString()).isEqualTo(serviceType);
+			assertThat(Contracts.eventErrors("avaliacao-pedida.schema.json", pedido.toString())).as(pedido.toString())
+					.isEmpty();
+		});
 	}
 
 	@Test

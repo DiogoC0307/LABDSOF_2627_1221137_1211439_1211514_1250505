@@ -44,6 +44,7 @@
       "additionalProperties": false,
       "required": [
         "memberId",
+        "serviceType",
         "inActiveRoster",
         "withinAgeLimit",
         "certifications",
@@ -53,6 +54,11 @@
       ],
       "properties": {
         "memberId": { "type": "string", "format": "uuid" },
+        "serviceType": {
+          "type": "string",
+          "enum": ["PROFESSIONAL", "VOLUNTEER"],
+          "description": "Whether the member is a professional or a volunteer (SCRUM-159): RN13 and RN14 apply only to volunteers, and RN07 has different values for each."
+        },
         "inActiveRoster": { "type": "boolean" },
         "withinAgeLimit": { "type": "boolean" },
         "certifications": {

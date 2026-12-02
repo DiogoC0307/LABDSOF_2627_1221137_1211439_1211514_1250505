@@ -89,7 +89,7 @@ final class MessagingTestSupport {
 				 "purpose":"ASSIGNMENT","assignmentId":"%s",
 				 "slot":{"slotId":"%s","start":"2031-08-01T00:00:00Z","end":"2031-08-02T00:00:00Z",
 				         "requiredCertification":null,"requiredLicenceClass":null},
-				 "candidate":{"memberId":"00000000-0000-4000-8000-000000000001","inActiveRoster":true,
+				 "candidate":{"memberId":"00000000-0000-4000-8000-000000000001","serviceType":"VOLUNTEER","inActiveRoster":true,
 				              "withinAgeLimit":true,"certifications":[],"licenceClasses":[],"unavailabilities":[],
 				              "otherAssignments":[]}}
 				""".formatted(eventId, Instant.now(), UUID.randomUUID(), assignmentId, UUID.randomUUID());

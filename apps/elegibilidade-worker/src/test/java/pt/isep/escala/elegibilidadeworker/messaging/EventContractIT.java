@@ -70,7 +70,7 @@ class EventContractIT {
 				 "purpose":"SWAP","assignmentId":"%s",
 				 "slot":{"slotId":"%s","start":"2031-08-01T08:00:00Z","end":"2031-08-01T20:00:00Z",
 				         "requiredCertification":"TAS","requiredLicenceClass":"C"},
-				 "candidate":{"memberId":"%s","inActiveRoster":true,"withinAgeLimit":true,
+				 "candidate":{"memberId":"%s","serviceType":"PROFESSIONAL","inActiveRoster":true,"withinAgeLimit":true,
 				              "certifications":[{"type":"TAS","expiresOn":"2032-03-31"}],"licenceClasses":["C"],
 				              "unavailabilities":[{"start":"2031-07-01T00:00:00Z","end":"2031-07-03T00:00:00Z"}],
 				              "otherAssignments":[{"start":"2031-08-03T08:00:00Z","end":"2031-08-03T20:00:00Z"}]}}

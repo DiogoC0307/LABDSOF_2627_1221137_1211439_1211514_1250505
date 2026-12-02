@@ -21,8 +21,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A member of the corps (SCRUM-63 sign-in; SCRUM-77 details, functions, licences and certifications). The contact is
- * personal data: only the admin and the member themself see it, and it is never logged (09).
+ * A member of the corps (SCRUM-63 sign-in; SCRUM-77 details, functions, licences and certifications; SCRUM-159
+ * professional or volunteer). The contact is personal data: only the admin and the member themself see it, and it is
+ * never logged (09).
  */
 @Entity
 @Table(name = "member")
@@ -50,6 +51,10 @@ public class Member {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private RosterStatus rosterStatus;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false)
+	private ServiceType serviceType;
 
 	@Column(nullable = false)
 	private boolean withinAgeLimit;
@@ -84,10 +89,11 @@ public class Member {
 		return member;
 	}
 
-	void changeDetails(String newFullName, Rank newRank, RosterStatus newRosterStatus, boolean newWithinAgeLimit,
-			String newContact, Set<ServiceFunction> newFunctions) {
+	void changeDetails(String newFullName, Rank newRank, ServiceType newServiceType, RosterStatus newRosterStatus,
+			boolean newWithinAgeLimit, String newContact, Set<ServiceFunction> newFunctions) {
 		this.fullName = newFullName;
 		this.rank = newRank;
+		this.serviceType = newServiceType;
 		this.rosterStatus = newRosterStatus;
 		this.withinAgeLimit = newWithinAgeLimit;
 		this.contact = newContact;
@@ -142,6 +148,10 @@ public class Member {
 
 	public Rank getRank() {
 		return rank;
+	}
+
+	public ServiceType getServiceType() {
+		return serviceType;
 	}
 
 	public RosterStatus getRosterStatus() {

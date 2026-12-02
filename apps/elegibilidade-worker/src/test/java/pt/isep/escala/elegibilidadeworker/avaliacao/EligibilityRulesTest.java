@@ -177,14 +177,14 @@ class EligibilityRulesTest {
 
 	private static JsonNode withCertifications(String certifications) {
 		return JSON.readTree("""
-				{"memberId":"00000000-0000-4000-8000-000000000001","inActiveRoster":true,"withinAgeLimit":true,
+				{"memberId":"00000000-0000-4000-8000-000000000001","serviceType":"VOLUNTEER","inActiveRoster":true,"withinAgeLimit":true,
 				 "certifications":%s,"licenceClasses":[],"unavailabilities":[],"otherAssignments":[]}
 				""".formatted(certifications));
 	}
 
 	private static JsonNode candidate(boolean inActiveRoster, String unavailabilities, String otherAssignments) {
 		return JSON.readTree("""
-				{"memberId":"00000000-0000-4000-8000-000000000001","inActiveRoster":%s,"withinAgeLimit":true,
+				{"memberId":"00000000-0000-4000-8000-000000000001","serviceType":"VOLUNTEER","inActiveRoster":%s,"withinAgeLimit":true,
 				 "certifications":[],"licenceClasses":[],"unavailabilities":%s,"otherAssignments":%s}
 				""".formatted(inActiveRoster, unavailabilities, otherAssignments));
 	}

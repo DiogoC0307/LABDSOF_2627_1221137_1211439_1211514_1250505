@@ -32,6 +32,7 @@ package "Personnel & Qualifications" #E3F2FD {
         + id: UUID
         + fullName: String
         + rank: Rank
+        + serviceType: ServiceType
         + rosterStatus: RosterStatus
         + accessRole: AccessRole
         + functions: Set<SlotRole>
@@ -40,8 +41,14 @@ package "Personnel & Qualifications" #E3F2FD {
         + active: Boolean
         --
         only ACTIVE_ROSTER can be scheduled
+        RN13 and RN14 apply only to volunteers
         age limit stored as yes/no, no date of birth
         contact shown only to roles that need it
+    }
+
+    enum ServiceType {
+        PROFESSIONAL
+        VOLUNTEER
     }
 
     enum RosterStatus {

@@ -176,7 +176,7 @@ class WeekPublicationIT {
 	/** A new member on the active roster, registered by the admin. */
 	private UUID member(String name) throws Exception {
 		String body = """
-				{"fullName":"%s","rank":"FIREFIGHTER_1ST_CLASS","rosterStatus":"ACTIVE_ROSTER","withinAgeLimit":true,
+				{"fullName":"%s","rank":"FIREFIGHTER_1ST_CLASS","serviceType":"PROFESSIONAL","rosterStatus":"ACTIVE_ROSTER","withinAgeLimit":true,
 				 "contact":null,"functions":["CREW_CHIEF","DRIVER","CREW_MEMBER"],
 				 "licences":[{"licenceClass":"C","expiresOn":"2030-06-30"}],"certifications":[]}
 				""".formatted(name);

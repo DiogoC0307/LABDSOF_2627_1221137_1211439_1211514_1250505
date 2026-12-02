@@ -35,12 +35,19 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The admin registers members with their functions, licences and certifications (SCRUM-77, AC1 and AC2). */
+/**
+ * The admin registers members with their functions, licences and certifications (SCRUM-77, AC1 and AC2), and whether
+ * each is a professional or a volunteer
+ */
 @SpringBootTest(properties = "spring.rabbitmq.dynamic=true")
 @AutoConfigureMockMvc
 @Testcontainers
 @ExtendWith(OutputCaptureExtension.class)
 class RegisterMemberIT {
+
+	/** The fields of PUT /api/v1/members/{id}. */
+	private static final List<String> DETAILS =
+			List.of("fullName", "rank", "serviceType", "rosterStatus", "withinAgeLimit", "contact", "functions");
 
 	@Container
 	@ServiceConnection
@@ -76,6 +83,7 @@ class RegisterMemberIT {
 		JsonNode member = named(objectMapper.readTree(list), "Synthetic Driver One");
 
 		assertThat(member.path("rank").asString()).isEqualTo("FIREFIGHTER_1ST_CLASS");
+		assertThat(member.path("serviceType").asString()).isEqualTo("PROFESSIONAL");
 		assertThat(member.path("rosterStatus").asString()).isEqualTo("ACTIVE_ROSTER");
 		assertThat(member.path("withinAgeLimit").asBoolean()).isTrue();
 		assertThat(member.path("functions").get(0).asString()).isEqualTo("DRIVER");
@@ -160,6 +168,7 @@ class RegisterMemberIT {
 				{
 				  "fullName": " ",
 				  "rank": "FIREFIGHTER_1ST_CLASS",
+				  "serviceType": "PROFESSIONAL",
 				  "rosterStatus": "ACTIVE_ROSTER",
 				  "withinAgeLimit": true,
 				  "functions": ["CREW_MEMBER"],
@@ -203,6 +212,83 @@ class RegisterMemberIT {
 	}
 
 	@Test
+	@DisplayName("the seeded synthetic member is a volunteer and the supervisor and the admin are professionals")
+	void seededUsersHaveAServiceType() {
+		assertThat(serviceTypeOf(MockTokens.MEMBER_ID)).isEqualTo("VOLUNTEER");
+		assertThat(serviceTypeOf(MockTokens.SUPERVISOR_ID)).isEqualTo("PROFESSIONAL");
+		assertThat(serviceTypeOf(MockTokens.ADMIN_ID)).isEqualTo("PROFESSIONAL");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-159-01 a member registered as a volunteer appears in the list as one, and editing them to professional is saved")
+	void volunteerIsRegisteredAndEditedToProfessional() throws Exception {
+		String body = MemberRequests.driverWithTas("Synthetic Volunteer One", null)
+				.replace("\"serviceType\": \"PROFESSIONAL\"", "\"serviceType\": \"VOLUNTEER\"");
+		UUID id = MemberRequests.register(mockMvc, objectMapper, body);
+
+		String list = mockMvc.perform(get("/api/v1/members").header(HttpHeaders.AUTHORIZATION, MockTokens.admin()))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		assertThat(named(objectMapper.readTree(list), "Synthetic Volunteer One").path("serviceType").asString())
+				.isEqualTo("VOLUNTEER");
+
+		mockMvc.perform(put("/api/v1/members/" + id).header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
+						.contentType(MediaType.APPLICATION_JSON).content(details(id, "PROFESSIONAL")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.serviceType").value("PROFESSIONAL"));
+		assertThat(serviceTypeOf(id)).isEqualTo("PROFESSIONAL");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-159-02 a member registered without saying whether they are a professional or a volunteer is refused with 400, the field and a code, and nothing is saved")
+	void registrationWithoutServiceTypeIsRefused() throws Exception {
+		Map<String, Long> before = rowCounts();
+		String body = MemberRequests.driverWithTas("Synthetic Without Service Type", null)
+				.replace("\"serviceType\": \"PROFESSIONAL\",", "");
+
+		mockMvc.perform(post("/api/v1/members")
+						.header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(body))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors[0].field").value("serviceType"))
+				.andExpect(jsonPath("$.errors[0].code").value("required"));
+
+		assertThat(rowCounts()).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-159-02 an edit that leaves out whether the member is a professional or a volunteer is refused with 400 and changes nothing")
+	void editWithoutServiceTypeIsRefused() throws Exception {
+		UUID id = MemberRequests.register(mockMvc, objectMapper,
+				MemberRequests.driverWithTas("Synthetic Edit Without Service Type", null));
+		ObjectNode details = (ObjectNode) objectMapper.readTree(details(id, "VOLUNTEER"));
+		details.remove("serviceType");
+
+		mockMvc.perform(put("/api/v1/members/" + id).header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
+						.contentType(MediaType.APPLICATION_JSON).content(details.toString()))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors[0].field").value("serviceType"))
+				.andExpect(jsonPath("$.errors[0].code").value("required"));
+		assertThat(serviceTypeOf(id)).isEqualTo("PROFESSIONAL");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-159-04 a member or a supervisor who tries to change a member's service type is refused with 403 and nothing changes")
+	void onlyTheAdminChangesTheServiceType() throws Exception {
+		UUID id = MemberRequests.register(mockMvc, objectMapper,
+				MemberRequests.driverWithTas("Synthetic Service Type Guarded", null));
+		String toVolunteer = details(id, "VOLUNTEER");
+
+		for (String token : List.of(MockTokens.member(), MockTokens.bearer(id, "MEMBER"), MockTokens.supervisor())) {
+			mockMvc.perform(put("/api/v1/members/" + id).header(HttpHeaders.AUTHORIZATION, token)
+							.contentType(MediaType.APPLICATION_JSON).content(toVolunteer))
+					.andExpect(status().isForbidden());
+		}
+		assertThat(serviceTypeOf(id)).isEqualTo("PROFESSIONAL");
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-77-09 saving a member's edit form unchanged (PUT details and certifications with the data the GET returned) changes nothing")
 	void unchangedEditChangesNothing() throws Exception {
 		String location = mockMvc.perform(post("/api/v1/members")
@@ -218,7 +304,7 @@ class RegisterMemberIT {
 		JsonNode member = objectMapper.readTree(before);
 
 		ObjectNode details = objectMapper.createObjectNode();
-		for (String field : List.of("fullName", "rank", "rosterStatus", "withinAgeLimit", "contact", "functions")) {
+		for (String field : DETAILS) {
 			details.set(field, member.get(field));
 		}
 		ObjectNode qualifications = objectMapper.createObjectNode();
@@ -243,11 +329,29 @@ class RegisterMemberIT {
 		assertThat(memberRows(location)).isEqualTo(rowsBefore);
 	}
 
+	/** The member's details as the admin's GET returns them, with this service type */
+	private String details(UUID id, String serviceType) throws Exception {
+		JsonNode member = objectMapper.readTree(mockMvc.perform(get("/api/v1/members/" + id)
+						.header(HttpHeaders.AUTHORIZATION, MockTokens.admin()))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString());
+		ObjectNode details = objectMapper.createObjectNode();
+		for (String field : DETAILS) {
+			details.set(field, member.get(field));
+		}
+		details.put("serviceType", serviceType);
+		return details.toString();
+	}
+
+	private String serviceTypeOf(UUID id) {
+		return jdbc.queryForObject("SELECT service_type FROM member WHERE id = ?", String.class, id);
+	}
+
 	/** The member's rows in the four member tables, without generated row IDs. */
 	private List<Map<String, Object>> memberRows(String location) {
 		String id = location.substring(location.lastIndexOf('/') + 1);
 		List<Map<String, Object>> rows = new java.util.ArrayList<>();
-		rows.addAll(jdbc.queryForList("SELECT full_name, rank, roster_status, within_age_limit, contact, access_role, active FROM member WHERE id = ?::uuid", id));
+		rows.addAll(jdbc.queryForList("SELECT full_name, rank, service_type, roster_status, within_age_limit, contact, access_role, active FROM member WHERE id = ?::uuid", id));
 		rows.addAll(jdbc.queryForList("SELECT service_function FROM member_function WHERE member_id = ?::uuid ORDER BY 1", id));
 		rows.addAll(jdbc.queryForList("SELECT licence_class, expires_on FROM member_driving_licence WHERE member_id = ?::uuid ORDER BY 1", id));
 		rows.addAll(jdbc.queryForList("SELECT type_code, issued_on, expires_on FROM member_certification WHERE member_id = ?::uuid ORDER BY 1", id));
