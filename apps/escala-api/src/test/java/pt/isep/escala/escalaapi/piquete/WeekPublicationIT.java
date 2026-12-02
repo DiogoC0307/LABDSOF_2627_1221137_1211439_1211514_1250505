@@ -241,11 +241,15 @@ class WeekPublicationIT {
 		JsonNode shifts = weekAsMembersSeeIt(week);
 		assertThat(shifts).hasSize(2);
 		List<String> holders = new ArrayList<>();
+		List<String> names = new ArrayList<>();
 		shifts.forEach(piquete -> piquete.path("slots").forEach(slot -> {
 			assertThat(slot.path("status").asString()).isEqualTo("FILLED");
 			holders.add(slot.path("memberId").asString());
+			names.add(slot.path("memberId").asString() + " " + slot.path("memberName").asString());
 		}));
 		assertThat(holders).containsExactlyInAnyOrder(chief.toString(), crewMember.toString(), driver.toString());
+		assertThat(names).containsExactlyInAnyOrder(chief + " Ana Chefe", crewMember + " Bruno Equipa",
+				driver + " Carla Condutora");
 
 		for (UUID member : List.of(chief, crewMember, driver)) {
 			List<JsonNode> told = notificationsOf(member);

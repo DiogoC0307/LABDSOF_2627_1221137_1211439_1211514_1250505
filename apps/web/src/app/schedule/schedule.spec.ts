@@ -1,4 +1,5 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { Schedule } from './schedule';
 import { emptyRisk, flushDraftRequests, http, signInAs, testProviders, weekRequest } from '../testing/test-support';
 
@@ -67,6 +68,129 @@ describe('Schedule', () => {
       expect(page.textContent).not.toContain('Fire risk:');
     },
   );
+
+  describe('My Shifts and Weekly Schedule (SCRUM-67)', () => {
+    const MEMBER_ID = '00000000-0000-4000-8000-000000000001';
+
+    // A published shift this week, held by the member or by someone else
+    function shift(id: string, memberId: string, memberName: string) {
+      const date = '2026-11-26';
+      return {
+        id,
+        dutyDate: date,
+        period: 'DAY',
+        startsAt: `${date}T08:00:00Z`,
+        endsAt: `${date}T20:00:00Z`,
+        minimumCrew: 1,
+        slots: [{ id: `${id}-s`, role: 'CREW_MEMBER', status: 'FILLED', memberId, memberName }],
+      };
+    }
+    const mine = shift('p-mine', MEMBER_ID, 'Synthetic Member');
+    const theirs = shift('p-theirs', '99999999-9999-4999-8999-999999999999', 'Rita Colega');
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    function open(role: string, week: object[]): ComponentFixture<Schedule> {
+      signInAs(role);
+      const fixture = TestBed.createComponent(Schedule);
+      fixture.detectChanges();
+      weekRequest().flush(week);
+      if (role === 'SUPERVISOR') {
+        http().expectOne('/api/v1/risk/today').flush(emptyRisk);
+      }
+      flushDraftRequests();
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    function page(fixture: ComponentFixture<Schedule>): HTMLElement {
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    function option(fixture: ComponentFixture<Schedule>, label: string): HTMLButtonElement {
+      return Array.from(page(fixture).querySelectorAll<HTMLButtonElement>('.view-switch__option')).find(
+        (button) => button.textContent?.trim() === label,
+      )!;
+    }
+
+    function cards(fixture: ComponentFixture<Schedule>) {
+      return Array.from(page(fixture).querySelectorAll('.shift-card')).map((card) =>
+        card.getAttribute('data-shift-id'),
+      );
+    }
+
+    it.each(['MEMBER', 'ADMIN'])('"%s" opens Schedule on My Shifts, and switches to the whole week', async (role) => {
+      const fixture = open(role, [mine, theirs]);
+      expect(page(fixture).querySelector('fieldset[aria-label="Schedule view"]')).not.toBeNull();
+      expect(option(fixture, 'My Shifts').getAttribute('aria-pressed')).toBe('true');
+      expect(option(fixture, 'Weekly Schedule').getAttribute('aria-pressed')).toBe('false');
+      expect(cards(fixture)).toEqual(role === 'MEMBER' ? ['p-mine'] : []);
+
+      option(fixture, 'Weekly Schedule').click();
+      fixture.detectChanges();
+      expect(option(fixture, 'Weekly Schedule').getAttribute('aria-pressed')).toBe('true');
+      expect(cards(fixture)).toEqual(['p-mine', 'p-theirs']);
+      // The week is not asked for again: both views show the same week
+      http().expectNone((req) => req.url === '/api/v1/piquetes');
+
+      // Kept in the address, so a reload stays on it
+      await fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe('/?view=week');
+
+      option(fixture, 'My Shifts').click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(cards(fixture)).toEqual(role === 'MEMBER' ? ['p-mine'] : []);
+      expect(TestBed.inject(Router).url).toBe('/');
+    });
+
+    it('opens on the weekly schedule from the address', async () => {
+      await TestBed.inject(Router).navigateByUrl('/?view=week');
+      const fixture = open('MEMBER', [mine, theirs]);
+
+      expect(option(fixture, 'Weekly Schedule').getAttribute('aria-pressed')).toBe('true');
+      expect(cards(fixture)).toEqual(['p-mine', 'p-theirs']);
+    });
+
+    it("on a phone, goes to the weekly schedule from a week with none of the member's shifts", () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const fixture = open('MEMBER', [theirs]);
+      expect(page(fixture).textContent).toContain('You have no shifts this week.');
+
+      Array.from(page(fixture).querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent?.trim() === 'See the weekly schedule')!
+        .click();
+      fixture.detectChanges();
+      expect(option(fixture, 'Weekly Schedule').getAttribute('aria-pressed')).toBe('true');
+      expect(cards(fixture)).toEqual(['p-theirs']);
+      expect(page(fixture).textContent).not.toContain('You have no shifts this week.');
+    });
+
+    it('puts the switch on the right of the week selector', () => {
+      const fixture = open('MEMBER', [mine]);
+      const selector = page(fixture).querySelector('app-week-selector')!;
+      expect(selector.nextElementSibling?.classList).toContain('view-switch');
+    });
+
+    it('gives the supervisor the whole week, with no switch', () => {
+      const fixture = open('SUPERVISOR', [mine, theirs]);
+      expect(page(fixture).querySelector('.view-switch')).toBeNull();
+      expect(cards(fixture)).toEqual(['p-mine', 'p-theirs']);
+    });
+  });
 
   it("TC-SCRUM-76-01 shows today's fire risk, when it was updated, and IPMA as the source, above the buttons", () => {
     const page = withRisk({ rcm: 4, fetchedAt: '2026-11-21T10:00:00Z', dataAgeHours: 0 });

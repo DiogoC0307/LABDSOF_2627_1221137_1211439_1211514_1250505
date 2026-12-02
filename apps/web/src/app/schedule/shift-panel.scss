@@ -29,3 +29,20 @@
 .outline-none {
   outline: none;
 }
+
+// The signed-in member's assigned shift on the shift
+.person--me {
+  background: #f1ecfb;
+  box-shadow: inset 0 0 0 2px #6a4bc4;
+}
+
+.you-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+  background: #5a3cb4;
+  border-radius: 999px;
+}

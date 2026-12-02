@@ -1437,6 +1437,166 @@ describe('WeekSchedule', () => {
     });
   });
 
+  describe('a member, in My Shifts or the weekly schedule (SCRUM-67)', () => {
+    const ME = '00000000-0000-4000-8000-000000000001';
+    const OTHER = '99999999-9999-4999-8999-999999999999';
+
+    // A published shift on a day of this week, its slots held as given
+    function published(id: string, date: string, slots: object[]) {
+      return {
+        id,
+        dutyDate: date,
+        period: 'DAY',
+        startsAt: `${date}T08:00:00Z`,
+        endsAt: `${date}T20:00:00Z`,
+        minimumCrew: slots.length,
+        slots,
+      };
+    }
+
+    const mine = published('p-mine', '2026-11-26', [
+      { id: 'm1', role: 'DRIVER', status: 'FILLED', memberId: ME, memberName: 'Synthetic Member' },
+      { id: 'm2', role: 'CREW_MEMBER', status: 'FILLED', memberId: OTHER, memberName: 'Rita Colega' },
+    ]);
+    const theirs = published('p-theirs', '2026-11-27', [
+      { id: 't1', role: 'CREW_MEMBER', status: 'FILLED', memberId: OTHER, memberName: 'Rita Colega' },
+    ]);
+    const mineWithTas = published('p-tas', '2026-11-28', [
+      { id: 'a1', role: 'CREW_CHIEF', status: 'FILLED', requiresTas: true, memberId: ME, memberName: 'Synthetic Member' },
+    ]);
+
+    function renderMine(role = 'MEMBER') {
+      signInAs(role);
+      const fixture = TestBed.createComponent(WeekSchedule);
+      fixture.componentRef.setInput('mine', true);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    function cardIds(fixture: ComponentFixture<WeekSchedule>) {
+      return Array.from(element(fixture).querySelectorAll('.shift-card')).map((card) =>
+        card.getAttribute('data-shift-id'),
+      );
+    }
+
+    it("TC-SCRUM-67-01 My Shifts shows only the member's shifts, each with their role; the weekly schedule shows all", () => {
+      const fixture = renderMine();
+      flushWeek(fixture, '2026-W48', [mine, theirs, mineWithTas]);
+
+      expect(cardIds(fixture)).toEqual(['p-mine', 'p-tas']);
+      const cards = Array.from(element(fixture).querySelectorAll<HTMLElement>('.shift-card'));
+      expect(cards[0].querySelector('.tag--mine')?.textContent).toBe('You · Driver');
+      expect(cards[0].getAttribute('aria-label')).toContain('you are Driver');
+      expect(cards[1].querySelector('.tag--mine')?.textContent).toBe('You · Crew chief with TAS');
+      expect(columns(fixture)[3].textContent).toContain('08:00');
+
+      fixture.componentRef.setInput('mine', false);
+      fixture.detectChanges();
+      expect(cardIds(fixture)).toEqual(['p-mine', 'p-theirs', 'p-tas']);
+      expect(element(fixture).querySelector('[data-shift-id="p-theirs"] .tag--mine')).toBeNull();
+    });
+
+    it("shows who is on a shift by name, the member's own row in another colour, without asking for the members", () => {
+      const fixture = renderMine();
+      flushWeek(fixture, '2026-W48', [mine]);
+
+      click(fixture, '[data-shift-id="p-mine"]');
+      const people = Array.from(panel(fixture)!.querySelectorAll<HTMLElement>('.person'));
+      expect(people.map((person) => person.textContent)).toEqual([
+        expect.stringContaining('Synthetic Member'),
+        expect.stringContaining('Rita Colega'),
+      ]);
+      expect(people[0].classList).toContain('person--me');
+      expect(people[0].querySelector('.you-tag')?.textContent).toBe('You');
+      expect(people[1].classList).not.toContain('person--me');
+      expect(people[1].querySelector('.you-tag')).toBeNull();
+      expect(panel(fixture)!.textContent).not.toContain('Unknown member');
+      expect(http().match(isDirectoryRequest).length).toBe(0);
+    });
+
+    it('marks the own row in a shift of the weekly schedule too', () => {
+      signInAs('MEMBER');
+      const fixture = TestBed.createComponent(WeekSchedule);
+      fixture.detectChanges();
+      flushWeek(fixture, '2026-W48', [mine, theirs]);
+
+      click(fixture, '[data-shift-id="p-theirs"]');
+      expect(panel(fixture)!.textContent).toContain('Rita Colega');
+      expect(panel(fixture)!.querySelector('.person--me')).toBeNull();
+
+      click(fixture, '[data-shift-id="p-mine"]');
+      expect(panel(fixture)!.querySelector('.person--me')?.textContent).toContain('Synthetic Member');
+    });
+
+    it('on a phone, says when the member has no shift in the week, and offers the weekly schedule', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      try {
+        const fixture = renderMine();
+        // Nothing is said before the week has loaded
+        expect(element(fixture).textContent).not.toContain('You have no shifts this week.');
+
+        flushWeek(fixture, '2026-W48', [theirs]);
+        expect(cardIds(fixture)).toEqual([]);
+        expect(element(fixture).textContent).toContain('You have no shifts this week.');
+        // The week itself is published, only none of it is the member's
+        expect(status(fixture)).toContain('Published');
+
+        const asked = vi.fn();
+        fixture.componentInstance.showWeek.subscribe(asked);
+        press(fixture, 'See the weekly schedule');
+        expect(asked).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('on a desktop, shows the empty week with no message when the member has no shift in it', () => {
+      const fixture = renderMine();
+      flushWeek(fixture, '2026-W48', [theirs]);
+
+      expect(cardIds(fixture)).toEqual([]);
+      expect(columns(fixture).length).toBe(7);
+      expect(element(fixture).textContent).not.toContain('You have no shifts this week.');
+      expect(buttonByText(element(fixture), 'See the weekly schedule')).toBeUndefined();
+    });
+
+    it('never filters the week for the supervisor', () => {
+      const fixture = renderMine('SUPERVISOR');
+      flushWeek(fixture, '2026-W48', [mine, theirs]);
+
+      expect(cardIds(fixture)).toEqual(['p-mine', 'p-theirs']);
+      expect(element(fixture).querySelector('.tag--mine')).toBeNull();
+      expect(element(fixture).textContent).not.toContain('You have no shifts this week.');
+    });
+
+    it("lists only the member's days on a phone", () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      try {
+        const fixture = renderMine();
+        flushWeek(fixture, '2026-W48', [mine, theirs, mineWithTas]);
+
+        const days = Array.from(element(fixture).querySelectorAll<HTMLElement>('.day-list-item'));
+        expect(days.map((day) => day.getAttribute('aria-label'))).toEqual([
+          'Thursday 26 November',
+          'Saturday 28 November',
+        ]);
+        expect(days[0].querySelector('.tag--mine')?.textContent).toBe('You · Driver');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
   describe('a past week', () => {
     it("can't be changed", () => {
       const fixture = render('SUPERVISOR');
@@ -1592,17 +1752,41 @@ describe('WeekSchedule', () => {
     );
   });
 
-  it('shows the last loaded week when it cannot be loaded again (offline, RNF06)', () => {
-    // Kept from an earlier visit; the API cannot be reached now.
+  it('TC-SCRUM-67-02 shows the last loaded week, and when it was loaded, when it cannot be loaded again (offline, RNF06)', () => {
+    // Kept from an earlier visit this morning; the API cannot be reached now.
     localStorage.setItem(
       LAST_PIQUETES_KEY,
-      JSON.stringify({ week: '2026-W48', piquetes: [thursdayNight] }),
+      JSON.stringify({ week: '2026-W48', piquetes: [thursdayNight], savedAt: '2026-11-25T09:30:00Z' }),
+    );
+    const fixture = render('MEMBER');
+    flushWeek(fixture, '2026-W48', 'fail', { status: 0, statusText: 'Unknown Error' });
+
+    expect(element(fixture).querySelector('[role="alert"]')).toBeNull();
+    expect(element(fixture).textContent).toContain(
+      'You are offline. Showing the last loaded roster, last updated at 09:30.',
+    );
+    expect(columns(fixture)[3].querySelector('.shift-card')).not.toBeNull();
+  });
+
+  it('says on which day the roster shown offline was loaded, when not today', () => {
+    localStorage.setItem(
+      LAST_PIQUETES_KEY,
+      JSON.stringify({ week: '2026-W48', piquetes: [thursdayNight], savedAt: '2026-11-24T18:05:00Z' }),
     );
     const fixture = render('SUPERVISOR');
     flushWeek(fixture, '2026-W48', 'fail', { status: 0, statusText: 'Unknown Error' });
 
-    expect(element(fixture).querySelector('[role="alert"]')).toBeNull();
-    expect(element(fixture).textContent).toContain('Showing the last loaded roster');
-    expect(columns(fixture)[3].querySelector('.shift-card')).not.toBeNull();
+    expect(element(fixture).textContent).toContain('last updated on Tuesday 24 November at 18:05.');
+  });
+
+  it('keeps when a week was loaded, for when it cannot be loaded again', () => {
+    const fixture = render('MEMBER');
+    flushWeek(fixture, '2026-W48', [thursdayNight]);
+
+    expect(JSON.parse(localStorage.getItem(LAST_PIQUETES_KEY)!)).toEqual({
+      week: '2026-W48',
+      piquetes: [thursdayNight],
+      savedAt: '2026-11-25T10:00:00.000Z',
+    });
   });
 });

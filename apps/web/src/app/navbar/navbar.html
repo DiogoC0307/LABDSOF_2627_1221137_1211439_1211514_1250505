@@ -44,7 +44,7 @@
       [routerLink]="link.path"
       routerLinkActive
       #rla="routerLinkActive"
-      [routerLinkActiveOptions]="{ exact: link.path === '/' }"
+      [routerLinkActiveOptions]="link.path === '/' ? homeActive : { exact: false }"
       [attr.aria-current]="rla.isActive ? 'page' : null"
     >
       <span class="flex h-9 w-16 items-center justify-center">
@@ -81,7 +81,7 @@
           [routerLink]="link.path"
           routerLinkActive
           #rla="routerLinkActive"
-          [routerLinkActiveOptions]="{ exact: link.path === '/' }"
+          [routerLinkActiveOptions]="link.path === '/' ? homeActive : { exact: false }"
           [attr.aria-current]="rla.isActive ? 'page' : null"
         >
           <mat-icon fontSet="material-symbols-outlined" class="icon-26">{{ link.icon }}</mat-icon>

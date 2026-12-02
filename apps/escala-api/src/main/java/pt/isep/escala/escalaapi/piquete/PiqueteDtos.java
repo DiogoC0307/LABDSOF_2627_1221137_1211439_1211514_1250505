@@ -38,7 +38,8 @@ record CrewNeed(SlotRole role, Integer count, @JsonInclude(JsonInclude.Include.N
 	}
 }
 
-record SlotResponse(UUID id, SlotRole role, boolean requiresTas, SlotStatus status, UUID memberId) {
+// A slot with its assigned member
+record SlotResponse(UUID id, SlotRole role, boolean requiresTas, SlotStatus status, UUID memberId, String memberName) {
 }
 
 record PiqueteResponse(

@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import pt.isep.escala.escalaapi.member.MemberRepository;
 import pt.isep.escala.escalaapi.metrics.EvaluationMetrics;
 import pt.isep.escala.escalaapi.outbox.OutboxEvent;
 import pt.isep.escala.escalaapi.outbox.OutboxEventRepository;
@@ -58,12 +59,14 @@ class PiqueteService {
 	private final AvaliacaoPedidaFactory pedidos;
 	private final EvaluationMetrics metrics;
 	private final AssignmentRepository assignments;
+	private final MemberRepository members;
 	private final Clock clock;
 
 	PiqueteService(
 			PiqueteRepository piquetes, OutboxEventRepository outbox, AvaliacaoPedidaFactory pedidos,
-			EvaluationMetrics metrics, AssignmentRepository assignments, Clock clock) {
+			EvaluationMetrics metrics, AssignmentRepository assignments, MemberRepository members, Clock clock) {
 		this.assignments = assignments;
+		this.members = members;
 		this.metrics = metrics;
 		this.piquetes = piquetes;
 		this.outbox = outbox;
@@ -301,7 +304,7 @@ class PiqueteService {
 		return responses(List.of(piquete)).getFirst();
 	}
 
-	// The piquetes with who holds each slot
+	// Piquete with the assigend member
 	private List<PiqueteResponse> responses(List<Piquete> list) {
 		List<UUID> ids = list.stream().map(Piquete::getId).toList();
 		Map<UUID, UUID> memberOfSlot = new HashMap<>();
@@ -309,13 +312,23 @@ class PiqueteService {
 			assignments.findByPiqueteIdInAndStatus(ids, Assignment.Status.CONFIRMED)
 					.forEach(assignment -> memberOfSlot.put(assignment.getSlotId(), assignment.getMemberId()));
 		}
-		return list.stream().map(piquete -> toResponse(piquete, memberOfSlot)).toList();
+
+		// Every member assigned to that slot
+		Map<UUID, String> nameOf = new HashMap<>();
+		if (!memberOfSlot.isEmpty()) {
+			members.findAllById(new HashSet<>(memberOfSlot.values()))
+					.forEach(member -> nameOf.put(member.getId(), member.getFullName()));
+		}
+		return list.stream().map(piquete -> toResponse(piquete, memberOfSlot, nameOf)).toList();
 	}
 
-	private static PiqueteResponse toResponse(Piquete piquete, Map<UUID, UUID> memberOfSlot) {
+	private static PiqueteResponse toResponse(Piquete piquete, Map<UUID, UUID> memberOfSlot, Map<UUID, String> nameOf) {
 		List<SlotResponse> slots = piquete.getSlots().stream()
-				.map(slot -> new SlotResponse(slot.getId(), slot.getRole(), slot.requiresTas(), slot.getStatus(),
-						memberOfSlot.get(slot.getId())))
+				.map(slot -> {
+					UUID memberId = memberOfSlot.get(slot.getId());
+					return new SlotResponse(slot.getId(), slot.getRole(), slot.requiresTas(), slot.getStatus(),
+							memberId, memberId == null ? null : nameOf.get(memberId));
+				})
 				.toList();
 		return new PiqueteResponse(piquete.getId(), piquete.getDutyDate(), piquete.getPeriod(), piquete.getStartsAt(),
 				piquete.getEndsAt(), piquete.getMinimumCrew(), slots);

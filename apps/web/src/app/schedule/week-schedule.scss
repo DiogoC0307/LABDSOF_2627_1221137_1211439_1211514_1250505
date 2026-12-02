@@ -181,6 +181,12 @@ $blue: #0b5cab;
   border: 1px solid $blue;
 }
 
+// The member's own shift role labelled on the shift card
+.tag--mine {
+  color: #fff;
+  background: #5a3cb4;
+}
+
 // Phone: a shift is a full-width row of its day
 .shift-card--row {
   position: static;

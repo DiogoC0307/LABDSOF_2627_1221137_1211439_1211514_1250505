@@ -9,6 +9,8 @@ import {
   computed,
   effect,
   inject,
+  input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -21,7 +23,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { Observable, Subscription, forkJoin, map, of } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
-import { Piquete } from './piquete';
+import { Piquete, ROLE_LABELS, SLOT_ROLES } from './piquete';
+import { formatLisbon, formatLisbonClock } from '../unavailability/lisbon-time';
 import {
   ConflictsData,
   ConflictsDialog,
@@ -40,7 +43,7 @@ import {
   conflictLines,
   publicationRequest,
 } from './schedule-publication';
-import { DraftShift } from './schedule-model';
+import { DraftShift, onTasOf } from './schedule-model';
 import {
   Range,
   ShiftState,
@@ -84,6 +87,7 @@ interface ShiftCard {
   people: string; // "4 of 5 firefighters"
   tag: string; // "Full" or "Needs 1 driver, 2 crew members"
   change: string | null; // "New" or "Edited" while unpublished
+  mine: string | null; // For the label ""You · Role" on the member's own shift"
   label: string;
 }
 
@@ -123,6 +127,7 @@ interface DayColumn {
 interface CachedWeek {
   week: string;
   piquetes: Piquete[];
+  savedAt?: string; // Last time it was loaded
 }
 
 /**
@@ -154,12 +159,17 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   private readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
 
+  readonly mine = input(false); // Shows the shifts of the signed in member only
+  readonly showWeek = output<void>(); // Shows the weekly schedule
+
   protected readonly today = todayInLisbon();
   protected readonly currentMonday = mondayOf(this.today);
 
   protected readonly monday = signal(this.currentMonday); // The Monday of the week shown
   protected readonly error = signal<string | null>(null);
   protected readonly offline = signal(false);
+  protected readonly offlineSince = signal<string | null>(null); // Last time the rooster was loaded
+  private readonly loadedWeek = signal<string | null>(null); // Last time the Monday of the week was loaded
 
   /**
    * Desktop (64rem and wider): the week's grid with the side panel beside it.
@@ -207,11 +217,47 @@ export class WeekSchedule implements OnInit, OnDestroy {
   );
 
   // Members see only the published week; the supervisor sees their draft
-  protected readonly shifts = computed(() =>
+  protected readonly weekShifts = computed(() =>
     this.auth.isSupervisor()
       ? this.drafts.shifts(this.monday())
       : (this.drafts.week(this.monday())?.published ?? []),
   );
+
+  // My Shifts: a member's view of only their own shifts
+  protected readonly mineOnly = computed(() => this.mine() && !this.auth.isSupervisor());
+
+  // The shifts on the page. The whole week or the shifts the member is in 
+  protected readonly shifts = computed(() => {
+    const me = this.auth.session()?.memberId;
+    return this.mineOnly()
+      ? this.weekShifts().filter((shift) => me !== undefined && isOn(shift, me))
+      : this.weekShifts();
+  });
+
+  // My Shifts on a week with none of the member's shifts
+  protected readonly noneMine = computed(
+    () =>
+      this.mineOnly() &&
+      this.loadedWeek() === this.monday() &&
+      this.shifts().length === 0 &&
+      this.error() === null,
+  );
+
+  // The days listed on a phone: in My Shifts only those with the member's shifts
+  protected readonly listedDays = computed(() =>
+    this.mineOnly() ? this.days().filter((day) => day.entries.length > 0) : this.days(),
+  );
+
+  // "Showing the last loaded roster, last updated at 14:05" (on another day, "on Monday 30 November at 14:05")
+  protected readonly offlineNote = computed(() => {
+    const since = this.offlineSince();
+    if (!since) {
+      return 'You are offline. Showing the last loaded roster.';
+    }
+    const day = formatLisbon(since).slice(0, 10);
+    const when = day === this.today ? '' : ` on ${longDay(day)}`;
+    return `You are offline. Showing the last loaded roster, last updated${when} at ${formatLisbonClock(since)}.`;
+  });
   protected readonly changes = computed(() => this.drafts.changes(this.monday()));
 
   // Status label above the Edit and Publish buttons
@@ -237,7 +283,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       return { text: 'Editing · no changes yet', tone: 'grey' };
     }
 
-    if (this.shifts().length === 0) {
+    if (this.weekShifts().length === 0) {
       return { text: 'No shifts yet', tone: 'grey' };
     }
 
@@ -248,6 +294,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly todayColumn = computed(() =>
     this.weekKind() === 'current' ? (this.days().find((day) => day.today) ?? null) : null,
   );
+
+  // Today on a phone, but not in My Shifts on a week without the member's shifts
+  protected readonly todayShown = computed(() => (this.noneMine() ? null : this.todayColumn()));
 
   // Edit schedule, Stop editing or Discard changes
   protected readonly editAction = computed<EditAction>(() => {
@@ -558,6 +607,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     // A shift from before roles has no roles yet
     const firefighters = required === 1 ? 'firefighter' : 'firefighters';
     const people = required === 0 ? 'No roles yet' : `${assigned} of ${required} ${firefighters}`;
+    const mine = this.myRole(shift);
 
     return {
       key: `${shift.id}-${placed.from}`,
@@ -573,8 +623,24 @@ export class WeekSchedule implements OnInit, OnDestroy {
       people,
       tag: cardTag(shift, required, missing),
       change: CHANGE_LABELS[shift.change],
-      label: `${longDay(shift.dutyDate).split(' ')[0]} ${rangeWords(shift.start, shift.end)}, ${people}`,
+      mine: mine ? `You · ${mine}` : null,
+      label:
+        `${longDay(shift.dutyDate).split(' ')[0]} ${rangeWords(shift.start, shift.end)}, ${people}` +
+        (mine ? `, you are ${mine}` : ''),
     };
+  }
+
+  // The member's own role on a shift, "Driver" or "Driver with TAS"; none for the supervisor, who edits the week
+  private myRole(shift: DraftShift): string | null {
+    const me = this.auth.session()?.memberId;
+    if (this.auth.isSupervisor() || !me) {
+      return null;
+    }
+    const role = SLOT_ROLES.find((each) => shift.assigned[each].includes(me));
+    if (!role) {
+      return null;
+    }
+    return onTasOf(shift, role).includes(me) ? `${ROLE_LABELS[role]} with TAS` : ROLE_LABELS[role];
   }
 
   // An Add shift slot, placed at its hours in the day's column
@@ -631,6 +697,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
         next: ({ list, draft }) => {
           this.error.set(null);
           this.offline.set(false);
+          this.offlineSince.set(null);
+          this.loadedWeek.set(monday);
           if (mode === 'published') {
             this.drafts.replace(monday, toDraft(list));
           } else if (mode === 'refresh') {
@@ -638,7 +706,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
           } else {
             this.drafts.load(monday, toDraft(list), draft);
           }
-          writeCache({ week, piquetes: list });
+          writeCache({ week, piquetes: list, savedAt: new Date().toISOString() });
         },
         error: () => {
           if (!this.auth.session()) {
@@ -649,6 +717,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
           if (cached?.week === week) {
             this.error.set(null);
             this.offline.set(true);
+            this.offlineSince.set(cached.savedAt ?? null);
+            this.loadedWeek.set(monday);
             this.drafts.load(monday, toDraft(cached.piquetes)); // Without the saved draft: edits stay on this device
             return;
           }
@@ -675,6 +745,11 @@ function cardTag(shift: DraftShift, required: number, missing: number): string {
   return missing === 0 ? 'Full' : missingLabel(shift);
 }
 
+// Whether the member holds a place on the shift
+function isOn(shift: DraftShift, memberId: string): boolean {
+  return SLOT_ROLES.some((role) => shift.assigned[role].includes(memberId));
+}
+
 function toDraft(list: Piquete[]): DraftShift[] {
   return list.map(fromPiquete).filter((shift): shift is DraftShift => shift !== null);
 }
@@ -693,7 +768,11 @@ function readCache(): CachedWeek | null {
       localStorage.getItem(LAST_PIQUETES_KEY) ?? 'null',
     ) as Partial<CachedWeek> | null;
     return parsed && typeof parsed.week === 'string' && Array.isArray(parsed.piquetes)
-      ? { week: parsed.week, piquetes: parsed.piquetes }
+      ? {
+          week: parsed.week,
+          piquetes: parsed.piquetes,
+          savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : undefined,
+        }
       : null;
   } catch {
     return null;
