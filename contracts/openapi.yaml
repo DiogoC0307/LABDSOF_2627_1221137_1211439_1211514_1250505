@@ -1883,14 +1883,18 @@ components:
     Crew:
       type: array
       description: >
-        How many people of each role the shift needs (SCRUM-65): each role at most once; a role left out needs
-        nobody. The counts add up to 1 to 50.
+        How many people of each role the shift needs (SCRUM-65): each role at most once with requiresTas and once
+        without; a role left out needs nobody. The counts add up to 1 to 50. A role with some slots that require
+        TAS and some that don't is sent twice (SCRUM-168), e.g. 2 drivers of whom 1 needs a TAS.
       minItems: 1
       items:
         $ref: "#/components/schemas/CrewNeed"
       example:
         - role: CREW_CHIEF
           count: 1
+        - role: DRIVER
+          count: 1
+          requiresTas: true
         - role: DRIVER
           count: 1
         - role: CREW_MEMBER
@@ -1905,6 +1909,11 @@ components:
           type: integer
           minimum: 0
           maximum: 50
+        requiresTas:
+          type: boolean
+          default: false
+          description: >
+            These slots require the member to hold a valid TAS on the day the shift starts (RN02, SCRUM-168).
     PiqueteResponse:
       type: object
       required: [id, dutyDate, slots]
@@ -1939,13 +1948,16 @@ components:
             $ref: "#/components/schemas/SlotResponse"
     SlotResponse:
       type: object
-      required: [id, role, status]
+      required: [id, role, requiresTas, status]
       properties:
         id:
           type: string
           format: uuid
         role:
           $ref: "#/components/schemas/SlotRole"
+        requiresTas:
+          type: boolean
+          description: The member must hold a valid TAS on the day the shift starts (RN02, SCRUM-168)
         status:
           $ref: "#/components/schemas/SlotStatus"
         memberId:
@@ -2005,6 +2017,10 @@ components:
         memberId:
           type: string
           format: uuid
+        requiresTas:
+          type: boolean
+          default: false
+          description: On one of the role's slots that require TAS (SCRUM-168); counted against that crew entry
     ScheduleDraft:
       type: object
       required: [week, shifts, updatedAt]
@@ -2047,7 +2063,8 @@ components:
       description: >
         Why the week cannot be published. EMPTY_SHIFT, a shift with nobody on it (memberId, role and rules are
         null); INELIGIBLE, the eligibility rules refused a member (rules has the codes: RN01 not on the active
-        roster, RN05 on another shift at the same time, RN06 said they can't come); NOT_CHECKED, the member could
+        roster, RN02 no valid TAS on the day of a slot that requires it, RN05 on another shift at the same time,
+        RN06 said they can't come); NOT_CHECKED, the member could
         not be checked after the retries (publishing again checks them again).
       properties:
         type:
@@ -2074,7 +2091,7 @@ components:
           nullable: true
           items:
             type: string
-            enum: [RN01, RN05, RN06]
+            enum: [RN01, RN02, RN05, RN06]
     Notification:
       type: object
       required: [id, type, week, createdAt, read]
@@ -2254,6 +2271,10 @@ components:
           format: date-time
         role:
           $ref: "#/components/schemas/SlotRole"
+        requiresTas:
+          type: boolean
+          default: false
+          description: For a slot of the role that requires TAS, so RN02 is checked too (SCRUM-168)
         otherShifts:
           type: array
           description: The other shifts of the week in the supervisor's draft, one entry per member on each
@@ -2294,14 +2315,15 @@ components:
                 type: string
                 description: >
                   PENDING until the worker answers; INELIGIBLE with the codes of the rules broken (RN01 not on the
-                  active roster, RN05 on another shift at the same time, RN06 said they can't come); NOT_CHECKED when
+                  active roster, RN02 no valid TAS on the day of a slot that requires it, RN05 on another shift at the
+                  same time, RN06 said they can't come); NOT_CHECKED when
                   the worker could not evaluate them after its retries.
                 enum: [PENDING, ELIGIBLE, INELIGIBLE, NOT_CHECKED]
               rules:
                 type: array
                 items:
                   type: string
-                  enum: [RN01, RN05, RN06]
+                  enum: [RN01, RN02, RN05, RN06]
     SlotRole:
       type: string
       description: >

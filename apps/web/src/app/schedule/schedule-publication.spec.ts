@@ -26,6 +26,32 @@ describe('Schedule publication', () => {
   }
 
   describe('the request', () => {
+    it('TC-SCRUM-168-01 sends the slots that require TAS as an entry of their own, and who is on them', () => {
+      const [sent] = publicationRequest(
+        '2026-11-30',
+        [
+          shift({
+            crew: { CREW_CHIEF: 0, DRIVER: 2, CREW_MEMBER: 1 },
+            assigned: { CREW_CHIEF: [], DRIVER: ['m-rui', 'm-joao'], CREW_MEMBER: [] },
+            tas: { CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 1 },
+            onTas: { CREW_CHIEF: [], DRIVER: ['m-rui'], CREW_MEMBER: [] },
+          }),
+        ],
+        '2026-12-01',
+      ).shifts;
+      expect(sent.crew).toEqual([
+        { role: 'CREW_CHIEF', count: 0 },
+        { role: 'DRIVER', count: 1, requiresTas: true },
+        { role: 'DRIVER', count: 1 },
+        { role: 'CREW_MEMBER', count: 1, requiresTas: true },
+        { role: 'CREW_MEMBER', count: 0 },
+      ]);
+      expect(sent.assigned).toEqual([
+        { role: 'DRIVER', memberId: 'm-rui', requiresTas: true },
+        { role: 'DRIVER', memberId: 'm-joao' },
+      ]);
+    });
+
     it('sends every shift from today on, with its crew, its members and its times in UTC', () => {
       const request = publicationRequest(
         '2026-11-30',
@@ -143,6 +169,27 @@ describe('Schedule publication', () => {
         "Ana Costa (Crew chief) couldn't be checked. Publish again to check them again.",
       ]);
       expect(lines.every((line) => line.shiftKey === 'p-1')).toBe(true);
+    });
+
+    it('TC-SCRUM-168-02 says when a member has no valid TAS for the shift (RN02)', () => {
+      const [line] = conflictLines(
+        [
+          {
+            type: 'INELIGIBLE',
+            shiftKey: 'p-1',
+            shiftId: 'p-1',
+            dutyDate: '2026-12-02',
+            memberId: 'm-ana',
+            role: 'CREW_CHIEF',
+            rules: ['RN02'],
+          },
+        ],
+        shifts,
+        members,
+      );
+      expect(line.problem).toBe(
+        "Ana Costa (Crew chief) doesn't have a valid TAS on the day of this shift.",
+      );
     });
 
     it('falls back to the day when the shift is no longer in the draft', () => {

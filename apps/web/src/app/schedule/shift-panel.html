@@ -116,6 +116,7 @@
                 maxlength="2"
                 autocomplete="off"
                 [attr.aria-label]="section.name + ' needed'"
+                [attr.aria-describedby]="section.error ? 'tas-error-' + section.role : null"
                 [value]="section.required"
                 (input)="setNeeded(section.role, needed)"
                 (blur)="showNeeded(section.role, needed)"
@@ -126,121 +127,178 @@
           }
         </div>
 
-        <!-- Assigned people list -->
-        <div class="flex flex-col gap-2">
-          <h4 class="m-0 text-[14px] font-bold text-[#57554F]">On this shift</h4>
-          @for (person of section.people; track person.id) {
-            <div
-              class="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EEF5FC] px-3 py-2"
-            >
-              <div class="flex flex-col">
-                <span class="text-[17px] font-bold text-[#1C1B19]">{{ person.name }}</span>
-                @if (person.presenceStatus) {
-                  <span class="text-[13px] text-[#57554F]">Presence: {{ person.presenceStatus }}</span>
-                }
-              </div>
-
-              <div class="flex flex-wrap items-center gap-2">
-                @if (person.canAskSwap) {
-                  <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(person)">
-                    Ask to swap
-                  </button>
-                }
-                @if (person.canConfirm) {
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    class="confirm-coming"
-                    [disabled]="updatingPresenceId() === person.slotId"
-                    (click)="confirmPresence(person, 'COMING')"
-                  >
-                    I'm coming
-                  </button>
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    class="confirm-cannot-come"
-                    [disabled]="updatingPresenceId() === person.slotId"
-                    (click)="confirmPresence(person, 'CANNOT_COME')"
-                  >
-                    I can't come
-                  </button>
-                }
-                @if (editable()) {
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    class="btn-remove"
-                    [attr.aria-label]="'Remove ' + person.name + ' as ' + section.name"
-                    (click)="unassign(section.role, person.id)"
-                  >
-                    Remove
-                  </button>
-                }
-              </div>
-            </div>
-          } @empty {
-            <p class="m-0 text-[16px] text-[#57554F]">Nobody yet.</p>
-          }
-        </div>
-
-        <!-- Candidates list: the members the eligibility worker found can take the role (SCRUM-171) -->
+        <!-- Some or all of the role's people need a valid TAS -->
         @if (editable()) {
-          <div class="flex flex-col gap-2">
-            <h4 class="m-0 text-[14px] font-bold text-[#57554F]">Can be assigned</h4>
-            @if (section.check === 'checking') {
-              <output class="candidate-check m-0 text-[16px] text-[#57554F]">Checking who can come…</output>
-            } @else if (section.check === 'failed') {
-              <div class="flex flex-wrap items-center gap-2" role="alert">
-                <p class="error m-0">Couldn't check who can come.</p>
-                <button
-                  mat-button
-                  type="button"
-                  class="btn-more"
-                  [attr.aria-label]="'Check again who can be ' + section.name"
-                  (click)="checkAgain(section.role)"
-                >
-                  Check again
-                </button>
-              </div>
-            } @else {
-              @for (candidate of section.shown; track candidate.member.id) {
-                <div
-                  class="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-[#ECEBE7] px-3 py-1"
-                >
-                  <div class="flex min-w-0 flex-col">
-                    <span class="text-[17px] text-[#1C1B19]">{{ candidate.member.name }}</span>
-                    <span class="text-[13px] text-[#57554F]">{{ candidate.functions }}</span>
-                    @if (candidate.alreadyOn) {
-                      <span class="text-[13px] text-[#6E4300]">Already on {{ candidate.alreadyOn }}</span>
-                    }
-                  </div>
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    class="btn-assign"
-                    [attr.aria-label]="'Assign ' + candidate.member.name + ' as ' + section.name"
-                    (click)="assign(section.role, candidate.member.id)"
-                  >
-                    Assign
-                  </button>
-                </div>
-              } @empty {
-                <p class="m-0 text-[16px] text-[#57554F]">Nobody else with this role is free.</p>
-              }
-              @if (section.hidden > 0) {
-                <button
-                  mat-button
-                  type="button"
-                  class="btn-more self-start"
-                  [attr.aria-label]="'Show ' + section.hidden + ' more who can be ' + section.name"
-                  (click)="showAll(section.role)"
-                >
-                  Show {{ section.hidden }} more
-                </button>
-              }
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="tas-switch">
+              <input
+                #tasSwitch
+                type="checkbox"
+                switch
+                [attr.aria-label]="section.name + ' requires TAS'"
+                [checked]="section.tas > 0"
+                (change)="toggleTas(section.role, tasSwitch.checked)"
+              />
+              Requires TAS
+            </label>
+            @if (section.tas > 0) {
+              <span class="flex items-center gap-2 text-[16px] text-[#33312D]">
+                With TAS
+                <input
+                  #withTas
+                  class="needed-input"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
+                  maxlength="2"
+                  autocomplete="off"
+                  [attr.aria-label]="section.name + ' with TAS'"
+                  [attr.aria-invalid]="section.error ? 'true' : 'false'"
+                  [attr.aria-describedby]="section.error ? 'tas-error-' + section.role : null"
+                  [value]="section.tas"
+                  (input)="setTas(section.role, withTas)"
+                  (blur)="showTas(section.role, withTas)"
+                />
+              </span>
             }
           </div>
+          <!-- Always in the page, so a new error is announced; linked to the boxes only while there is one -->
+          <p [id]="'tas-error-' + section.role" class="error m-0 text-[15px]" aria-live="polite">{{ section.error }}</p>
+        } @else if (section.tas > 0) {
+          <p class="m-0 text-[16px] text-[#33312D]">{{ section.tas }} with TAS</p>
+        }
+
+        @for (group of section.groups; track group.requiresTas) {
+          @if (group.title) {
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="m-0 text-[16px] font-bold text-[#1C1B19]">{{ group.title }}</h4>
+              <span
+                class="role-pill rounded-full px-2.5 py-0.5 text-[13px] font-bold"
+                [class.role-pill--full]="group.state === 'full'"
+                [class.role-pill--short]="group.state === 'short'"
+              >{{ group.pill }}</span
+              >
+            </div>
+          }
+
+          <!-- Assigned people list -->
+          <div class="flex flex-col gap-2">
+            <h4 class="m-0 text-[14px] font-bold text-[#57554F]">On this shift</h4>
+            @for (person of group.people; track person.id) {
+              <div
+                class="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EEF5FC] px-3 py-2"
+              >
+                <div class="flex flex-col">
+                  <span class="text-[17px] font-bold text-[#1C1B19]">{{ person.name }}</span>
+                  @if (person.presenceStatus) {
+                    <span class="text-[13px] text-[#57554F]">Presence: {{ person.presenceStatus }}</span>
+                  }
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (person.canAskSwap) {
+                    <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(person)">
+                      Ask to swap
+                    </button>
+                  }
+                  @if (person.canConfirm) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="confirm-coming"
+                      [disabled]="updatingPresenceId() === person.slotId"
+                      (click)="confirmPresence(person, 'COMING')"
+                    >
+                      I'm coming
+                    </button>
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="confirm-cannot-come"
+                      [disabled]="updatingPresenceId() === person.slotId"
+                      (click)="confirmPresence(person, 'CANNOT_COME')"
+                    >
+                      I can't come
+                    </button>
+                  }
+                  @if (editable()) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="btn-remove"
+                      [attr.aria-label]="'Remove ' + person.name + ' as ' + group.label"
+                      (click)="unassign(section.role, person.id)"
+                    >
+                      Remove
+                    </button>
+                  }
+                </div>
+              </div>
+            } @empty {
+              <p class="m-0 text-[16px] text-[#57554F]">Nobody yet.</p>
+            }
+          </div>
+
+          <!-- Candidates list: the members the eligibility worker found can take the group (SCRUM-171, SCRUM-168) -->
+          @if (editable()) {
+            <div class="flex flex-col gap-2">
+              <h4 class="m-0 text-[14px] font-bold text-[#57554F]">Can be assigned</h4>
+              @if (group.check === 'checking') {
+                <output class="candidate-check m-0 text-[16px] text-[#57554F]">Checking who can come…</output>
+              } @else if (group.check === 'failed') {
+                <div class="flex flex-wrap items-center gap-2" role="alert">
+                  <p class="error m-0">Couldn't check who can come.</p>
+                  <button
+                    mat-button
+                    type="button"
+                    class="btn-more"
+                    [attr.aria-label]="'Check again who can be ' + group.label"
+                    (click)="checkAgain(section.role, group.requiresTas)"
+                  >
+                    Check again
+                  </button>
+                </div>
+              } @else {
+                @for (candidate of group.shown; track candidate.member.id) {
+                  <div
+                    class="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-[#ECEBE7] px-3 py-1"
+                  >
+                    <div class="flex min-w-0 flex-col">
+                      <span class="text-[17px] text-[#1C1B19]">{{ candidate.member.name }}</span>
+                      <span class="text-[13px] text-[#57554F]">{{ candidate.functions }}</span>
+                      @if (candidate.alreadyOn) {
+                        <span class="text-[13px] text-[#6E4300]">Already on {{ candidate.alreadyOn }}</span>
+                      }
+                    </div>
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="btn-assign"
+                      [attr.aria-label]="'Assign ' + candidate.member.name + ' as ' + group.label"
+                      (click)="assign(section.role, candidate.member.id, group.requiresTas)"
+                    >
+                      Assign
+                    </button>
+                  </div>
+                } @empty {
+                  <p class="m-0 text-[16px] text-[#57554F]">
+                    {{ group.requiresTas ? 'Nobody else with this role and a valid TAS is free.' : 'Nobody else with this role is free.' }}
+                  </p>
+                }
+                @if (group.hidden > 0) {
+                  <button
+                    mat-button
+                    type="button"
+                    class="btn-more self-start"
+                    [attr.aria-label]="'Show ' + group.hidden + ' more who can be ' + group.label"
+                    (click)="showAll(section.role, group.requiresTas)"
+                  >
+                    Show {{ group.hidden }} more
+                  </button>
+                }
+              }
+            </div>
+          }
         }
       </section>
     } @empty {

@@ -24,6 +24,9 @@ class Slot {
 	@Column(nullable = false)
 	private SlotRole role;
 
+	@Column(nullable = false)
+	private boolean requiresTas;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private SlotStatus status;
@@ -53,8 +56,13 @@ class Slot {
 	}
 
 	Slot(UUID id, SlotRole role, SlotStatus status, UUID assignmentId, Instant shiftStartsAt) {
+		this(id, new SlotGroup(role, false), status, assignmentId, shiftStartsAt);
+	}
+
+	Slot(UUID id, SlotGroup group, SlotStatus status, UUID assignmentId, Instant shiftStartsAt) {
 		this.id = id;
-		this.role = role;
+		this.role = group.role();
+		this.requiresTas = group.requiresTas();
 		this.status = status;
 		this.assignmentId = assignmentId;
 		this.shiftStartsAt = shiftStartsAt;
@@ -67,6 +75,14 @@ class Slot {
 
 	SlotRole getRole() {
 		return role;
+	}
+
+	boolean requiresTas() {
+		return requiresTas;
+	}
+
+	SlotGroup group() {
+		return new SlotGroup(role, requiresTas);
 	}
 
 	SlotStatus getStatus() {

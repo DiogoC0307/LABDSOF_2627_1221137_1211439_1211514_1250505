@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -23,10 +24,21 @@ record PiqueteRequest(
 	}
 }
 
-record CrewNeed(SlotRole role, Integer count) {
+/**
+ * How many people a role needs on the shift.
+ */
+record CrewNeed(SlotRole role, Integer count, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean requiresTas) {
+
+	CrewNeed(SlotRole role, Integer count) {
+		this(role, count, null);
+	}
+
+	SlotGroup group() {
+		return SlotGroup.of(role, requiresTas);
+	}
 }
 
-record SlotResponse(UUID id, SlotRole role, SlotStatus status, UUID memberId) {
+record SlotResponse(UUID id, SlotRole role, boolean requiresTas, SlotStatus status, UUID memberId) {
 }
 
 record PiqueteResponse(

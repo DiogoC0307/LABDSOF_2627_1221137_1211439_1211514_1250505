@@ -555,4 +555,80 @@ class WeekPublicationIT {
 		assertThat(jdbc.queryForMap("SELECT status, withdrawn_reason FROM cover_offer WHERE id = ?", offer))
 				.containsEntry("status", "NOT_OFFERED").containsEntry("withdrawn_reason", "ON_DUTY");
 	}
+
+	// A member sent on a slot of the role that requires TAS
+	private static String withTas(String role, UUID memberId) {
+		return "{\"role\":\"%s\",\"memberId\":\"%s\",\"requiresTas\":true}".formatted(role, memberId);
+	}
+
+	private static String tasShift(String key, LocalDate day, String crew, String... assigned) {
+		return """
+				{"key":"%s","id":null,"dutyDate":"%s","period":"DAY","startsAt":"%s","endsAt":"%s","crew":%s,"assigned":[%s]}"""
+				.formatted(key, day, at(day, "08:00"), at(day, "20:00"), crew, String.join(",", assigned));
+	}
+
+	private static final String ONE_DRIVER_WITH_TAS_ONE_WITHOUT = """
+			[{"role":"DRIVER","count":1,"requiresTas":true},{"role":"DRIVER","count":1}]""";
+
+	@Test
+	@DisplayName("TC-SCRUM-168-01 a published shift keeps which slots require TAS, and the member on one is checked for it")
+	void aSlotThatRequiresTasIsPublishedAndItsMemberCheckedForIt() throws Exception {
+		Week week = nextWeek();
+		UUID ambulance = member("Hugo Ambulancia");
+		UUID engine = member("Ines Autotanque");
+		UUID id = publish(week(week, tasShift("tas", week.wednesday(), ONE_DRIVER_WITH_TAS_ONE_WITHOUT,
+				withTas("DRIVER", ambulance), "{\"role\":\"DRIVER\",\"memberId\":\"%s\"}".formatted(engine))));
+
+		Map<UUID, UUID> assignments = assignmentsOf(id);
+		JsonNode onTas = objectMapper.readTree(jdbc.queryForObject(
+				"SELECT payload FROM outbox_event WHERE routing_key = 'avaliacao.pedida' AND payload LIKE ?", String.class,
+				"%\"assignmentId\":\"" + assignments.get(ambulance) + "\"%"));
+		JsonNode onOther = objectMapper.readTree(jdbc.queryForObject(
+				"SELECT payload FROM outbox_event WHERE routing_key = 'avaliacao.pedida' AND payload LIKE ?", String.class,
+				"%\"assignmentId\":\"" + assignments.get(engine) + "\"%"));
+		assertThat(onTas.path("slot").path("requiredCertification").asString()).isEqualTo("TAS");
+		assertThat(onOther.path("slot").path("requiredCertification").isNull()).isTrue();
+
+		everyoneEligible(id);
+		published(id, "PUBLISHED");
+		Map<String, Boolean> requiresTasOf = new java.util.HashMap<>();
+		weekAsMembersSeeIt(week).get(0).path("slots").forEach(slot ->
+				requiresTasOf.put(slot.path("memberId").asString(), slot.path("requiresTas").asBoolean()));
+		assertThat(requiresTasOf).containsEntry(ambulance.toString(), true).containsEntry(engine.toString(), false);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-02 a member the worker refuses for an expired TAS blocks the week with RN02")
+	void aMemberWithoutAValidTasBlocksTheWeek() throws Exception {
+		Week week = nextWeek();
+		UUID expired = member("Joana Caducada");
+		UUID id = publish(week(week, tasShift("tas", week.wednesday(), ONE_DRIVER_WITH_TAS_ONE_WITHOUT,
+				withTas("DRIVER", expired))));
+		answer(assignmentsOf(id).get(expired), "INELIGIBLE", "RN02");
+
+		JsonNode conflicts = published(id, "BLOCKED").path("conflicts");
+		assertThat(conflicts).hasSize(1);
+		assertThat(conflicts.get(0).path("memberId").asString()).isEqualTo(expired.toString());
+		assertThat(conflicts.get(0).path("rules").get(0).asString()).isEqualTo("RN02");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-07 more members on the slots that require TAS than the crew has is refused, and so is a repeated group")
+	void theSlotsThatRequireTasAreCountedApart() throws Exception {
+		Week week = nextWeek();
+		UUID first = member("Luis Primeiro");
+		UUID second = member("Maria Segunda");
+		mockMvc.perform(publishAs(MockTokens.supervisor(), week(week, tasShift("tas", week.wednesday(),
+						ONE_DRIVER_WITH_TAS_ONE_WITHOUT, withTas("DRIVER", first), withTas("DRIVER", second)))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors[0].field").value("shifts[0].assigned[1].role"))
+				.andExpect(jsonPath("$.errors[0].code").value("too_many"));
+
+		mockMvc.perform(publishAs(MockTokens.supervisor(), week(week, tasShift("tas", week.wednesday(), """
+						[{"role":"DRIVER","count":1,"requiresTas":true},{"role":"DRIVER","count":1,"requiresTas":true}]""",
+						withTas("DRIVER", first)))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors[0].field").value("shifts[0].crew"))
+				.andExpect(jsonPath("$.errors[0].code").value("duplicate"));
+	}
 }

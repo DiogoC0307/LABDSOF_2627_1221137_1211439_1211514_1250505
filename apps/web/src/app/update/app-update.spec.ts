@@ -38,7 +38,6 @@ describe('AppUpdate', () => {
     fixture.detectChanges();
     flushWeekRequests();
     flushNotificationRequests();
-    flushTodayRequests();
     fixture.detectChanges();
     return fixture;
   }
@@ -52,7 +51,6 @@ describe('AppUpdate', () => {
     for (let left = ms; left > 0; left -= step) {
       await vi.advanceTimersByTimeAsync(Math.min(left, step));
       flushNotificationRequests();
-      flushTodayRequests();
     }
   }
 
@@ -74,18 +72,10 @@ describe('AppUpdate', () => {
   afterEach(() => {
     flushWeekRequests();
     flushNotificationRequests();
-    flushTodayRequests();
     vi.useRealTimers();
     http().verify();
     localStorage.clear();
   });
-
-  /** Today's roster, not the week's `?week=` request. The 30 s refresh must not be left open. */
-  function flushTodayRequests(): void {
-    http()
-      .match((req) => req.url === '/api/v1/piquetes' && !req.params.has('week'))
-      .forEach((request) => request.flush([]));
-  }
 
   it('TC-SCRUM-166-01 an open app checks for a new version every minute and, on VERSION_READY, says so in a status message with "Reload"', async () => {
     vi.useFakeTimers();

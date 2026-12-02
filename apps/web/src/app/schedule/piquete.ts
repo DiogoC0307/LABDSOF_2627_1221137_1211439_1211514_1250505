@@ -15,14 +15,16 @@ export interface Slot {
   id: string;
   role: string;
   status: string;
+  requiresTas?: boolean; // Its member must hold a valid TAS on the day the shift starts
   memberId?: string | null; // Who holds the slot once its week is published (SCRUM-66)
   presenceStatus?: PresenceStatus | null;
 }
 
-// How many people of a role for a shift
+// How many people of a role for a shift. With requiresTas, slots that require TAS
 export interface CrewNeed {
   role: SlotRole;
   count: number;
+  requiresTas?: boolean;
 }
 
 export type ShiftPeriod = 'DAY' | 'NIGHT';

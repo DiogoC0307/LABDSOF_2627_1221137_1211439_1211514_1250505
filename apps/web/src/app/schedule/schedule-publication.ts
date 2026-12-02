@@ -4,7 +4,7 @@ import { Observable, map, switchMap, takeWhile, timer, last, timeout, catchError
 import { addDays, isoWeek, longDay } from './iso-week';
 import { CrewNeed, ROLE_LABELS, SLOT_ROLES, ShiftPeriod, SlotRole } from './piquete';
 import { ConflictLine } from './schedule-dialogs';
-import { DraftShift, ScheduleMember } from './schedule-model';
+import { DraftShift, ScheduleMember, onTasOf, tasOf } from './schedule-model';
 import { MINUTES_IN_DAY, rangeLabel, timeLabel } from './schedule-rules';
 import { lisbonInstant } from './shift-time';
 
@@ -20,7 +20,7 @@ export interface PublicationConflict {
   dutyDate: string;
   memberId?: string | null;
   role?: SlotRole | null;
-  rules?: string[] | null; // RN01, RN05, RN06
+  rules?: string[] | null; // RN01, RN02, RN05, RN06
 }
 
 export interface Publication {
@@ -39,7 +39,7 @@ export interface PublishedShift {
   startsAt: string;
   endsAt: string;
   crew: CrewNeed[];
-  assigned: { role: SlotRole; memberId: string }[];
+  assigned: { role: SlotRole; memberId: string; requiresTas?: boolean }[];
 }
 
 export interface PublicationRequest {
@@ -82,12 +82,21 @@ export function publicationRequest(monday: string, shifts: DraftShift[], today: 
         period: periodOf(shift),
         startsAt: instantOf(shift.dutyDate, shift.start),
         endsAt: instantOf(shift.dutyDate, shift.end),
-        crew: SLOT_ROLES.map((role) => ({ role, count: shift.crew[role] })),
+        crew: SLOT_ROLES.flatMap((role) => crewOf(shift, role)),
         assigned: SLOT_ROLES.flatMap((role) =>
-          shift.assigned[role].map((memberId) => ({ role, memberId })),
+          shift.assigned[role].map((memberId) =>
+            onTasOf(shift, role).includes(memberId) ? { role, memberId, requiresTas: true } : { role, memberId },
+          ),
         ),
       })),
   };
+}
+
+// A role's crew: the slots that require TAS as an entry of their own, then the others
+function crewOf(shift: DraftShift, role: SlotRole): CrewNeed[] {
+  const tas = Math.min(tasOf(shift, role), shift.crew[role]);
+  const others: CrewNeed = { role, count: shift.crew[role] - tas };
+  return tas > 0 ? [{ role, count: tas, requiresTas: true }, others] : [others];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -136,6 +145,7 @@ function outcome(publication: Publication): PublicationOutcome {
 
 const RULE_PROBLEMS: Record<string, string> = {
   RN01: "isn't on the active roster, so they can't be scheduled.",
+  RN02: "doesn't have a valid TAS on the day of this shift.",
   RN05: 'is on another shift at the same time.',
   RN06: "said they can't come during this shift.",
 };

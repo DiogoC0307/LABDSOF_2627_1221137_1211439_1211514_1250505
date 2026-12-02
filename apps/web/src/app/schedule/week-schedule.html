@@ -1,7 +1,7 @@
 <section class="week flex flex-col lg:min-h-0 lg:flex-1" aria-labelledby="week-relative week-range">
-  <!-- Page header (week selector, status label, Edit / Discard and Publish buttons), one per line on a phone -->
+  <!-- Page header (week selector; fire risk over the status label, Edit / Discard and Publish buttons), one per line on a phone -->
   <div
-    class="flex flex-col items-center gap-3 px-4 py-3 lg:flex-row lg:flex-wrap lg:justify-between lg:px-6"
+    class="flex flex-col items-center gap-3 px-4 py-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:px-6"
   >
     <!-- Week selector -->
     <app-week-selector
@@ -11,71 +11,76 @@
       (weekChange)="goTo($event)"
     />
 
-    <div class="flex flex-col items-center gap-3 lg:flex-row lg:flex-wrap">
-      <!-- Status label (an output is announced like role="status") -->
-      <output
-        class="week-status text-[16px] font-semibold rounded-full"
-        [class.week-status--green]="status().tone === 'green'"
-        [class.week-status--amber]="status().tone === 'amber'"
-      >
-        <span
-          class="status-dot"
-          [class.status-dot--green]="status().tone === 'green'"
-          [class.status-dot--amber]="status().tone === 'amber'"
-          aria-hidden="true"
-        ></span>
-        {{ status().text }}
-      </output>
+    <!-- Right side: today's fire risk (projected by the Schedule page), then the status and buttons -->
+    <div class="flex flex-col items-center gap-2 lg:items-end">
+      <ng-content select="[week-risk]" />
 
-      <!-- Edit schedule / Stop editing / Discard changes, and Publish schedule -->
-      @if (editAction() || auth.isSupervisor()) {
-        <div class="flex flex-wrap justify-center gap-3">
-          @switch (editAction()) {
-            @case ('edit') {
-              <button
-                mat-stroked-button
-                type="button"
-                class="btn-outline-primary"
-                (click)="startEditing()"
-              >
-                Edit schedule
-              </button>
-            }
-            @case ('stop') {
-              <button
-                mat-stroked-button
-                type="button"
-                class="btn-outline-primary"
-                (click)="stopEditing()"
-              >
-                Stop editing
-              </button>
-            }
-            @case ('discard') {
-              <button
-                mat-stroked-button
-                type="button"
-                class="btn-outline-primary"
-                (click)="discard()"
-              >
-                Discard changes
-              </button>
-            }
-          }
+      <div class="flex flex-col items-center gap-3 lg:flex-row lg:flex-wrap">
+        <!-- Status label (an output is announced like role="status") -->
+        <output
+          class="week-status text-[16px] font-semibold rounded-full"
+          [class.week-status--green]="status().tone === 'green'"
+          [class.week-status--amber]="status().tone === 'amber'"
+        >
+          <span
+            class="status-dot"
+            [class.status-dot--green]="status().tone === 'green'"
+            [class.status-dot--amber]="status().tone === 'amber'"
+            aria-hidden="true"
+          ></span>
+          {{ status().text }}
+        </output>
 
-          @if (auth.isSupervisor()) {
-            <button
-              mat-flat-button
-              type="button"
-              class="btn-publish"
-              [disabled]="!canPublish()"
-              (click)="confirmPublish()"
-            >
-              {{ publishing() ? 'Publishing…' : 'Publish schedule' }}
-            </button>
-          }
-        </div>
-      }
+        <!-- Edit schedule / Stop editing / Discard changes, and Publish schedule -->
+        @if (editAction() || auth.isSupervisor()) {
+          <div class="flex flex-wrap justify-center gap-3">
+            @switch (editAction()) {
+              @case ('edit') {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="btn-outline-primary"
+                  (click)="startEditing()"
+                >
+                  Edit schedule
+                </button>
+              }
+              @case ('stop') {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="btn-outline-primary"
+                  (click)="stopEditing()"
+                >
+                  Stop editing
+                </button>
+              }
+              @case ('discard') {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="btn-outline-primary"
+                  (click)="discard()"
+                >
+                  Discard changes
+                </button>
+              }
+            }
+
+            @if (auth.isSupervisor()) {
+              <button
+                mat-flat-button
+                type="button"
+                class="btn-publish"
+                [disabled]="!canPublish()"
+                (click)="confirmPublish()"
+              >
+                {{ publishing() ? 'Publishing…' : 'Publish schedule' }}
+              </button>
+            }
+          </div>
+        }
+      </div>
     </div>
   </div>
 

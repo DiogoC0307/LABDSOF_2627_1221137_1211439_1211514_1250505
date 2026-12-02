@@ -3,13 +3,13 @@ package pt.isep.escala.escalaapi.piquete;
 import java.time.*;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,11 +92,11 @@ class PiqueteService {
 			if (request.dutyDate() == null) {
 				throw new InvalidRequestException(List.of(new InvalidField(DUTY_DATE, REQUIRED)));
 			}
-			added.addAll(addSlots(piquete, SlotRole.CREW_MEMBER, 1, shiftStartsAt));
+			added.addAll(addSlots(piquete, new SlotGroup(SlotRole.CREW_MEMBER, false), 1, shiftStartsAt));
 		} else {
 			checkShift(request);
 			schedule(piquete, request);
-			crew(request).forEach((role, count) -> added.addAll(addSlots(piquete, role, count, shiftStartsAt)));
+			crew(request).forEach((group, count) -> added.addAll(addSlots(piquete, group, count, shiftStartsAt)));
 		}
 		piquetes.save(piquete);
 		queueEvaluations(added, piquete.getDutyDate());
@@ -111,9 +111,9 @@ class PiqueteService {
 
 	/**
 	 * Changes a shift's day, period, times and crew (SCRUM-65). Empty when there is no such piquete. A shift on a day
-	 * that has passed cannot change here (409), nor be moved to one (400). A role that needs more people gets new
-	 * slots, each evaluated; one that needs fewer loses the slots furthest from being filled, never a slot someone
-	 * was proposed for or holds (400, below_filled). The other slots are kept as they are.
+	 * that has passed cannot change here (409), nor be moved to one (400). A group of slots (a role, with or without
+	 * TAS) that needs more people gets new slots, each evaluated; one that needs fewer loses the slots furthest from
+	 * being filled, never a slot someone was proposed for or holds (400, below_filled). The other slots are kept.
 	 */
 	@Transactional
 	Optional<PiqueteResponse> update(UUID id, PiqueteRequest request) {
@@ -126,15 +126,15 @@ class PiqueteService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "A shift on a day that has passed cannot change");
 		}
 		checkShift(request);
-		Map<SlotRole, Integer> crew = crew(request);
+		Map<SlotGroup, Integer> crew = crew(request);
 		checkTakenSlots(piquete, crew);
 		schedule(piquete, request);
 		List<Slot> added = new ArrayList<>();
-		for (SlotRole role : SlotRole.values()) {
-			List<Slot> current = piquete.getSlots().stream().filter(slot -> slot.getRole() == role).toList();
-			int wanted = crew.getOrDefault(role, 0);
+		for (SlotGroup group : SlotGroup.all()) {
+			List<Slot> current = piquete.getSlots().stream().filter(slot -> slot.group().equals(group)).toList();
+			int wanted = crew.getOrDefault(group, 0);
 			if (wanted > current.size()) {
-				added.addAll(addSlots(piquete, role, wanted - current.size(), request.startsAt().toInstant()));
+				added.addAll(addSlots(piquete, group, wanted - current.size(), request.startsAt().toInstant()));
 			} else {
 				current.stream().sorted(FIRST_TO_REMOVE).limit((long) current.size() - wanted).forEach(piquete::removeSlot);
 			}
@@ -220,20 +220,20 @@ class PiqueteService {
 	}
 
 	/**
-	 * Why the crew is refused, or null: it lists each role at most once (duplicate), each with a count of 0 or more
-	 * (invalid), and the whole crew is 1 to 50 people (too_small, too_large).
+	 * Why the crew is refused, or null: it lists each role at most once with TAS and once without (duplicate), each
+	 * with a count of 0 or more (invalid), and the whole crew is 1 to 50 people (too_small, too_large).
 	 */
 	private static String crewError(List<CrewNeed> crew) {
 		if (crew == null || crew.isEmpty()) {
 			return REQUIRED;
 		}
-		Set<SlotRole> roles = EnumSet.noneOf(SlotRole.class);
+		Set<SlotGroup> groups = new HashSet<>();
 		long total = 0;
 		for (CrewNeed need : crew) {
 			if (need == null || need.role() == null || need.count() == null || need.count() < 0) {
 				return "invalid";
 			}
-			if (!roles.add(need.role())) {
+			if (!groups.add(need.group())) {
 				return "duplicate";
 			}
 			total += need.count();
@@ -244,27 +244,33 @@ class PiqueteService {
 		return total > MOST_CREW ? "too_large" : null;
 	}
 
-	/** The crew, already checked, as a count per role in the order of SlotRole; roles that need nobody are left out. */
-	static Map<SlotRole, Integer> crew(PiqueteRequest request) {
-		Map<SlotRole, Integer> crew = new EnumMap<>(SlotRole.class);
-		request.crew().stream().filter(need -> need.count() > 0).forEach(need -> crew.put(need.role(), need.count()));
+	/**
+	 * The crew, already checked, as a count per group in SlotGroup.ORDER
+	 * 
+	 * Groups that need nobody are left out.
+	 */
+	static Map<SlotGroup, Integer> crew(PiqueteRequest request) {
+		Map<SlotGroup, Integer> crew = new TreeMap<>(SlotGroup.ORDER);
+		request.crew().stream().filter(need -> need.count() > 0).forEach(need -> crew.put(need.group(), need.count()));
 		return crew;
 	}
 
-	/** A role cannot need fewer people than are already proposed for or holding its slots. */
-	private static void checkTakenSlots(Piquete piquete, Map<SlotRole, Integer> crew) {
-		for (SlotRole role : SlotRole.values()) {
-			long taken = piquete.getSlots().stream().filter(slot -> slot.getRole() == role && slot.isTaken()).count();
-			if (crew.getOrDefault(role, 0) < taken) {
+	/** 
+	 * A group cannot need fewer people than are already proposed for or holding its slots. 
+	 */
+	private static void checkTakenSlots(Piquete piquete, Map<SlotGroup, Integer> crew) {
+		for (SlotGroup group : SlotGroup.all()) {
+			long taken = piquete.getSlots().stream().filter(slot -> slot.group().equals(group) && slot.isTaken()).count();
+			if (crew.getOrDefault(group, 0) < taken) {
 				throw new InvalidRequestException(List.of(new InvalidField("crew", "below_filled")));
 			}
 		}
 	}
 
-	private static List<Slot> addSlots(Piquete piquete, SlotRole role, int count, Instant shiftStartsAt) {
+	private static List<Slot> addSlots(Piquete piquete, SlotGroup group, int count, Instant shiftStartsAt) {
 		List<Slot> added = new ArrayList<>();
 		for (int i = 0; i < count; i++) {
-			Slot slot = new Slot(UUID.randomUUID(), role, SlotStatus.PENDING, UUID.randomUUID(), shiftStartsAt);
+			Slot slot = new Slot(UUID.randomUUID(), group, SlotStatus.PENDING, UUID.randomUUID(), shiftStartsAt);
 			piquete.addSlot(slot);
 			added.add(slot);
 		}
@@ -308,7 +314,8 @@ class PiqueteService {
 
 	private static PiqueteResponse toResponse(Piquete piquete, Map<UUID, UUID> memberOfSlot) {
 		List<SlotResponse> slots = piquete.getSlots().stream()
-				.map(slot -> new SlotResponse(slot.getId(), slot.getRole(), slot.getStatus(), memberOfSlot.get(slot.getId())))
+				.map(slot -> new SlotResponse(slot.getId(), slot.getRole(), slot.requiresTas(), slot.getStatus(),
+						memberOfSlot.get(slot.getId())))
 				.toList();
 		return new PiqueteResponse(piquete.getId(), piquete.getDutyDate(), piquete.getPeriod(), piquete.getStartsAt(),
 				piquete.getEndsAt(), piquete.getMinimumCrew(), slots);

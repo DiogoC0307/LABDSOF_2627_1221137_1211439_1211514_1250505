@@ -25,7 +25,7 @@ import { ScheduleDirectory } from './schedule-directory';
 import { ScheduleDraftService } from './schedule-draft.service';
 import { scheduleDialogConfig } from './schedule-dialogs';
 import { SwapDialog } from './swap-dialog';
-import { DraftShift } from './schedule-model';
+import { DraftShift, onTasOf, tasOf } from './schedule-model';
 import {
   Candidate,
   MINUTES_IN_DAY,
@@ -37,6 +37,7 @@ import {
   readNeeded,
   roleState,
   rolesOf,
+  tasError,
   timeLabel,
 } from './schedule-rules';
 import { TimeField, WHOLE_HOURS, endHours, endLabel } from './time-field';
@@ -68,10 +69,47 @@ interface RoleSection {
   required: number;
   state: RoleState; // Ex: "1 of 1 · Full", "2 of 3 · Needs 1"
   pill: string;
+  tas: number; // How many of its people need a valid TAS (0 when "Requires TAS" is off)
+  error: string | null; // A Needed or With TAS number that can't be taken, as the supervisor typed it
+  groups: SlotGroupView[];
+}
+
+/**
+ * The role's slots that require TAS, or the others (SCRUM-168): who is on them and who can take them. A role with no
+ * TAS has one group and no title.
+ */
+interface SlotGroupView {
+  requiresTas: boolean;
+  title: string | null; // "With TAS" or "Without TAS" when the role has both, or only slots with TAS
+  label: string; // "Driver" or "Driver with TAS", for the buttons' names
+  pill: string | null;
+  state: RoleState;
   people: AssignedPersonView[];
-  check: 'checking' | 'done' | 'failed'; // The eligibility worker's answer about who can take the role
+  check: 'checking' | 'done' | 'failed'; // The eligibility worker's answer about who can take the group
   shown: Candidate[];
   hidden: number;
+}
+
+// The slots of a role that are alike: with TAS or without
+interface Group {
+  role: SlotRole;
+  requiresTas: boolean;
+}
+
+function groupKey(group: Group): string {
+  return `${group.role}|${group.requiresTas}`;
+}
+
+/** 
+ * The role's groups: the slots that require TAS, then the others
+*/
+function groupsOf(shift: DraftShift, role: SlotRole): { requiresTas: boolean; required: number }[] {
+  const tas = Math.min(tasOf(shift, role), shift.crew[role]);
+  const others = shift.crew[role] - tas;
+  return [
+    ...(tas > 0 ? [{ requiresTas: true, required: tas }] : []),
+    ...(others > 0 || tas === 0 ? [{ requiresTas: false, required: others }] : []),
+  ];
 }
 
 /**
@@ -153,7 +191,10 @@ export class ShiftPanel {
     return endLabel(end);
   };
 
-  private readonly expanded = signal<ReadonlySet<SlotRole>>(new Set());
+  private readonly expanded = signal<ReadonlySet<string>>(new Set());
+
+  // A Needed or With TAS number the panel can't take, by role, until the box is left
+  private readonly typedError = signal<Partial<Record<SlotRole, string>>>({});
 
   /** The shift needs only one role: its button can't take it off, as a shift keeps at least one role. */
   protected readonly oneRole = computed(() => rolesOf(this.shift().crew).length === 1);
@@ -175,11 +216,18 @@ export class ShiftPanel {
    */
   private readonly questions = computed(() => {
     if (!this.editable()) {
-      return new Map<SlotRole, CandidateQuestion>();
+      return new Map<string, CandidateQuestion>();
     }
     const shift = this.shift();
     const week = this.weekShifts();
-    return new Map(rolesOf(shift.crew).map((role) => [role, candidateQuestion(shift, role, week)]));
+    return new Map(
+      rolesOf(shift.crew).flatMap((role) =>
+        groupsOf(shift, role).map(({ requiresTas }) => [
+          groupKey({ role, requiresTas }),
+          candidateQuestion(shift, role, week, requiresTas),
+        ]),
+      ),
+    );
   });
 
   /** Only the roles the shift needs get a section. */
@@ -191,6 +239,7 @@ export class ShiftPanel {
 
     return rolesOf(shift.crew).map((role) => {
       const required = shift.crew[role];
+      const tas = tasOf(shift, role);
       const people: AssignedPersonView[] = shift.assigned[role].map((id, index) => {
         const matchingSlot = shift.slots.find((slot) => slot.role === role && slot.memberId === id);
         const key = matchingSlot?.id ?? `${shift.id}-${role}-${index}`;
@@ -210,27 +259,44 @@ export class ShiftPanel {
         };
       });
       const state = roleState(required, people.length);
-      const question = this.questions().get(role);
-      const check = question ? this.checks.checks()[question.key] : undefined;
-      const eligible = new Set(
-        check?.state === 'done'
-          ? check.answers
-              .filter((answer) => answer.result === 'ELIGIBLE')
-              .map((answer) => answer.memberId)
-          : [],
-      );
-      const all = candidates(shift, role, this.directory.members(), this.weekShifts(), eligible);
-      const shown = this.expanded().has(role) ? all : all.slice(0, NUM_CANDIDATES);
+      const onTas = onTasOf(shift, role);
+      const split = tas > 0;
+      const groups = groupsOf(shift, role).map(({ requiresTas, required: groupRequired }) => {
+        const key = groupKey({ role, requiresTas });
+        const question = this.questions().get(key);
+        const check = question ? this.checks.checks()[question.key] : undefined;
+        const eligible = new Set(
+          check?.state === 'done'
+            ? check.answers
+                .filter((answer) => answer.result === 'ELIGIBLE')
+                .map((answer) => answer.memberId)
+            : [],
+        );
+        const all = candidates(shift, role, this.directory.members(), this.weekShifts(), eligible);
+        const shown = this.expanded().has(key) ? all : all.slice(0, NUM_CANDIDATES);
+        const groupPeople = people.filter((person) => onTas.includes(person.id) === requiresTas);
+        const groupState = roleState(groupRequired, groupPeople.length);
+        return {
+          requiresTas,
+          title: split ? (requiresTas ? 'With TAS' : 'Without TAS') : null,
+          label: requiresTas ? `${ROLE_LABELS[role]} with TAS` : ROLE_LABELS[role],
+          pill: split ? pill(groupState, groupRequired, groupPeople.length) : null,
+          state: groupState,
+          people: groupPeople,
+          check: check?.state ?? 'checking',
+          shown,
+          hidden: all.length - shown.length,
+        };
+      });
       return {
         role,
         name: ROLE_LABELS[role],
         required,
         state,
         pill: pill(state, required, people.length),
-        people,
-        check: check?.state ?? 'checking',
-        shown,
-        hidden: all.length - shown.length,
+        tas,
+        error: this.typedError()[role] ?? null,
+        groups,
       };
     });
   });
@@ -262,6 +328,7 @@ export class ShiftPanel {
       shiftId();
       untracked(() => {
         this.expanded.set(new Set());
+        this.typedError.set({});
         this.presenceError.set(null);
         afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
       });
@@ -316,34 +383,68 @@ export class ShiftPanel {
   protected setNeeded(role: SlotRole, field: HTMLInputElement): void {
     const { shown, count } = readNeeded(field.value);
     field.value = shown;
-    if (count > 0) {
+    if (count === 0) {
+      return;
+    }
+    // Fewer than the people who need a TAS is not taken: the error says so until the box is left (SCRUM-168)
+    const error = tasOf(this.shift(), role) > 0 ? tasError(count, tasOf(this.shift(), role)) : null;
+    this.showError(role, error);
+    if (!error) {
       this.draft.setNeeded(this.monday(), this.shift().id, role, count);
     }
   }
 
-  /** Puts the count back in a box left empty or at 0. */
+  /** Puts the count back in a box left empty, at 0 or below the number with TAS. */
   protected showNeeded(role: SlotRole, field: HTMLInputElement): void {
     field.value = String(this.shift().crew[role]);
+    this.showError(role, null);
   }
 
-  protected assign(role: SlotRole, memberId: string): void {
-    this.draft.assign(this.monday(), this.shift().id, role, memberId);
+  /** "Requires TAS" on: every person of the role needs one, the usual ambulance crew; off: none do (SCRUM-168). */
+  protected toggleTas(role: SlotRole, on: boolean): void {
+    this.showError(role, null);
+    this.draft.setTas(this.monday(), this.shift().id, role, on ? this.shift().crew[role] : 0);
+  }
+
+  /** 1 to the number needed is taken; 0 or more is not, and the error says why until the box is left. */
+  protected setTas(role: SlotRole, field: HTMLInputElement): void {
+    const digits = field.value.replace(/\D/g, '').slice(0, 2);
+    field.value = digits;
+    const error = tasError(this.shift().crew[role], Number(digits));
+    this.showError(role, error);
+    if (!error) {
+      this.draft.setTas(this.monday(), this.shift().id, role, Number(digits));
+    }
+  }
+
+  /** Puts the number with TAS back in a box left with one the panel couldn't take. */
+  protected showTas(role: SlotRole, field: HTMLInputElement): void {
+    field.value = String(tasOf(this.shift(), role));
+    this.showError(role, null);
+  }
+
+  private showError(role: SlotRole, error: string | null): void {
+    this.typedError.update((errors) => ({ ...errors, [role]: error ?? undefined }));
+  }
+
+  protected assign(role: SlotRole, memberId: string, requiresTas = false): void {
+    this.draft.assign(this.monday(), this.shift().id, role, memberId, requiresTas);
   }
 
   protected unassign(role: SlotRole, memberId: string): void {
     this.draft.unassign(this.monday(), this.shift().id, role, memberId);
   }
 
-  /** Asks the worker again about a role whose check failed. */
-  protected checkAgain(role: SlotRole): void {
-    const question = this.questions().get(role);
+  /** Asks the worker again about a group whose check failed. */
+  protected checkAgain(role: SlotRole, requiresTas = false): void {
+    const question = this.questions().get(groupKey({ role, requiresTas }));
     if (question) {
       this.checks.retry(question);
     }
   }
 
-  protected showAll(role: SlotRole): void {
-    this.expanded.update((roles) => new Set([...roles, role]));
+  protected showAll(role: SlotRole, requiresTas = false): void {
+    this.expanded.update((keys) => new Set([...keys, groupKey({ role, requiresTas })]));
   }
 }
 

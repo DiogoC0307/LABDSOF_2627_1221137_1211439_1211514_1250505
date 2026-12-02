@@ -16,6 +16,7 @@ import {
   parseTime,
   readNeeded,
   rolesOf,
+  tasError,
   timeLabel,
   totalOf,
 } from './schedule-rules';
@@ -29,16 +30,22 @@ export interface NewShiftData {
   end: number;
 }
 
-/** What "Create shift" gives back: the shift's times and how many people each role needs. */
+/**
+ * What "Create shift" gives back: the shift's times, how many people each role needs, and how many of them need a
+ * valid TAS.
+ */
 export interface NewShift {
   start: number;
   end: number;
   crew: Crew;
+  tas: Crew;
 }
 
 /**
  * Add shift: its times, and which roles it needs and how many people for each. Only the chosen roles get a "Needed"
- * box; the shift needs at least one role before it can be created.
+ * box; the shift needs at least one role before it can be created. 
+ * 
+ * A role can require a TAS for some or all of its people.
  */
 @Component({
   selector: 'app-new-shift-dialog',
@@ -60,6 +67,17 @@ export class NewShiftDialog {
   protected readonly start = signal(this.data.start);
   protected readonly end = signal(this.data.end);
   protected readonly crew = signal<Crew>(emptyCrew());
+
+  /** 
+   * "Requires TAS" is on for the role, and how many of its people need one 
+   */
+  private readonly tasOn = signal<Record<SlotRole, boolean>>({
+    CREW_CHIEF: false,
+    DRIVER: false,
+    CREW_MEMBER: false,
+  });
+  private readonly tas = signal<Crew>(emptyCrew());
+  
   /** A Start or End box holding text that is not a time: the shift can't be created until it is fixed. */
   private readonly startWrong = signal(false);
   private readonly endWrong = signal(false);
@@ -73,14 +91,25 @@ export class NewShiftDialog {
     SLOT_ROLES.map((role) => ({ role, name: ROLE_LABELS[role], chosen: this.crew()[role] > 0 })),
   );
   protected readonly chosen = computed(() =>
-    rolesOf(this.crew()).map((role) => ({
-      role,
-      name: ROLE_LABELS[role],
-      needed: this.crew()[role],
-    })),
+    rolesOf(this.crew()).map((role) => {
+      const needed = this.crew()[role];
+      const tasOn = this.tasOn()[role];
+      return {
+        role,
+        name: ROLE_LABELS[role],
+        needed,
+        tasOn,
+        tas: this.tas()[role],
+        tasError: tasOn ? tasError(needed, this.tas()[role]) : null,
+      };
+    }),
   );
   protected readonly canCreate = computed(
-    () => totalOf(this.crew()) > 0 && !this.startWrong() && !this.endWrong(),
+    () =>
+      totalOf(this.crew()) > 0 &&
+      !this.startWrong() &&
+      !this.endWrong() &&
+      this.chosen().every((role) => role.tasError === null),
   );
 
   /** A new start keeps the end time; when the end is then at or before the start, it is the next day's. */
@@ -107,9 +136,30 @@ export class NewShiftDialog {
     return endLabel(end);
   };
 
-  /** A role the shift needs starts at 1 person; pressed again, the shift no longer needs it. */
+  /** A role the shift needs starts at 1 person; pressed again, the shift no longer needs it, nor its TAS. */
   protected toggle(role: SlotRole): void {
     this.crew.update((crew) => ({ ...crew, [role]: crew[role] > 0 ? 0 : 1 }));
+    this.tasOn.update((on) => ({ ...on, [role]: false }));
+    this.tas.update((tas) => ({ ...tas, [role]: 0 }));
+  }
+
+  /** 
+   * "Requires TAS" on starts with every person of the role needing one, the usual ambulance crew. 
+   */
+  protected toggleTas(role: SlotRole, on: boolean): void {
+    this.tasOn.update((each) => ({ ...each, [role]: on }));
+    this.tas.update((tas) => ({ ...tas, [role]: on ? this.crew()[role] : 0 }));
+  }
+
+  /** 
+   * Digits only. 
+   * 
+   * 0 or more than the role needs is shown as an error 
+   */
+  protected setTas(role: SlotRole, field: HTMLInputElement): void {
+    const digits = field.value.replace(/\D/g, '').slice(0, 2);
+    field.value = digits;
+    this.tas.update((tas) => ({ ...tas, [role]: Number(digits) }));
   }
 
   /** Digits only, 1 to 20. An empty box or 0 changes nothing: the role's button takes the role off. */
@@ -128,7 +178,9 @@ export class NewShiftDialog {
 
   protected create(): void {
     if (this.canCreate()) {
-      this.dialogRef.close({ start: this.start(), end: this.end(), crew: this.crew() });
+      const tas = emptyCrew();
+      this.chosen().forEach((role) => (tas[role.role] = role.tasOn ? role.tas : 0));
+      this.dialogRef.close({ start: this.start(), end: this.end(), crew: this.crew(), tas });
     }
   }
 }

@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,7 +45,7 @@ import tools.jackson.databind.ObjectMapper;
  * Each member on a shift is a PROPOSED assignment, and the eligibility rules in elegibilidade-worker check it. 
  * Publication is CHECKING.</li>
  * 
- * When the last answer arrives: if any member was refused (RN01, RN05, RN06), could not be checked, or a shift has
+ * When the last answer arrives: if any member was refused (RN01, RN02, RN05, RN06), could not be checked, or a shift has
  * nobody on it, the publication is BLOCKED with those conflicts and nothing changes. 
  * 
  * Otherwise the week is applied as it was checked, the assignments are CONFIRMED, and the members are notified in the 
@@ -220,7 +220,7 @@ class WeekPublicationService {
 			for (PlannedSlot planSlot : shift.slots()) {
 				Slot slot = current.get(planSlot.slotId());
 				if (slot == null) {
-					slot = new Slot(planSlot.slotId(), planSlot.role(), SlotStatus.OPEN, UUID.randomUUID());
+					slot = new Slot(planSlot.slotId(), planSlot.group(), SlotStatus.OPEN, UUID.randomUUID(), Instant.now());
 					piquete.addSlot(slot);
 				}
 				slot.published(held.contains(slot.getId()));
@@ -330,10 +330,16 @@ class WeekPublicationService {
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(member.getId(), from, to).stream()
 				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
 				.toList();
+		String requiredCertification = plan.shifts().stream()
+				.flatMap(shift -> shift.slots().stream())
+				.filter(slot -> slot.slotId().equals(assignment.getSlotId()))
+				.findFirst()
+				.map(slot -> slot.group().requiredCertification())
+				.orElse(null);
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE, assignment.getId(), assignment.getSlotId(),
-						assignment.getStartsAt(), assignment.getEndsAt(), member, away, others),
+						assignment.getStartsAt(), assignment.getEndsAt(), requiredCertification, member, away, others),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE);
 		if (log.isInfoEnabled()) {
@@ -441,8 +447,8 @@ class WeekPublicationService {
 		if (shift.assigned() == null) {
 			return errors;
 		}
-		Map<SlotRole, Integer> needed = crewValid ? PiqueteService.crew(shift.asPiqueteRequest()) : Map.of();
-		Map<SlotRole, Integer> onRole = new EnumMap<>(SlotRole.class);
+		Map<SlotGroup, Integer> needed = crewValid ? PiqueteService.crew(shift.asPiqueteRequest()) : Map.of();
+		Map<SlotGroup, Integer> onGroup = new HashMap<>();
 		Set<UUID> onShift = new HashSet<>();
 		for (int j = 0; j < shift.assigned().size(); j++) {
 			String field = prefix + "assigned[" + j + "]";
@@ -456,8 +462,8 @@ class WeekPublicationService {
 			} else if (!onShift.add(assigned.memberId())) {
 				errors.add(new InvalidField(field + ".memberId", DUPLICATE));
 			}
-			int count = onRole.merge(assigned.role(), 1, Integer::sum);
-			if (crewValid && count > needed.getOrDefault(assigned.role(), 0)) {
+			int count = onGroup.merge(assigned.group(), 1, Integer::sum);
+			if (crewValid && count > needed.getOrDefault(assigned.group(), 0)) {
 				errors.add(new InvalidField(field + ".role", "too_many"));
 			}
 		}
@@ -465,7 +471,7 @@ class WeekPublicationService {
 	}
 
 	/**
-	 * The week as it will be applied: a slot for each person of each role, the members in the order sent
+	 * The week as it will be applied: a slot for each person of each group, the members in the order sent
 	 */
 	private static PublicationPlan plan(PublicationRequest request, Map<UUID, Piquete> changeable) {
 		List<PlannedShift> planned = new ArrayList<>();
@@ -481,42 +487,41 @@ class WeekPublicationService {
 		return new PublicationPlan(planned, deleted);
 	}
 
-	// A slot for each person of each role: the shift's own slots first, then new ones; the members in the order sent
+	// A slot for each person of each group: the shift's own slots first, then new ones; the members in the order sent
 	private static List<PlannedSlot> plannedSlots(PublishedShift shift, Piquete existing) {
-		Map<SlotRole, Integer> crew = PiqueteService.crew(shift.asPiqueteRequest());
 		List<PlannedSlot> slots = new ArrayList<>();
-		for (SlotRole role : SlotRole.values()) {
-			int count = crew.getOrDefault(role, 0);
-			List<UUID> reused = reusedSlots(existing, role, count);
-			List<UUID> onRole = membersOn(shift, role);
+		PiqueteService.crew(shift.asPiqueteRequest()).forEach((group, count) -> {
+			List<UUID> reused = reusedSlots(existing, group, count);
+			List<UUID> onGroup = membersOn(shift, group);
 			for (int i = 0; i < count; i++) {
 				UUID slotId = i < reused.size() ? reused.get(i) : UUID.randomUUID();
-				slots.add(new PlannedSlot(slotId, role, i < onRole.size() ? onRole.get(i) : null));
+				slots.add(new PlannedSlot(slotId, group.role(), i < onGroup.size() ? onGroup.get(i) : null,
+						group.requiresTas()));
 			}
-		}
+		});
 		return slots;
 	}
 
-	// The existing shift's slots of that role, as many as are still needed
-	private static List<UUID> reusedSlots(Piquete existing, SlotRole role, int count) {
+	// The existing shift's slots of that group, as many as are still needed
+	private static List<UUID> reusedSlots(Piquete existing, SlotGroup group, int count) {
 		if (existing == null) {
 			return List.of();
 		}
 		return existing.getSlots().stream()
-				.filter(slot -> slot.getRole() == role)
+				.filter(slot -> slot.group().equals(group))
 				.map(Slot::getId)
 				.sorted()
 				.limit(count)
 				.toList();
 	}
 
-	// The members sent for that role, in the order sent
-	private static List<UUID> membersOn(PublishedShift shift, SlotRole role) {
+	// The members sent for that group, in the order sent
+	private static List<UUID> membersOn(PublishedShift shift, SlotGroup group) {
 		if (shift.assigned() == null) {
 			return List.of();
 		}
 		return shift.assigned().stream()
-				.filter(assigned -> assigned.role() == role)
+				.filter(assigned -> assigned.group().equals(group))
 				.map(AssignedMember::memberId)
 				.toList();
 	}

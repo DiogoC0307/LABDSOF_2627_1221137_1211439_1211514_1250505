@@ -1,4 +1,10 @@
-import { DraftShift, ScheduleMember, WeekDraft, emptyAssigned } from './schedule-model';
+import {
+  DraftShift,
+  ScheduleMember,
+  WeekDraft,
+  balancedOnTas,
+  emptyAssigned,
+} from './schedule-model';
 import {
   candidates,
   changeCount,
@@ -13,8 +19,10 @@ import {
   rangeLabel,
   readNeeded,
   roleState,
+  restoredWeek,
   rolesOf,
   shiftState,
+  tasError,
 } from './schedule-rules';
 
 const Hour = 60;
@@ -307,6 +315,66 @@ describe('schedule-rules', () => {
       })!;
       expect(before.crew.CREW_MEMBER).toBe(4);
       expect(fromPiquete({ id: 'p3', dutyDate: '2026-11-26', slots: [] })).toBeNull();
+    });
+  });
+
+  describe('TAS (SCRUM-168)', () => {
+    it('TC-SCRUM-168-07 with TAS is 1 to the number the role needs', () => {
+      expect(tasError(2, 1)).toBeNull();
+      expect(tasError(2, 2)).toBeNull();
+      expect(tasError(2, 3)).toBe("With TAS can't be more than the 2 needed.");
+      expect(tasError(2, 0)).toBe('At least 1 needs a TAS. Turn Requires TAS off if none do.');
+    });
+
+    it('reads which slots require TAS, and who is on them, from the API', () => {
+      const published = fromPiquete({
+        id: 'p1',
+        dutyDate: '2026-11-26',
+        startsAt: '2026-11-26T08:00:00Z',
+        endsAt: '2026-11-26T20:00:00Z',
+        minimumCrew: 3,
+        slots: [
+          { id: 'a', role: 'DRIVER', requiresTas: true, status: 'FILLED', memberId: 'm-rui' },
+          { id: 'b', role: 'DRIVER', requiresTas: false, status: 'FILLED', memberId: 'm-joao' },
+          { id: 'c', role: 'CREW_MEMBER', status: 'OPEN' },
+        ],
+      })!;
+      expect(published.crew).toEqual({ CREW_CHIEF: 0, DRIVER: 2, CREW_MEMBER: 1 });
+      expect(published.tas).toEqual({ CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 0 });
+      expect(published.assigned.DRIVER).toEqual(['m-rui', 'm-joao']);
+      expect(published.onTas?.DRIVER).toEqual(['m-rui']);
+    });
+
+    it('reads a saved role sent as two entries, and a different TAS is an edit', () => {
+      const published = shift({ id: 'p1', crew: { CREW_CHIEF: 0, DRIVER: 2, CREW_MEMBER: 0 } });
+      const saved = {
+        key: 'p1',
+        id: 'p1',
+        dutyDate: '2026-11-26',
+        period: 'DAY' as const,
+        startsAt: '2026-11-26T08:00:00Z',
+        endsAt: '2026-11-26T20:00:00Z',
+        crew: [
+          { role: 'DRIVER' as const, count: 1, requiresTas: true },
+          { role: 'DRIVER' as const, count: 1 },
+        ],
+        assigned: [{ role: 'DRIVER' as const, memberId: 'm-rui', requiresTas: true }],
+      };
+      const [restored] = restoredWeek([published], [saved], '2026-11-25').shifts;
+      expect(restored.crew.DRIVER).toBe(2);
+      expect(restored.tas?.DRIVER).toBe(1);
+      expect(restored.onTas?.DRIVER).toEqual(['m-rui']);
+      expect(restored.change).toBe('edited');
+    });
+
+    it('keeps everyone on the role when the number with TAS changes, moving only who no longer fits', () => {
+      // 3 drivers, all on the role: 1 with TAS becomes 2, then all of them, then none
+      expect(balancedOnTas(['a', 'b', 'c'], ['a'], 3, 1)).toEqual(['a']);
+      expect(balancedOnTas(['a', 'b', 'c'], ['a'], 3, 3)).toEqual(['a', 'b', 'c']);
+      expect(balancedOnTas(['a', 'b'], ['a', 'b'], 3, 1)).toEqual(['a']);
+      expect(balancedOnTas(['a', 'b'], ['a'], 3, 0)).toEqual([]);
+      // 2 of 3 without TAS when only 1 is left without it: one of them now needs a TAS
+      expect(balancedOnTas(['a', 'b'], [], 3, 2)).toEqual(['b']);
     });
   });
 });

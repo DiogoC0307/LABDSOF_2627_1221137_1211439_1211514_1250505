@@ -135,7 +135,7 @@ class CandidateCheckService {
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE_CANDIDATE, check.getId(), check.getRequestId(),
-						check.getStartsAt(), check.getEndsAt(), member, away, others),
+						check.getStartsAt(), check.getEndsAt(), request.requiredCertification(), member, away, others),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE_CANDIDATE);
 	}

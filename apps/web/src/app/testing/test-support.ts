@@ -51,10 +51,6 @@ export function flushRosterRisk(): void {
   }
 }
 
-export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 /** Whether a request is the Schedule page's: GET /api/v1/piquetes?week= (SCRUM-65). */
 export function isWeekRequest(req: { url: string; params: { has(name: string): boolean } }): boolean {
   return req.url === '/api/v1/piquetes' && req.params.has('week');
