@@ -1,6 +1,7 @@
 import { addDays } from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import {
+  Assigned,
   Crew,
   DraftShift,
   ScheduleMember,
@@ -277,6 +278,31 @@ export function changeCount(draft: WeekDraft | undefined): number {
   return draft.shifts.filter((shift) => shift.change !== 'published').length + draft.deleted.length;
 }
 
+// Count the roles in a piquete's slots, those that require TAS, and who holds them once the week is published
+function countSlots(slots: Piquete['slots']): { crew: Crew; assigned: Assigned; tas: Crew; onTas: Assigned } {
+  const crew = emptyCrew();
+  const assigned = emptyAssigned();
+  const tas = emptyCrew();
+  const onTas = emptyAssigned();
+  for (const slot of slots) {
+    if (!(SLOT_ROLES as readonly string[]).includes(slot.role)) {
+      continue;
+    }
+    const role = slot.role as SlotRole;
+    crew[role]++;
+    if (slot.requiresTas) {
+      tas[role]++;
+    }
+    if (slot.memberId) {
+      assigned[role].push(slot.memberId);
+      if (slot.requiresTas) {
+        onTas[role].push(slot.memberId);
+      }
+    }
+  }
+  return { crew, assigned, tas, onTas };
+}
+
 /**
  * A piquete from the API as a published draft shift, or null when it has no times yet.
  */
@@ -290,26 +316,7 @@ export function fromPiquete(piquete: Piquete): DraftShift | null {
     return null;
   }
 
-  // Count the roles in the piquete's slots, those that require TAS, and who holds them once the week is published
-  const crew = emptyCrew();
-  const assigned = emptyAssigned();
-  const tas = emptyCrew();
-  const onTas = emptyAssigned();
-  for (const slot of piquete.slots) {
-    if ((SLOT_ROLES as readonly string[]).includes(slot.role)) {
-      const role = slot.role as SlotRole;
-      crew[role]++;
-      if (slot.requiresTas) {
-        tas[role]++;
-      }
-      if (slot.memberId) {
-        assigned[role].push(slot.memberId);
-        if (slot.requiresTas) {
-          onTas[role].push(slot.memberId);
-        }
-      }
-    }
-  }
+  const { crew, assigned, tas, onTas } = countSlots(piquete.slots);
 
   // Add any extra crew members needed
   const extra = (piquete.minimumCrew ?? 0) - totalOf(crew);

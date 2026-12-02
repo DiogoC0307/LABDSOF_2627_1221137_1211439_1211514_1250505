@@ -276,9 +276,10 @@ export class ShiftPanel {
         const shown = this.expanded().has(key) ? all : all.slice(0, NUM_CANDIDATES);
         const groupPeople = people.filter((person) => onTas.includes(person.id) === requiresTas);
         const groupState = roleState(groupRequired, groupPeople.length);
+        const tasTitle = requiresTas ? 'With TAS' : 'Without TAS';
         return {
           requiresTas,
-          title: split ? (requiresTas ? 'With TAS' : 'Without TAS') : null,
+          title: split ? tasTitle : null,
           label: requiresTas ? `${ROLE_LABELS[role]} with TAS` : ROLE_LABELS[role],
           pill: split ? pill(groupState, groupRequired, groupPeople.length) : null,
           state: groupState,
