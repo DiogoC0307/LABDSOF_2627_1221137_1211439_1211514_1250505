@@ -20,6 +20,15 @@
     </select>
   </label>
   <label>
+    Professional or volunteer
+    <select name="serviceType" [(ngModel)]="serviceType" required>
+      <option value="" disabled>Choose…</option>
+      @for (type of serviceTypes; track type.value) {
+        <option [value]="type.value">{{ type.label }}</option>
+      }
+    </select>
+  </label>
+  <label>
     Roster
     <select name="rosterStatus" [(ngModel)]="rosterStatus">
       @for (value of rosterStatuses; track value) {

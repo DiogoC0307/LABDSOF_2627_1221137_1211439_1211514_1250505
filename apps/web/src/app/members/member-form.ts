@@ -13,6 +13,7 @@ import {
   RANKS,
   ROSTER_STATUSES,
   SERVICE_FUNCTIONS,
+  SERVICE_TYPES,
 } from './member.service';
 
 interface LicenceRow {
@@ -40,8 +41,9 @@ const MESSAGES: Record<string, string> = {
 const PER_FIELD = new Set(['required', 'too_long', 'duplicate', 'unknown_certification_type']);
 
 /**
- * Register a member, or edit one, as the admin (SCRUM-77): details, functions, licences and certifications. The
- * form checks what it can before sending; the API checks everything again and its errors are shown the same way.
+ * Register a member, or edit one, as the admin (SCRUM-77): details, whether they are a professional or a volunteer
+ * (SCRUM-159), functions, licences and certifications. The form checks what it can before sending; the API checks
+ * everything again and its errors are shown the same way.
  */
 @Component({
   selector: 'app-member-form',
@@ -55,6 +57,7 @@ export class MemberForm implements OnInit {
   private readonly memberId = inject(ActivatedRoute).snapshot.paramMap.get('id');
 
   protected readonly ranks = RANKS;
+  protected readonly serviceTypes = SERVICE_TYPES;
   protected readonly rosterStatuses = ROSTER_STATUSES;
   protected readonly licenceClasses = LICENCE_CLASSES;
   protected readonly serviceFunctions = SERVICE_FUNCTIONS;
@@ -74,6 +77,8 @@ export class MemberForm implements OnInit {
 
   protected fullName = '';
   protected rank: string = 'FIREFIGHTER_3RD_CLASS';
+  /** Empty until the admin chooses: a new member has no default, as the API requires one (SCRUM-159). */
+  protected serviceType = '';
   protected rosterStatus: string = 'ACTIVE_ROSTER';
   protected withinAgeLimit = true;
   protected contact = '';
@@ -91,6 +96,7 @@ export class MemberForm implements OnInit {
         next: (member) => {
           this.fullName = member.fullName;
           this.rank = member.rank ?? 'FIREFIGHTER_3RD_CLASS';
+          this.serviceType = member.serviceType;
           this.rosterStatus = member.rosterStatus;
           this.withinAgeLimit = member.withinAgeLimit;
           this.contact = member.contact ?? '';
@@ -137,6 +143,7 @@ export class MemberForm implements OnInit {
     const details: MemberDetails = {
       fullName: this.fullName.trim(),
       rank: this.rank,
+      serviceType: this.serviceType,
       rosterStatus: this.rosterStatus,
       withinAgeLimit: this.withinAgeLimit,
       contact: this.contact.trim() === '' ? null : this.contact.trim(),
@@ -161,6 +168,9 @@ export class MemberForm implements OnInit {
     const errors: InvalidField[] = [];
     if (this.fullName.trim() === '') {
       errors.push({ field: 'fullName', code: 'required' });
+    }
+    if (this.serviceType === '') {
+      errors.push({ field: 'serviceType', code: 'required' });
     }
     this.licences.forEach((licence, i) => {
       if (licence.expiresOn === '') {

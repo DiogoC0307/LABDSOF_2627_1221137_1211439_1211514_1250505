@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.RosterStatus;
+import pt.isep.escala.escalaapi.member.ServiceType;
 import pt.isep.escala.escalaapi.trace.TraceId;
 
 /** The AvaliacaoPedida event (contracts/events/avaliacao-pedida.schema.json). */
@@ -47,6 +48,7 @@ class AvaliacaoPedidaFactory {
 		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end, null);
 		ObjectNode candidate = root.putObject("candidate");
 		candidate.put("memberId", SKELETON_MEMBER_ID.toString());
+		candidate.put("serviceType", ServiceType.VOLUNTEER.name());
 		candidate.put("inActiveRoster", true);
 		candidate.put("withinAgeLimit", true);
 		candidate.set("certifications", objectMapper.createArrayNode());
@@ -59,7 +61,8 @@ class AvaliacaoPedidaFactory {
 	/**
 	 * The check of a real member for a shift from start to end, with every fact the rules need (ADR 0008): whether they
 	 * are on the active roster (RN01), their certifications for a slot that requires one (RN02), their other shifts
-	 * near this one (RN05) and the periods they can't come near it (RN06), plus their licences.
+	 * near this one (RN05) and the periods they can't come near it (RN06), plus their licences and whether they are a
+	 * professional or a volunteer (RN07, RN13, RN14; SCRUM-159).
 	 *
 	 * @param assignmentId what the answer is matched by: the candidate check, or the assignment
 	 * @param slotId the slot, or the check request while the shift is only a draft
@@ -71,6 +74,7 @@ class AvaliacaoPedidaFactory {
 		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end, requiredCertification);
 		ObjectNode candidate = root.putObject("candidate");
 		candidate.put("memberId", member.getId().toString());
+		candidate.put("serviceType", member.getServiceType().name());
 		candidate.put("inActiveRoster", member.isActive() && member.getRosterStatus() == RosterStatus.ACTIVE_ROSTER);
 		candidate.put("withinAgeLimit", member.isWithinAgeLimit());
 		ArrayNode certifications = candidate.putArray("certifications");

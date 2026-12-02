@@ -2371,6 +2371,12 @@ components:
       type: string
       description: Only the active roster can be scheduled (RN01, checked by the eligibility rules).
       enum: [COMMAND_ROSTER, ACTIVE_ROSTER, RESERVE_ROSTER, HONORARY_ROSTER]
+    ServiceType:
+      type: string
+      description: >
+        Whether a member is a professional or a volunteer (SCRUM-159). RN13 and RN14 apply only to volunteers, and
+        RN07 has different values for each.
+      enum: [PROFESSIONAL, VOLUNTEER]
     ServiceFunction:
       type: string
       description: A function a member can take on a slot (the slot roles).
@@ -2423,13 +2429,15 @@ components:
           example: Tripulante de Ambulância de Socorro
     MemberDetailsRequest:
       type: object
-      required: [fullName, rank, rosterStatus, withinAgeLimit, functions]
+      required: [fullName, rank, serviceType, rosterStatus, withinAgeLimit, functions]
       properties:
         fullName:
           type: string
           maxLength: 120
         rank:
           $ref: "#/components/schemas/Rank"
+        serviceType:
+          $ref: "#/components/schemas/ServiceType"
         rosterStatus:
           $ref: "#/components/schemas/RosterStatus"
         withinAgeLimit:
@@ -2465,7 +2473,7 @@ components:
         - $ref: "#/components/schemas/QualificationsRequest"
     Member:
       type: object
-      required: [id, fullName, accessRole, active, rosterStatus, withinAgeLimit, functions, licences, certifications]
+      required: [id, fullName, accessRole, active, serviceType, rosterStatus, withinAgeLimit, functions, licences, certifications]
       properties:
         id:
           type: string
@@ -2478,6 +2486,8 @@ components:
           type: boolean
         rank:
           $ref: "#/components/schemas/Rank"
+        serviceType:
+          $ref: "#/components/schemas/ServiceType"
         rosterStatus:
           $ref: "#/components/schemas/RosterStatus"
         withinAgeLimit:

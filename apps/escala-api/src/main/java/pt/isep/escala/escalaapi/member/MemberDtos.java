@@ -13,6 +13,7 @@ import java.util.UUID;
 record MemberRequest(
 		@NotBlank @Size(max = 120) String fullName,
 		@NotNull Rank rank,
+		@NotNull ServiceType serviceType,
 		@NotNull RosterStatus rosterStatus,
 		@NotNull Boolean withinAgeLimit,
 		@Size(max = 120) String contact,
@@ -25,6 +26,7 @@ record MemberRequest(
 record MemberDetailsRequest(
 		@NotBlank @Size(max = 120) String fullName,
 		@NotNull Rank rank,
+		@NotNull ServiceType serviceType,
 		@NotNull RosterStatus rosterStatus,
 		@NotNull Boolean withinAgeLimit,
 		@Size(max = 120) String contact,
@@ -50,6 +52,7 @@ record MemberResponse(
 		AccessRole accessRole,
 		boolean active,
 		Rank rank,
+		ServiceType serviceType,
 		RosterStatus rosterStatus,
 		boolean withinAgeLimit,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String contact,

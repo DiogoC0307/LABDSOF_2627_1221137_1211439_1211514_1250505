@@ -100,7 +100,7 @@ abstract class CoverITSupport {
 				? "[{\"licenceClass\":\"C\",\"expiresOn\":\"2033-06-30\"}]"
 				: "[]";
 		String body = """
-				{"fullName":"%s","rank":"FIREFIGHTER_1ST_CLASS","rosterStatus":"ACTIVE_ROSTER","withinAgeLimit":true,
+				{"fullName":"%s","rank":"FIREFIGHTER_1ST_CLASS","serviceType":"PROFESSIONAL","rosterStatus":"ACTIVE_ROSTER","withinAgeLimit":true,
 				 "contact":null,"functions":[%s],"licences":%s,"certifications":[]}
 				""".formatted(name, list, licences);
 		String response = mockMvc.perform(post("/api/v1/members").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())

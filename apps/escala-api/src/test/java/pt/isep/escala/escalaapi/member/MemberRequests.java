@@ -22,6 +22,7 @@ final class MemberRequests {
 				{
 				  "fullName": "%s",
 				  "rank": "FIREFIGHTER_1ST_CLASS",
+				  "serviceType": "PROFESSIONAL",
 				  "rosterStatus": "ACTIVE_ROSTER",
 				  "withinAgeLimit": true,
 				  "contact": %s,

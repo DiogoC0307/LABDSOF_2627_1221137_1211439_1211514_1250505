@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.RosterStatus;
+import pt.isep.escala.escalaapi.member.ServiceType;
 import pt.isep.escala.escalaapi.metrics.EvaluationMetrics;
 import pt.isep.escala.escalaapi.outbox.OutboxEvent;
 import pt.isep.escala.escalaapi.outbox.OutboxEventRepository;
@@ -82,6 +83,7 @@ class SwapChecksServiceTest {
 		when(member.isWithinAgeLimit()).thenReturn(true);
 		when(member.getCertifications()).thenReturn(List.of());
 		when(member.getLicences()).thenReturn(List.of());
+		when(member.getServiceType()).thenReturn(ServiceType.PROFESSIONAL);
 		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of());
 		when(assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(any(), any(), any(), any()))
 				.thenReturn(List.of());
@@ -108,6 +110,7 @@ class SwapChecksServiceTest {
 		when(member.getId()).thenReturn(UUID.randomUUID());
 		when(member.getCertifications()).thenReturn(List.of());
 		when(member.getLicences()).thenReturn(List.of());
+		when(member.getServiceType()).thenReturn(ServiceType.PROFESSIONAL);
 
 		service.request(request, mine, theirs);
 

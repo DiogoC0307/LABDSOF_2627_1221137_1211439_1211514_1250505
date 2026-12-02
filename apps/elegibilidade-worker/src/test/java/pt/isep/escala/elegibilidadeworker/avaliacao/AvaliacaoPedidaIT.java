@@ -63,6 +63,7 @@ class AvaliacaoPedidaIT {
 				  },
 				  "candidate": {
 				    "memberId": "00000000-0000-4000-8000-000000000001",
+				    "serviceType": "VOLUNTEER",
 				    "inActiveRoster": true,
 				    "withinAgeLimit": true,
 				    "certifications": [],

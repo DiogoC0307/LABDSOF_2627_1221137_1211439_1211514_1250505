@@ -86,6 +86,7 @@ async function registerMember(request: APIRequestContext, fullName: string): Pro
     data: {
       fullName,
       rank: 'FIREFIGHTER_3RD_CLASS',
+      serviceType: 'PROFESSIONAL',
       rosterStatus: 'ACTIVE_ROSTER',
       withinAgeLimit: true,
       contact: null,

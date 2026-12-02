@@ -257,8 +257,8 @@ class ApiContractIT {
 	@DisplayName("TC-SCRUM-96-03 the members and certification types endpoints answer as the spec says")
 	void members() throws Exception {
 		String member = """
-				{"fullName":"Synthetic Contract Member","rank":"FIREFIGHTER_1ST_CLASS","rosterStatus":"ACTIVE_ROSTER",
-				 "withinAgeLimit":true,"contact":"910000096","functions":["DRIVER"],
+				{"fullName":"Synthetic Contract Member","rank":"FIREFIGHTER_1ST_CLASS","serviceType":"VOLUNTEER",
+				 "rosterStatus":"ACTIVE_ROSTER","withinAgeLimit":true,"contact":"910000096","functions":["DRIVER"],
 				 "licences":[{"licenceClass":"C","expiresOn":"2030-06-30"}],
 				 "certifications":[{"type":"TAS","issuedOn":"2024-04-01","expiresOn":"2027-03-31"}]}
 				""";

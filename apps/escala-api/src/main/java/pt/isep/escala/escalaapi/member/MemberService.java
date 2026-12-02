@@ -49,8 +49,8 @@ class MemberService {
 		validation.check(request, errors);
 
 		Member member = Member.register(request.fullName());
-		member.changeDetails(request.fullName(), request.rank(), request.rosterStatus(), request.withinAgeLimit(),
-				blankToNull(request.contact()), functionsOf(request.functions()));
+		member.changeDetails(request.fullName(), request.rank(), request.serviceType(), request.rosterStatus(),
+				request.withinAgeLimit(), blankToNull(request.contact()), functionsOf(request.functions()));
 		member.replaceLicences(licencesByClass(request.licences()));
 		member.replaceCertifications(certificationsByType(request.certifications(), typesByCode));
 		members.save(member);
@@ -63,8 +63,8 @@ class MemberService {
 		return members.findById(id).map(member -> {
 			validation.check(request, MemberValidation.driverNeedsLicence(
 					request.functions(), !member.getLicences().isEmpty(), "functions"));
-			member.changeDetails(request.fullName(), request.rank(), request.rosterStatus(), request.withinAgeLimit(),
-					blankToNull(request.contact()), functionsOf(request.functions()));
+			member.changeDetails(request.fullName(), request.rank(), request.serviceType(), request.rosterStatus(),
+					request.withinAgeLimit(), blankToNull(request.contact()), functionsOf(request.functions()));
 			log.info("member details changed memberId={} by={}", member.getId(), admin.memberId());
 			return view(member, admin);
 		});
@@ -115,6 +115,7 @@ class MemberService {
 				member.getAccessRole(),
 				member.isActive(),
 				member.getRank(),
+				member.getServiceType(),
 				member.getRosterStatus(),
 				member.isWithinAgeLimit(),
 				seesContact ? member.getContact() : null,
