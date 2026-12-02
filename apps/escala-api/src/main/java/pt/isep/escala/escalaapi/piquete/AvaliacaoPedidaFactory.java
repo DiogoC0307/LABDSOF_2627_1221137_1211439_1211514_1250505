@@ -61,8 +61,9 @@ class AvaliacaoPedidaFactory {
 	/**
 	 * The check of a real member for a shift from start to end, with every fact the rules need (ADR 0008): whether they
 	 * are on the active roster (RN01), their certifications for a slot that requires one (RN02), their other shifts
-	 * near this one (RN05) and the periods they can't come near it (RN06), plus their licences and whether they are a
-	 * professional or a volunteer (RN07, RN13, RN14; SCRUM-159).
+	 * near this one (RN05) and in the weeks it touches (RN12, see {@link OtherShiftsWindow}), the periods they can't
+	 * come near it (RN06), plus their licences and whether they are a professional or a volunteer (RN07, RN12, RN13,
+	 * RN14; SCRUM-159).
 	 *
 	 * @param assignmentId what the answer is matched by: the candidate check, or the assignment
 	 * @param slotId the slot, or the check request while the shift is only a draft

@@ -134,8 +134,8 @@ class CoverRequestService {
 				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
 				.toList();
 		List<AvaliacaoPedidaFactory.Period> onDuty = assignments
-				.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(member.getId(), Assignment.Status.CONFIRMED, to,
-						from)
+				.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(member.getId(), Assignment.Status.CONFIRMED,
+						OtherShiftsWindow.to(request.getEndsAt()), OtherShiftsWindow.from(request.getStartsAt()))
 				.stream()
 				.map(other -> new AvaliacaoPedidaFactory.Period(other.getStartsAt(), other.getEndsAt()))
 				.toList();

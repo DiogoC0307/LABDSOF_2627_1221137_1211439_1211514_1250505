@@ -20,7 +20,7 @@ export interface PublicationConflict {
   dutyDate: string;
   memberId?: string | null;
   role?: SlotRole | null;
-  rules?: string[] | null; // RN01, RN02, RN05, RN06
+  rules?: string[] | null; // RN01, RN02, RN05, RN06, RN12
 }
 
 export interface Publication {
@@ -148,6 +148,7 @@ const RULE_PROBLEMS: Record<string, string> = {
   RN02: "doesn't have a valid TAS on the day of this shift.",
   RN05: 'is on another shift at the same time.',
   RN06: "said they can't come during this shift.",
+  RN12: 'would go over their weekly hours limit with this shift.',
 };
 
 // Given a list of conflicts, the shifts and the members, returns a list of lines to show in the dialog.

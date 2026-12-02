@@ -31,6 +31,7 @@ final class RuleReasons {
 			case "RN02" -> "No valid TAS on the day of the shift.";
 			case "RN05" -> "Already on another shift then.";
 			case "RN06" -> "Unavailable then.";
+			case "RN12" -> "Over the weekly hours limit with this shift.";
 			default -> code;
 		};
 	}
