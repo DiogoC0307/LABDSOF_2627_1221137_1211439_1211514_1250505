@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -31,8 +32,18 @@ record PublishedShift(
 	}
 }
 
-// Assigned member to a specific role on a shift
-record AssignedMember(SlotRole role, UUID memberId) {
+/**
+ * An assigned member to a specific role on a shift
+ */
+record AssignedMember(SlotRole role, UUID memberId, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean requiresTas) {
+
+	AssignedMember(SlotRole role, UUID memberId) {
+		this(role, memberId, null);
+	}
+
+	SlotGroup group() {
+		return SlotGroup.of(role, requiresTas);
+	}
 }
 
 record PublicationResponse(UUID id, String week, WeekPublication.Status status, List<PublicationConflict> conflicts) {

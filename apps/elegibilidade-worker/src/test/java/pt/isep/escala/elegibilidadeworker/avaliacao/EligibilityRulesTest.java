@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import pt.isep.escala.elegibilidadeworker.messaging.MalformedEventException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class EligibilityRulesTest {
 
@@ -76,6 +77,81 @@ class EligibilityRulesTest {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-168-02 a member whose TAS expired the day before a slot that requires TAS breaks RN02")
+	void tasExpiredTheDayBefore() {
+		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), withTas("2026-12-04"))).containsExactly("RN02");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-03 a member whose TAS expires a month after the slot is ELIGIBLE")
+	void tasValidForAnotherMonth() {
+		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), withTas("2027-01-05"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-04 a member whose TAS expires on the day the slot starts is ELIGIBLE")
+	void tasExpiresOnTheSlotDay() {
+		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), withTas("2026-12-05"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-05 a night slot that starts on the TAS expiry day is ELIGIBLE: the start counts")
+	void aNightSlotThatStartsOnTheExpiryDay() {
+		String night = """
+				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2026-12-05T20:00:00Z","end":"2026-12-06T08:00:00Z"}
+				""";
+		assertThat(EligibilityRules.violated(tasSlot(night), withTas("2026-12-05"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-06 a slot at 00:30 in Lisbon the day after the expiry, in summer (still the expiry day in UTC), breaks RN02")
+	void theDayIsTheOneInLisbon() {
+		// 2027-07-15 00:30 in Lisbon (WEST, UTC+1) is 2027-07-14 23:30 in UTC
+		String afterMidnight = """
+				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2027-07-14T23:30:00Z","end":"2027-07-15T07:30:00Z"}
+				""";
+		assertThat(EligibilityRules.violated(tasSlot(afterMidnight), withTas("2027-07-14"))).containsExactly("RN02");
+	}
+
+	@Test
+	@DisplayName("A member with no TAS breaks RN02 on a slot that requires TAS, and another certification does not count")
+	void noTasIsLikeAnExpiredOne() {
+		JsonNode slot = tasSlot(SATURDAY_MORNING);
+		assertThat(EligibilityRules.violated(slot, candidate(true, "[]", "[]"))).containsExactly("RN02");
+		assertThat(EligibilityRules.violated(slot, withCertifications("[{\"type\":\"TAT\",\"expiresOn\":\"2030-01-01\"}]")))
+				.containsExactly("RN02");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-08 on a slot that requires no TAS, a member with an expired TAS or none is ELIGIBLE")
+	void aSlotWithoutTasDoesNotCheckCertifications() {
+		assertThat(EligibilityRules.violated(slot(), withTas("2020-01-01"))).isEmpty();
+		assertThat(EligibilityRules.violated(slot(), candidate(true, "[]", "[]"))).isEmpty();
+		JsonNode explicitNull = JSON.readTree("""
+				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2026-12-05T06:00:00Z","end":"2026-12-05T14:00:00Z",
+				 "requiredCertification":null,"requiredLicenceClass":null}
+				""");
+		assertThat(EligibilityRules.violated(explicitNull, withTas("2020-01-01"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("RN02 is listed in rule order with the others")
+	void rn02InRuleOrder() {
+		String period = "[{\"start\":\"2026-12-05T12:00:00Z\",\"end\":\"2026-12-05T13:00:00Z\"}]";
+		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), candidate(false, period, period)))
+				.containsExactly("RN01", "RN02", "RN05", "RN06");
+	}
+
+	@Test
+	@DisplayName("A certification expiry that is not a date is a malformed event")
+	void anUnreadableExpiryIsMalformed() {
+		JsonNode slot = tasSlot(SATURDAY_MORNING);
+		JsonNode candidate = withTas("soon");
+		assertThatThrownBy(() -> EligibilityRules.violated(slot, candidate))
+				.isInstanceOf(MalformedEventException.class);
+	}
+
+	@Test
 	@DisplayName("A period that is not an instant is a malformed event, not a guess")
 	void anUnreadablePeriodIsMalformed() {
 		String broken = "[{\"start\":\"Saturday\",\"end\":\"2026-12-05T13:00:00Z\"}]";
@@ -87,6 +163,23 @@ class EligibilityRulesTest {
 
 	private static JsonNode slot() {
 		return JSON.readTree(SATURDAY_MORNING);
+	}
+
+	// The slot, requiring TAS
+	private static JsonNode tasSlot(String slot) {
+		return ((ObjectNode) JSON.readTree(slot)).put("requiredCertification", "TAS");
+	}
+
+	// A free member on the active roster, with a TAS until the given day
+	private static JsonNode withTas(String expiresOn) {
+		return withCertifications("[{\"type\":\"TAS\",\"expiresOn\":\"%s\"}]".formatted(expiresOn));
+	}
+
+	private static JsonNode withCertifications(String certifications) {
+		return JSON.readTree("""
+				{"memberId":"00000000-0000-4000-8000-000000000001","inActiveRoster":true,"withinAgeLimit":true,
+				 "certifications":%s,"licenceClasses":[],"unavailabilities":[],"otherAssignments":[]}
+				""".formatted(certifications));
 	}
 
 	private static JsonNode candidate(boolean inActiveRoster, String unavailabilities, String otherAssignments) {

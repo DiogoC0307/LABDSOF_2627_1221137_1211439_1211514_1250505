@@ -1,12 +1,15 @@
 import { addDays } from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import {
+  Assigned,
   Crew,
   DraftShift,
   ScheduleMember,
   WeekDraft,
   emptyAssigned,
   emptyCrew,
+  onTasOf,
+  tasOf,
 } from './schedule-model';
 import type { PublishedShift } from './schedule-publication';
 import { lisbonTime } from './shift-time';
@@ -170,6 +173,21 @@ export function readNeeded(value: string): { shown: string; count: number } {
   return { shown: String(count), count };
 }
 
+/**
+ * What is wrong with the number of a role's people who need a TAS, or null
+ * 
+ * At least 1 while "Requires TAS" is on, and never more than the role needs
+ */
+export function tasError(needed: number, withTas: number): string | null {
+  if (withTas < 1) {
+    return 'At least 1 needs a TAS. Turn Requires TAS off if none do.';
+  }
+  if (withTas > needed) {
+    return `With TAS can't be more than the ${needed} needed.`;
+  }
+  return null;
+}
+
 // Who a short shift still needs, by role: "Needs 1 driver, 2 crew members"
 export function missingLabel(shift: DraftShift): string {
   const parts = SLOT_ROLES.map((role) => ({
@@ -219,7 +237,7 @@ export interface Candidate {
 
 /**
  * Who can be assigned to the shift in that role: the members with the role the eligibility worker found ELIGIBLE
- * (RN01, RN05, RN06; SCRUM-171), who are not on the shift already.
+ * (RN01, RN02 on a slot that requires TAS, RN05, RN06; SCRUM-171), who are not on the shift already.
  */
 export function candidates(
   shift: DraftShift,
@@ -260,6 +278,31 @@ export function changeCount(draft: WeekDraft | undefined): number {
   return draft.shifts.filter((shift) => shift.change !== 'published').length + draft.deleted.length;
 }
 
+// Count the roles in a piquete's slots, those that require TAS, and who holds them once the week is published
+function countSlots(slots: Piquete['slots']): { crew: Crew; assigned: Assigned; tas: Crew; onTas: Assigned } {
+  const crew = emptyCrew();
+  const assigned = emptyAssigned();
+  const tas = emptyCrew();
+  const onTas = emptyAssigned();
+  for (const slot of slots) {
+    if (!(SLOT_ROLES as readonly string[]).includes(slot.role)) {
+      continue;
+    }
+    const role = slot.role as SlotRole;
+    crew[role]++;
+    if (slot.requiresTas) {
+      tas[role]++;
+    }
+    if (slot.memberId) {
+      assigned[role].push(slot.memberId);
+      if (slot.requiresTas) {
+        onTas[role].push(slot.memberId);
+      }
+    }
+  }
+  return { crew, assigned, tas, onTas };
+}
+
 /**
  * A piquete from the API as a published draft shift, or null when it has no times yet.
  */
@@ -273,17 +316,7 @@ export function fromPiquete(piquete: Piquete): DraftShift | null {
     return null;
   }
 
-  // Count the roles in the piquete's slots, and who holds them once the week is published
-  const crew = emptyCrew();
-  const assigned = emptyAssigned();
-  for (const slot of piquete.slots) {
-    if ((SLOT_ROLES as readonly string[]).includes(slot.role)) {
-      crew[slot.role as SlotRole]++;
-      if (slot.memberId) {
-        assigned[slot.role as SlotRole].push(slot.memberId);
-      }
-    }
-  }
+  const { crew, assigned, tas, onTas } = countSlots(piquete.slots);
 
   // Add any extra crew members needed
   const extra = (piquete.minimumCrew ?? 0) - totalOf(crew);
@@ -298,6 +331,8 @@ export function fromPiquete(piquete: Piquete): DraftShift | null {
     end: times.end,
     crew,
     assigned,
+    tas,
+    onTas,
     slots: piquete.slots,
     change: 'published',
   };
@@ -362,13 +397,22 @@ function fromSaved(saved: PublishedShift, original: DraftShift | undefined): Dra
     return null;
   }
 
+  // A role with slots that require TAS and slots that don't is saved as two entries
   const crew = emptyCrew();
+  const tas = emptyCrew();
   for (const need of saved.crew) {
-    crew[need.role] = need.count;
+    crew[need.role] += need.count;
+    if (need.requiresTas) {
+      tas[need.role] += need.count;
+    }
   }
   const assigned = emptyAssigned();
+  const onTas = emptyAssigned();
   for (const each of saved.assigned) {
     assigned[each.role].push(each.memberId);
+    if (each.requiresTas) {
+      onTas[each.role].push(each.memberId);
+    }
   }
 
   const shift: DraftShift = {
@@ -378,6 +422,8 @@ function fromSaved(saved: PublishedShift, original: DraftShift | undefined): Dra
     end: times.end,
     crew,
     assigned,
+    tas,
+    onTas,
     slots: original?.slots ?? [],
     change: 'published',
   };
@@ -395,7 +441,10 @@ function sameShift(a: DraftShift, b: DraftShift): boolean {
     a.end === b.end &&
     SLOT_ROLES.every(
       (role) =>
-        a.crew[role] === b.crew[role] && sorted(a.assigned[role]) === sorted(b.assigned[role]),
+        a.crew[role] === b.crew[role] &&
+        sorted(a.assigned[role]) === sorted(b.assigned[role]) &&
+        tasOf(a, role) === tasOf(b, role) &&
+        sorted(onTasOf(a, role)) === sorted(onTasOf(b, role)),
     )
   );
 }

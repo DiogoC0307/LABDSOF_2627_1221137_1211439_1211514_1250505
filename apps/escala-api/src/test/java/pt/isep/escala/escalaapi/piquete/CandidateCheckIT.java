@@ -268,4 +268,18 @@ class CandidateCheckIT {
 						.header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor()))
 				.andExpect(status().isNotFound());
 	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-01 a check for a slot that requires TAS asks the worker for it; one that requires none does not")
+	void aCheckForASlotThatRequiresTasAsksForIt() throws Exception {
+		UUID driver = member("Zita Socorro", "ACTIVE_ROSTER", "DRIVER");
+		UUID withTas = start("""
+				{"startsAt":"%s","endsAt":"%s","role":"DRIVER","requiresTas":true,"otherShifts":[]}""".formatted(START, END));
+		UUID withoutTas = start(request("DRIVER", ""));
+
+		assertThat(pedidoOf(checksOf(withTas).get(driver)).path("slot").path("requiredCertification").asString())
+				.isEqualTo("TAS");
+		assertThat(pedidoOf(checksOf(withoutTas).get(driver)).path("slot").path("requiredCertification").isNull())
+				.isTrue();
+	}
 }

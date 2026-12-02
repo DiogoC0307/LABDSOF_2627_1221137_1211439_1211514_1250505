@@ -28,6 +28,7 @@ final class RuleReasons {
 	private static String one(String code) {
 		return switch (code) {
 			case "RN01" -> "Not on the active roster.";
+			case "RN02" -> "No valid TAS on the day of the shift.";
 			case "RN05" -> "Already on another shift then.";
 			case "RN06" -> "Unavailable then.";
 			default -> code;

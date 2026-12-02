@@ -34,24 +34,62 @@
       </div>
 
       @for (role of chosen(); track role.role) {
-        <div class="flex min-h-[60px] items-center justify-between gap-3 rounded-xl bg-[#F5F4F1] px-3 text-[17px]">
-          <span class="font-bold text-[#1C1B19]">{{ role.name }}</span>
-          <span class="flex items-center gap-2 text-[16px] text-[#33312D]">
-            Needed
-            <input
-              #needed
-              class="needed-input"
-              type="text"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              maxlength="2"
-              autocomplete="off"
-              [attr.aria-label]="role.name + ' needed'"
-              [value]="role.needed"
-              (input)="setNeeded(role.role, needed)"
-              (blur)="showNeeded(role.role, needed)"
-            />
-          </span>
+        <div class="flex flex-col gap-2 rounded-xl bg-[#F5F4F1] px-3 py-2 text-[17px]">
+          <div class="flex min-h-[44px] items-center justify-between gap-3">
+            <span class="font-bold text-[#1C1B19]">{{ role.name }}</span>
+            <span class="flex items-center gap-2 text-[16px] text-[#33312D]">
+              Needed
+              <input
+                #needed
+                class="needed-input"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                maxlength="2"
+                autocomplete="off"
+                [attr.aria-label]="role.name + ' needed'"
+                [value]="role.needed"
+                (input)="setNeeded(role.role, needed)"
+                (blur)="showNeeded(role.role, needed)"
+              />
+            </span>
+          </div>
+
+          <!-- Some or all of the role's people need a valid TAS -->
+          <div class="flex min-h-[44px] flex-wrap items-center justify-between gap-3">
+            <label class="tas-switch">
+              <input
+                type="checkbox"
+                switch
+                [attr.aria-label]="role.name + ' requires TAS'"
+                [checked]="role.tasOn"
+                (change)="toggleTas(role.role, tasSwitch.checked)"
+                #tasSwitch
+              />
+              Requires TAS
+            </label>
+            @if (role.tasOn) {
+              <span class="flex items-center gap-2 text-[16px] text-[#33312D]">
+                With TAS
+                <input
+                  #withTas
+                  class="needed-input"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
+                  maxlength="2"
+                  autocomplete="off"
+                  [attr.aria-label]="role.name + ' with TAS'"
+                  [attr.aria-invalid]="role.tasError ? 'true' : 'false'"
+                  [attr.aria-describedby]="role.tasError ? 'tas-error-' + role.role : null"
+                  [value]="role.tas"
+                  (input)="setTas(role.role, withTas)"
+                />
+              </span>
+            }
+          </div>
+          <!-- Always in the page, so a new error is announced; linked to the box only while there is one -->
+          <p [id]="'tas-error-' + role.role" class="error m-0 text-[15px]" aria-live="polite">{{ role.tasError }}</p>
         </div>
       } @empty {
         <p class="text-[16px] text-[#57554F]">Choose at least one role.</p>

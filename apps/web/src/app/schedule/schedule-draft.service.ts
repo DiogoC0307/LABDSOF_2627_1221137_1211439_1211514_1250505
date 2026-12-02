@@ -6,7 +6,16 @@ import { SlotRole } from './piquete';
 import { SavedDraft, ScheduleDraftApi } from './schedule-draft-api';
 import { PublicationRequest, publicationRequest } from './schedule-publication';
 import { changeCount, restoredWeek } from './schedule-rules';
-import { Crew, DraftShift, WeekDraft, emptyAssigned } from './schedule-model';
+import {
+  Crew,
+  DraftShift,
+  WeekDraft,
+  balancedOnTas,
+  emptyAssigned,
+  emptyCrew,
+  onTasOf,
+  tasOf,
+} from './schedule-model';
 
 /**
  * Saving one week's draft on the server 
@@ -88,8 +97,10 @@ export class ScheduleDraftService {
     }
   }
 
-  /** A new shift on a day, with the crew chosen in the Add shift dialog and nobody on it. */
-  add(monday: string, dutyDate: string, start: number, end: number, crew: Crew): DraftShift {
+  /**
+   * A new shift on a day, with the crew chosen in the Add shift dialog and nobody on it~
+   */
+  add(monday: string, dutyDate: string, start: number, end: number, crew: Crew, tas: Crew = emptyCrew()): DraftShift {
     // A shift of a saved draft may already have the next id
     const taken = new Set(this.shifts(monday).map((each) => each.id));
     let id = `new-${++this.lastNew}`;
@@ -104,6 +115,8 @@ export class ScheduleDraftService {
       end,
       crew: { ...crew },
       assigned: emptyAssigned(),
+      tas: { ...tas }, // How many of each role need a valid TAS
+      onTas: emptyAssigned(),
       slots: [],
       change: 'new',
     };
@@ -119,19 +132,49 @@ export class ScheduleDraftService {
     this.update(monday, id, (shift) => ({ ...shift, start, end }));
   }
 
-  /** How many people a role needs; 0 takes the role off the shift, with the people assigned to it. */
+  /**
+   * How many people a role needs; 0 takes the role off the shift, with the people assigned to it and its TAS
+   */
   setNeeded(monday: string, id: string, role: SlotRole, count: number): void {
     this.update(monday, id, (shift) => ({
       ...shift,
       crew: { ...shift.crew, [role]: count },
       assigned: count > 0 ? shift.assigned : { ...shift.assigned, [role]: [] },
+      tas: { ...emptyCrew(), ...shift.tas, [role]: count > 0 ? tasOf(shift, role) : 0 },
+      onTas: { ...emptyAssigned(), ...shift.onTas, [role]: count > 0 ? onTasOf(shift, role) : [] },
     }));
   }
 
-  assign(monday: string, id: string, role: SlotRole, memberId: string): void {
+  /**
+   * How many of a role's people need a valid TAS
+   * 
+   * 0 is "Requires TAS" off
+   */
+  setTas(monday: string, id: string, role: SlotRole, count: number): void {
+    this.update(monday, id, (shift) => {
+      const tas = Math.max(0, Math.min(count, shift.crew[role]));
+      return {
+        ...shift,
+        tas: { ...emptyCrew(), ...shift.tas, [role]: tas },
+        onTas: {
+          ...emptyAssigned(),
+          ...shift.onTas,
+          [role]: balancedOnTas(shift.assigned[role], onTasOf(shift, role), shift.crew[role], tas),
+        },
+      };
+    });
+  }
+
+  /** 
+   * Puts a member on the role, with requiresTas on one of its slots that require TAS. 
+   */
+  assign(monday: string, id: string, role: SlotRole, memberId: string, requiresTas = false): void {
     this.update(monday, id, (shift) => ({
       ...shift,
       assigned: { ...shift.assigned, [role]: [...shift.assigned[role], memberId] },
+      ...(requiresTas
+        ? { onTas: { ...emptyAssigned(), ...shift.onTas, [role]: [...onTasOf(shift, role), memberId] } }
+        : {}),
     }));
   }
 
@@ -142,6 +185,9 @@ export class ScheduleDraftService {
         ...shift.assigned,
         [role]: shift.assigned[role].filter((each) => each !== memberId),
       },
+      ...(shift.onTas
+        ? { onTas: { ...shift.onTas, [role]: onTasOf(shift, role).filter((each) => each !== memberId) } }
+        : {}),
     }));
   }
 

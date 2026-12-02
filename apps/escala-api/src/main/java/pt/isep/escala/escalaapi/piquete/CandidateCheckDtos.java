@@ -5,10 +5,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Who can take a role on a shift the supervisor is building.
+ * Who can take a role on a shift the supervisor is building with requiresTas on one of its slots that require TAS
  */
 record CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role,
-		List<OtherShift> otherShifts) {
+		List<OtherShift> otherShifts, Boolean requiresTas) {
+
+	CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role, List<OtherShift> otherShifts) {
+		this(startsAt, endsAt, role, otherShifts, null);
+	}
+
+	String requiredCertification() {
+		return SlotGroup.of(role, requiresTas).requiredCertification();
+	}
 }
 
 // A member on another shift of the week, in the supervisor's draft.

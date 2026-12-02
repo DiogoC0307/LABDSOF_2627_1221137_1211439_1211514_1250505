@@ -38,12 +38,13 @@ class AvaliacaoPedidaFactory {
 
 	/**
 	 * The walking skeleton's check of a new slot (SCRUM-45): the whole duty day, for a placeholder member with no other
-	 * shift nor unavailability.
+	 * shift nor unavailability. It has no certification either, so the slot's TAS is not asked of it (RN02 checks
+	 * real members, SCRUM-168).
 	 */
 	String payload(Slot slot, LocalDate dutyDate, UUID eventId) {
 		Instant start = dutyDate.atStartOfDay(ZoneOffset.UTC).toInstant();
 		Instant end = dutyDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end);
+		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end, null);
 		ObjectNode candidate = root.putObject("candidate");
 		candidate.put("memberId", SKELETON_MEMBER_ID.toString());
 		candidate.put("inActiveRoster", true);
@@ -57,16 +58,17 @@ class AvaliacaoPedidaFactory {
 
 	/**
 	 * The check of a real member for a shift from start to end, with every fact the rules need (ADR 0008): whether they
-	 * are on the active roster (RN01), their other shifts near this one (RN05) and the periods they can't come near it
-	 * (RN06), plus their certifications and licences.
+	 * are on the active roster (RN01), their certifications for a slot that requires one (RN02), their other shifts
+	 * near this one (RN05) and the periods they can't come near it (RN06), plus their licences.
 	 *
 	 * @param assignmentId what the answer is matched by: the candidate check, or the assignment
 	 * @param slotId the slot, or the check request while the shift is only a draft
+	 * @param requiredCertification TAS when the slot requires it (SCRUM-168), or null
 	 */
 	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
 	String payload(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
-			Member member, List<Period> unavailabilities, List<Period> otherAssignments) {
-		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end);
+			String requiredCertification, Member member, List<Period> unavailabilities, List<Period> otherAssignments) {
+		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end, requiredCertification);
 		ObjectNode candidate = root.putObject("candidate");
 		candidate.put("memberId", member.getId().toString());
 		candidate.put("inActiveRoster", member.isActive() && member.getRosterStatus() == RosterStatus.ACTIVE_ROSTER);
@@ -82,7 +84,9 @@ class AvaliacaoPedidaFactory {
 		return objectMapper.writeValueAsString(root);
 	}
 
-	private ObjectNode header(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end) {
+	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
+	private ObjectNode header(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
+			String requiredCertification) {
 		ObjectNode root = objectMapper.createObjectNode();
 		root.put("eventId", eventId.toString());
 		root.put("type", "AvaliacaoPedida");
@@ -95,7 +99,11 @@ class AvaliacaoPedidaFactory {
 		slotNode.put("slotId", slotId.toString());
 		slotNode.put("start", start.toString());
 		slotNode.put("end", end.toString());
-		slotNode.putNull("requiredCertification");
+		if (requiredCertification == null) {
+			slotNode.putNull("requiredCertification");
+		} else {
+			slotNode.put("requiredCertification", requiredCertification);
+		}
 		slotNode.putNull("requiredLicenceClass");
 		return root;
 	}

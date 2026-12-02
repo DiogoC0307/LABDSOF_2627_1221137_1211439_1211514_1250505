@@ -1,60 +1,17 @@
-@if (riskLine(); as line) {
-  <p class="risk">
-    {{ line }}
-    (<a href="https://www.ipma.pt/" rel="noopener noreferrer">www.ipma.pt</a>)
-  </p>
-  @if (risk()?.assumedHigher) {
-    <p class="notice" role="status">
-      This fire risk may be out of date ({{ riskAge() }}). Fire risk from IPMA last updated {{ riskAge() }}. Level may be higher than shown. The schedule is unchanged.
-    </p>
+<app-week-schedule>
+  <!-- Today's fire risk, for the supervisor, on the right of the week bar above its buttons (SCRUM-76) -->
+  @if (riskLine(); as line) {
+    <div week-risk class="flex max-w-[36rem] flex-col items-center gap-1 text-center lg:items-end lg:text-right">
+      <p class="risk m-0">
+        {{ line }}
+        (<a href="https://www.ipma.pt/" rel="noopener noreferrer">www.ipma.pt</a>)
+      </p>
+      @if (risk()?.assumedHigher) {
+        <!-- An output is announced like role="status" -->
+        <output class="notice m-0 block">
+          This fire risk may be out of date ({{ riskAge() }}). Fire risk from IPMA last updated {{ riskAge() }}. Level may be higher than shown. The schedule is unchanged.
+        </output>
+      }
+    </div>
   }
-}
-
-<header class="top">
-  <h1>Today's piquete</h1>
-</header>
-<p class="lead">Filled slots show the member. An open slot is marked Open.</p>
-
-@if (todayPiquete(); as piquete) {
-  <mat-card class="card" role="region" aria-label="Today's piquete">
-    <mat-card-content>
-      <p class="date">{{ piquete.dutyDate }}</p>
-      <mat-list>
-        @for (slot of piquete.slots; track slot.id) {
-          <mat-list-item>
-            <p class="slot">
-              <span class="label">Function</span>
-              <span>{{ slot.role }}</span>
-            </p>
-            @if (isOpen(slot)) {
-              <p class="slot">
-                <span class="label">Member</span>
-                <span class="status open">Open</span>
-              </p>
-            } @else if (memberName(slot); as name) {
-              <p class="slot">
-                <span class="label">Member</span>
-                <span>{{ name }}</span>
-              </p>
-            }
-            @if (auth.isSupervisor()) {
-              <p class="slot">
-                <span class="label">Evaluation</span>
-                <span class="status">{{ slot.status }}</span>
-              </p>
-            }
-            @if (canAskSwap(slot)) {
-              <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(slot)">Ask to swap</button>
-            }
-          </mat-list-item>
-        } @empty {
-          <p class="empty">No slot on today's piquete.</p>
-        }
-      </mat-list>
-    </mat-card-content>
-  </mat-card>
-} @else {
-  <p class="empty" role="status">No piquete for today</p>
-}
-
-<app-week-schedule />
+</app-week-schedule>

@@ -15,6 +15,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.IsoFields;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -191,6 +192,8 @@ class ShiftPiqueteIT {
 				{crew(0, 0, 0), "too_small"},
 				{crew(10, 10, 31), "too_large"},
 				{"[{\"role\":\"DRIVER\",\"count\":1},{\"role\":\"DRIVER\",\"count\":1}]", "duplicate"},
+				{"[{\"role\":\"DRIVER\",\"count\":1,\"requiresTas\":true},{\"role\":\"DRIVER\",\"count\":1,\"requiresTas\":true}]",
+						"duplicate"},
 				{"[{\"role\":\"DRIVER\",\"count\":-1},{\"role\":\"CREW_MEMBER\",\"count\":2}]", "invalid"},
 		};
 		for (String[] c : cases) {
@@ -348,5 +351,39 @@ class ShiftPiqueteIT {
 		mockMvc.perform(change(id, body, MockTokens.admin())).andExpect(status().isForbidden());
 		mockMvc.perform(put("/api/v1/piquetes/" + id).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isUnauthorized());
+	}
+
+	/** 
+	 * Each slot of the shift as "ROLE" or "ROLE+TAS"
+	 */
+	private List<String> groups(UUID id) {
+		return transactions.execute(tx -> piquetes.findById(id).orElseThrow().getSlots().stream()
+				.map(slot -> slot.getRole() + (slot.requiresTas() ? "+TAS" : ""))
+				.toList());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-168-01 a role can have some slots that require TAS and some that don't, and each is saved as sent")
+	void aRoleCanHaveSlotsWithAndWithoutTas() throws Exception {
+		LocalDate day = inDays(16);
+		String crew = """
+				[{"role":"DRIVER","count":1,"requiresTas":true},{"role":"DRIVER","count":1},
+				 {"role":"CREW_MEMBER","count":2,"requiresTas":false}]""";
+		String response = mockMvc.perform(create(dayShift(day, crew)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.minimumCrew").value(4))
+				.andExpect(jsonPath("$.slots[*].role").value(contains("DRIVER", "DRIVER", "CREW_MEMBER", "CREW_MEMBER")))
+				.andExpect(jsonPath("$.slots[*].requiresTas").value(contains(true, false, false, false)))
+				.andReturn().getResponse().getContentAsString();
+		UUID id = UUID.fromString(com.jayway.jsonpath.JsonPath.read(response, "$.id"));
+		assertThat(groups(id)).containsExactlyInAnyOrder("DRIVER+TAS", "DRIVER", "CREW_MEMBER", "CREW_MEMBER");
+
+		// Both drivers now require TAS: the driver slot without it goes, and a new one with it is added
+		mockMvc.perform(change(id, dayShift(day, """
+						[{"role":"DRIVER","count":2,"requiresTas":true},{"role":"CREW_MEMBER","count":2}]"""),
+						MockTokens.supervisor()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.slots.length()").value(4));
+		assertThat(groups(id)).containsExactlyInAnyOrder("DRIVER+TAS", "DRIVER+TAS", "CREW_MEMBER", "CREW_MEMBER");
 	}
 }

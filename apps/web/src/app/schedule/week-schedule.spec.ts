@@ -192,12 +192,17 @@ describe('WeekSchedule', () => {
     startsAt: string;
     endsAt: string;
     role: string;
+    requiresTas?: boolean;
     otherShifts: { memberId: string; startsAt: string; endsAt: string }[];
   }
 
+  // Whose TAS has expired, for a slot that requires one
+  const withoutValidTas = new Set(['m-joao']);
+
   /**
    * The eligibility worker's answer, as escala-api gives it (SCRUM-171), for every member with the role: RN01 off the
-   * active roster, RN05 on another shift of the week at the same time, RN06 said they can't come.
+   * active roster, RN02 no valid TAS on a slot that requires one, RN05 on another shift of the week at the same time,
+   * RN06 said they can't come.
    */
   function workerAnswer(body: CheckBody) {
     const start = Date.parse(body.startsAt);
@@ -212,6 +217,9 @@ describe('WeekSchedule', () => {
           const rules: string[] = [];
           if (!member.active || member.rosterStatus !== 'ACTIVE_ROSTER') {
             rules.push('RN01');
+          }
+          if (body.requiresTas && withoutValidTas.has(member.id)) {
+            rules.push('RN02');
           }
           if (
             body.otherShifts.some(
@@ -659,6 +667,138 @@ describe('WeekSchedule', () => {
 
       click(fixture, '[aria-label="Remove Beatriz Lopes as Crew member"]');
       expect(card().classList).toContain('shift-card--short');
+    });
+
+    // Answers every save of the draft, and gives the last week saved
+    function lastSaved(): { shifts: { crew: unknown[]; assigned: unknown[] }[] } | null {
+      let last = null;
+      for (let round = 0; round < 20; round++) {
+        const saves = http()
+          .match((req) => req.method === 'PUT' && isDraftRequest(req))
+          .filter((each) => !each.cancelled);
+        if (saves.length === 0) {
+          return last;
+        }
+        for (const save of saves) {
+          last = save.request.body;
+          save.flush({ ...save.request.body, updatedAt: '2026-11-25T10:00:00Z' });
+        }
+      }
+      return last;
+    }
+
+    it('TC-SCRUM-168-01 a role can require a TAS for some of its people, assigned and checked apart', async () => {
+      const fixture = await nextWeek();
+      columns(fixture)[0].querySelector<HTMLButtonElement>('.add-slot')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      chooseInDialog(fixture, 'Driver');
+      const inDialog = (label: string) =>
+        dialog()!.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+      setValue(inDialog('Driver needed')!, '2');
+      fixture.detectChanges();
+      expect(inDialog('Driver with TAS')).toBeNull();
+
+      // Turned on, every driver needs a TAS, the usual ambulance crew; the supervisor makes it 1 of the 2
+      inDialog('Driver requires TAS')!.click();
+      fixture.detectChanges();
+      expect(inDialog('Driver requires TAS')!.checked).toBe(true);
+      expect(inDialog('Driver with TAS')!.value).toBe('2');
+      setValue(inDialog('Driver with TAS')!, '1');
+      fixture.detectChanges();
+      press(fixture, 'Create shift');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      // The worker is asked once for the driver with TAS (RN02 too) and once for the other
+      const checks = http().match(isCandidateCheck);
+      expect(checks.map((each) => (each.request.body as CheckBody).requiresTas ?? false)).toEqual([true, false]);
+      checks.forEach((each) => each.flush(workerAnswer(each.request.body as CheckBody)));
+      flushDirectory(fixture);
+
+      const text = panel(fixture)!.textContent!;
+      expect(text).toContain('With TAS');
+      expect(text).toContain('Without TAS');
+      expect(text).toContain('0 of 1 · Needs 1');
+      // João's TAS has expired: he can be the other driver, not the one with TAS
+      expect(element(fixture).querySelector('[aria-label="Assign João Pereira as Driver with TAS"]')).toBeNull();
+      click(fixture, '[aria-label="Assign Rui Almeida as Driver with TAS"]');
+      click(fixture, '[aria-label="Assign João Pereira as Driver"]');
+      expect(columns(fixture)[0].querySelector('.shift-card')!.classList).toContain('shift-card--full');
+
+      // Saved, and published later, as two groups of slots
+      const saved = lastSaved()!;
+      expect(saved.shifts[0].crew).toEqual(
+        expect.arrayContaining([
+          { role: 'DRIVER', count: 1, requiresTas: true },
+          { role: 'DRIVER', count: 1 },
+        ]),
+      );
+      expect(saved.shifts[0].assigned).toEqual([
+        { role: 'DRIVER', memberId: 'm-rui', requiresTas: true },
+        { role: 'DRIVER', memberId: 'm-joao' },
+      ]);
+    });
+
+    it('TC-SCRUM-168-07 more with TAS than needed, or none, is an error and the shift is not created or changed', async () => {
+      const fixture = await nextWeek();
+      columns(fixture)[0].querySelector<HTMLButtonElement>('.add-slot')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      chooseInDialog(fixture, 'Driver');
+      const inDialog = (label: string) =>
+        dialog()!.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+      setValue(inDialog('Driver needed')!, '2');
+      inDialog('Driver requires TAS')!.click();
+      fixture.detectChanges();
+
+      setValue(inDialog('Driver with TAS')!, '3');
+      fixture.detectChanges();
+      expect(dialog()!.textContent).toContain("With TAS can't be more than the 2 needed.");
+      expect(inDialog('Driver with TAS')!.getAttribute('aria-invalid')).toBe('true');
+      expect(inDialog('Driver with TAS')!.getAttribute('aria-describedby')).toBe('tas-error-DRIVER');
+      expect(buttonByText(dialog()!, 'Create shift')!.disabled).toBe(true);
+
+      setValue(inDialog('Driver with TAS')!, '0');
+      fixture.detectChanges();
+      expect(dialog()!.textContent).toContain('At least 1 needs a TAS.');
+      expect(buttonByText(dialog()!, 'Create shift')!.disabled).toBe(true);
+
+      // Fewer needed than with TAS is the same error
+      setValue(inDialog('Driver with TAS')!, '2');
+      setValue(inDialog('Driver needed')!, '1');
+      fixture.detectChanges();
+      expect(buttonByText(dialog()!, 'Create shift')!.disabled).toBe(true);
+      setValue(inDialog('Driver needed')!, '2');
+      fixture.detectChanges();
+      expect(inDialog('Driver with TAS')!.getAttribute('aria-invalid')).toBe('false');
+      expect(inDialog('Driver with TAS')!.hasAttribute('aria-describedby')).toBe(false);
+      press(fixture, 'Create shift');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      flushDirectory(fixture);
+
+      // In the panel, a number it can't take is not saved: the box goes back to the shift's own when left
+      const inPanel = (label: string) =>
+        panel(fixture)!.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+      setValue(inPanel('Driver with TAS'), '5');
+      fixture.detectChanges();
+      expect(panel(fixture)!.textContent).toContain("With TAS can't be more than the 2 needed.");
+      setValue(inPanel('Driver needed'), '1');
+      fixture.detectChanges();
+      inPanel('Driver needed').dispatchEvent(new Event('blur'));
+      inPanel('Driver with TAS').dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(inPanel('Driver needed').value).toBe('2');
+      expect(inPanel('Driver with TAS').value).toBe('2');
+      expect(panel(fixture)!.textContent).not.toContain("can't be more");
+
+      // Turned off, no driver needs a TAS
+      inPanel('Driver requires TAS').click();
+      fixture.detectChanges();
+      flushDirectory(fixture);
+      expect(panel(fixture)!.querySelector('[aria-label="Driver with TAS"]')).toBeNull();
+      expect(lastSaved()!.shifts[0].crew).toEqual(expect.arrayContaining([{ role: 'DRIVER', count: 2 }]));
     });
 
     it("adds a shift from the day's own button, also on a day all covered and over its shifts", async () => {

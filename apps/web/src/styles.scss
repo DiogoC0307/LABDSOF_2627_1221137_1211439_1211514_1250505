@@ -248,6 +248,34 @@ app-root:has(app-week-schedule) {
     outline: 2px solid #0b5cab;
     outline-offset: 2px;
   }
+
+  &[aria-invalid='true'] {
+    border: 2px solid #8a1f1f;
+  }
+}
+
+// "Requires TAS" switch (native switch where the browser has one, a checkbox elsewhere)
+.tas-switch {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  color: #33312d;
+  cursor: pointer;
+
+  input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    accent-color: #0b5cab;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid #0b5cab;
+      outline-offset: 3px;
+    }
+  }
 }
 
 // Schedule page's dialogs
@@ -336,35 +364,6 @@ app-root:has(app-week-schedule) {
   margin: 0 0 1rem;
   color: #444;
   font-size: 0.95rem;
-}
-
-.card {
-  background: #fff;
-  border: 1px solid #d5dde5;
-  border-radius: 0.5rem;
-  padding: 1rem;
-  margin-bottom: 1rem;
-}
-
-.date {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin: 0 0 0.75rem;
-}
-
-.slot {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin: 0 0 0.5rem;
-}
-
-.label {
-  color: #555;
-}
-
-.status {
-  font-weight: 600;
 }
 
 /* A live status message (SCRUM-75): <output> has the status role; shown as a paragraph. */

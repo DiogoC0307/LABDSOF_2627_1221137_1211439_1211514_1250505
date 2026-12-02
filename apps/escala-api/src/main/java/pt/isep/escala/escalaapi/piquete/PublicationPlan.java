@@ -23,7 +23,13 @@ record PublicationPlan(List<PlannedShift> shifts, List<UUID> deleted) {
 		}
 	}
 
-	// Assigned member to a role on a shift
-	record PlannedSlot(UUID slotId, SlotRole role, UUID memberId) {
+	/**
+	 * An assigned member to a specific role on a shift
+	 */
+	record PlannedSlot(UUID slotId, SlotRole role, UUID memberId, Boolean requiresTas) {
+
+		SlotGroup group() {
+			return SlotGroup.of(role, requiresTas);
+		}
 	}
 }

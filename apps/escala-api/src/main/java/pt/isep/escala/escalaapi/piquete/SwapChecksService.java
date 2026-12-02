@@ -24,6 +24,7 @@ class SwapChecksService implements SwapChecks {
 
 	private final SwapCheckRepository checks;
 	private final AssignmentRepository assignments;
+	private final SlotRepository slots;
 	private final OutboxEventRepository outbox;
 	private final AvaliacaoPedidaFactory pedidos;
 	private final UnavailabilityPeriods unavailabilities;
@@ -31,11 +32,13 @@ class SwapChecksService implements SwapChecks {
 	private final Clock clock;
 	private final SwapRequestService swaps;
 
-	SwapChecksService(SwapCheckRepository checks, AssignmentRepository assignments, OutboxEventRepository outbox,
-			AvaliacaoPedidaFactory pedidos, UnavailabilityPeriods unavailabilities, EvaluationMetrics metrics,
-			Clock clock, @Lazy SwapRequestService swaps) {
+	@SuppressWarnings("java:S107") // The checks, the shifts, the broker and the swaps
+	SwapChecksService(SwapCheckRepository checks, AssignmentRepository assignments, SlotRepository slots,
+			OutboxEventRepository outbox, AvaliacaoPedidaFactory pedidos, UnavailabilityPeriods unavailabilities,
+			EvaluationMetrics metrics, Clock clock, @Lazy SwapRequestService swaps) {
 		this.checks = checks;
 		this.assignments = assignments;
+		this.slots = slots;
 		this.outbox = outbox;
 		this.pedidos = pedidos;
 		this.unavailabilities = unavailabilities;
@@ -84,10 +87,13 @@ class SwapChecksService implements SwapChecks {
 				.filter(other -> !other.getId().equals(leaving.getId()))
 				.map(other -> new AvaliacaoPedidaFactory.Period(other.getStartsAt(), other.getEndsAt()))
 				.toList();
+		String requiredCertification = slots.findById(taking.getSlotId()) // Taking a slot that requires TAS asks it of the member too
+				.map(slot -> slot.group().requiredCertification())
+				.orElse(null);
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, PURPOSE_SWAP, check.getId(), taking.getSlotId(), taking.getStartsAt(),
-						taking.getEndsAt(), member, away, others),
+						taking.getEndsAt(), requiredCertification, member, away, others),
 				clock.instant()));
 		metrics.requested(PURPOSE_SWAP);
 	}

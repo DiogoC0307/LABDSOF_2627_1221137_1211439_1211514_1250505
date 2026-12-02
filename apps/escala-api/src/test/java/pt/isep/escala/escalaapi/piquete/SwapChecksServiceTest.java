@@ -40,6 +40,9 @@ class SwapChecksServiceTest {
 	AssignmentRepository assignments;
 
 	@Mock
+	SlotRepository slots;
+
+	@Mock
 	OutboxEventRepository outbox;
 
 	@Mock
@@ -58,7 +61,7 @@ class SwapChecksServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new SwapChecksService(checks, assignments, outbox, new AvaliacaoPedidaFactory(new ObjectMapper()),
+		service = new SwapChecksService(checks, assignments, slots, outbox, new AvaliacaoPedidaFactory(new ObjectMapper()),
 				unavailabilities, metrics, Clock.fixed(NOW, ZoneOffset.UTC), swaps);
 	}
 
@@ -90,6 +93,29 @@ class SwapChecksServiceTest {
 		verify(outbox, times(2)).save(saved.capture());
 		assertThat(saved.getAllValues()).allSatisfy(event -> assertThat(event.getPayload()).contains("\"purpose\":\"SWAP\""));
 		verify(checks, times(2)).save(any());
+	}
+
+	@Test
+	void takingASlotThatRequiresTasAsksTheWorkerForIt() {
+		Assignment mine = shift(UUID.randomUUID());
+		Assignment theirs = shift(UUID.randomUUID());
+		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		when(slots.findById(mine.getSlotId())).thenReturn(Optional.of(new Slot(mine.getSlotId(),
+				new SlotGroup(SlotRole.DRIVER, true), SlotStatus.FILLED, UUID.randomUUID(), NOW.plusSeconds(3600))));
+		when(checks.save(any())).thenAnswer(call -> call.getArgument(0));
+		when(outbox.save(any())).thenAnswer(call -> call.getArgument(0));
+		when(swaps.member(any())).thenReturn(member);
+		when(member.getId()).thenReturn(UUID.randomUUID());
+		when(member.getCertifications()).thenReturn(List.of());
+		when(member.getLicences()).thenReturn(List.of());
+
+		service.request(request, mine, theirs);
+
+		ArgumentCaptor<OutboxEvent> saved = ArgumentCaptor.forClass(OutboxEvent.class);
+		verify(outbox, times(2)).save(saved.capture());
+		// The colleague takes the requester's slot, which requires TAS; the requester takes one that requires none
+		assertThat(saved.getAllValues().get(0).getPayload()).contains("\"requiredCertification\":\"TAS\"");
+		assertThat(saved.getAllValues().get(1).getPayload()).contains("\"requiredCertification\":null");
 	}
 
 	@Test

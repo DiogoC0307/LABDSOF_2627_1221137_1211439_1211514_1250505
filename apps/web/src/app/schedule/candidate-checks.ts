@@ -14,7 +14,7 @@ import { lisbonInstant } from './shift-time';
 
 export type CandidateResult = 'PENDING' | 'ELIGIBLE' | 'INELIGIBLE' | 'NOT_CHECKED';
 
-// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN05, RN06)
+// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN05, RN06)
 export interface CandidateAnswer {
   memberId: string;
   result: CandidateResult;
@@ -37,6 +37,7 @@ export interface CandidateCheckRequest {
   startsAt: string;
   endsAt: string;
   role: SlotRole;
+  requiresTas?: boolean;
   otherShifts: { memberId: string; startsAt: string; endsAt: string }[];
 }
 
@@ -60,9 +61,16 @@ export function shiftInstants(shift: DraftShift): { startsAt: string; endsAt: st
 
 /**
  * The question for a role on the shift: its times, and every member on the week's other shifts with that shift's
- * times.
+ * times. 
+ * 
+ * For the role's slots that require TAS it is asked apart, with requiresTas.
  */
-export function candidateQuestion(shift: DraftShift, role: SlotRole, weekShifts: DraftShift[]): CandidateQuestion {
+export function candidateQuestion(
+  shift: DraftShift,
+  role: SlotRole,
+  weekShifts: DraftShift[],
+  requiresTas = false,
+): CandidateQuestion {
   const otherShifts = weekShifts
     .filter((other) => other.id !== shift.id)
     .flatMap((other) => {
@@ -70,7 +78,9 @@ export function candidateQuestion(shift: DraftShift, role: SlotRole, weekShifts:
       return SLOT_ROLES.flatMap((each) => other.assigned[each].map((memberId) => ({ memberId, ...times })));
     })
     .sort((a, b) => `${a.memberId}${a.startsAt}`.localeCompare(`${b.memberId}${b.startsAt}`));
-  const body: CandidateCheckRequest = { ...shiftInstants(shift), role, otherShifts };
+  const body: CandidateCheckRequest = requiresTas
+    ? { ...shiftInstants(shift), role, requiresTas, otherShifts }
+    : { ...shiftInstants(shift), role, otherShifts };
   return { key: JSON.stringify(body), body };
 }
 

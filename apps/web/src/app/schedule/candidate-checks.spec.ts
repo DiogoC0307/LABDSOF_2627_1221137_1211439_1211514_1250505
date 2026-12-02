@@ -35,6 +35,14 @@ describe('CandidateChecks', () => {
       );
     });
 
+    it('TC-SCRUM-168-01 asks apart for the slots that require TAS, so RN02 is checked too', () => {
+      const withTas = candidateQuestion(shift({}), 'DRIVER', [], true);
+      const without = candidateQuestion(shift({}), 'DRIVER', []);
+      expect(withTas.body.requiresTas).toBe(true);
+      expect('requiresTas' in without.body).toBe(false);
+      expect(withTas.key).not.toBe(without.key);
+    });
+
     it("sends who is on the week's other shifts, not on this one, and is the same whatever their order", () => {
       const self = shift({ assigned: { ...emptyAssigned(), CREW_CHIEF: ['m-self'] } });
       const monday = shift({
