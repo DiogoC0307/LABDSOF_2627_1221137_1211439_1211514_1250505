@@ -26,10 +26,10 @@ import pt.isep.escala.elegibilidadeworker.extracao.baseline.DayParts;
 @EnableConfigurationProperties(AiExtractionConfiguration.AiProperties.class)
 public class AiExtractionConfiguration {
 
-	/** {@code escala.ai.*}: the model alias, the time limit of one call (10 s, ADR 0016) and the CLI command. */
+	/** {@code escala.ai.*}: the model alias, the time limit of one call (7 s, ADR 0016) and the CLI command. */
 	@ConfigurationProperties("escala.ai")
 	public record AiProperties(boolean enabled, @DefaultValue("haiku") String model,
-			@DefaultValue("10s") Duration timeout, @DefaultValue("claude") List<String> cliCommand) {
+			@DefaultValue("7s") Duration timeout, @DefaultValue("claude") List<String> cliCommand) {
 	}
 
 	/**
