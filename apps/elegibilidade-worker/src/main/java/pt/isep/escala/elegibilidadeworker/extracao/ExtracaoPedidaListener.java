@@ -28,7 +28,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p><b>The free text is never stored and never logged by the worker.</b> It is read from the message, given to the
  * extractor and dropped; the outbox row, the processed-event row and the log lines carry IDs, the method, the number
  * of periods, the latency, and the model that answered with the cost it reports (SCRUM-90) only. The model call
- * (up to 10 s) runs outside the database transaction, so no connection is held while the model answers.
+ * (up to 7 s) runs outside the database transaction, so no connection is held while the model answers.
  */
 @Component
 class ExtracaoPedidaListener {

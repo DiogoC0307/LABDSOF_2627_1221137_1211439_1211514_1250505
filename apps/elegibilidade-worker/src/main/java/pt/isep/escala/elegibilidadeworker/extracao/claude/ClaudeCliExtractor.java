@@ -82,11 +82,11 @@ public final class ClaudeCliExtractor implements UnavailabilityExtractor {
 
 	/**
 	 * {@code command} is how the CLI is started (normally {@code ["claude"]}); {@code model} is the CLI's model alias;
-	 * {@code timeout} is 10 s in the product (ADR 0016) and longer when it is measured.
+	 * {@code timeout} is 7 s in the product (ADR 0016) and longer when it is measured.
 	 */
 	public record Settings(List<String> command, String model, Duration timeout, DayParts dayParts) {
 
-		public static final Duration PRODUCT_TIMEOUT = Duration.ofSeconds(10);
+		public static final Duration PRODUCT_TIMEOUT = Duration.ofSeconds(7);
 
 		public Settings {
 			command = List.copyOf(command);
