@@ -18,6 +18,8 @@ const MEMBER = `E2E Member ${RUN}`;
 /** Free and qualified for the shift: a crew member with no other shift and no unavailability. */
 const COLLEAGUE = `E2E Colleague ${RUN}`;
 const ROLE = 'Crew member';
+/** The member's own shift in the week: the PWA says which role they have on it (SCRUM-67). */
+const MY_SHIFT = new RegExp(`^Saturday .*, 1 of 1 firefighter, you are ${ROLE}$`);
 
 /** The worker evaluates in seconds; the PWA itself gives up following a publication after 60 s. */
 const WORKER_ANSWER = 60_000;
@@ -208,11 +210,11 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
     await showWeek(page, ahead);
     await expect(page.locator('output.week-status')).toHaveText('Published');
 
-    // the shift is in the column of the right Saturday
+    // the member opens Schedule on My Shifts (SCRUM-67): the shift is in the column of the right Saturday, marked as theirs
     const saturday = saturdayOf(ahead);
     const shift = page
       .getByRole('listitem', { name: saturday.short, exact: true })
-      .getByRole('button', { name: /^Saturday .*, 1 of 1 firefighter$/ });
+      .getByRole('button', { name: MY_SHIFT });
     await expect(shift).toBeVisible();
     await shift.click();
 
@@ -230,9 +232,11 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
     page,
   }) => {
     await signIn(page, MEMBER);
+    // the whole week: once the member can't come, the shift is no longer one of theirs, and leaves My Shifts
+    await page.getByRole('button', { name: 'Weekly Schedule', exact: true }).click();
     await showWeek(page, ahead);
     await expect(page.locator('output.week-status')).toHaveText('Published');
-    await page.getByRole('button', { name: /^Saturday .*, 1 of 1 firefighter$/ }).click();
+    await page.getByRole('button', { name: MY_SHIFT }).click();
 
     const crew = page.getByRole('region', { name: 'Shift details' }).getByRole('region', { name: ROLE });
     const answered = page.waitForResponse(
