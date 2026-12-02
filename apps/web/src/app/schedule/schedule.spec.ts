@@ -126,7 +126,7 @@ describe('Schedule', () => {
 
     it.each(['MEMBER', 'ADMIN'])('"%s" opens Schedule on My Shifts, and switches to the whole week', async (role) => {
       const fixture = open(role, [mine, theirs]);
-      expect(page(fixture).querySelector('[role="group"][aria-label="Schedule view"]')).not.toBeNull();
+      expect(page(fixture).querySelector('fieldset[aria-label="Schedule view"]')).not.toBeNull();
       expect(option(fixture, 'My Shifts').getAttribute('aria-pressed')).toBe('true');
       expect(option(fixture, 'Weekly Schedule').getAttribute('aria-pressed')).toBe('false');
       expect(cards(fixture)).toEqual(role === 'MEMBER' ? ['p-mine'] : []);

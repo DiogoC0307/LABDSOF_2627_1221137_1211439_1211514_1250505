@@ -1,7 +1,7 @@
 <app-week-schedule [mine]="view() === 'mine'" (showWeek)="show('week')">
   <!-- My Shifts or Weekly Schedule, on the right of the week selector -->
   @if (!auth.isSupervisor()) { <!-- For everyone but the supervisor -->
-    <div week-view class="view-switch" role="group" aria-label="Schedule view">
+    <fieldset week-view class="view-switch" aria-label="Schedule view">
       <span
         class="view-switch__thumb"
         [class.view-switch__thumb--end]="view() === 'week'"
@@ -18,7 +18,7 @@
           {{ option.label }}
         </button>
       }
-    </div>
+    </fieldset>
   }
 
   <!-- Today's fire risk, for the supervisor, on the right of the week bar above its buttons (SCRUM-76) -->
@@ -29,9 +29,9 @@
         (<a href="https://www.ipma.pt/" rel="noopener noreferrer">www.ipma.pt</a>)
       </p>
       @if (risk()?.assumedHigher) {
-        <p class="notice m-0" role="status">
+        <output class="notice m-0 block">
           This fire risk may be out of date ({{ riskAge() }}). Fire risk from IPMA last updated {{ riskAge() }}. Level may be higher than shown. The schedule is unchanged.
-        </p>
+        </output>
       }
     </div>
   }

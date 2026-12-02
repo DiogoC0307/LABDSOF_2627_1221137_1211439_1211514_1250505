@@ -5,6 +5,8 @@ $grey: #f5f4f1;
 
 .view-switch {
   position: relative;
+  min-inline-size: 0; // A fieldset, without its default margin and minimum width
+  margin: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   width: min(100%, 24rem);
