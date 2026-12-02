@@ -185,11 +185,18 @@
           <div class="flex flex-col gap-2">
             <h4 class="m-0 text-[14px] font-bold text-[#57554F]">On this shift</h4>
             @for (person of group.people; track person.id) {
+              <!-- The signed-in member's own shift stands out, with "You" label -->
               <div
-                class="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EEF5FC] px-3 py-2"
+                class="person flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EEF5FC] px-3 py-2"
+                [class.person--me]="person.me"
               >
                 <div class="flex flex-col">
-                  <span class="text-[17px] font-bold text-[#1C1B19]">{{ person.name }}</span>
+                  <span class="flex flex-wrap items-center gap-2 text-[17px] font-bold text-[#1C1B19]">
+                    {{ person.name }}
+                    @if (person.me) {
+                      <span class="you-tag">You</span>
+                    }
+                  </span>
                   @if (person.presenceStatus) {
                     <span class="text-[13px] text-[#57554F]">Presence: {{ person.presenceStatus }}</span>
                   }

@@ -1965,6 +1965,12 @@ components:
           format: uuid
           nullable: true
           description: Who holds the slot once its week is published (SCRUM-66); null when nobody does
+        memberName:
+          type: string
+          nullable: true
+          description: >-
+            The full name of the member who holds the slot, so every member sees who is on a shift with them
+            (SCRUM-67); null when nobody does
     PublicationRequest:
       type: object
       required: [week, shifts]

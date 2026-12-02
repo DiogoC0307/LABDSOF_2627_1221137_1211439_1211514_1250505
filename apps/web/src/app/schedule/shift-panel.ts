@@ -57,6 +57,7 @@ interface PresenceResponse {
 export interface AssignedPersonView {
   id: string;
   name: string;
+  me: boolean; // The person signed in: their row stands out (SCRUM-67)
   slotId?: string;
   presenceStatus?: PresenceStatus | null;
   canConfirm: boolean;
@@ -247,7 +248,8 @@ export class ShiftPanel {
         const canConfirm = Boolean(matchingSlot?.id) && (isSupervisor || id === currentMemberId);
         return {
           id,
-          name: this.directory.name(id),
+          name: this.nameOf(shift, id),
+          me: id === currentMemberId,
           slotId: matchingSlot?.id,
           presenceStatus,
           canConfirm,
@@ -314,6 +316,17 @@ export class ShiftPanel {
     }
     return [...ids].map((id) => this.directory.name(id)).sort((a, b) => a.localeCompare(b));
   });
+
+  /**
+   * Returns the name of a member, either from the directory or from the shift's slots
+   */
+  private nameOf(shift: DraftShift, id: string): string {
+    return (
+      this.directory.members().find((member) => member.id === id)?.name ??
+      shift.slots.find((slot) => slot.memberId === id)?.memberName ??
+      this.directory.name(id)
+    );
+  }
 
   constructor() {
     // Each question goes to the worker once

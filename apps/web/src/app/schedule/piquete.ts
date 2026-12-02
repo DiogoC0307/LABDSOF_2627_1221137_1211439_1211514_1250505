@@ -17,6 +17,7 @@ export interface Slot {
   status: string;
   requiresTas?: boolean; // Its member must hold a valid TAS on the day the shift starts
   memberId?: string | null; // Who holds the slot once its week is published (SCRUM-66)
+  memberName?: string | null; // Their name, so members see who is on the shift with them
   presenceStatus?: PresenceStatus | null;
 }
 

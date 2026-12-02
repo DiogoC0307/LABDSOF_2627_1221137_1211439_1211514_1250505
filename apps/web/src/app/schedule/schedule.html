@@ -1,4 +1,26 @@
-<app-week-schedule>
+<app-week-schedule [mine]="view() === 'mine'" (showWeek)="show('week')">
+  <!-- My Shifts or Weekly Schedule, on the right of the week selector -->
+  @if (!auth.isSupervisor()) { <!-- For everyone but the supervisor -->
+    <div week-view class="view-switch" role="group" aria-label="Schedule view">
+      <span
+        class="view-switch__thumb"
+        [class.view-switch__thumb--end]="view() === 'week'"
+        aria-hidden="true"
+      ></span>
+      @for (option of views; track option.view) {
+        <button
+          type="button"
+          class="view-switch__option"
+          [class.view-switch__option--on]="view() === option.view"
+          [attr.aria-pressed]="view() === option.view"
+          (click)="show(option.view)"
+        >
+          {{ option.label }}
+        </button>
+      }
+    </div>
+  }
+
   <!-- Today's fire risk, for the supervisor, on the right of the week bar above its buttons (SCRUM-76) -->
   @if (riskLine(); as line) {
     <div week-risk class="flex max-w-[36rem] flex-col items-center gap-1 text-center lg:items-end lg:text-right">

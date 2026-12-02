@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
 import { WeekSchedule } from './week-schedule';
 import { AuthService } from '../auth/auth.service';
 import { formatLisbonClock } from '../unavailability/lisbon-time';
@@ -13,6 +14,14 @@ interface TodayRisk {
   assumedHigher: boolean;
 }
 
+/** A member's two views of the week (SCRUM-67): their own shifts, or the whole schedule. */
+export type ScheduleView = 'mine' | 'week';
+
+const VIEWS: readonly { view: ScheduleView; label: string }[] = [
+  { view: 'mine', label: 'My Shifts' },
+  { view: 'week', label: 'Weekly Schedule' },
+];
+
 const RISK_LABELS: Record<number, string> = {
   1: 'low',
   2: 'moderate',
@@ -24,17 +33,28 @@ const RISK_LABELS: Record<number, string> = {
 /**
  * The week's schedule (SCRUM-65), with today's fire risk for the supervisor on the right of its week bar
  * (SCRUM-76). Risk does not change the schedule (ADR 0013).
+ *
+ * Everyone but the supervisor switches between My Shifts and Weekly Schedule (SCRUM-67); the view is kept in the
+ * address (?view=week), so a reload stays on it. The supervisor has the whole week only, to edit and publish.
  */
 @Component({
   selector: 'app-schedule',
   imports: [WeekSchedule],
   templateUrl: './schedule.html',
+  styleUrl: './schedule.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col flex-1 min-h-0' }, // Passes the height the page leaves under the menu on to the week.
 })
 export class Schedule implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  protected readonly views = VIEWS;
+  protected readonly view = signal<ScheduleView>(
+    this.route.snapshot.queryParamMap.get('view') === 'week' ? 'week' : 'mine',
+  );
 
   protected readonly risk = signal<TodayRisk | null>(null);
 
@@ -58,6 +78,20 @@ export class Schedule implements OnInit {
 
   ngOnInit(): void {
     this.loadRisk();
+  }
+
+  /** Shows the other view, and keeps it in the address without a new history entry. */
+  protected show(view: ScheduleView): void {
+    if (view === this.view()) {
+      return;
+    }
+    this.view.set(view);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { view: view === 'week' ? 'week' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   /** Supervisor only. A failure leaves the week on screen (ADR 0013: risk does not block the schedule). */

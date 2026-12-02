@@ -1,0 +1,70 @@
+// My Shifts / Weekly Schedule: two halves with a thumb that slides under the one shown (SCRUM-67). The colours and
+// shapes of the week selector beside it (week-selector.scss): a white bar, and the blue of the week chosen.
+$blue: #0b5cab;
+$grey: #f5f4f1;
+
+.view-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, 24rem);
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #d9d7d2;
+  border-radius: 999px;
+
+  // Desktop: beside the week selector, as wide as its two labels
+  @media (min-width: 64rem) {
+    width: auto;
+  }
+}
+
+.view-switch__thumb {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  width: calc(50% - 6px);
+  background: $blue;
+  border-radius: 999px;
+  transition: transform 200ms ease;
+}
+
+.view-switch__thumb--end {
+  transform: translateX(100%);
+}
+
+.view-switch__option {
+  position: relative; // Above the thumb
+  height: 60px; // As tall as the week selector's arrows and label
+  padding: 0 1rem;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: #57554f;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+
+  &:hover {
+    background: $grey;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $blue;
+    outline-offset: 2px;
+  }
+}
+
+.view-switch__option--on,
+.view-switch__option--on:hover {
+  color: #fff;
+  background: transparent; // The thumb under it is the blue
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-switch__thumb {
+    transition: none;
+  }
+}
