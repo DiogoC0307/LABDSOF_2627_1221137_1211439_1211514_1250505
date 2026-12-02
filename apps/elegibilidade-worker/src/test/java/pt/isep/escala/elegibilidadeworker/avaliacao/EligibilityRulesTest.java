@@ -3,6 +3,8 @@ package pt.isep.escala.elegibilidadeworker.avaliacao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import pt.isep.escala.elegibilidadeworker.messaging.MalformedEventException;
@@ -14,6 +16,18 @@ class EligibilityRulesTest {
 
 	private static final ObjectMapper JSON = new ObjectMapper();
 
+	// The defaults in application.properties: 40 h a week for professionals, 24 h for volunteers
+	private static final HourLimits LIMITS = limits(24);
+
+	private static final String SIXTEEN_HOURS = """
+			[{"start":"2026-11-30T06:00:00Z","end":"2026-11-30T14:00:00Z"},
+			 {"start":"2026-12-02T06:00:00Z","end":"2026-12-02T14:00:00Z"}]
+			""";
+	private static final String TWENTY_HOURS = """
+			[{"start":"2026-11-30T06:00:00Z","end":"2026-11-30T14:00:00Z"},
+			 {"start":"2026-12-02T08:00:00Z","end":"2026-12-02T20:00:00Z"}]
+			""";
+
 	private static final String SATURDAY_MORNING = """
 			{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2026-12-05T06:00:00Z","end":"2026-12-05T14:00:00Z"}
 			""";
@@ -21,50 +35,50 @@ class EligibilityRulesTest {
 	@Test
 	@DisplayName("A free member on the active roster is ELIGIBLE")
 	void aFreeActiveMemberIsEligible() {
-		assertThat(EligibilityRules.violated(slot(), candidate(true, "[]", "[]"))).isEmpty();
-		assertThat(EligibilityRules.result(EligibilityRules.violated(slot(), candidate(true, "[]", "[]"))))
+		assertThat(violated(slot(), candidate(true, "[]", "[]"))).isEmpty();
+		assertThat(EligibilityRules.result(violated(slot(), candidate(true, "[]", "[]"))))
 				.isEqualTo("ELIGIBLE");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-65-04 a member who is not on the active roster breaks RN01")
 	void notOnTheActiveRoster() {
-		assertThat(EligibilityRules.violated(slot(), candidate(false, "[]", "[]"))).containsExactly("RN01");
+		assertThat(violated(slot(), candidate(false, "[]", "[]"))).containsExactly("RN01");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-65-17 a member on another shift at the same time breaks RN05")
 	void anotherShiftAtTheSameTime() {
 		String other = "[{\"start\":\"2026-12-05T10:00:00Z\",\"end\":\"2026-12-05T18:00:00Z\"}]";
-		assertThat(EligibilityRules.violated(slot(), candidate(true, "[]", other))).containsExactly("RN05");
+		assertThat(violated(slot(), candidate(true, "[]", other))).containsExactly("RN05");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-65-18 a shift that ends exactly when this one starts is not an overlap")
 	void aShiftThatEndsWhenThisOneStarts() {
 		String other = "[{\"start\":\"2026-12-04T22:00:00Z\",\"end\":\"2026-12-05T06:00:00Z\"}]";
-		assertThat(EligibilityRules.violated(slot(), candidate(true, "[]", other))).isEmpty();
+		assertThat(violated(slot(), candidate(true, "[]", other))).isEmpty();
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-65-19 a night shift from 20:00 to 08:00 overlaps a shift from 06:00 the next morning")
 	void aNightShiftOverlapsTheNextMorning() {
 		String night = "[{\"start\":\"2026-12-04T20:00:00Z\",\"end\":\"2026-12-05T08:00:00Z\"}]";
-		assertThat(EligibilityRules.violated(slot(), candidate(true, "[]", night))).containsExactly("RN05");
+		assertThat(violated(slot(), candidate(true, "[]", night))).containsExactly("RN05");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-65-02 a member who can't come during the shift breaks RN06")
 	void unavailableDuringTheShift() {
 		String saturday = "[{\"start\":\"2026-12-05T00:00:00Z\",\"end\":\"2026-12-06T00:00:00Z\"}]";
-		assertThat(EligibilityRules.violated(slot(), candidate(true, saturday, "[]"))).containsExactly("RN06");
+		assertThat(violated(slot(), candidate(true, saturday, "[]"))).containsExactly("RN06");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-65-21 a period that ends exactly when the shift starts is not an overlap")
 	void unavailableUntilTheShiftStarts() {
 		String night = "[{\"start\":\"2026-12-04T22:00:00Z\",\"end\":\"2026-12-05T06:00:00Z\"}]";
-		assertThat(EligibilityRules.violated(slot(), candidate(true, night, "[]"))).isEmpty();
+		assertThat(violated(slot(), candidate(true, night, "[]"))).isEmpty();
 	}
 
 	@Test
@@ -72,26 +86,26 @@ class EligibilityRulesTest {
 	void everyBrokenRuleIsListed() {
 		String period = "[{\"start\":\"2026-12-05T12:00:00Z\",\"end\":\"2026-12-05T13:00:00Z\"}]";
 		JsonNode candidate = candidate(false, period, period);
-		assertThat(EligibilityRules.violated(slot(), candidate)).containsExactly("RN01", "RN05", "RN06");
-		assertThat(EligibilityRules.result(EligibilityRules.violated(slot(), candidate))).isEqualTo("INELIGIBLE");
+		assertThat(violated(slot(), candidate)).containsExactly("RN01", "RN05", "RN06");
+		assertThat(EligibilityRules.result(violated(slot(), candidate))).isEqualTo("INELIGIBLE");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-168-02 a member whose TAS expired the day before a slot that requires TAS breaks RN02")
 	void tasExpiredTheDayBefore() {
-		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), withTas("2026-12-04"))).containsExactly("RN02");
+		assertThat(violated(tasSlot(SATURDAY_MORNING), withTas("2026-12-04"))).containsExactly("RN02");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-168-03 a member whose TAS expires a month after the slot is ELIGIBLE")
 	void tasValidForAnotherMonth() {
-		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), withTas("2027-01-05"))).isEmpty();
+		assertThat(violated(tasSlot(SATURDAY_MORNING), withTas("2027-01-05"))).isEmpty();
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-168-04 a member whose TAS expires on the day the slot starts is ELIGIBLE")
 	void tasExpiresOnTheSlotDay() {
-		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), withTas("2026-12-05"))).isEmpty();
+		assertThat(violated(tasSlot(SATURDAY_MORNING), withTas("2026-12-05"))).isEmpty();
 	}
 
 	@Test
@@ -100,7 +114,7 @@ class EligibilityRulesTest {
 		String night = """
 				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2026-12-05T20:00:00Z","end":"2026-12-06T08:00:00Z"}
 				""";
-		assertThat(EligibilityRules.violated(tasSlot(night), withTas("2026-12-05"))).isEmpty();
+		assertThat(violated(tasSlot(night), withTas("2026-12-05"))).isEmpty();
 	}
 
 	@Test
@@ -110,35 +124,35 @@ class EligibilityRulesTest {
 		String afterMidnight = """
 				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2027-07-14T23:30:00Z","end":"2027-07-15T07:30:00Z"}
 				""";
-		assertThat(EligibilityRules.violated(tasSlot(afterMidnight), withTas("2027-07-14"))).containsExactly("RN02");
+		assertThat(violated(tasSlot(afterMidnight), withTas("2027-07-14"))).containsExactly("RN02");
 	}
 
 	@Test
 	@DisplayName("A member with no TAS breaks RN02 on a slot that requires TAS, and another certification does not count")
 	void noTasIsLikeAnExpiredOne() {
 		JsonNode slot = tasSlot(SATURDAY_MORNING);
-		assertThat(EligibilityRules.violated(slot, candidate(true, "[]", "[]"))).containsExactly("RN02");
-		assertThat(EligibilityRules.violated(slot, withCertifications("[{\"type\":\"TAT\",\"expiresOn\":\"2030-01-01\"}]")))
+		assertThat(violated(slot, candidate(true, "[]", "[]"))).containsExactly("RN02");
+		assertThat(violated(slot, withCertifications("[{\"type\":\"TAT\",\"expiresOn\":\"2030-01-01\"}]")))
 				.containsExactly("RN02");
 	}
 
 	@Test
 	@DisplayName("TC-SCRUM-168-08 on a slot that requires no TAS, a member with an expired TAS or none is ELIGIBLE")
 	void aSlotWithoutTasDoesNotCheckCertifications() {
-		assertThat(EligibilityRules.violated(slot(), withTas("2020-01-01"))).isEmpty();
-		assertThat(EligibilityRules.violated(slot(), candidate(true, "[]", "[]"))).isEmpty();
+		assertThat(violated(slot(), withTas("2020-01-01"))).isEmpty();
+		assertThat(violated(slot(), candidate(true, "[]", "[]"))).isEmpty();
 		JsonNode explicitNull = JSON.readTree("""
 				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2026-12-05T06:00:00Z","end":"2026-12-05T14:00:00Z",
 				 "requiredCertification":null,"requiredLicenceClass":null}
 				""");
-		assertThat(EligibilityRules.violated(explicitNull, withTas("2020-01-01"))).isEmpty();
+		assertThat(violated(explicitNull, withTas("2020-01-01"))).isEmpty();
 	}
 
 	@Test
 	@DisplayName("RN02 is listed in rule order with the others")
 	void rn02InRuleOrder() {
 		String period = "[{\"start\":\"2026-12-05T12:00:00Z\",\"end\":\"2026-12-05T13:00:00Z\"}]";
-		assertThat(EligibilityRules.violated(tasSlot(SATURDAY_MORNING), candidate(false, period, period)))
+		assertThat(violated(tasSlot(SATURDAY_MORNING), candidate(false, period, period)))
 				.containsExactly("RN01", "RN02", "RN05", "RN06");
 	}
 
@@ -147,7 +161,7 @@ class EligibilityRulesTest {
 	void anUnreadableExpiryIsMalformed() {
 		JsonNode slot = tasSlot(SATURDAY_MORNING);
 		JsonNode candidate = withTas("soon");
-		assertThatThrownBy(() -> EligibilityRules.violated(slot, candidate))
+		assertThatThrownBy(() -> violated(slot, candidate))
 				.isInstanceOf(MalformedEventException.class);
 	}
 
@@ -157,8 +171,128 @@ class EligibilityRulesTest {
 		String broken = "[{\"start\":\"Saturday\",\"end\":\"2026-12-05T13:00:00Z\"}]";
 		JsonNode slot = slot();
 		JsonNode candidate = candidate(true, broken, "[]");
-		assertThatThrownBy(() -> EligibilityRules.violated(slot, candidate))
+		assertThatThrownBy(() -> violated(slot, candidate))
 				.isInstanceOf(MalformedEventException.class);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-169-02 a volunteer whose week stays below the weekly limit with the slot is ELIGIBLE")
+	void belowTheWeeklyLimit() {
+		// 8 h on Monday and 8 h on this Saturday: 16 h of 24
+		String monday = """
+				[{"start":"2026-11-30T06:00:00Z","end":"2026-11-30T14:00:00Z"}]
+				""";
+		assertThat(violated(slot(), member("VOLUNTEER", monday))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-169-03 a volunteer whose week goes above the weekly limit with the slot breaks RN12")
+	void aboveTheWeeklyLimit() {
+		// 20 h on Monday and Wednesday and 8 h on this Saturday: 28 h of 24
+		JsonNode volunteer = member("VOLUNTEER", TWENTY_HOURS);
+		assertThat(violated(slot(), volunteer)).containsExactly("RN12");
+		assertThat(EligibilityRules.result(violated(slot(), volunteer))).isEqualTo("INELIGIBLE");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-169-04 a volunteer whose week is exactly at the weekly limit with the slot is ELIGIBLE")
+	void exactlyAtTheWeeklyLimit() {
+		// 16 h on Monday and Wednesday and 8 h on this Saturday: 24 h of 24
+		assertThat(violated(slot(), member("VOLUNTEER", SIXTEEN_HOURS))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("The weekly limit is the one for the member's service type: the same 28 h are within a professional's 40")
+	void theLimitFollowsTheServiceType() {
+		assertThat(violated(slot(), member("PROFESSIONAL", TWENTY_HOURS))).isEmpty();
+		assertThat(violated(slot(), member("VOLUNTEER", TWENTY_HOURS))).containsExactly("RN12");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-169-01 a changed weekly limit is used with no code change")
+	void aChangedLimitIsUsed() {
+		JsonNode volunteer = member("VOLUNTEER", SIXTEEN_HOURS);
+		assertThat(violated(slot(), volunteer)).isEmpty();
+		assertThat(EligibilityRules.violated(slot(), volunteer, limits(23))).containsExactly("RN12");
+	}
+
+	@Test
+	@DisplayName("Shifts of another week do not count, and one that crosses into the week counts only for its hours in it")
+	void onlyTheHoursInTheWeekCount() {
+		// Sunday 29 Nov 12:00 to Monday 30 Nov 08:00 is 20 h, of which 8 are in this week: with the slot, 16 h of 24
+		String crossing = """
+				[{"start":"2026-11-29T12:00:00Z","end":"2026-11-30T08:00:00Z"}]
+				""";
+		assertThat(violated(slot(), member("VOLUNTEER", crossing))).isEmpty();
+		String lastWeek = """
+				[{"start":"2026-11-28T00:00:00Z","end":"2026-11-29T20:00:00Z"}]
+				""";
+		assertThat(violated(slot(), member("VOLUNTEER", lastWeek))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("A slot from Sunday night to Monday morning is checked in both weeks it touches")
+	void aSlotThatCrossesIntoTheNextWeek() {
+		JsonNode sundayNight = JSON.readTree("""
+				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2026-12-06T20:00:00Z","end":"2026-12-07T08:00:00Z"}
+				""");
+		// Next week already has 24 h; the slot's 8 h on Monday take it to 32
+		String nextWeek = """
+				[{"start":"2026-12-08T06:00:00Z","end":"2026-12-08T18:00:00Z"},
+				 {"start":"2026-12-09T06:00:00Z","end":"2026-12-09T18:00:00Z"}]
+				""";
+		assertThat(violated(sundayNight, member("VOLUNTEER", nextWeek))).containsExactly("RN12");
+		assertThat(violated(sundayNight, member("VOLUNTEER", "[]"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("Hours come from the instants: the night the clocks go forward, 20:00 to 09:00 in Lisbon is 12 h")
+	void hoursComeFromTheInstants() {
+		// 27 Mar 2027 20:00 WET to 28 Mar 09:00 WEST is 12 h, not the 13 h the wall clock shows: 24 h of 24 with Monday's
+		JsonNode dstNight = JSON.readTree("""
+				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2027-03-27T20:00:00Z","end":"2027-03-28T08:00:00Z"}
+				""");
+		String monday = """
+				[{"start":"2027-03-22T06:00:00Z","end":"2027-03-22T18:00:00Z"}]
+				""";
+		assertThat(violated(dstNight, member("VOLUNTEER", monday))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("RN12 is listed last, in rule order with the others")
+	void rn12InRuleOrder() {
+		String busy = """
+				[{"start":"2026-12-05T12:00:00Z","end":"2026-12-05T13:00:00Z"},
+				 {"start":"2026-12-01T00:00:00Z","end":"2026-12-02T00:00:00Z"}]
+				""";
+		assertThat(violated(slot(), candidate(false, busy, busy))).containsExactly("RN01", "RN05", "RN06", "RN12");
+	}
+
+	@Test
+	@DisplayName("A service type that is neither PROFESSIONAL nor VOLUNTEER is a malformed event")
+	void anUnknownServiceTypeIsMalformed() {
+		JsonNode slot = slot();
+		JsonNode candidate = member("CONTRACTOR", "[]");
+		assertThatThrownBy(() -> violated(slot, candidate)).isInstanceOf(MalformedEventException.class);
+	}
+
+	private static List<String> violated(JsonNode slot, JsonNode candidate) {
+		return EligibilityRules.violated(slot, candidate, LIMITS);
+	}
+
+	// 40 h a week for professionals and the given hours for volunteers
+	private static HourLimits limits(int volunteerWeeklyHours) {
+		return new HourLimits(
+				new HourLimits.ByServiceType(Duration.ofHours(40), Duration.ofHours(volunteerWeeklyHours)),
+				new HourLimits.ByServiceType(Duration.ofHours(10), Duration.ofHours(8)));
+	}
+
+	// A free member on the active roster with the given service type and other shifts
+	private static JsonNode member(String serviceType, String otherAssignments) {
+		return JSON.readTree("""
+				{"memberId":"00000000-0000-4000-8000-000000000001","serviceType":"%s","inActiveRoster":true,"withinAgeLimit":true,
+				 "certifications":[],"licenceClasses":[],"unavailabilities":[],"otherAssignments":%s}
+				""".formatted(serviceType, otherAssignments));
 	}
 
 	private static JsonNode slot() {

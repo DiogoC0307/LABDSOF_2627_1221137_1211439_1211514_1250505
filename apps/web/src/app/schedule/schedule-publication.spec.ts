@@ -192,6 +192,27 @@ describe('Schedule publication', () => {
       );
     });
 
+    it('TC-SCRUM-169-03 says when a member would go over their weekly hours limit (RN12)', () => {
+      const [line] = conflictLines(
+        [
+          {
+            type: 'INELIGIBLE',
+            shiftKey: 'p-1',
+            shiftId: 'p-1',
+            dutyDate: '2026-12-02',
+            memberId: 'm-ana',
+            role: 'CREW_CHIEF',
+            rules: ['RN12'],
+          },
+        ],
+        shifts,
+        members,
+      );
+      expect(line.problem).toBe(
+        'Ana Costa (Crew chief) would go over their weekly hours limit with this shift.',
+      );
+    });
+
     it('falls back to the day when the shift is no longer in the draft', () => {
       const [line] = conflictLines(
         [{ type: 'EMPTY_SHIFT', shiftKey: 'gone', shiftId: 'gone', dutyDate: '2026-12-03' }],

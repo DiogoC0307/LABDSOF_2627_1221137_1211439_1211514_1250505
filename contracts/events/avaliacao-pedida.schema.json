@@ -88,6 +88,7 @@
         },
         "otherAssignments": {
           "type": "array",
+          "description": "The member's other shifts: at least those within a day of the slot (RN05) and those in every ISO week in Lisbon the slot touches (RN12, SCRUM-169).",
           "items": {
             "type": "object",
             "additionalProperties": false,

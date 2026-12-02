@@ -236,7 +236,7 @@ Assignment §8.3: "Teams must justify the types of tests selected and identify i
 
 | Area | Why it is untested | What could go wrong | Mitigation / when |
 |---|---|---|---|
-| Eligibility rules RN01, RN02, RN04–RN06, RN11 and RN12 | Not implemented: the worker answers `SEMPRE_ELEGIVEL` | Someone not qualified or not available is marked eligible | Cases planned above; tests come with SCRUM-65 (RN01, RN04–RN06), SCRUM-168 (RN02), SCRUM-169 (RN12), SCRUM-69, SCRUM-72 and SCRUM-74. Synthetic data only until then |
+| Eligibility rules RN01, RN02, RN04–RN06 and RN11 | Not implemented: the worker answers `SEMPRE_ELEGIVEL` | Someone not qualified or not available is marked eligible | Cases planned above; tests come with SCRUM-65 (RN01, RN04–RN06), SCRUM-168 (RN02), SCRUM-69, SCRUM-72 and SCRUM-74. Synthetic data only until then |
 | RN03, RN07, RN08, RN13, RN14 | Not implemented; their stories (SCRUM-159, SCRUM-160, SCRUM-161) are in the Backlog, not estimated or planned yet, and need three additive fields in `AvaliacaoPedida` | A member is scheduled without rest, a volunteer on a shift the corps does not allow, or a driver without a valid licence | Cases planned above, with IDs; planned at the next refinement |
 | Internal regulation behind RN07, RN13 and RN14 | The document was not obtained; the values were confirmed by one member of Corps 1 (B-02) | Another corps has other values | The rules are configurable (ADR 0014) |
 | RN09 annual service; RN10 risk-based composition | RN09 belongs to RF04, out of the MVP; RN10 is off (D-00) | None in the MVP: neither runs | Tests when the feature enters a release |

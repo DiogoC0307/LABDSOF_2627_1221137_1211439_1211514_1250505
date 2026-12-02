@@ -311,7 +311,8 @@ class WeekPublicationService {
 
 	/**
 	 * One AvaliacaoPedida through the outbox, in the same transaction. The candidate's other shifts are the others of
-	 * this week as sent, and their published shifts outside it; their unavailabilities are those near this shift.
+	 * this week as sent, and their published shifts outside it, near this shift or in its weeks (RN12); their
+	 * unavailabilities are those near this shift.
 	 */
 	private void queueEvaluation(Assignment assignment, PublicationPlan plan, Set<UUID> managed) {
 		Member member = members.findById(assignment.getMemberId()).orElseThrow();
@@ -323,7 +324,8 @@ class WeekPublicationService {
 				.filter(shift -> shift.slots().stream().anyMatch(slot -> assignment.getMemberId().equals(slot.memberId())))
 				.forEach(shift -> others.add(new AvaliacaoPedidaFactory.Period(shift.startsAt(), shift.endsAt())));
 		assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(assignment.getMemberId(),
-				Assignment.Status.CONFIRMED, to, from).stream()
+				Assignment.Status.CONFIRMED, OtherShiftsWindow.to(assignment.getEndsAt()),
+				OtherShiftsWindow.from(assignment.getStartsAt())).stream()
 				.filter(confirmed -> !managed.contains(confirmed.getPiqueteId()))
 				.forEach(confirmed -> others.add(
 						new AvaliacaoPedidaFactory.Period(confirmed.getStartsAt(), confirmed.getEndsAt())));

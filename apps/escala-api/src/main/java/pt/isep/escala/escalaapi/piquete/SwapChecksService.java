@@ -82,7 +82,8 @@ class SwapChecksService implements SwapChecks {
 				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
 				.toList();
 		List<AvaliacaoPedidaFactory.Period> others = assignments
-				.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(memberId, Assignment.Status.CONFIRMED, to, from)
+				.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(memberId, Assignment.Status.CONFIRMED,
+						OtherShiftsWindow.to(taking.getEndsAt()), OtherShiftsWindow.from(taking.getStartsAt()))
 				.stream()
 				.filter(other -> !other.getId().equals(leaving.getId()))
 				.map(other -> new AvaliacaoPedidaFactory.Period(other.getStartsAt(), other.getEndsAt()))

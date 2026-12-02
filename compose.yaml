@@ -142,6 +142,11 @@ services:
       # docker compose --profile evaluation up --build
       IPMA_BASE_URL: ${IPMA_BASE_URL:-https://api.ipma.pt}
       ESCALA_RISK_STALENESS: ${ESCALA_RISK_STALENESS:-3h}
+      # SCRUM-169/ADR 0014: hour limits for professionals and volunteers
+      MAX_WEEKLY_HOURS_PROFESSIONAL: ${MAX_WEEKLY_HOURS_PROFESSIONAL:-40}
+      MAX_WEEKLY_HOURS_VOLUNTEER: ${MAX_WEEKLY_HOURS_VOLUNTEER:-24}
+      MAX_EXTRA_HOURS_PROFESSIONAL: ${MAX_EXTRA_HOURS_PROFESSIONAL:-10}
+      MAX_EXTRA_HOURS_VOLUNTEER: ${MAX_EXTRA_HOURS_VOLUNTEER:-8}
     ports: ["${ELEGIBILIDADE_WORKER_PORT:-8081}:8081"]
     depends_on:
       pg-elegibilidade-worker: { condition: service_healthy }

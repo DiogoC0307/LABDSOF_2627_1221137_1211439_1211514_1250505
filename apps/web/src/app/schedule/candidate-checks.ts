@@ -14,7 +14,7 @@ import { lisbonInstant } from './shift-time';
 
 export type CandidateResult = 'PENDING' | 'ELIGIBLE' | 'INELIGIBLE' | 'NOT_CHECKED';
 
-// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN05, RN06)
+// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN05, RN06, RN12)
 export interface CandidateAnswer {
   memberId: string;
   result: CandidateResult;

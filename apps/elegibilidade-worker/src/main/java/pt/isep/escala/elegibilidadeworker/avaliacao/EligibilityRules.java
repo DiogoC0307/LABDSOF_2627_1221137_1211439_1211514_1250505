@@ -1,9 +1,12 @@
 package pt.isep.escala.elegibilidadeworker.avaliacao;
 
+import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import pt.isep.escala.elegibilidadeworker.messaging.MalformedEventException;
@@ -19,11 +22,13 @@ import tools.jackson.databind.JsonNode;
  * not overlap it
  * RN06: a member is never scheduled during a period they said they can't come. A period that ends exactly when
  * the shift starts does not overlap it.
+ * RN12: in every week the member's hours, the slot's included, stay at or below the weekly limit for professionals 
+ * or for volunteers
  */
 final class EligibilityRules {
 
 	// Stored with every evaluation and sent in AvaliacaoConcluida (a change to a rule requires a new rule version)
-	static final String ENGINE_VERSION = "REGRAS_V2";
+	static final String ENGINE_VERSION = "REGRAS_V3";
 
 	static final String ELIGIBLE = "ELIGIBLE";
 	static final String INELIGIBLE = "INELIGIBLE";
@@ -32,6 +37,7 @@ final class EligibilityRules {
 	static final String RN02 = "RN02";
 	static final String RN05 = "RN05";
 	static final String RN06 = "RN06";
+	static final String RN12 = "RN12";
 
 	private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
 
@@ -39,7 +45,7 @@ final class EligibilityRules {
 	}
 
 	// Returns a list of violated rules, empty if none
-	static List<String> violated(JsonNode slot, JsonNode candidate) {
+	static List<String> violated(JsonNode slot, JsonNode candidate, HourLimits limits) {
 		Instant start = instant(slot.path("start"), "slot.start");
 		Instant end = instant(slot.path("end"), "slot.end");
 		List<String> codes = new ArrayList<>();
@@ -54,12 +60,18 @@ final class EligibilityRules {
 		}
 
 		// Overlaps with other shifts
-		if (anyOverlaps(candidate.path("otherAssignments"), start, end, "candidate.otherAssignments")) {
+		List<Period> others = periods(candidate.path("otherAssignments"), "candidate.otherAssignments");
+		if (others.stream().anyMatch(other -> other.overlaps(start, end))) {
 			codes.add(RN05);
 		}
 
-		if (anyOverlaps(candidate.path("unavailabilities"), start, end, "candidate.unavailabilities")) {
+		if (periods(candidate.path("unavailabilities"), "candidate.unavailabilities").stream()
+				.anyMatch(away -> away.overlaps(start, end))) {
 			codes.add(RN06);
+		}
+
+		if (overWeeklyLimit(new Period(start, end), others, weeklyLimit(candidate, limits))) {
+			codes.add(RN12);
 		}
 
 		return codes;
@@ -94,17 +106,41 @@ final class EligibilityRules {
 		}
 	}
 
-	// Wheter any of the periods overlaps with the given start/end
-	private static boolean anyOverlaps(JsonNode periods, Instant start, Instant end, String field) {
-		for (JsonNode period : periods) {
-			Instant from = instant(period.path("start"), field + ".start");
-			Instant to = instant(period.path("end"), field + ".end");
-			
-			if (from.isBefore(end) && start.isBefore(to)) {
+	private static Duration weeklyLimit(JsonNode candidate, HourLimits limits) {
+		return limits.weeklyHours().of(candidate.path("serviceType").asString(""))
+				.orElseThrow(() -> new MalformedEventException("candidate.serviceType is not PROFESSIONAL or VOLUNTEER"));
+	}
+
+	// RN12: whether any week the slot touches goes over the limit with it
+	private static boolean overWeeklyLimit(Period slot, List<Period> others, Duration limit) {
+		LocalDate first = LocalDate.ofInstant(slot.start(), LISBON).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+		for (Period week = week(first); week.start().isBefore(slot.end()); week = week(week.end())) {
+			Duration hours = slot.within(week);
+			for (Period other : others) {
+				hours = hours.plus(other.within(week));
+			}
+			if (hours.compareTo(limit) > 0) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	// From Monday 00:00 to the next Monday 00:00
+	private static Period week(LocalDate monday) {
+		return new Period(monday.atStartOfDay(LISBON).toInstant(), monday.plusWeeks(1).atStartOfDay(LISBON).toInstant());
+	}
+
+	private static Period week(Instant monday) {
+		return week(LocalDate.ofInstant(monday, LISBON));
+	}
+
+	private static List<Period> periods(JsonNode periods, String field) {
+		List<Period> read = new ArrayList<>();
+		for (JsonNode period : periods) {
+			read.add(new Period(instant(period.path("start"), field + ".start"), instant(period.path("end"), field + ".end")));
+		}
+		return read;
 	}
 
 	private static Instant instant(JsonNode value, String field) {
@@ -112,6 +148,21 @@ final class EligibilityRules {
 			return Instant.parse(value.asString(""));
 		} catch (DateTimeParseException e) {
 			throw new MalformedEventException(field + " is not an instant");
+		}
+	}
+
+	private record Period(Instant start, Instant end) {
+
+		// Touching ends do not overlap: a shift that starts exactly when the other ends is not at the same time
+		boolean overlaps(Instant from, Instant to) {
+			return start.isBefore(to) && from.isBefore(end);
+		}
+
+		// How much of this period falls inside the other one
+		Duration within(Period other) {
+			Instant from = start.isAfter(other.start) ? start : other.start;
+			Instant to = end.isBefore(other.end) ? end : other.end;
+			return from.isBefore(to) ? Duration.between(from, to) : Duration.ZERO;
 		}
 	}
 }
