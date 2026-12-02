@@ -127,7 +127,8 @@ interface DayColumn {
 interface CachedWeek {
   week: string;
   piquetes: Piquete[];
-  savedAt?: string; // Last time it wasloaded}
+  savedAt?: string; // Last time it was loaded
+}
 
 /**
  * Schedule page: the week's grid, all 24 hours of the seven days, with the selected shift in a side panel.
