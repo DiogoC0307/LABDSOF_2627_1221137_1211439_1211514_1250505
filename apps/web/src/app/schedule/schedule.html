@@ -29,6 +29,7 @@
         (<a href="https://www.ipma.pt/" rel="noopener noreferrer">www.ipma.pt</a>)
       </p>
       @if (risk()?.assumedHigher) {
+        <!-- An output is announced like role="status" -->
         <output class="notice m-0 block">
           This fire risk may be out of date ({{ riskAge() }}). Fire risk from IPMA last updated {{ riskAge() }}. Level may be higher than shown. The schedule is unchanged.
         </output>
