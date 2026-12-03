@@ -141,9 +141,16 @@ abstract class CoverITSupport {
 				.andExpect(status().isCreated());
 	}
 
+	// The member holding the slot answers "I can't come" (only they, or a supervisor, may: SCRUM-172)
 	void cannotCome(Slot slot) throws Exception {
+		Map<String, Object> holder = jdbc.queryForMap("SELECT m.id, m.access_role FROM assignment a "
+				+ "JOIN member m ON m.id = a.member_id WHERE a.slot_id = ? AND a.status = 'CONFIRMED'", slot.getId());
+		cannotCome(slot, MockTokens.bearer((UUID) holder.get("id"), (String) holder.get("access_role")));
+	}
+
+	void cannotCome(Slot slot, String token) throws Exception {
 		mockMvc.perform(post("/api/v1/slots/" + slot.getId() + "/presence")
-						.header(HttpHeaders.AUTHORIZATION, MockTokens.member())
+						.header(HttpHeaders.AUTHORIZATION, token)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"decision\":\"CANNOT_COME\"}"))
 				.andExpect(status().isAccepted())

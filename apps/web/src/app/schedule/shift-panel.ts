@@ -13,7 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { finalize } from 'rxjs';
@@ -374,8 +374,10 @@ export class ShiftPanel {
           }));
           this.presenceUpdated.emit();
         },
-        error: () => {
-          this.presenceError.set('Could not update shift confirmation.');
+        error: (failure: HttpErrorResponse) => {
+          this.presenceError.set(
+            failure.status === 403 ? 'Only the member on this shift can confirm it.' : 'Could not update shift confirmation.',
+          );
         },
       });
   }

@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.IsoFields;
@@ -11,9 +12,12 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.isep.escala.escalaapi.auth.SignedInMember;
+import pt.isep.escala.escalaapi.member.AccessRole;
 import pt.isep.escala.escalaapi.notification.Notifications;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
@@ -54,7 +58,7 @@ class ShiftConfirmationService {
 	public List<PresencePrompt> dispatchDuePrompts() {
 		Instant now = clock.instant();
 		List<PresencePrompt> dispatched = new ArrayList<>();
-		for (Slot slot : slots.findAll()) {
+		for (Slot slot : startingWithin(now, advanceHours)) {
 			if (slot.shouldPromptConfirmation(now, advanceHours)) {
 				slot.markConfirmationPromptSent(now);
 				slots.save(slot);
@@ -77,7 +81,7 @@ class ShiftConfirmationService {
 	public List<UUID> expireUnanswered() {
 		Instant now = clock.instant();
 		List<UUID> opened = new ArrayList<>();
-		for (Slot slot : slots.findAll()) {
+		for (Slot slot : startingWithin(now, answerDeadlineHours)) {
 			if (!slot.answerDeadlinePassed(now, answerDeadlineHours)) {
 				continue;
 			}
@@ -92,6 +96,11 @@ class ShiftConfirmationService {
 			opened.add(slot.getId());
 		}
 		return opened;
+	}
+
+	// Only the slots whose shift starts within the next hours: no reminder applies to the others (SCRUM-172 AC3)
+	private List<Slot> startingWithin(Instant now, long hours) {
+		return slots.findByShiftStartsAtAfterAndShiftStartsAtLessThanEqual(now, now.plus(Duration.ofHours(hours)));
 	}
 
 	private static String weekOf(Piquete piquete) {
@@ -109,12 +118,18 @@ class ShiftConfirmationService {
 	}
 
 	@Transactional
-	PresenceResponse respond(UUID slotId, PresenceRequest request) {
+	PresenceResponse respond(UUID slotId, PresenceRequest request, SignedInMember caller) {
 		if (request == null || request.decision() == null) {
 			throw new InvalidRequestException(List.of(new InvalidField("decision", "required")));
 		}
 		Slot slot = slots.findById(slotId)
 				.orElseThrow(() -> new NoSuchElementException("Slot not found: " + slotId));
+		// SCRUM-172: only the member holding the slot, or a supervisor for them, answers; nothing changes otherwise
+		boolean holder = assignments.findBySlotIdAndStatus(slotId, Assignment.Status.CONFIRMED).stream()
+				.anyMatch(held -> held.getMemberId().equals(caller.memberId()));
+		if (!holder && caller.role() != AccessRole.SUPERVISOR) {
+			throw new AccessDeniedException("Not the holder of slot " + slotId);
+		}
 		boolean freed = slot.recordPresence(request.decision());
 		slots.save(slot);
 		if (freed) {

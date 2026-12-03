@@ -1371,6 +1371,22 @@ describe('WeekSchedule', () => {
       );
     });
 
+    it('TC-SCRUM-172-01 says only the member on the shift can confirm when the API refuses (403)', () => {
+      const fixture = render('MEMBER');
+      flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
+
+      click(fixture, '[data-shift-id="p-confirm"]');
+      click(fixture, 'button.confirm-cannot-come');
+
+      const req = http().expectOne({ method: 'POST', url: '/api/v1/slots/slot-1/presence' });
+      req.flush(null, { status: 403, statusText: 'Forbidden' });
+      fixture.detectChanges();
+
+      expect(panel(fixture)?.querySelector('[role="alert"]')?.textContent).toContain(
+        'Only the member on this shift can confirm it.',
+      );
+    });
+
     it('hides confirmation buttons for another member who does not own the slot', () => {
       const otherMemberShift = {
         ...confirmedSlotShift,

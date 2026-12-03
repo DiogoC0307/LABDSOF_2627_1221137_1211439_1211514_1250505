@@ -38,8 +38,9 @@ class CoverRequestIT extends CoverITSupport {
 		assertThat(supervisor.get(0).path("reason").asString()).isEqualTo("CANNOT_COME");
 		assertThat(Instant.parse(supervisor.get(0).path("startsAt").asString())).isEqualTo(SATURDAY_20);
 
-		// A second "I can't come" for the same slot makes no second request
-		cannotCome(cover.slot());
+		// A second "I can't come" for the same slot (the member's assignment is cancelled, so a supervisor) makes no
+		// second request
+		cannotCome(cover.slot(), MockTokens.supervisor());
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM cover_request WHERE slot_id = ?", Integer.class,
 				cover.slot().getId())).isOne();
 	}
@@ -159,6 +160,7 @@ class CoverRequestIT extends CoverITSupport {
 		// 2 h before the shift comes first: a request made now for a shift in 1 h 59 min
 		Instant soon = Instant.now().plus(Duration.ofMinutes(119));
 		Slot soonSlot = shift(SlotRole.CREW_MEMBER, soon, soon.plus(Duration.ofHours(12)));
+		holds(soonSlot, member("Soon Crew Member", "CREW_MEMBER"), soon, soon.plus(Duration.ofHours(12)));
 		cannotCome(soonSlot);
 		UUID soonId = (UUID) coverOf(soonSlot).get("id");
 

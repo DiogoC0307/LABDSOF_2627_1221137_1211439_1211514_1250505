@@ -1584,6 +1584,9 @@ paths:
     post:
       tags: [presence]
       summary: Confirm coming or cannot, 24 h before the shift (configurable advance, SCRUM-70)
+      description: >
+        Only the member holding the slot (its CONFIRMED assignment), or a supervisor for them, may answer; anyone else
+        gets 403 and nothing changes (SCRUM-172). CANNOT_COME cancels the member's assignment and opens a cover request.
       operationId: confirmPresence
       parameters:
         - name: id
@@ -1627,6 +1630,8 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
   /api/v1/cover-requests/{id}/accept:

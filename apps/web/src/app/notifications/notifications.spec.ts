@@ -584,6 +584,15 @@ describe('Notifications', () => {
         expect(button("I'm coming").disabled).toBe(false);
       });
 
+      it('TC-SCRUM-172-01 says the shift is no longer theirs when the API refuses (403)', () => {
+        answer([asked]);
+        openList();
+
+        press("I can't come", 'CANNOT_COME', 403);
+        expect(note()).toBe('This shift is no longer yours.');
+        expect(button("I can't come")).toBeUndefined();
+      });
+
       it("says 'today' when the question is sent on the shift's own day (an advance of 12 h)", () => {
         answer([]);
         expect(
