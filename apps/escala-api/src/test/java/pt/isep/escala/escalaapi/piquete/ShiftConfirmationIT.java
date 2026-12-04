@@ -145,6 +145,7 @@ class ShiftConfirmationIT {
 	@DisplayName("TC-SCRUM-70-03 member answers I'm coming then later presses I can't come: slot is freed")
 	void ac3CannotComeAfterComingFreesSlot() throws Exception {
 		Slot slot = saveShiftSlot(Instant.parse("2026-11-26T20:00:00Z"));
+		holds(slot, MockTokens.MEMBER_ID);
 		String url = "/api/v1/slots/" + slot.getId() + "/presence";
 
 		mockMvc.perform(post(url)
@@ -232,5 +233,86 @@ class ShiftConfirmationIT {
 		assertThat(serviceAt("2026-11-27T17:30:00Z", 24).expireUnanswered()).isEmpty();
 		assertThat(slots.findById(answered.getId()).orElseThrow().getStatus()).isEqualTo(SlotStatus.FILLED);
 		assertThat(slots.findById(late.getId()).orElseThrow().getStatus()).isEqualTo(SlotStatus.FILLED);
+	}
+
+	private org.springframework.test.web.servlet.ResultActions answer(Slot slot, String token, String decision)
+			throws Exception {
+		return mockMvc.perform(post("/api/v1/slots/" + slot.getId() + "/presence")
+				.header(HttpHeaders.AUTHORIZATION, token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"decision\":\"" + decision + "\"}"));
+	}
+
+	private String assignmentStatus(Slot slot, UUID memberId) {
+		return jdbc.queryForObject("SELECT status FROM assignment WHERE slot_id = ? AND member_id = ?", String.class,
+				slot.getId(), memberId);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-172-01 member B answers for member A's slot: 403 and nothing changes")
+	void anotherMemberCannotAnswerForTheSlot() throws Exception {
+		Slot slot = saveShiftSlot(Instant.parse("2026-11-26T20:00:00Z"));
+		holds(slot, MockTokens.MEMBER_ID);
+		UUID memberBId = UUID.fromString("00000000-0000-4000-8000-000000000172");
+		jdbc.update("INSERT INTO member (id, full_name, access_role) VALUES (?, 'Synthetic Member B', 'MEMBER') "
+				+ "ON CONFLICT (id) DO NOTHING", memberBId);
+		String memberB = MockTokens.bearer(memberBId, "MEMBER");
+
+		answer(slot, memberB, "CANNOT_COME").andExpect(status().isForbidden());
+		answer(slot, memberB, "COMING").andExpect(status().isForbidden());
+
+		Slot unchanged = slots.findById(slot.getId()).orElseThrow();
+		assertThat(unchanged.getStatus()).isEqualTo(SlotStatus.FILLED);
+		assertThat(unchanged.getPresenceStatus()).isEqualTo(PresenceStatus.UNCONFIRMED);
+		assertThat(assignmentStatus(slot, MockTokens.MEMBER_ID)).isEqualTo("CONFIRMED");
+		assertThat(count("SELECT count(*) FROM cover_request WHERE slot_id = ?", slot.getId())).isZero();
+		assertThat(count("SELECT count(*) FROM notification WHERE type = 'SLOT_OPENED'")).isZero();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-172-02 member A answers for their own slot: it works as before, and I can't come cancels their assignment")
+	void theHolderAnswersAsBefore() throws Exception {
+		Slot slot = saveShiftSlot(Instant.parse("2026-11-26T20:00:00Z"));
+		holds(slot, MockTokens.MEMBER_ID);
+
+		answer(slot, MockTokens.member(), "COMING").andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.presenceStatus").value("COMING"));
+		answer(slot, MockTokens.member(), "CANNOT_COME").andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.slotFreed").value(true));
+
+		assertThat(assignmentStatus(slot, MockTokens.MEMBER_ID)).isEqualTo("CANCELLED");
+		assertThat(count("SELECT count(*) FROM cover_request WHERE slot_id = ?", slot.getId())).isEqualTo(1);
+		// The slot is no longer theirs once they can't come
+		answer(slot, MockTokens.member(), "COMING").andExpect(status().isForbidden());
+	}
+
+	@Test
+	@DisplayName("a supervisor answers for the member holding the slot; an unknown slot is 404")
+	void supervisorAnswersForTheHolder() throws Exception {
+		Slot slot = saveShiftSlot(Instant.parse("2026-11-26T20:00:00Z"));
+		holds(slot, MockTokens.MEMBER_ID);
+
+		answer(slot, MockTokens.supervisor(), "COMING").andExpect(status().isAccepted());
+		mockMvc.perform(post("/api/v1/slots/" + UUID.randomUUID() + "/presence")
+						.header(HttpHeaders.AUTHORIZATION, MockTokens.member())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"decision\":\"COMING\"}"))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	@DisplayName("SCRUM-172 AC3 the reminder jobs read only the slots whose shift starts within the window")
+	void remindersReadOnlyTheWindow() {
+		Instant now = Instant.parse("2026-11-25T20:00:00Z");
+		Slot started = saveShiftSlot(now.minusSeconds(3600));
+		Slot atNow = saveShiftSlot(now);
+		Slot inside = saveShiftSlot(now.plusSeconds(3600));
+		Slot edge = saveShiftSlot(now.plusSeconds(24 * 3600));
+		Slot outside = saveShiftSlot(now.plusSeconds(25 * 3600));
+
+		assertThat(slots.findByShiftStartsAtAfterAndShiftStartsAtLessThanEqual(now, now.plusSeconds(24 * 3600)))
+				.extracting(Slot::getId)
+				.containsExactlyInAnyOrder(inside.getId(), edge.getId())
+				.doesNotContain(started.getId(), atNow.getId(), outside.getId());
 	}
 }

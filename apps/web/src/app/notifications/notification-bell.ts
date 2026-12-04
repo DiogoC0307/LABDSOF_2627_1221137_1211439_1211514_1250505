@@ -397,8 +397,14 @@ export class NotificationBell {
     }
     this.http.post(`/api/v1/slots/${item.slotId}/presence`, { decision }).subscribe({
       next: () => this.setCover(item.id, { accepting: false, answer: presenceAnswer(decision) }),
-      error: () =>
-        this.setCover(item.id, { accepting: false, answer: { note: 'Could not send your answer. Try again.', done: false } }),
+      error: (failure: HttpErrorResponse) =>
+        this.setCover(item.id, {
+          accepting: false,
+          answer:
+            failure.status === 403
+              ? { note: 'This shift is no longer yours.', done: true }
+              : { note: 'Could not send your answer. Try again.', done: false },
+        }),
     });
   }
 
