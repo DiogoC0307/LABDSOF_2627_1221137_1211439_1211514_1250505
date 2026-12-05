@@ -60,7 +60,8 @@ export interface AssignedPersonView {
   me: boolean; // The person signed in: their row stands out (SCRUM-67)
   slotId?: string;
   presenceStatus?: PresenceStatus | null;
-  canConfirm: boolean;
+  canSayComing: boolean;
+  canSayCannot: boolean;
   canAskSwap: boolean;
 }
 
@@ -245,14 +246,16 @@ export class ShiftPanel {
         const matchingSlot = shift.slots.find((slot) => slot.role === role && slot.memberId === id);
         const key = matchingSlot?.id ?? `${shift.id}-${role}-${index}`;
         const presenceStatus = overrides[key] ?? matchingSlot?.presenceStatus ?? null;
-        const canConfirm = Boolean(matchingSlot?.id) && (isSupervisor || id === currentMemberId);
+        const mayAnswer = Boolean(matchingSlot?.id) && (isSupervisor || id === currentMemberId);
+        const closed = presenceStatus === 'CANNOT_COME' || presenceStatus === 'NO_ANSWER';
         return {
           id,
           name: this.nameOf(shift, id),
           me: id === currentMemberId,
           slotId: matchingSlot?.id,
           presenceStatus,
-          canConfirm,
+          canSayComing: mayAnswer && presenceStatus !== 'COMING' && !closed,
+          canSayCannot: mayAnswer && !closed,
           canAskSwap:
             id === currentMemberId &&
             !this.editable() &&

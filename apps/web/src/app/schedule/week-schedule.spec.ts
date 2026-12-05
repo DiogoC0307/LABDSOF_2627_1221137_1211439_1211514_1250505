@@ -1311,6 +1311,7 @@ describe('WeekSchedule', () => {
       fixture.detectChanges();
 
       expect(panel(fixture)?.textContent).toContain('Presence: COMING');
+      expect(panel(fixture)?.querySelector('button.confirm-coming')).toBeNull();
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
 
       click(fixture, '[data-shift-id="p-confirm"]');
@@ -1328,6 +1329,22 @@ describe('WeekSchedule', () => {
 
       expect(panel(fixture)?.textContent).toContain('Presence: CANNOT_COME');
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
+    });
+
+    it('shows a coming answer loaded with the week, and does not ask "I\'m coming" again', () => {
+      const coming = {
+        ...confirmedSlotShift,
+        slots: [{ ...confirmedSlotShift.slots[0], presenceStatus: 'COMING' as const }],
+      };
+      const fixture = render('MEMBER');
+      flushWeek(fixture, '2026-W48', [coming]);
+
+      click(fixture, '[data-shift-id="p-confirm"]');
+
+      expect(panel(fixture)?.textContent).toContain('Presence: COMING');
+      expect(panel(fixture)?.querySelector('button.confirm-coming')).toBeNull();
+      expect(panel(fixture)?.querySelector('button.confirm-cannot-come')).not.toBeNull();
+      expect(panel(fixture)?.querySelector('button.ask-swap')).not.toBeNull();
     });
 
     it('ignores duplicate clicks while in-flight and allows supervisor confirmation', () => {

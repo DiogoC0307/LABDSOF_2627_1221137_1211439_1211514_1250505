@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.notification;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,6 +21,7 @@ record NotificationResponse(
 		String role,
 		String reason,
 		UUID slotId,
+		@JsonInclude(JsonInclude.Include.NON_NULL) String presenceStatus,
 		UUID swapRequestId,
 		String counterpartRole,
 		Instant createdAt,

@@ -38,8 +38,9 @@ record CrewNeed(SlotRole role, Integer count, @JsonInclude(JsonInclude.Include.N
 	}
 }
 
-// A slot with its assigned member
-record SlotResponse(UUID id, SlotRole role, boolean requiresTas, SlotStatus status, UUID memberId, String memberName) {
+// A slot with its assigned member, and whether that member is coming (SCRUM-70)
+record SlotResponse(UUID id, SlotRole role, boolean requiresTas, SlotStatus status, UUID memberId, String memberName,
+		PresenceStatus presenceStatus) {
 }
 
 record PiqueteResponse(

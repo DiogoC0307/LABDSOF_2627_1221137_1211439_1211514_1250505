@@ -22,6 +22,7 @@ import {
   notificationAge,
   notificationCopy,
   notificationLook,
+  answeredPresenceNote,
   presenceAnswer,
 } from './notification-text';
 import { PresenceDecision } from '../schedule/shift-panel';
@@ -272,6 +273,7 @@ export class NotificationBell {
       const confirming = each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null;
       const swap = each.type === 'SWAP_REQUESTED' && each.swapRequestId != null;
       const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
+      const answered = confirming ? answeredPresenceNote(each.presenceStatus) : null;
       return {
         id: each.id,
         read: each.read,
@@ -284,8 +286,8 @@ export class NotificationBell {
         canAcceptSwap: swap && !state?.answer?.done,
         accepting: state?.accepting ?? false,
         slotId: confirming ? each.slotId! : null,
-        canConfirm: confirming && !state?.answer?.done,
-        note: covered ? 'Already covered.' : (state?.answer?.note ?? null),
+        canConfirm: confirming && answered == null && !state?.answer?.done,
+        note: covered ? 'Already covered.' : (state?.answer?.note ?? answered),
       };
     };
     return { fresh: fresh.map(row), earlier: earlier.map(row) };

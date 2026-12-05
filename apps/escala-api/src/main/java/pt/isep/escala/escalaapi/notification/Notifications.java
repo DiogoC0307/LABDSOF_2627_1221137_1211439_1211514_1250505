@@ -2,8 +2,13 @@ package pt.isep.escala.escalaapi.notification;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -103,12 +108,50 @@ public class Notifications {
 				null, clock.instant()).aboutSwap(swapRequestId, role, counterpartRole);
 	}
 
-	// Gets member notifications
+	// Gets member notifications. A shift confirmation already answered carries that answer, so the bell does not ask again.
 	@Transactional(readOnly = true)
 	List<NotificationResponse> mine(UUID memberId) {
-		return repository.findTop50ByMemberIdOrderByCreatedAtDesc(memberId).stream()
-				.map(Notifications::toResponse)
+		List<Notification> found = repository.findTop50ByMemberIdOrderByCreatedAtDesc(memberId);
+		Map<UUID, String> answered = answeredPresence(found);
+		return found.stream()
+				.map(notification -> toResponse(notification, answeredPresenceOf(answered, notification)))
 				.toList();
+	}
+
+	// COMING, CANNOT_COME or NO_ANSWER for confirmation requests. UNCONFIRMED is left out: the question is still open.
+	private Map<UUID, String> answeredPresence(List<Notification> found) {
+		Set<UUID> slotIds = found.stream()
+				.filter(notification -> notification.getType() == NotificationType.SHIFT_CONFIRMATION_REQUESTED)
+				.map(Notification::getSlotId)
+				.filter(Objects::nonNull)
+				.collect(Collectors.toSet());
+		if (slotIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, String> presence = new HashMap<>();
+		for (Object[] row : repository.findPresenceBySlotIdIn(slotIds)) {
+			String name = presenceName(row[1]);
+			if (name != null && !"UNCONFIRMED".equals(name)) {
+				presence.put((UUID) row[0], name);
+			}
+		}
+		return presence;
+	}
+
+	// Map.of() rejects a null key. Week, cover and swap notifications have no slot.
+	private static String answeredPresenceOf(Map<UUID, String> answered, Notification notification) {
+		UUID slotId = notification.getSlotId();
+		if (slotId == null || notification.getType() != NotificationType.SHIFT_CONFIRMATION_REQUESTED) {
+			return null;
+		}
+		return answered.get(slotId);
+	}
+
+	private static String presenceName(Object status) {
+		if (status instanceof Enum<?> enumerated) {
+			return enumerated.name();
+		}
+		return status == null ? null : status.toString();
 	}
 
 	// Marks member notifications as read
@@ -132,13 +175,14 @@ public class Notifications {
 		repository.save(notification);
 	}
 
-	// Converts a notification to a response object	
-	private static NotificationResponse toResponse(Notification notification) {
+	// Converts a notification to a response object. presenceStatus is set only once a confirmation was answered.
+	private static NotificationResponse toResponse(Notification notification, String presenceStatus) {
+		String answered = notification.getType() == NotificationType.SHIFT_CONFIRMATION_REQUESTED ? presenceStatus : null;
 		return new NotificationResponse(notification.getId(), notification.getType(), notification.getWeek(),
 				notification.getPiqueteId(), notification.getStartsAt(), notification.getEndsAt(),
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
 				notification.getCoverRequestId(), notification.getRole(), notification.getReason(),
-				notification.getSlotId(), notification.getSwapRequestId(), notification.getCounterpartRole(), notification.getCreatedAt(),
-				notification.getReadAt() != null);
+				notification.getSlotId(), answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
+				notification.getCreatedAt(), notification.getReadAt() != null);
 	}
 }

@@ -3,7 +3,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { EMPTY, Subscription, catchError, switchMap, timer } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { SlotRole } from '../schedule/piquete';
+import { PresenceStatus, SlotRole } from '../schedule/piquete';
 
 export type NotificationType =
   | 'WEEKLY_SCHEDULE_PUBLISHED'
@@ -40,6 +40,7 @@ export interface AppNotification {
   shiftCount?: number | null;
   coverRequestId?: string | null;
   slotId?: string | null; // The slot a SHIFT_CONFIRMATION_REQUESTED asks the member to answer for (SCRUM-70)
+  presenceStatus?: PresenceStatus | null; // Set once that slot is no longer UNCONFIRMED, so a refresh does not ask again
   role?: SlotRole | null;
   reason?: SlotOpening | CoverEscalation | null;
   /** The swap this notification is about (SCRUM-68); null on every other type. */

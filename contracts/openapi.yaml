@@ -1965,6 +1965,12 @@ components:
           description: The member must hold a valid TAS on the day the shift starts (RN02, SCRUM-168)
         status:
           $ref: "#/components/schemas/SlotStatus"
+        presenceStatus:
+          type: string
+          enum: [UNCONFIRMED, COMING, CANNOT_COME, NO_ANSWER]
+          description: >
+            Whether the member holding the slot is coming (SCRUM-70). UNCONFIRMED until they answer POST
+            /api/v1/slots/{id}/presence. The week keeps this, so a refresh still shows the answer.
         memberId:
           type: string
           format: uuid
@@ -2169,6 +2175,13 @@ components:
           format: uuid
           nullable: true
           description: Set only on SHIFT_CONFIRMATION_REQUESTED, the slot the member confirms or can't come to
+        presenceStatus:
+          type: string
+          enum: [COMING, CANNOT_COME, NO_ANSWER]
+          nullable: true
+          description: >
+            Set on SHIFT_CONFIRMATION_REQUESTED once the slot is no longer UNCONFIRMED, so the bell does not ask
+            "Are you coming?" again after a refresh. Left out while the question is still open.
         reason:
           type: string
           enum: [CANNOT_COME, NO_ANSWER, NO_CANDIDATES, NO_ACCEPTANCE]

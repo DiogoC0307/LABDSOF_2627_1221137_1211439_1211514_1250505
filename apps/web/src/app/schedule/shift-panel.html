@@ -197,7 +197,7 @@
                       <span class="you-tag">You</span>
                     }
                   </span>
-                  @if (person.presenceStatus) {
+                  @if (person.presenceStatus && person.presenceStatus !== 'UNCONFIRMED') {
                     <span class="text-[13px] text-[#57554F]">Presence: {{ person.presenceStatus }}</span>
                   }
                 </div>
@@ -208,7 +208,7 @@
                       Ask to swap
                     </button>
                   }
-                  @if (person.canConfirm) {
+                  @if (person.canSayComing) {
                     <button
                       mat-stroked-button
                       type="button"
@@ -218,6 +218,8 @@
                     >
                       I'm coming
                     </button>
+                  }
+                  @if (person.canSayCannot) {
                     <button
                       mat-stroked-button
                       type="button"

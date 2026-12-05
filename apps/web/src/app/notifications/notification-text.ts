@@ -127,9 +127,21 @@ export function notificationCopy(notification: AppNotification): NotificationCop
 
 /** What the member sees under a shift confirmation after answering it (SCRUM-70). */
 export function presenceAnswer(decision: 'COMING' | 'CANNOT_COME'): CoverAnswer {
-  return decision === 'COMING'
-    ? { note: "Thanks, you're coming.", done: true }
-    : { note: "Thanks, you can't come. Others are being asked to cover.", done: true };
+  return { note: answeredPresenceNote(decision) ?? '', done: true };
+}
+
+/** The note under a confirmation that was already answered, including one read back after a refresh. */
+export function answeredPresenceNote(status: string | null | undefined): string | null {
+  if (status === 'COMING') {
+    return "Thanks, you're coming.";
+  }
+  if (status === 'CANNOT_COME') {
+    return "Thanks, you can't come. Others are being asked to cover.";
+  }
+  if (status === 'NO_ANSWER') {
+    return 'You did not confirm in time.';
+  }
+  return null;
 }
 
 /** What the member sees under a request to cover, after tapping Accept; done: the request can no longer be taken. */
