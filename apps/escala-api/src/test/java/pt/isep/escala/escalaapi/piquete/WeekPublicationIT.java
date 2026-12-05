@@ -9,10 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
@@ -41,6 +44,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import pt.isep.escala.escalaapi.auth.MockTokens;
+import pt.isep.escala.escalaapi.notification.Notifications;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -77,6 +81,18 @@ class WeekPublicationIT {
 
 	@Autowired
 	ObjectMapper objectMapper;
+
+	@Autowired
+	SlotRepository slots;
+
+	@Autowired
+	AssignmentRepository assignments;
+
+	@Autowired
+	Notifications notifications;
+
+	@Autowired
+	CoverRequestService covers;
 
 	// The week of a test: its Wednesday and Thursday, both in the future
 	private record Week(String iso, LocalDate wednesday, LocalDate thursday) {
@@ -634,5 +650,53 @@ class WeekPublicationIT {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors[0].field").value("shifts[0].crew"))
 				.andExpect(jsonPath("$.errors[0].code").value("duplicate"));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-178 a published slot keeps the shift's real start, so the presence question and the unanswered deadline run")
+	void aPublishedSlotKeepsTheShiftStart() throws Exception {
+		Week week = nextWeek();
+		UUID holder = member("Vera Presente");
+		publishedAfterChecks(week(week,
+				shift("w", null, week.wednesday(), "20:00", "23:00", crew(0, 0, 1), "CREW_MEMBER:" + holder)));
+		UUID wednesday = onlyShiftId(week, week.wednesday());
+		// The shift's Europe/Lisbon instant (ADR 0012)
+		assertThat(startsOf(wednesday)).containsExactly(instant(week.wednesday(), "20:00"));
+
+		// A later publication that moves the shift keeps that new start on the same slot
+		publishedAfterChecks(week(week,
+				shift("w", wednesday, week.wednesday(), "21:00", "23:00", crew(0, 0, 1), "CREW_MEMBER:" + holder)));
+		Instant start = instant(week.wednesday(), "21:00");
+		assertThat(startsOf(wednesday)).containsExactly(start);
+
+		assertThat(confirmationsAt(start.minus(Duration.ofHours(24)).minusSeconds(1)).dispatchDuePrompts()).isEmpty();
+		List<PresencePrompt> prompts = confirmationsAt(start.minus(Duration.ofHours(24))).dispatchDuePrompts();
+		assertThat(prompts).hasSize(1);
+		assertThat(prompts.get(0).shiftStartsAt()).isEqualTo(start);
+		assertThat(prompts.get(0).message())
+				.isEqualTo("Confirm your shift tomorrow at 21:00: I'm coming / I can't come");
+		assertThat(typesOf(holder)).contains("SHIFT_CONFIRMATION_REQUESTED");
+
+		UUID slotId = prompts.get(0).slotId();
+		assertThat(confirmationsAt(start.minus(Duration.ofHours(4)).minusSeconds(1)).expireUnanswered()).isEmpty();
+		assertThat(slots.findById(slotId).orElseThrow().getStatus()).isEqualTo(SlotStatus.FILLED);
+
+		assertThat(confirmationsAt(start.minus(Duration.ofHours(4))).expireUnanswered()).containsExactly(slotId);
+		Slot opened = slots.findById(slotId).orElseThrow();
+		assertThat(opened.getStatus()).isEqualTo(SlotStatus.OPEN);
+		assertThat(opened.getPresenceStatus()).isEqualTo(PresenceStatus.NO_ANSWER);
+		assertThat(typesOf(holder)).contains("SHIFT_CONFIRMATION_EXPIRED");
+	}
+
+	/** The start stored on each slot of the shift, as an instant. */
+	private List<Instant> startsOf(UUID piqueteId) {
+		return jdbc.query("SELECT shift_starts_at FROM slot WHERE piquete_id = ?",
+				(row, n) -> row.getObject("shift_starts_at", OffsetDateTime.class).toInstant(), piqueteId);
+	}
+
+	/** The presence question and the unanswered deadline, as the scheduler runs them, at a fixed instant. */
+	private ShiftConfirmationService confirmationsAt(Instant now) {
+		return new ShiftConfirmationService(slots, assignments, notifications, Clock.fixed(now, ZoneOffset.UTC), 24,
+				covers, 4);
 	}
 }

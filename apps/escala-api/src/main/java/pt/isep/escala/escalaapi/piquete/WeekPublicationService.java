@@ -220,8 +220,12 @@ class WeekPublicationService {
 			for (PlannedSlot planSlot : shift.slots()) {
 				Slot slot = current.get(planSlot.slotId());
 				if (slot == null) {
-					slot = new Slot(planSlot.slotId(), planSlot.group(), SlotStatus.OPEN, UUID.randomUUID(), Instant.now());
+					slot = new Slot(planSlot.slotId(), planSlot.group(), SlotStatus.OPEN, UUID.randomUUID(),
+							shift.startsAt());
 					piquete.addSlot(slot);
+				} else {
+					// A slot kept from an earlier publication follows the shift's real start (SCRUM-178)
+					slot.setShiftStartsAt(shift.startsAt());
 				}
 				slot.published(held.contains(slot.getId()));
 			}

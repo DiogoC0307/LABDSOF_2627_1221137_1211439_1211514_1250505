@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -246,6 +247,27 @@ class ShiftConfirmationIT {
 	private String assignmentStatus(Slot slot, UUID memberId) {
 		return jdbc.queryForObject("SELECT status FROM assignment WHERE slot_id = ? AND member_id = ?", String.class,
 				slot.getId(), memberId);
+	}
+
+	@Test
+	@DisplayName("a coming answer is still coming when the week and the bell are read again")
+	void comingIsStillThereWhenReadBack() throws Exception {
+		Slot slot = saveShiftSlot(Instant.parse("2026-11-26T20:00:00Z"));
+		holds(slot, MockTokens.MEMBER_ID);
+		serviceAt("2026-11-25T20:00:00Z", 24).dispatchDuePrompts();
+
+		answer(slot, MockTokens.member(), "COMING").andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.presenceStatus").value("COMING"))
+				.andExpect(jsonPath("$.slotFreed").value(false));
+
+		mockMvc.perform(get("/api/v1/piquetes/" + slot.getPiquete().getId())
+						.header(HttpHeaders.AUTHORIZATION, MockTokens.member()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.slots[0].presenceStatus").value("COMING"));
+		mockMvc.perform(get("/api/v1/notifications").header(HttpHeaders.AUTHORIZATION, MockTokens.member()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].type").value("SHIFT_CONFIRMATION_REQUESTED"))
+				.andExpect(jsonPath("$[0].presenceStatus").value("COMING"));
 	}
 
 	@Test

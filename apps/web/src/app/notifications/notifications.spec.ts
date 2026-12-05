@@ -558,6 +558,15 @@ describe('Notifications', () => {
         expect(button("I can't come")).toBeDefined();
       });
 
+      it('keeps a coming answer when the list is loaded again, and does not ask again', () => {
+        answer([{ ...asked, presenceStatus: 'COMING', read: true }]);
+        openList();
+
+        expect(button("I'm coming")).toBeUndefined();
+        expect(button("I can't come")).toBeUndefined();
+        expect(note()).toBe("Thanks, you're coming.");
+      });
+
       it('TC-SCRUM-70-03 lets a member who is coming still press I can\'t come', () => {
         answer([asked]);
         openList();
