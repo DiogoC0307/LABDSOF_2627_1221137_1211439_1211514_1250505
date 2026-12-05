@@ -114,7 +114,7 @@ public class Notifications {
 		List<Notification> found = repository.findTop50ByMemberIdOrderByCreatedAtDesc(memberId);
 		Map<UUID, String> answered = answeredPresence(found);
 		return found.stream()
-				.map(notification -> toResponse(notification, answered.get(notification.getSlotId())))
+				.map(notification -> toResponse(notification, answeredPresenceOf(answered, notification)))
 				.toList();
 	}
 
@@ -136,6 +136,15 @@ public class Notifications {
 			}
 		}
 		return presence;
+	}
+
+	// Map.of() rejects a null key. Week, cover and swap notifications have no slot.
+	private static String answeredPresenceOf(Map<UUID, String> answered, Notification notification) {
+		UUID slotId = notification.getSlotId();
+		if (slotId == null || notification.getType() != NotificationType.SHIFT_CONFIRMATION_REQUESTED) {
+			return null;
+		}
+		return answered.get(slotId);
 	}
 
 	private static String presenceName(Object status) {
