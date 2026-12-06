@@ -791,7 +791,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:0.4.0-rc.4
+        image: ghcr.io/diogoc0307/elegibilidade-worker:0.5.0-rc.5
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -807,10 +807,10 @@ spec:
           initialDelaySeconds: 30
         resources:
           limits:
-            memory: 512Mi
+            memory: 1Gi
           requests:
-            cpu: 50m
-            memory: 192Mi
+            cpu: 100m
+            memory: 256Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -852,7 +852,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:0.4.0-rc.4
+        image: ghcr.io/diogoc0307/escala-api:0.5.0-rc.5
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -868,10 +868,10 @@ spec:
           initialDelaySeconds: 30
         resources:
           limits:
-            memory: 448Mi
+            memory: 640Mi
           requests:
-            cpu: 50m
-            memory: 192Mi
+            cpu: 100m
+            memory: 256Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -944,10 +944,10 @@ spec:
           timeoutSeconds: 15
         resources:
           limits:
-            memory: 256Mi
+            memory: 512Mi
           requests:
-            cpu: 25m
-            memory: 128Mi
+            cpu: 50m
+            memory: 256Mi
         volumeMounts:
         - mountPath: /setup/setup.sh
           name: config
@@ -978,16 +978,16 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:0.4.0-rc.4
+      - image: ghcr.io/diogoc0307/escala-web:0.5.0-rc.5
         name: web
         ports:
         - containerPort: 80
         resources:
           limits:
-            memory: 64Mi
+            memory: 96Mi
           requests:
-            cpu: 10m
-            memory: 24Mi
+            cpu: 20m
+            memory: 32Mi
         volumeMounts:
         - mountPath: /etc/nginx/conf.d
           name: nginx-conf
@@ -1032,10 +1032,10 @@ spec:
           periodSeconds: 10
         resources:
           limits:
-            memory: 192Mi
+            memory: 256Mi
           requests:
             cpu: 10m
-            memory: 96Mi
+            memory: 128Mi
         volumeMounts:
         - mountPath: /var/lib/postgresql/data
           name: data
@@ -1093,10 +1093,10 @@ spec:
           periodSeconds: 10
         resources:
           limits:
-            memory: 192Mi
+            memory: 256Mi
           requests:
             cpu: 10m
-            memory: 96Mi
+            memory: 128Mi
         volumeMounts:
         - mountPath: /var/lib/postgresql/data
           name: data
@@ -1172,10 +1172,10 @@ spec:
             name: pg-dump
             resources:
               limits:
-                memory: 128Mi
+                memory: 256Mi
               requests:
-                cpu: 10m
-                memory: 32Mi
+                cpu: 25m
+                memory: 64Mi
             volumeMounts:
             - mountPath: /backups
               name: backups
@@ -1242,10 +1242,10 @@ spec:
             name: pg-dump
             resources:
               limits:
-                memory: 128Mi
+                memory: 256Mi
               requests:
-                cpu: 10m
-                memory: 32Mi
+                cpu: 25m
+                memory: 64Mi
             volumeMounts:
             - mountPath: /backups
               name: backups
