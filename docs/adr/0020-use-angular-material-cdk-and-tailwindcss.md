@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-11-24 |
-| Status | Proposed |
+| Status | Accepted |
 | Deciders | Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa |
 
 ## Context
@@ -58,4 +58,4 @@ We will build the client's UI with **Angular Material** and the **Angular CDK** 
 - Requirements: RNF06, RNF10, RNF11
 - Supersedes: —
 - Other ADRs or pages: 0017 (Angular PWA); **07 · Technical Design** (technology selection); **08 · Architecture Decision Records** (index)
-- Date evidence: proposed on 2026-11-24 in the pull request for SCRUM-164, the day SCRUM-163 was reported in the dev acceptance and before any page uses these libraries.
+- Date evidence: proposed on 2026-11-24 in the pull request for SCRUM-164, the day SCRUM-163 was reported in the dev acceptance and before any page uses these libraries. Accepted when that pull request (#92) was approved and merged on 2026-11-24; the status was updated on 2026-12-06 (SCRUM-101).

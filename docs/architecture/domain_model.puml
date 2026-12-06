@@ -21,6 +21,7 @@ legend bottom left
   |<#E3F2FD> | escala-api / escala-db |
   |<#FFF3E0> | elegibilidade-worker / elegibilidade-db |
   Dashed line: reference by ID through an event, no foreign key.
+  <<Sprint 3>>: planned, not built yet.
 endlegend
 
 ' =====================================================================
@@ -104,7 +105,7 @@ package "Personnel & Qualifications" #E3F2FD {
         must match the vehicle class
     }
 
-    class ServiceHoursEntry {
+    class ServiceHoursEntry <<Sprint 3>> {
         + id: UUID
         + date: Date
         + hours: Decimal
@@ -114,7 +115,7 @@ package "Personnel & Qualifications" #E3F2FD {
         assignments, never self-declared
     }
 
-    enum HoursCategory {
+    enum HoursCategory <<Sprint 3>> {
         EMERGENCY_STANDBY
         TRAINING
         OTHER
@@ -122,21 +123,21 @@ package "Personnel & Qualifications" #E3F2FD {
 }
 
 package "Roster & Slots" #E3F2FD {
-    class Vehicle {
+    class Vehicle <<Sprint 3>> {
         + id: UUID
         + code: String
         + type: VehicleType
         + requiredLicenceClass: String
     }
 
-    class VehicleType {
+    class VehicleType <<Sprint 3>> {
         + code: String
         + name: String
         --
         e.g. ambulance, fire engine
     }
 
-    class CompositionRule {
+    class CompositionRule <<Sprint 3>> {
         + id: UUID
         + riskLevel: RiskLevel
         + role: SlotRole
@@ -148,12 +149,42 @@ package "Roster & Slots" #E3F2FD {
         for slot counts in MVP
     }
 
+    class ScheduleDraft {
+        + id: UUID
+        + week: String
+        + plan: JSON
+        + updatedAt: Instant
+        --
+        the week a supervisor is building,
+        one per week and supervisor
+    }
+
+    class WeekPublication {
+        + id: UUID
+        + week: String
+        + status: PublicationStatus
+        + plan: JSON
+        + createdAt: Instant
+        + completedAt: Instant
+        --
+        CHECKING while the rules evaluate
+        its assignments; BLOCKED changes nothing
+    }
+
+    enum PublicationStatus {
+        CHECKING
+        PUBLISHED
+        BLOCKED
+        SUPERSEDED
+    }
+
     class Piquete {
         + id: UUID
         + dutyDate: Date
         + period: ShiftPeriod
-        + start: Instant
-        + end: Instant
+        + startsAt: Instant
+        + endsAt: Instant
+        + minimumCrew: Integer
         --
         instants in UTC
     }
@@ -167,8 +198,13 @@ package "Roster & Slots" #E3F2FD {
         + id: UUID
         + role: SlotRole
         + status: SlotStatus
+        + shiftStartsAt: Instant
+        + requiresTas: Boolean
+        + presenceStatus: PresenceStatus
+        + confirmationPromptSentAt: Instant
         --
         open when no confirmed assignment
+        CANNOT_COME or NO_ANSWER opens a cover request
     }
 
     enum SlotRole {
@@ -179,48 +215,101 @@ package "Roster & Slots" #E3F2FD {
 
     enum SlotStatus {
         OPEN
+        PENDING
+        ELIGIBLE
         PROPOSED
         FILLED
+        EVALUATION_FAILED
+    }
+
+    enum PresenceStatus {
+        UNCONFIRMED
+        COMING
+        CANNOT_COME
+        NO_ANSWER
+        --
+        asked ahead of the shift (24 h by default)
+    }
+
+    class CandidateCheck {
+        + id: UUID
+        + requestId: UUID
+        + role: SlotRole
+        + startsAt: Instant
+        + endsAt: Instant
+        + evaluationState: EvaluationState
+        + result: EligibilityResult
+        + violatedRuleCodes: List<String>
+        + engineVersion: String
+        + createdAt: Instant
+        + evaluatedAt: Instant
+        --
+        a member checked for a shift the supervisor
+        is building, before anyone is assigned
+        requestId groups the checks of one request
     }
 
     class Assignment {
         + id: UUID
+        + role: SlotRole
+        + startsAt: Instant
+        + endsAt: Instant
         + status: AssignmentStatus
         + evaluationState: EvaluationState
-        + evaluationId: UUID
         + result: EligibilityResult
         + violatedRuleCodes: List<String>
         + engineVersion: String
-        + exceptionalReason: String
+        + evaluationEventId: UUID
+        + exceptionalReason: String <<Sprint 3>>
         + proposedAt: Instant
+        + evaluatedAt: Instant
         + confirmedAt: Instant
+        + changedAt: Instant
         --
+        from a publication or a cover request, never both
         no overlap for the same member
-        never inside a confirmed unavailability
-        confirm only when EVALUATED + ELIGIBLE
+        never inside a declared unavailability
+        confirm only when ELIGIBLE and newer
+        than the last change
     }
 
     enum AssignmentStatus {
         PROPOSED
         CONFIRMED
-        EXCEPTIONAL
         CANCELLED
+        --
+        EXCEPTIONAL: Sprint 3 (D-02)
     }
 
     enum EvaluationState {
         PENDING
         EVALUATED
         FAILED
-        OUTDATED
+        --
+        outdated is not stored: an evaluation
+        older than the last change does not count
+    }
+
+    class AssignmentConfirmation {
+        + id: UUID
+        + evaluationId: UUID
+        + engineVersion: String
+        + confirmedAt: Instant
+        --
+        the supervisor's confirmation and the
+        evaluation it relied on (RF24)
     }
 
     class DailyRisk {
-        + date: Date
+        + dico: String
         + rcm: RiskLevel
+        + forecastDate: Date
         + fetchedAt: Instant
+        + source: RiskSource
         + assumedHigher: Boolean
+        + updatedAt: Instant
         --
-        display read model only
+        display read model only, one row per municipality
         never adds or removes slots
     }
 }
@@ -228,31 +317,13 @@ package "Roster & Slots" #E3F2FD {
 package "Unavailability & Coverage" #E3F2FD {
     class Unavailability {
         + id: UUID
-        + type: UnavailabilityType
-        + start: Instant
-        + end: Instant
-        + dailyWindowFrom: LocalTime
-        + dailyWindowTo: LocalTime
+        + startsAt: Instant
+        + endsAt: Instant
         + source: DeclarationSource
-        + readAutomatically: Boolean
-        + confirmed: Boolean
+        + createdAt: Instant
         --
         no reason stored (may be health data)
-    }
-
-    class FreeTextMessage {
-        + id: UUID
-        + text: String
-        + referenceDate: Date
-        + receivedAt: Instant
-        --
-        transient; deleted after
-        confirmation or discard
-    }
-
-    enum UnavailabilityType {
-        UNAVAILABLE
-        PARTIAL
+        end exclusive; deleted 30 days after it ends
     }
 
     enum DeclarationSource {
@@ -260,54 +331,130 @@ package "Unavailability & Coverage" #E3F2FD {
         FREE_TEXT
     }
 
+    class UnavailabilityMessage {
+        + id: UUID
+        + freeText: String
+        + referenceDate: Date
+        + status: MessageStatus
+        + requestEventId: UUID
+        + proposal: JSON
+        + method: ExtractionMethod
+        + model: String
+        + latencyMs: Integer
+        + createdAt: Instant
+        + answeredAt: Instant
+        + closedAt: Instant
+        --
+        text deleted on confirmation, on discard
+        or 24 h after the message
+        confirming creates Unavailability rows
+        (source FREE_TEXT); no link is kept
+    }
+
+    enum MessageStatus {
+        PENDING
+        PROPOSED
+        CONFIRMED
+        DISCARDED
+        EXPIRED
+    }
+
     class SwapRequest {
         + id: UUID
         + status: SwapStatus
-        + evaluationState: EvaluationState
-        + supervisorApprovalRequired: Boolean
+        + week: String
+        + createdAt: Instant
+        + declinedAt: Instant
+        + acceptedAt: Instant
         --
-        D-01 / RN11 still open
-        applied only after ELIGIBLE
+        D-01: supervisors are informed, no approval
+        applied only when both swap checks are ELIGIBLE
     }
 
     enum SwapStatus {
-        REQUESTED
+        PENDING
+        DECLINED
         ACCEPTED
-        CHECK_PENDING
-        APPLIED
-        REJECTED
-        CANCELLED
     }
 
-    class PresenceConfirmation {
+    class SwapCheck {
         + id: UUID
-        + outcome: PresenceOutcome
-        + confirmedAt: Instant
+        + evaluationState: EvaluationState
+        + result: EligibilityResult
+        + violatedRuleCodes: List<String>
+        + engineVersion: String
+        + evaluationEventId: UUID
+        + evaluatedAt: Instant
         --
-        24 h before the shift
-        CANNOT opens a cover request
-    }
-
-    enum PresenceOutcome {
-        COMING
-        CANNOT
+        one per member: may they take
+        the other's shift?
     }
 
     class CoverRequest {
         + id: UUID
+        + role: SlotRole
+        + startsAt: Instant
+        + endsAt: Instant
+        + reason: CoverReason
         + status: CoverRequestStatus
-        + gapDetectedAt: Instant
+        + escalation: CoverEscalation
+        + openedAt: Instant
+        + escalatedAt: Instant
         + filledAt: Instant
+        + version: Long
+        --
+        at most one OPEN per slot
+        first acceptance wins (ADR 0021)
+        CLOSED once the shift has started
     }
 
     enum CoverRequestStatus {
         OPEN
         FILLED
-        CANCELLED
-        EXPIRED
+        CLOSED
     }
 
-    class Application {
+    enum CoverReason {
+        CANNOT_COME
+        NO_ANSWER
+    }
+
+    enum CoverEscalation {
+        NO_CANDIDATES
+        NO_ACCEPTANCE
+    }
+
+    class CoverOffer {
+        + id: UUID
+        + status: CoverOfferStatus
+        + evaluationState: EvaluationState
+        + result: EligibilityResult
+        + violatedRuleCodes: List<String>
+        + engineVersion: String
+        + withdrawnReason: WithdrawnReason
+        + createdAt: Instant
+        + evaluatedAt: Instant
+        + offeredAt: Instant
+        + acceptedAt: Instant
+        + withdrawnAt: Instant
+        --
+        one per member and request; asked only if ELIGIBLE
+        withdrawn when the member's facts change
+    }
+
+    enum CoverOfferStatus {
+        CHECKING
+        OFFERED
+        NOT_OFFERED
+        ACCEPTED
+    }
+
+    enum WithdrawnReason {
+        UNAVAILABLE
+        ON_DUTY
+    }
+
+    class Application <<Sprint 3>> {
         + id: UUID
         + appliedAt: Instant
         + status: ApplicationStatus
@@ -315,7 +462,7 @@ package "Unavailability & Coverage" #E3F2FD {
         never confirmed by the applicant
     }
 
-    enum ApplicationStatus {
+    enum ApplicationStatus <<Sprint 3>> {
         SUBMITTED
         SELECTED
         NOT_SELECTED
@@ -327,19 +474,35 @@ package "Unavailability & Coverage" #E3F2FD {
         + type: NotificationType
         + createdAt: Instant
         + readAt: Instant
+        --
+        in the app only (RF20); the PWA writes the text
+        context: week, shift times, role, reason;
+        IDs of piquete, slot, cover request, swap request
+        (no foreign keys)
     }
 
     enum NotificationType {
-        COVER_REQUEST_OPENED
-        ASSIGNMENT_CONFIRMED
-        ASSIGNMENT_CANCELLED
-        COVER_REQUEST_NEEDED
-        CERTIFICATION_EXPIRING
+        WEEKLY_SCHEDULE_PUBLISHED
+        ADDED_TO_SHIFT
+        REMOVED_FROM_SHIFT
+        SHIFT_TIMES_CHANGED
+        SHIFT_CANCELLED
+        SLOT_OPENED
+        COVER_REQUESTED
+        COVER_ESCALATED
+        COVER_FILLED
+        SHIFT_CONFIRMATION_REQUESTED
+        SHIFT_CONFIRMATION_EXPIRED
+        SWAP_REQUESTED
+        SWAP_DECLINED
+        SWAP_APPLIED
+        --
+        CERTIFICATION_EXPIRING: Sprint 3 (SCRUM-81)
     }
 }
 
 package "Audit" #E3F2FD {
-    class AuditRecord {
+    class AuditRecord <<Sprint 3>> {
         + id: UUID
         + action: AuditAction
         + occurredAt: Instant
@@ -353,7 +516,7 @@ package "Audit" #E3F2FD {
         append-only
     }
 
-    enum AuditAction {
+    enum AuditAction <<Sprint 3>> {
         ASSIGNMENT_CONFIRMED
         EXCEPTIONAL_ASSIGNMENT
         CERTIFICATION_CHANGED
@@ -370,36 +533,43 @@ package "Eligibility" #FFF3E0 {
     class EligibilityEvaluation {
         + id: UUID
         + requestEventId: UUID
-        + purpose: CheckPurpose
         + assignmentId: UUID
-        + memberId: UUID
         + result: EligibilityResult
+        + violatedRuleCodes: List<String>
         + engineVersion: String
-        + evaluatedAt: Instant
+        + traceId: String
+        + createdAt: Instant
         --
         deterministic rules, no AI
         requestEventId unique = idempotency
+        assignmentId: the assignment, cover offer,
+        swap check or candidate check that asked
+        purpose and member travel on AvaliacaoPedida,
+        not stored
+        rule codes only: escala-api writes the
+        sentence for each code (RF22)
     }
 
     enum CheckPurpose {
         SWAP
         COVER
         ASSIGNMENT
-    }
-
-    class ViolatedRule {
-        + ruleCode: String
-        + explanation: String
+        CANDIDATE
+        --
+        on AvaliacaoPedida
     }
 
     enum EligibilityResult {
         ELIGIBLE
         INELIGIBLE
+        --
+        FAILED is only sent on AvaliacaoConcluida
+        when no evaluation could be made
     }
 }
 
 package "AI Extraction" #FFF3E0 {
-    class UnavailabilityExtraction {
+    class UnavailabilityExtraction <<Sprint 3>> {
         + id: UUID
         + requestEventId: UUID
         + unavailabilityRequestId: UUID
@@ -413,7 +583,7 @@ package "AI Extraction" #FFF3E0 {
         only a proposal, confirmed by the member
     }
 
-    enum ExtractionType {
+    enum ExtractionType <<Sprint 3>> {
         UNAVAILABLE
         PARTIAL
         NOT_AN_UNAVAILABILITY
@@ -428,17 +598,28 @@ package "AI Extraction" #FFF3E0 {
 
 package "Fire Risk" #FFF3E0 {
     class RiskObservation {
-        + id: UUID
         + dico: String
-        + forecastDate: Date
         + rcm: RiskLevel
-        + fetchedAt: Instant
+        + forecastDate: Date
+        + validAt: Instant
         + source: RiskSource
+        + assumedHigher: Boolean
+        + lastOutcome: RiskOutcome
+        + lastPolledAt: Instant
         --
-        hourly poll, last valid value cached
+        hourly poll; one row per municipality with
+        the last valid value and the last outcome
     }
 
-    class WeatherWarning {
+    enum RiskOutcome {
+        OK
+        UNAVAILABLE
+        DELAYED
+        INCOMPLETE
+        INVALID
+    }
+
+    class WeatherWarning <<Sprint 3>> {
         + id: UUID
         + areaCode: String
         + type: String
@@ -470,10 +651,15 @@ Certification "0..*" --> "1" CertificationType : of type >
 Member "1" *-- "0..*" DrivingLicence : holds >
 Member "1" *-- "0..*" ServiceHoursEntry : accumulates >
 Member "1" *-- "0..*" Unavailability : declares >
+Member "1" -- "0..*" UnavailabilityMessage : sends >
 Member "1" -- "0..*" Application : submits >
 Member "1" -- "0..*" SwapRequest : requests or answers >
-Member "1" -- "0..*" PresenceConfirmation : confirms >
 Member "1" -- "0..*" Assignment : receives >
+Member "1" -- "0..*" CandidateCheck : checked in >
+Member "1" -- "0..*" CoverOffer : asked through >
+Member "1" -- "0..*" ScheduleDraft : builds >
+Member "1" -- "0..*" WeekPublication : requests >
+Member "1" -- "0..*" AssignmentConfirmation : confirms >
 Member "1" -- "0..*" Notification : receives >
 Member "1" -- "0..*" AuditRecord : authors >
 
@@ -483,31 +669,29 @@ CompositionRule "0..*" --> "1" VehicleType : for >
 Piquete "1" *-- "1..*" Slot : composed of >
 Piquete "0..*" --> "0..1" DailyRisk : shows risk of >
 Slot "0..*" --> "1" Vehicle : crews >
-Slot "1" -- "0..*" SwapRequest : offered from >
-Slot "1" -- "0..*" PresenceConfirmation : presence for >
-Slot "0..*" --> "0..1" CertificationType : requires >
 Slot "1" -- "0..*" Assignment : filled by >
 Slot "1" -- "0..*" CoverRequest : opened for >
+
+WeekPublication "0..1" -- "0..*" Assignment : publishes >
+Assignment "1" *-- "0..*" AssignmentConfirmation : confirmed by >
+SwapRequest "0..*" --> "2" Assignment : exchanges >
+SwapRequest "1" *-- "0..2" SwapCheck : checked by >
+CoverRequest "1" *-- "0..*" CoverOffer : asks through >
+CoverRequest "0..1" -- "0..1" Assignment : filled through >
 
 CoverRequest "1" -- "0..*" Application : receives >
 Application "0..1" -- "0..1" Assignment : leads to >
 Assignment "0..1" -- "0..*" ServiceHoursEntry : counts as >
 
-Unavailability "1" *-- "0..1" FreeTextMessage : declared through >
-
-' =====================================================================
-' Relationships — elegibilidade-worker (foreign keys inside elegibilidade-db)
-' =====================================================================
-
-EligibilityEvaluation "1" *-- "0..*" ViolatedRule : lists >
-
 ' =====================================================================
 ' Cross-service references (IDs carried by events, no foreign keys)
 ' =====================================================================
 
-Assignment "1" ..> "0..*" EligibilityEvaluation : AvaliacaoPedida / AvaliacaoConcluida >
-FreeTextMessage "1" ..> "0..1" UnavailabilityExtraction : ExtracaoPedida / ExtracaoConcluida >
+Assignment "1" ..> "0..*" EligibilityEvaluation : ASSIGNMENT >
+CandidateCheck "1" ..> "0..1" EligibilityEvaluation : CANDIDATE >
+CoverOffer "1" ..> "0..1" EligibilityEvaluation : COVER >
+SwapCheck "1" ..> "0..1" EligibilityEvaluation : SWAP >
+UnavailabilityMessage "1" ..> "0..1" UnavailabilityExtraction : ExtracaoPedida / ExtracaoConcluida >
 RiskObservation "0..*" ..> "0..1" DailyRisk : RiscoAtualizado >
 
 @enduml
-

@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Date | 2026-11-09 |
-| Status | Proposed |
-| Deciders | [TODO: names, when the team accepts it] |
+| Status | Accepted |
+| Deciders | Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa |
 
 ## Context
 
@@ -48,4 +48,4 @@ We will version the schema of each service with Flyway SQL migrations in `src/ma
 - Requirements: RNF08
 - Supersedes: —
 - Other ADRs or pages: 0003 (one database per component), 0018 (Docker Compose and Kubernetes); [Deployment and Operations](../operations/deployment-and-operations.md)
-- Date evidence: proposed on 2026-11-09 in the pull request for SCRUM-87, after the dev incident of 2026-11-01.
+- Date evidence: proposed on 2026-11-09 in the pull request for SCRUM-87, after the dev incident of 2026-11-01. Accepted when that pull request (#65) was approved and merged on 2026-11-12; the status was updated on 2026-12-06 (SCRUM-101).
