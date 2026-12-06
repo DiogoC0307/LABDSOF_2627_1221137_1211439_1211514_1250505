@@ -6,7 +6,7 @@
 %  (docs/deliveries/sprint-1/use-of-ai/use-of-ai.tex).
 %  Delivery limit: two pages.
 %  Source of the tools table: the Confluence page "AI Usage and
-%  Third-Party Attribution", section Sprint 2 (version 44, 2026-12-06).
+%  Third-Party Attribution", section Sprint 2 (version 46, 2026-12-06).
 %
 %  Compile with pdfLaTeX, twice (table numbers and links):
 %      pdflatex use-of-ai.tex
@@ -21,7 +21,7 @@
 \IfFileExists{libertine.sty}{\usepackage{libertine}}{\usepackage{mathptmx}}
 
 % --------------------------------------------------------------- layout
-\usepackage[a4paper,left=2.2cm,right=2.2cm,top=1.6cm,bottom=1.8cm]{geometry}
+\usepackage[a4paper,left=2.2cm,right=2.2cm,top=1.4cm,bottom=1.6cm]{geometry}
 \usepackage{xcolor}
 \usepackage{graphicx}
 \usepackage{array,tabularx,colortbl}
@@ -134,7 +134,7 @@ authoritative before human review, and every review has a named, recorded review
 \begin{center}
 \vspace{-4pt}
 \small\renewcommand{\arraystretch}{1.1}% slightly tighter rows: keeps page 1 within the limit
-\begin{tabularx}{\linewidth}{|B{3.3cm}|L|>{\raggedright\arraybackslash}p{3.2cm}|}
+\begin{tabularx}{\linewidth}{|B{3.0cm}|L|>{\raggedright\arraybackslash}p{4.3cm}|}
   \hline
   \headrow\hd{Tool and user} & \hd{Used for} & \hd{Reviewed by} \\ \hline
   Claude chat and Claude Code\who{Diogo Pereira, 2026-11-08 to 2026-12-04} &
@@ -174,6 +174,16 @@ authoritative before human review, and every review has a named, recorded review
     \end{cellitems} &
     \begin{cellitems}
       \item Pedro Costa
+      \item All PRs reviewed and approved by at least another member
+    \end{cellitems} \\ \hline
+  Claude chat and Claude Code\who{Diogo Costa, 2026-11-08 to 2026-12-06} &
+    \begin{cellitems}
+      \item A plan for each issue before it was built
+      \item Review and testing of each issue, and a check that it matched its story
+      \item Diagnosis and fixes of defects, mainly on the team VM cluster
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Diogo Costa checked every change
       \item All PRs reviewed and approved by at least another member
     \end{cellitems} \\ \hline
 \end{tabularx}
