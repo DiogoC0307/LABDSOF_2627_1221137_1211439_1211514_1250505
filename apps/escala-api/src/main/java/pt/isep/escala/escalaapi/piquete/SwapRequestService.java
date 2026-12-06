@@ -36,7 +36,9 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
  * starts in less than the corps notice points them to "I can't come".
  *
  * <p>When the colleague accepts (SCRUM-69), the two published assignments exchange holders. Each person must still have
- * the function of the shift they take. No evaluation is sent to the worker (SCRUM-79).
+ * the function of the shift they take, and both shifts must have a current eligible evaluation (SCRUM-79). While one is
+ * pending, each member is checked by the eligibility worker (purpose SWAP) and the swap is applied when both are
+ * eligible.
  */
 @Service
 class SwapRequestService {
@@ -170,8 +172,10 @@ class SwapRequestService {
 	}
 
 	/**
-	 * The colleague accepts. The two published shifts exchange holders, both members are told, and so is every
-	 * supervisor. Nothing is sent to the eligibility worker.
+	 * The colleague accepts. When both shifts have a current eligible evaluation, they exchange holders, both members
+	 * are told, and so is every supervisor. An ineligible or outdated evaluation refuses the swap. While a check is
+	 * pending, the acceptance is kept, a swap check is sent to the eligibility worker for each member, and
+	 * {@link SwapRefusals.SwapAwaiting} answers 202; {@link #applyWhenEligible} applies it later.
 	 */
 	@Transactional(noRollbackFor = SwapRefusals.SwapAwaiting.class)
 	SwapResponse accept(UUID memberId, UUID id) {
