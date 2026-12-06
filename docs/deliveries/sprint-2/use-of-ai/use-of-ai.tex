@@ -6,7 +6,7 @@
 %  (docs/deliveries/sprint-1/use-of-ai/use-of-ai.tex).
 %  Delivery limit: two pages.
 %  Source of the tools table: the Confluence page "AI Usage and
-%  Third-Party Attribution", section Sprint 2 (version 46, 2026-12-06).
+%  Third-Party Attribution", section Sprint 2 (version 51, 2026-12-06).
 %
 %  Compile with pdfLaTeX, twice (table numbers and links):
 %      pdflatex use-of-ai.tex
@@ -167,13 +167,15 @@ authoritative before human review, and every review has a named, recorded review
       \item Diogo Sousa guided and revised the Use of AI and the PowerPoint
       \item All PRs reviewed and approved by at least another member
     \end{cellitems} \\ \hline
-  Cursor (Grok)\who{Pedro Costa, 2026-11-21} &
+  Cursor (Grok)\who{Pedro Costa, 2026-11-21 to 2026-12-06} &
     \begin{cellitems}
-      \item SCRUM-43: notes for the IPMA fixtures, separating the fetched bodies from the
-            simulator (PR \#69)
+      \item SCRUM-43: notes for the IPMA fixtures
+      \item First drafts and tests for fire risk, today's piquete, swaps and the check that
+            blocks confirmations without a valid evaluation
+      \item Bug fixes (SCRUM-178) and technical design
     \end{cellitems} &
     \begin{cellitems}
-      \item Pedro Costa
+      \item Pedro Costa rewrote it and ran it before merging
       \item All PRs reviewed and approved by at least another member
     \end{cellitems} \\ \hline
   Claude chat and Claude Code\who{Diogo Costa, 2026-11-08 to 2026-12-06} &
@@ -275,7 +277,7 @@ form comes back when AI is off, finds no dates or is slow (RF35). Free text is n
         tests and the end-to-end tests pass, and the feature has been tried in the running
         application.
   \item \textbf{A second pair of eyes.} Another member's review of each pull request catches what
-        the author and the AI both missed.
+        the author and the AI missed.
 \end{itemize}
 
 \end{document}
