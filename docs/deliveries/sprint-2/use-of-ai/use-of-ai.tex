@@ -1,0 +1,283 @@
+% =====================================================================
+%  Escala -- Use of AI, Sprint 2
+%  LABDSOF 2026/27 -- ISEP
+%
+%  Same typeface, colours and table design as the Sprint 1 Use of AI
+%  (docs/deliveries/sprint-1/use-of-ai/use-of-ai.tex).
+%  Delivery limit: two pages.
+%  Source of the tools table: the Confluence page "AI Usage and
+%  Third-Party Attribution", section Sprint 2 (version 51, 2026-12-06).
+%
+%  Compile with pdfLaTeX, twice (table numbers and links):
+%      pdflatex use-of-ai.tex
+%  The ISEP logo is expected in ./images
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------- fonts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{textcomp}
+\IfFileExists{libertine.sty}{\usepackage{libertine}}{\usepackage{mathptmx}}
+
+% --------------------------------------------------------------- layout
+\usepackage[a4paper,left=2.2cm,right=2.2cm,top=1.4cm,bottom=1.6cm]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{array,tabularx,colortbl}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Escala -- Use of AI -- Sprint 2},
+  pdfauthor={Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa}
+}
+
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+
+% --------------------------------------------------------------- colours
+\definecolor{headnavy}{HTML}{1E2533}
+\definecolor{firstcol}{HTML}{F4F6F9}
+\definecolor{tableline}{HTML}{D5DAE1}
+\definecolor{muted}{HTML}{5A6474}
+
+% ------------------------------------------------------ header, footer
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize\color{muted}Escala \textperiodcentered{} Use of AI \textperiodcentered{} Sprint 2}
+\fancyfoot[R]{\footnotesize\color{muted}\thepage\,/\,2}
+
+% ------------------------------------------------------------ sections
+% Numbered navy titles with a thin rule, compact spacing.
+\titleformat{\section}
+  {\color{headnavy}\large\bfseries}
+  {\thesection}{0.6em}{}
+  [\vspace{-2pt}{\color{tableline}\titlerule[0.8pt]}]
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+% Subsections: same navy, smaller, no rule.
+\titleformat{\subsection}
+  {\color{headnavy}\normalsize\bfseries}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{4pt}{1pt}
+
+% ------------------------------------------------------------ captions
+\captionsetup{font={small,color=muted}, labelfont=bf, justification=centering, skip=3pt}
+\newcommand{\tabcap}[1]{\captionof{table}{#1}}
+
+% ---------------------------------------------------------------- lists
+\setlist[itemize]{leftmargin=1.2em, itemsep=1pt, topsep=1pt, parsep=0pt}
+
+% --------------------------------------------------------------- tables
+% Dark navy header row with small white uppercase labels and a light
+% grey-blue first column with bold labels (as in the report).
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{B}[1]{>{\columncolor{firstcol}\raggedright\arraybackslash\bfseries}p{#1}}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{6pt}
+\setlength{\arrayrulewidth}{0.6pt}
+\AtBeginDocument{\arrayrulecolor{tableline}}
+\newcommand{\headrow}{\rowcolor{headnavy}}
+\newcommand{\hd}[1]{\leavevmode{\color{white}\scriptsize\bfseries\textls[80]{\MakeUppercase{#1}}}}
+\newcommand{\who}[1]{\newline{\mdseries\footnotesize\color{muted}#1}}
+% A Claude Code skill name: bold navy, in the text font.
+\newcommand{\skill}[1]{\textbf{\color{headnavy}#1}}
+% A command-line tool (git, gh): the same style as a skill name.
+\newcommand{\cli}[1]{\skill{#1}}
+% Compact bullet list for use inside table cells. The space after the
+% list is positive here (Sprint 1 used -0.8\baselineskip): with current
+% LaTeX packages a negative space lets the row rule cross the last line.
+\newenvironment{cellitems}
+  {\begin{itemize}[nosep, leftmargin=0.9em, labelsep=0.35em,
+     before={\vspace{-0.5\baselineskip}}, after={\vspace{0.3\baselineskip}}]}
+  {\end{itemize}}
+
+\begin{document}
+
+% =====================================================================
+%  TITLE BLOCK
+% =====================================================================
+\begin{minipage}[c]{0.24\linewidth}
+  \IfFileExists{images/isep-logo.png}{\includegraphics[width=\linewidth]{images/isep-logo.png}}{}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.72\linewidth}\raggedleft
+  {\fontsize{20}{22}\selectfont\bfseries\color{headnavy} Escala \textperiodcentered{} Use of AI\par}
+  \vspace{2pt}
+  {\small Sprint 2 \textperiodcentered{} LABDSOF 2026/27 \textperiodcentered{} Master's in Software Engineering, ISEP\par}
+  {\footnotesize\color{muted} Diogo Pereira (1221137) \textperiodcentered{} Diogo Sousa (1250505)\par Pedro Costa (1211439) \textperiodcentered{} Diogo Costa (1211514)\par
+  Porto, 6 December 2026\par}
+\end{minipage}
+
+\vspace{4pt}
+{\color{headnavy}\rule{\linewidth}{1.2pt}}
+
+% =====================================================================
+%  1  OVERVIEW
+% =====================================================================
+\section{Overview}
+In Sprint 2 (2 November to 6 December 2026) AI moved from drafting documents to writing most of
+the code: Claude Code wrote code, tests and repository documents from plans the team validated,
+and ran the acceptance tests in the browser.
+
+\textbf{Rule applied throughout:} \textbf{no AI-generated content is treated as
+authoritative before human review, and every review has a named, recorded reviewer.}
+
+% =====================================================================
+%  2  TOOLS, AGENTS, SKILLS AND PROMPTS
+% =====================================================================
+\section{Tools, Agents, Skills and Prompts}
+
+\begin{center}
+\vspace{-4pt}
+\small\renewcommand{\arraystretch}{1.1}% slightly tighter rows: keeps page 1 within the limit
+\begin{tabularx}{\linewidth}{|B{3.0cm}|L|>{\raggedright\arraybackslash}p{4.3cm}|}
+  \hline
+  \headrow\hd{Tool and user} & \hd{Used for} & \hd{Reviewed by} \\ \hline
+  Claude chat and Claude Code\who{Diogo Pereira, 2026-11-08 to 2026-12-04} &
+    \begin{cellitems}
+      \item Code, tests and repository documents: Flyway migrations, retries and dead-letter
+            queue, mocked sign-in, members, AI extraction and its fallback, metrics and
+            dashboard, contract and end-to-end tests, release notes
+      \item Acceptance tests on dev and Compose with Playwright, the mocked users and
+            synthetic data
+      \item Showcase video: script, recording on dev (synthetic members only), captions
+      \item Diagnosis on dev from read-only commands run by the PO on the VM
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Diogo Pereira approved every diff before each push
+      \item Diogo Sousa reviewed and gave feedback
+      \item All PRs reviewed and approved by at least another member
+    \end{cellitems} \\ \hline
+  Claude Code\who{Diogo Sousa, 2026-11-08 to 2026-12-06} &
+    \begin{cellitems}
+      \item A plan for each issue, validated before any code was written
+      \item Code and tests for his issues from that plan, aligned with the test strategy
+      \item Frontend tested with Playwright
+      \item Checks of the Sprint 2 work against the backlog: misalignments between Jira,
+            Confluence and the repository
+      \item This Use of AI document and the Sprint 2 Sprint Work PowerPoint, made under his
+            guidance
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Diogo Sousa reviewed every change before the commit and ran the application himself
+      \item Diogo Sousa guided and revised the Use of AI and the PowerPoint
+      \item All PRs reviewed and approved by at least another member
+    \end{cellitems} \\ \hline
+  Cursor (Grok)\who{Pedro Costa, 2026-11-21 to 2026-12-06} &
+    \begin{cellitems}
+      \item SCRUM-43: notes for the IPMA fixtures
+      \item First drafts and tests for fire risk, today's piquete, swaps and the check that
+            blocks confirmations without a valid evaluation
+      \item Bug fixes (SCRUM-178) and technical design
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Pedro Costa rewrote it and ran it before merging
+      \item All PRs reviewed and approved by at least another member
+    \end{cellitems} \\ \hline
+  Claude chat and Claude Code\who{Diogo Costa, 2026-11-08 to 2026-12-06} &
+    \begin{cellitems}
+      \item A plan for each issue before it was built
+      \item Review and testing of each issue, and a check that it matched its story
+      \item Diagnosis and fixes of defects, mainly on the team VM cluster
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Diogo Costa checked every change
+      \item All PRs reviewed and approved by at least another member
+    \end{cellitems} \\ \hline
+\end{tabularx}
+\tabcap{AI tools used by the team in Sprint 2}\label{tab:tools}
+\vspace{-6pt}
+\end{center}
+
+\subsection{Agents}
+\begin{itemize}
+  \item Claude Code worked on the repository with \cli{git} and \cli{gh}: one branch and one
+        pull request per Jira issue, with the diff shown and approved before every push. Claude is \textbf{not allowed to
+        merge}: another team member reviews and merges.
+  \item Claude Code drove the browser with Playwright to run the acceptance tests and record the
+        showcase video. The results and screenshots were checked before they went into Jira.
+  \item Claude prepared the script that seals the Claude Code CLI token for the cluster. The
+        token was typed only by the PO and \textbf{never shown to Claude}.
+\end{itemize}
+
+\subsection{Skills}
+\begin{itemize}
+  \item Code review and clean-up: \skill{/deslop} and \skill{/thermo-nuclear-code-quality-review}.
+  \item Frontend: \skill{/migrate-oxlint-config} (linter) and \skill{/modern-web-guidance}.
+  \item \skill{/grill-me} to challenge a plan before it is coded.
+\end{itemize}
+
+\subsection{Prompts}
+\begin{itemize}
+  \item The prompt Escala sends to Claude Haiku is versioned (v0) and measured. Any change
+        to it makes a new version, which is measured again.
+\end{itemize}
+
+% =====================================================================
+%  3  CONTENT CREATION AND REVIEW
+% =====================================================================
+\section{Content Creation and Review}
+
+\subsection{Content Creation}
+Claude Code wrote the first version of most Sprint 2 code and repository documents, from a plan
+and the issue's acceptance criteria. It also wrote the tests for that code and made sure the code
+was properly tested before it was committed and pushed to GitHub.
+
+\subsection{AI in the Product}
+The elegibilidade-worker sends a member's message and the reference date to Claude Haiku
+through the Claude Code CLI (ADR 0016), for the academic demonstration with synthetic data only.
+
+What it reads is shown as \textbf{``read automatically''} until the member confirms it, and the
+form comes back when AI is off, finds no dates or is slow (RF35). Free text is never stored.
+
+\subsection{Content Review}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{|B{3.3cm}|L|}
+  \hline
+  \headrow\hd{Area} & \hd{Rule} \\ \hline
+  Code and issues & The issue owner is responsible for its code and for setting the issue to Done, as for documentation. AI-assisted parts are mentioned in the pull request. Every pull request is reviewed and approved by another team member, and CI (build, tests with coverage, SonarQube, contract and end-to-end tests, security job) must be green before the merge. \\ \hline
+  Test evidence & Acceptance-test results and screenshots are recorded in docs/testing/functional/ and docs/operations/rehearsals/ once a person has checked them. \\ \hline
+  Documentation & The document owner is responsible for its content. Only another team member can tick ``Reviewed by another team member''. \\ \hline
+\end{tabularx}
+\tabcap{How AI output stays under human control}\label{tab:control}
+\end{center}
+
+% =====================================================================
+%  4  HOW WE CHALLENGED THE AI OUTPUTS
+% =====================================================================
+\section{How We Challenged the AI Outputs}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{|B{3.3cm}|L|}
+  \hline
+  \headrow\hd{Output} & \hd{What we did} \\ \hline
+  Pull request review & No AI-written change reaches the main branch without a pull request approved by another team member, who reads the diff and may request needed changes. \\ \hline
+  Contract tests & They check that escala-api and the worker agree on their messages. To prove it, the worker's ``result'' field was renamed to ``outcome'' on purpose. CI failed, and the change was reverted (SCRUM-96). \\ \hline
+  Code quality & SonarQube findings in the AI-written Claude CLI extractor and evaluation runner were cleared with the behaviour unchanged (SCRUM-38, SCRUM-99). \\ \hline
+  Jira, Confluence and code & Checking the Sprint 2 work against the backlog found paths in the OpenAPI contract that were never built. They were removed in PR \#136 (SCRUM-101). \\ \hline
+  Attribution & The AI evaluation dataset's README said the team wrote it, leaving out that Claude drafted it. A review caught it, and PR \#111 added the credit. \\ \hline
+\end{tabularx}
+\tabcap{Concrete checks on AI output}\label{tab:challenge}
+\end{center}
+
+% =====================================================================
+%  5  LESSONS
+% =====================================================================
+\section{Lessons}
+\begin{itemize}
+  \item \textbf{Plan first, code second.} A validated plan keeps the AI's changes small and easy
+        to review.
+  \item \textbf{Test extensively.} AI-written code is only trusted once its tests, the contract
+        tests and the end-to-end tests pass, and the feature has been tried in the running
+        application.
+  \item \textbf{A second pair of eyes.} Another member's review of each pull request catches what
+        the author and the AI missed.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,271 @@
+% =====================================================================
+%  Escala -- Use of AI
+%  LABDSOF 2026/27 -- ISEP
+%
+%  Same typeface, colours and table design as the Sprint 1 Progress
+%  Status Report (docs/reports/sprint-1-progress-status/report.tex).
+%  Delivery limit: two pages.
+%
+%  Compile with pdfLaTeX, twice (table numbers and links):
+%      pdflatex use-of-ai.tex
+%  The ISEP logo is expected in ./images
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------- fonts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{textcomp}
+\IfFileExists{libertine.sty}{\usepackage{libertine}}{\usepackage{mathptmx}}
+
+% --------------------------------------------------------------- layout
+\usepackage[a4paper,left=2.2cm,right=2.2cm,top=1.6cm,bottom=1.8cm]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{array,tabularx,colortbl}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Escala -- Use of AI},
+  pdfauthor={Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa}
+}
+
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+
+% --------------------------------------------------------------- colours
+\definecolor{headnavy}{HTML}{1E2533}
+\definecolor{firstcol}{HTML}{F4F6F9}
+\definecolor{tableline}{HTML}{D5DAE1}
+\definecolor{muted}{HTML}{5A6474}
+
+% ------------------------------------------------------ header, footer
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize\color{muted}Escala \textperiodcentered{} Use of AI \textperiodcentered{} Sprint 1}
+\fancyfoot[R]{\footnotesize\color{muted}\thepage\,/\,2}
+
+% ------------------------------------------------------------ sections
+% Numbered navy titles with a thin rule, compact spacing.
+\titleformat{\section}
+  {\color{headnavy}\large\bfseries}
+  {\thesection}{0.6em}{}
+  [\vspace{-2pt}{\color{tableline}\titlerule[0.8pt]}]
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+% Subsections: same navy, smaller, no rule.
+\titleformat{\subsection}
+  {\color{headnavy}\normalsize\bfseries}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{4pt}{1pt}
+
+% ------------------------------------------------------------ captions
+\captionsetup{font={small,color=muted}, labelfont=bf, justification=centering, skip=3pt}
+\newcommand{\tabcap}[1]{\captionof{table}{#1}}
+
+% ---------------------------------------------------------------- lists
+\setlist[itemize]{leftmargin=1.2em, itemsep=1pt, topsep=1pt, parsep=0pt}
+
+% --------------------------------------------------------------- tables
+% Dark navy header row with small white uppercase labels and a light
+% grey-blue first column with bold labels (as in the report).
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{B}[1]{>{\columncolor{firstcol}\raggedright\arraybackslash\bfseries}p{#1}}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{6pt}
+\setlength{\arrayrulewidth}{0.6pt}
+\AtBeginDocument{\arrayrulecolor{tableline}}
+\newcommand{\headrow}{\rowcolor{headnavy}}
+\newcommand{\hd}[1]{\leavevmode{\color{white}\scriptsize\bfseries\textls[80]{\MakeUppercase{#1}}}}
+\newcommand{\who}[1]{\newline{\mdseries\footnotesize\color{muted}#1}}
+% Compact bullet list for use inside table cells.
+\newenvironment{cellitems}
+  {\begin{itemize}[nosep, leftmargin=0.9em, labelsep=0.35em,
+     before={\vspace{-0.5\baselineskip}}, after={\vspace{-0.8\baselineskip}}]}
+  {\end{itemize}}
+
+\begin{document}
+
+% =====================================================================
+%  TITLE BLOCK
+% =====================================================================
+\begin{minipage}[c]{0.24\linewidth}
+  \IfFileExists{images/isep-logo.png}{\includegraphics[width=\linewidth]{images/isep-logo.png}}{}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.72\linewidth}\raggedleft
+  {\fontsize{20}{22}\selectfont\bfseries\color{headnavy} Escala \textperiodcentered{} Use of AI\par}
+  \vspace{2pt}
+  {\small Sprint 1 \textperiodcentered{} LABDSOF 2026/27 \textperiodcentered{} Master's in Software Engineering, ISEP\par}
+  {\footnotesize\color{muted} Diogo Pereira (1221137) \textperiodcentered{} Diogo Sousa (1250505)\par Pedro Costa (1211439) \textperiodcentered{} Diogo Costa (1211514)\par
+  Porto, 1 November 2026\par}
+\end{minipage}
+
+\vspace{4pt}
+{\color{headnavy}\rule{\linewidth}{1.2pt}}
+
+% =====================================================================
+%  1  OVERVIEW
+% =====================================================================
+\section{Overview}
+The team used Claude (Anthropic) and Cursor with Grok for documentation, analysis, diagrams and
+code support.
+
+\textbf{Rule applied throughout:} \textbf{no AI-generated content is treated as
+authoritative before human review, and every review has a named, recorded reviewer.}
+
+% =====================================================================
+%  2  TOOLS, AGENTS, SKILLS AND PROMPTS
+% =====================================================================
+\section{Tools, Agents, Skills and Prompts}
+
+\begin{center}
+\vspace{-4pt}
+\small\renewcommand{\arraystretch}{1.1}% slightly tighter rows: keeps page 1 within the limit
+\begin{tabularx}{\linewidth}{|B{3.3cm}|L|>{\raggedright\arraybackslash}p{3.2cm}|}
+  \hline
+  \headrow\hd{Tool and user} & \hd{Used for} & \hd{Reviewed by} \\ \hline
+  Claude (agent) and Claude Code\who{Diogo Pereira, since 2026-10-05} &
+    \begin{cellitems}
+      \item Templates and page checks against the assignment, Jira and the repository
+      \item Confluence and Jira edits through the Atlassian connector
+      \item Threat model and ADR drafts
+      \item Prompts for Claude Code, which opened PRs \#44--\#53 (CI security job, cluster
+            fixes, dependency updates, docs)
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Diogo Pereira read every change
+      \item PRs approved by Diogo Sousa
+    \end{cellitems} \\ \hline
+  Claude chat and Claude Code\who{Diogo Sousa, since 2026-09-22} &
+    \begin{cellitems}
+      \item Documentation review and validation of language, spelling and punctuation
+      \item Drafts of the minutes template, Scrum methodology, Research Synthesis and the
+            Sprint 1 Meeting Minutes summary
+      \item Persona PDFs and journey images
+      \item Progress Status Report, Project Solution Proposal PowerPoint and Use of AI PDF,
+            generated under the team's guidance
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Diogo Sousa reviewed all drafts
+    \end{cellitems} \\ \hline
+  Cursor (Grok)\who{Pedro Costa, since 2026-10-11} &
+    \begin{cellitems}
+      \item Boilerplate, failing tests, Compose and RabbitMQ errors
+      \item Walking skeleton and 07 Technical Design
+      \item PRs \#36, \#40, \#41
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Pedro Costa
+      \item PR approver on GitHub
+    \end{cellitems} \\ \hline
+  Claude chat\who{Diogo Costa, since 2026-10-11 (file upload, web search and file creation;
+    no Claude Code)} &
+    \begin{cellitems}
+      \item Design and drafts of the deployment infrastructure: Kubernetes manifests
+            (Kustomize) for dev, qa and prod
+      \item GitHub Actions pipelines that build the container images and publish the
+            manifests
+      \item Step-by-step guides for the Azure VM and the k3s cluster
+      \item Diagnosis of deployment errors from the real logs
+      \item PRs \#12, \#32, \#34, \#35, \#38, \#39 (\texttt{infra/},
+            \texttt{.github/workflows/})
+    \end{cellitems} &
+    \begin{cellitems}
+      \item Diogo Costa ran the result on the Azure VM and checked every change
+      \item PRs approved by Pedro Costa and Diogo Pereira
+    \end{cellitems} \\ \hline
+\end{tabularx}
+\tabcap{AI tools used by the team}\label{tab:tools}
+\vspace{-6pt}
+\end{center}
+
+\subsection{Agents}
+\begin{itemize}
+  \item Claude worked as an agent on Confluence and Jira through the Atlassian connector,
+        writing a version message on every edit.
+  \item Claude Code worked on the repository with \texttt{git} and \texttt{gh}: one branch and
+        one pull request per topic, with the diff shown before pushing. Claude is
+        \textbf{not allowed to merge}, merges must be done by another team member.
+\end{itemize}
+
+\subsection{Skills}
+\begin{itemize}
+  \item PDF reading for the assignment, the course decks and the Product Vision Board.
+  \item A research skill to gather and synthesise sources, and a questioning skill
+        (\emph{grill-me}) to challenge a decision before it is written down.
+  \item File generation and conversion: PDFs, ODG to PDF (Product Vision Board), PowerPoint
+        presentations and PNG diagrams from PlantUML (\texttt{.puml}).
+\end{itemize}
+
+\subsection{Prompts}
+\begin{itemize}
+  \item Prompts are versioned so they can be reread and rerun: for example, the documentation
+        templates came from {\small\texttt{docs/claude-code-docs-templates-prompt.md}}.
+  \item Every prompt carries the same rules: no invented facts, evidence for every claim (a file,
+        a Jira key or a command output), and \texttt{[TODO: \dots, owner]} for anything unknown.
+\end{itemize}
+
+% =====================================================================
+%  3  CONTENT CREATION AND REVIEW
+% =====================================================================
+\section{Content Creation and Review}
+
+\subsection{Content Creation}
+AI created the first drafts from the team's own material: templates, the Research Synthesis,
+the Progress Status Report, etc. Cursor helped with boilerplate and errors; Pedro Costa
+wrote or rewrote the behavior.
+
+\subsection{Content Review}
+\textbf{AI output was only ever a draft: the team reviewed it, corrected what was wrong and
+improved what it considered necessary}, and remains responsible for the final content.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{|B{3.3cm}|L|}
+  \hline
+  \headrow\hd{Area} & \hd{Rule} \\ \hline
+  Documentation & The document owner is responsible for its content. Only another team member can tick ``Reviewed by another team member'' and mark the page as done. \\ \hline
+  Code & AI-assisted parts are mentioned in the pull request. Every pull request must be reviewed and approved by another team member before the merge. \\ \hline
+  Research & The team investigated a real problem, with notes from real people (B-01 to B-04). AI never changes how the notes are written, at most it checks typos and writes the synthesis. \\ \hline
+\end{tabularx}
+\tabcap{How AI output stays under human control}\label{tab:control}
+\end{center}
+
+% =====================================================================
+%  4  HOW WE CHALLENGED THE AI OUTPUTS
+% =====================================================================
+\section{How We Challenged the AI Outputs}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{|B{3.3cm}|L|}
+  \hline
+  \headrow\hd{Output} & \hd{What we did} \\ \hline
+  Initial drafts & The AI's initial drafts were changed, sections were removed and parts rewritten. Guidance notes and examples were removed once the draft was finished, before review. \\ \hline
+  Participant quotes & Compared with research notes B-01 to B-04: the participants' own words, no AI ``improvements''. \\ \hline
+  Citations and claims & Page-by-page review flagged unsupported items: an ADR citation was corrected, a link to a report that does not exist yet became an open item, and proposed legal bases are listed as an open risk, not as facts. \\ \hline
+  A fix that broke the tests & The proposed local defaults would have broken the integration tests; a negative test showed it, so a separate \texttt{ide} profile was used (PR \#49). \\ \hline
+  A cause that was not the cause & The first explanation for the failing dev environment only removed startup errors. Read-only \texttt{curl} tests found the real cause, the \texttt{/api} prefix removed by the cluster's nginx (PR \#52). \\ \hline
+  Invented or wrong facts & A proposed library version (\texttt{amqp-client 5.36.1}) does not exist; 57 ``leaked secrets'' were checked one by one and none was a secret; a ``Whitelabel Error Page'' offered as proof of a working run was replaced by what was really checked. \\ \hline
+  Architecture decisions & Every ADR needs a rejected alternative and a reviewed pull request; ADR 0016 stays \emph{Proposed} until it is measured. \\ \hline
+\end{tabularx}
+\tabcap{Concrete checks on AI output}\label{tab:challenge}
+\end{center}
+
+% =====================================================================
+%  5  LESSONS
+% =====================================================================
+\section{Lessons}
+\begin{itemize}
+  \item \textbf{Verify before writing.} AI output is checked against its source (a note, a file,
+        Jira, a command) before it enters Confluence, Jira or Git.
+  \item \textbf{AI mistakes are caught by rereading the result}, not the plan: rows inserted in
+        the wrong order, a placeholder removed by mistake and a PDF exported with one page instead
+        of three were all found by opening the page or the file after the change.
+\end{itemize}
+
+\end{document}
