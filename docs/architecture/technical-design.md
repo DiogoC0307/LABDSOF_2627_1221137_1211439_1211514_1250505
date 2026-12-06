@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Status | Done |
-| Deliverable | Sprint 1 · #7 Technical Design |
-| Sources | Assignment §6, §7.1.2 #7; D-00; **04 · Product Vision**; **08 · Architecture Decision Records** |
-| Jira | SCRUM-39 |
+| Deliverable | Sprint 1 · #7 Technical Design; updated for Sprint 2 (§7.2.2 #14) |
+| Sources | Assignment §6, §7.1.2 #7, §7.2.2 #14; D-00; **04 · Product Vision**; **08 · Architecture Decision Records** |
+| Jira | SCRUM-39; SCRUM-101 (Sprint 2 update) |
 
 **Source of truth**
 
@@ -59,13 +59,13 @@ No component reads another component's database ([ADR 0003](../adr/0003-one-post
 | `web` | Member and supervisor screens; roster offline (RNF06) | None | `escala-api` | Sync REST |
 | `ipma-sim` | IPMA paths and §6.5 failures (`evaluation` profile, SCRUM-76) | None | `elegibilidade-worker` | Sync HTTP |
 
-Split by question: published roster versus slow or external work. If the worker is down, `escala-api` still accepts unavailability, swap requests and cover accepts; applying a swap or filling a cover waits for a valid check (RF24).
+Split by question: published roster versus slow or external work. If the worker is down, `escala-api` still accepts unavailability, swap requests and cover accepts; publishing a week or applying a swap waits for a valid check (RF24). A cover is filled at once, from the check made when the member was asked (ADR 0021).
 
 ## Asynchronous workflows
 
 | Workflow | Trigger | Result | Why async |
 |---|---|---|---|
-| Function check | `AvaliacaoPedida` (`SWAP` / `COVER` / `ASSIGNMENT`) | `AvaliacaoConcluida` | Product path: 202 without waiting (RNF02); schedule changes only after `ELIGIBLE` (RF24). Walking skeleton `POST /api/v1/piquetes` returns 201 + `Location` |
+| Function check | `AvaliacaoPedida` (`SWAP` / `COVER` / `ASSIGNMENT` / `CANDIDATE`) | `AvaliacaoConcluida` | Product path: 202 without waiting (RNF02); schedule changes only after `ELIGIBLE` (RF24). Walking skeleton `POST /api/v1/piquetes` returns 201 + `Location` |
 | Extraction | `ExtracaoPedida` (free text and the reference date only; no name or member ID) | `ExtracaoConcluida` (`schemaVersion` 2, SCRUM-75): a list of `periods` in the format of 06 and of the evaluation dataset (`startDate`, `endDate` inclusive; optional `weekdays` and `startTime`/`endTime` in Lisbon time), with `method` `MODEL` / `BASELINE` / `FALLBACK`. An empty list means no proposal: the form is shown. If any proposed period has already ended or starts more than 6 months ahead, the worker rejects the whole proposal and sends an empty list (06), never a partial one. The member edits and confirms before anything counts (RF32) | Model may be down; form stays up (RF35) |
 | Risk update | Hourly poll | `RiscoAtualizado` | Display only; does not change slots |
 
@@ -77,7 +77,7 @@ sequenceDiagram
   participant API as escala-api
   participant MQ as RabbitMQ
   participant WK as elegibilidade-worker
-  M->>WEB: Accept swap or cover
+  M->>WEB: Publish a week or accept a swap
   WEB->>API: POST with X-Trace-Id
   API->>API: Transaction: pending + outbox AvaliacaoPedida
   API-->>WEB: 202 check pending
@@ -92,7 +92,7 @@ sequenceDiagram
   end
 ```
 
-**Eligibility flow (outbox, idempotency, DLQ):** the walking-skeleton `POST /api/v1/piquetes` returns **201** + `Location`; **202** is the later contract for swaps and cover (the sequence above). The API writes pending state and an outbox row in one transaction; the outbox publishes `AvaliacaoPedida`; the worker ignores a duplicate `eventId` or stores the result and publishes `AvaliacaoConcluida`; failures retry after 5 s, 30 s and 2 min, then the dead-letter queue.
+**Eligibility flow (outbox, idempotency, DLQ):** the walking-skeleton `POST /api/v1/piquetes` returns **201** + `Location`; **202** is the contract for a publication, a candidate check and a swap still waiting for its checks (the sequence above); accepting a cover answers **200** at once (ADR 0021). The API writes pending state and an outbox row in one transaction; the outbox publishes `AvaliacaoPedida`; the worker ignores a duplicate `eventId` or stores the result and publishes `AvaliacaoConcluida`; failures retry after 5 s, 30 s and 2 min, then the dead-letter queue.
 
 ## Reliability of messaging
 
@@ -135,7 +135,7 @@ The simulator (`tools/ipma-sim`, Compose profile `evaluation`) serves the §6.5 
 |---|---|---|
 | IPMA | Last RCM + age; warning only | "Fire risk from IPMA last updated {age}. Level may be higher than shown. The schedule is unchanged." |
 | AI | Form fallback (RF35, ADR 0011); the `evaluation` profile sets `AI_ENABLED=false` | "Automatic reading is unavailable. Please enter the dates in the form." |
-| Worker or RabbitMQ | Requests 202; swap/cover not applied | "Check pending. Your shift will update when the check completes." |
+| Worker or RabbitMQ | Requests 202; a week is not published and a swap not applied; covers already offered can still be accepted (ADR 0021) | "Check pending. Your shift will update when the check completes." |
 
 If Escala itself is down, the corps uses the phone. Runbook: [Deployment and Operations](../operations/deployment-and-operations.md).
 
@@ -162,7 +162,7 @@ Consistency is strong inside each database and eventual between services (visibl
 - Auth: mocked bearer token with `memberId` and `role` ([ADR 0006](../adr/0006-mock-authentication-and-enforce-roles.md)), implemented in SCRUM-63:
   - `GET /api/v1/auth/mock-users` lists the seeded synthetic users (ID, name, role) and `POST /api/v1/auth/mock-sign-in` returns the token of one of them; the PWA shows them on its sign-in screen and keeps the session in `localStorage`.
   - The token is `mock.` and the base64url of `{"memberId","role"}`. It is **not signed**: `escala-api` accepts it only for an active member whose role in the `member` table (migration V3) is the role in the token. Anyone can build the token of a seeded user, the same exposure as the mocked sign-in itself (09, T-01): synthetic data only, real authentication before any real data.
-  - `auth/SecurityConfig` checks the role on the server for every request: `GET /api/v1/piquetes` for any role, `POST /api/v1/piquetes` for `SUPERVISOR` only (09: the admin does not build the schedule). No token, or one that is not accepted, answers `401`; a role that is not allowed, `403`; any other path is refused. The health endpoints and the two sign-in endpoints stay open. Tests: TC-SCRUM-63-01 to 04 ([test strategy](../testing/test-strategy.md)).
+  - `auth/SecurityConfig` checks the role on the server for every request, path by path. Reading the schedule is open to any role; building and publishing it (writing piquetes, candidate checks, drafts, publications, confirming an assignment) and today's risk are `SUPERVISOR` only (09: the admin does not build the schedule); members and certifications are written by `ADMIN` only. No token, or one that is not accepted, answers `401`; a role that is not allowed, `403`; any other path is refused. The health endpoints and the two sign-in endpoints stay open. Tests: TC-SCRUM-63-01 to 04 ([test strategy](../testing/test-strategy.md)).
   - The token is never logged. Endpoints that act for a member will take it from the token (`SignedInMember`), never from the body (T-03, SCRUM-68 and SCRUM-73).
 - Members (SCRUM-77): `GET` and `POST /api/v1/members`, `GET` and `PUT /api/v1/members/{id}`, `PUT /api/v1/members/{id}/certifications` and `GET /api/v1/certification-types`.
   - Only `ADMIN` registers and edits (09: "Edit members and certifications"); `SUPERVISOR` and `ADMIN` read the list; a `MEMBER` reads only themself. A new member is always `MEMBER`: changing a role waits for audit records (T-06).
@@ -178,18 +178,27 @@ Consistency is strong inside each database and eventual between services (visibl
 - The team's unavailability, to build the schedule (SCRUM-65): `GET /api/v1/unavailabilities/team?week=2026-W48`, supervisor only (`403` for the other roles).
   - Every member's periods that overlap the week, from Monday 00:00 in Lisbon to the Tuesday after it, so a night shift that starts on Sunday is covered until it ends. Who and when only: `memberId`, `startsAt`, `endsAt`, never an ID, the source or a reason (09). A missing week or one that does not exist answers `400` (`invalid_week`).
   - The Schedule page asks for it, with `GET /api/v1/members`, when the supervisor opens a shift: a member who can't come for some or all of the shift's time is listed and is not a candidate.
+- Building and publishing the week (SCRUM-65, SCRUM-66, SCRUM-170, SCRUM-171, SCRUM-79). Every write is `SUPERVISOR` only.
+  - `GET /api/v1/piquetes?week=2026-W48` lists the week's shifts and, once the week is published, who holds each slot. Any role reads it; it is also how a member sees their own shifts (SCRUM-67). `PUT /api/v1/piquetes/{id}` changes a shift's day, period, times and crew: a day that has passed in Lisbon answers `409`, and a slot someone holds is never removed.
+  - `POST /api/v1/candidate-checks` checks every member with the role for a shift being built (`AvaliacaoPedida`, purpose `CANDIDATE`) and answers `202`. The PWA polls `GET /api/v1/candidate-checks/{id}` and offers only the members found `ELIGIBLE`.
+  - `GET`, `PUT` and `DELETE /api/v1/schedule-drafts/{week}` keep the supervisor's draft on the server, checked like a publication, so it can always be published as it is. Publishing the week from it removes it.
+  - `POST /api/v1/schedule-publications` sends the whole week with who is on each shift. Nothing changes yet: each member is checked (purpose `ASSIGNMENT`) and the answer is `202` with the publication `CHECKING`. When every check is back the week is `PUBLISHED` (applied as checked, members notified) or `BLOCKED` with its conflicts (nothing changes), as `GET /api/v1/schedule-publications/{id}` shows. A newer publication of the same week makes one still `CHECKING` `SUPERSEDED`.
+  - `POST /api/v1/assignments/{id}/confirm` (RF24) answers `409` while the check is pending, when it is `INELIGIBLE` (with the rule sentence), or when it is older than the last change to the slot or the member (outdated). Otherwise the assignment is confirmed, and `assignment_confirmation` keeps the evaluation's ID and engine version.
+- Presence before a shift (SCRUM-70, SCRUM-71): `POST /api/v1/slots/{id}/presence` with `COMING` or `CANNOT_COME`, by the member holding the slot or a supervisor for them; anyone else gets `403` (SCRUM-172).
+  - The member is asked (`SHIFT_CONFIRMATION_REQUESTED`) 24 h before the shift (`SHIFT_CONFIRMATION_ADVANCE_HOURS`). With no answer 4 h before it (`SHIFT_CONFIRMATION_ANSWER_DEADLINE_HOURS`) the slot becomes `NO_ANSWER`, the member gets `SHIFT_CONFIRMATION_EXPIRED` and a cover request opens.
+  - The answer is kept on the slot (`presence_status`), not as a record of its own.
 - Unavailability in the member's own words (SCRUM-75, RF13, RF31 to RF33; escala-api and PWA side): `POST /api/v1/unavailability-messages`, `GET` and `DELETE /api/v1/unavailability-messages/{id}`, `POST /api/v1/unavailability-messages/{id}/confirm`.
   - Every role sends its own text (at most 500 characters). `202` at once: the text and the reference date (today in Lisbon) go to the worker as `ExtracaoPedida` through the outbox, never the member. The message is `PENDING` until `ExtracaoConcluida` v2 arrives, then `PROPOSED` with the periods read (maybe none: the PWA then suggests the form and discards the message).
   - Nothing counts until the member confirms (AC1). The PWA shows the periods in editable fields labelled "Read automatically", as patterns (dates, optional weekdays, optional Lisbon times); escala-api expands them only on confirmation into continuous periods in UTC, in the SCRUM-64 table with `source = FREE_TEXT` and no new columns (decision D). Whole days in a row become one period; overlapping periods are joined. A period that has ended, or that starts or ends more than 6 months ahead, rejects the whole confirmation; a period running now keeps only what has not ended.
   - The free text is deleted, with its outbox row, in the same transaction as the confirmation (AC4), on discard, or by `UnavailabilityMessageRetention` 24 hours after the message (every 10 minutes, RNF09). The row stays without the text, so the method and the latency can be counted. The text is never logged and never returned by the API.
   - At most 10 messages per member in any hour (09 T-11): the 11th answers `429` with `Retry-After`. Another member's message answers `404` with the JSON error body (SCRUM-88, below); confirming one without a proposal, or one already closed, `409`.
   - `ExtracaoConcluidaListener` applies an answer once per `eventId` and only to a `PENDING` message with the same `requestEventId`; an answer that does not follow v2 goes to the DLQ. Migration V6 (`unavailability_message`). Tests: TC-SCRUM-75-01 to 20; the worker side is TC-SCRUM-75-21 to 29 (#77).
-- Fallback to the form (SCRUM-89, RF35, ADR 0011): `GET /api/v1/unavailability-messages/settings` answers `{"aiEnabled": …}` to any signed-in role. The value comes from `AI_ENABLED`, the same flag as the worker's: Compose passes it to both services, and the Kubernetes ConfigMaps set it for neither, so AI is off in both. The flag must be the same in both services (SCRUM-90).
+- Fallback to the form (SCRUM-89, RF35, ADR 0011): `GET /api/v1/unavailability-messages/settings` answers `{"aiEnabled": …}` to any signed-in role. The value comes from `AI_ENABLED`, the same flag as the worker's: Compose passes it to both services, off unless it is set; the Kubernetes ConfigMaps set it to `true` in dev and qa and to `false` in prod (ADR 0016). The flag must be the same in both services (SCRUM-90).
   - AI off: the PWA shows only the form. A text sent anyway answers `409` with `errors: [{field: text, code: ai_off}]`, and nothing is stored.
   - An answer with no periods (e.g. "bom dia a todos"): the PWA shows "No dates found in your message. Use the form above." and discards the message.
   - No answer within 10 s of sending (counted in the PWA from the moment the member sends, as on page 06): the PWA stops polling, then discards the message, so a late `ExtracaoConcluida` finds no `PENDING` message and is ignored. The text stays in the box, in the component's memory only (never in browser storage), with "This is taking too long. Your text is still here; use the form above."
   - A new text sent while another is being read: the PWA deletes the older message first, so its text does not wait 24 h as `PENDING` (page 09), then sends the new one, even if that DELETE fails (the 24 h cleanup is the safety net). The new text gets its own 10 s. Tests: TC-SCRUM-89-01 to 03.
-- Cover requests (SCRUM-72, RF43; opened by SCRUM-71): no new endpoint. `POST /api/v1/slots/{id}/presence` with `CANNOT_COME` calls `CoverRequestService.open(slot, CANNOT_COME, now)` in the same transaction (SCRUM-71 AC1); the 4 h deadline of SCRUM-71 AC2 will call the same method with `NO_ANSWER`. Migration V12 (`cover_request`, `cover_offer`, and three columns and three types on `notification`).
+- Cover requests (SCRUM-72, RF43; opened by SCRUM-71): no new endpoint. `POST /api/v1/slots/{id}/presence` with `CANNOT_COME` calls `CoverRequestService.open(slot, CANNOT_COME, now)` in the same transaction (SCRUM-71 AC1); the 4 h deadline of SCRUM-71 AC2 calls the same method with `NO_ANSWER`. Migration V12 (`cover_request`, `cover_offer`, and three columns and three types on `notification`).
   - `open()` cancels the member's `CONFIRMED` assignment on the slot, makes one `OPEN` cover request (at most one per slot, so a second "I can't come" asks nobody twice), tells every supervisor (`SLOT_OPENED`, with why it opened: `CANNOT_COME` or `NO_ANSWER`), and checks every other member with the slot's function: one `cover_offer` and one `AvaliacaoPedida` (purpose `COVER`, `assignmentId` the offer) each, through the outbox, with their unavailability and `CONFIRMED` shifts from a day before to a day after the shift.
   - "Free and qualified" is the slot's function plus what the worker's rules check (RN01, RN05 for "on duty", RN06 for "unavailable"; ADR 0007). No rule runs in `escala-api`; RN04 is the crew's minimum, not a member's qualification, and is not checked here.
   - On `ELIGIBLE` the offer is `OFFERED` and the member gets `COVER_REQUESTED`; `INELIGIBLE` or a failed check leaves it `NOT_OFFERED`, and the member is not told.
@@ -201,10 +210,16 @@ Consistency is strong inside each database and eventual between services (visibl
   - Offers are withdrawn (`NOT_OFFERED` with `withdrawn_reason`) when the member's facts change after they were asked: a declared unavailability (`UnavailabilityDeclared`, from the form or a free-text message) gives `UNAVAILABLE`; a `CONFIRMED` assignment at the same time (a published week or another accepted cover) gives `ON_DUTY`. No rule runs in `escala-api`. A request left with nobody asked nor being checked alerts the supervisor (`NO_CANDIDATES`).
   - `escala.cover.time_to_fill` (Micrometer timer, buckets at 5, 15, 30, 60 and 120 min) records the time from the slot opening to the acceptance (AC3); `cover_request.filled_at − opened_at` keeps it per request. `cover_request.version` makes a change from an older copy fail instead of undoing an acceptance.
   - The PWA shows Accept under "Can you cover a shift?" in the bell, then the answer ("You are covering this shift.", "Someone else covered it first.", "You can no longer take it: …"). Tests: TC-SCRUM-73-01 to 07.
+- Swaps (SCRUM-68, SCRUM-69, D-01): `GET /api/v1/swaps/options?slotId=` lists the colleague shifts a member may ask for, and `POST /api/v1/swaps` asks the colleague (`SWAP_REQUESTED`); the schedule does not change.
+  - Each must have the function of the shift they would take (`wrong_function`). A shift that starts within the corps notice (`SWAP_MINIMUM_NOTICE`, 2 h) is refused (`too_soon`): the member uses "I can't come".
+  - `GET /api/v1/swaps` and `GET /api/v1/swaps/{id}` answer either member; anyone else gets `404`. `POST /api/v1/swaps/{id}/decline` tells the member who asked (`SWAP_DECLINED`).
+  - `POST /api/v1/swaps/{id}/accept`: when both shifts have a current `ELIGIBLE` evaluation, they exchange holders at once (`200`, `SWAP_APPLIED` to both members and the supervisors; no approval, D-01). Otherwise the answer is `202`: each member is checked (a `swap_check` each, purpose `SWAP`) and the swap is applied when both come back `ELIGIBLE`.
+- Notifications (SCRUM-66, RF20): `GET /api/v1/notifications` lists the signed-in member's own, newest first (at most 50); `POST /api/v1/notifications/{id}/read` and `POST /api/v1/notifications/read` mark one or all as read. In the app only; the PWA writes each text from the notification's type and context (14 types, on the domain model).
+- Fire risk (SCRUM-76, ADR 0010, ADR 0013): `GET /api/v1/risk/today`, `SUPERVISOR` only, answers today's RCM for DICO 1312 from the `daily_risk` read model (`RiscoAtualizado`), its age, and `assumedHigher` when the value is at least 3 h old or the last poll was unusable. Display only.
 - Errors (SCRUM-88): every error answers Spring Boot's JSON body (`timestamp`, `status`, `error`, `path`), and every `400` adds `errors: [{field, code}]`, never the rejected values. Always JSON, whatever the `Accept` header: `validation/JsonErrorController` replaces the Whitelabel page (`server.error.whitelabel.enabled=false`), and a `401`, `403` or `404` goes through `/error` so it has the same body.
 - Header: `X-Trace-Id` (RF37)
 
-Walking skeleton: `POST /api/v1/piquetes` (201 + `Location`, slot `PENDING`) · worker `SEMPRE_ELEGIVEL` · `ELIGIBLE` · today's piquete PWA (SCRUM-45/46/47). Product API (planned): `GET /me/roster` · `POST /piquetes/{id}/publish` · `POST /swaps` · `POST /swaps/{id}/accept` · `POST /slots/{id}/presence` · `POST /cover-requests/{id}/accept` · `POST /assignments/{id}/confirm` (RF24) · `GET /risk/today`. Health: `/actuator/health` with `liveness` and `readiness` groups (RF36).
+Walking skeleton: `POST /api/v1/piquetes` (201 + `Location`, slot `PENDING`) · worker `SEMPRE_ELEGIVEL` · `ELIGIBLE` · today's piquete PWA (SCRUM-45/46/47). Health: `/actuator/health` with `liveness` and `readiness` groups (RF36).
 
 ## Deployment view
 
@@ -229,7 +244,7 @@ Compose sets `SPRING_RABBITMQ_DYNAMIC=false`. Topology comes from `infra/rabbitm
 
 - Traces: OpenTelemetry Java agent in both images; Tempo; Grafana. Kubernetes also runs Loki and Alloy.
 - The trace breaks at the outbox today: the relay publishes outside any active span, so Tempo shows separate traces; the application `traceId` in the payload still passes (SCRUM-93).
-- Metrics (RF38, SCRUM-97): `/actuator/prometheus` on both services, scraped by Prometheus every 30 s and not forwarded by the web proxy. Checks requested and completed, the latency of SLI 1, outbox rows not published, DLQ depth and dead-lettered messages, and the checks waiting for the worker (`escala_checks_waiting{purpose}`, counted in the `escala-api` database, SCRUM-98); tags only from closed lists (no IDs, no free text, T-07). IPMA age, extraction fallbacks and time-to-fill are not measured yet.
+- Metrics (RF38, SCRUM-97): `/actuator/prometheus` on both services, scraped by Prometheus every 30 s and not forwarded by the web proxy. Checks requested and completed, the latency of SLI 1, outbox rows not published, DLQ depth and dead-lettered messages, and the checks waiting for the worker (`escala_checks_waiting{purpose}`, counted in the `escala-api` database, SCRUM-98); tags only from closed lists (no IDs, no free text, T-07). The time to fill a cover is `escala_cover_time_to_fill_seconds` (SCRUM-73, ADR 0021). IPMA age and extraction fallbacks are not measured yet.
 - Dashboard: Grafana `http://localhost:3000` (RF39), *Escala - operations*, kept in Git in `infra/observability/dashboards/`
 - SLI 1: function-check p95 < 5 s (RNF01), from `AvaliacaoPedida` outbox to applied `AvaliacaoConcluida`: `escala_evaluation_latency_seconds`, measured in `escala-api` from the `created_at` of the request's outbox row
 - SLI 2: ≥ 95 % of checks without DLQ replay or exceptional assignment: dead-lettered messages of both services against `escala_evaluations_requested_total`; exceptional assignment has no metric yet
