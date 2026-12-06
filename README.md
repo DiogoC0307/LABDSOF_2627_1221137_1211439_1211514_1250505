@@ -304,6 +304,7 @@ Then open http://localhost:3000 (user `admin`, password `admin_local`), Explore,
 | [docs/testing/test-strategy.md](docs/testing/test-strategy.md)                                              | Test strategy                                                                              |
 | [docs/operations/deployment-and-operations.md](docs/operations/deployment-and-operations.md)                | Deployment and operations                                                                  |
 | [docs/reports/](docs/reports/)                                                                              | Sprint reports                                                                             |
+| [docs/deliveries/](docs/deliveries/README.md)                                                               | What was delivered on Moodle at the end of each sprint                                     |
 | [Confluence space](https://isep-team-apn94608.atlassian.net/wiki/spaces/L) (team access)                    | Problem, research, vision, personas, user journeys, requirements, backlog and sprint pages |
 | [Jira project `SCRUM`](https://isep-team-apn94608.atlassian.net/jira/software/projects/SCRUM) (team access) | Backlog, sprints, decisions and feedback                                                   |
 
