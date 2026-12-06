@@ -143,8 +143,11 @@ If Escala itself is down, the corps uses the phone. Runbook: [Deployment and Ope
 
 Source: [`domain_model.puml`](domain_model.puml). Cross-service IDs are references on events, never foreign keys. Instants in UTC; PWA shows `Europe/Lisbon` ([ADR 0012](../adr/0012-store-instants-in-utc.md)).
 
-- `escala-db` (blue): Member (with its functions, migration V4), Certification (types TAS and TAT), DrivingLicence, ServiceHoursEntry, Vehicle, Piquete, Slot, Assignment, CoverRequest and CoverOffer (migrations V12 and V16), DailyRisk (display only), Unavailability, FreeTextMessage (table `unavailability_message`, migration V6; the text is deleted on confirmation, on discard or after 24 hours), SwapRequest, PresenceConfirmation, CoverRequest, Application, Notification, AuditRecord, outbox.
-- `elegibilidade-db` (orange): EligibilityEvaluation (`purpose` SWAP/COVER/ASSIGNMENT), ViolatedRule, UnavailabilityExtraction, RiskObservation, WeatherWarning, outbox.
+- `escala-db` (blue): Member (with its functions), Certification (types TAS and TAT), DrivingLicence, ScheduleDraft, WeekPublication, Piquete, Slot (with the member's presence answer), CandidateCheck, Assignment, AssignmentConfirmation, DailyRisk (display only), Unavailability, UnavailabilityMessage (the text is deleted on confirmation, on discard or after 24 hours), SwapRequest and SwapCheck, CoverRequest and CoverOffer, Notification, outbox.
+- `elegibilidade-db` (orange): EligibilityEvaluation, RiskObservation, outbox.
+- Planned for Sprint 3 and marked `<<Sprint 3>>` in the diagram: Vehicle, VehicleType, CompositionRule, ServiceHoursEntry, Application, AuditRecord, the exceptional assignment (D-02), the certification warning (SCRUM-81), UnavailabilityExtraction and WeatherWarning.
+
+**Violated rules.** The worker stores the codes of the rules a member breaks (`RN01`, `RN02`, `RN05`, `RN06`, `RN12`) as a list on its evaluation and sends them in `AvaliacaoConcluida.violatedRules`. `escala-api` keeps the same codes on the row that asked for the check (Assignment, CandidateCheck, CoverOffer or SwapCheck) and turns each into a fixed sentence (`RuleReasons`, RF22), so no text from the event reaches the screen. The purpose of a check (`SWAP`, `COVER`, `ASSIGNMENT`, `CANDIDATE`) and the member travel on `AvaliacaoPedida` and are not stored by the worker.
 
 ![Escala — Domain model](domain_model.png)
 
