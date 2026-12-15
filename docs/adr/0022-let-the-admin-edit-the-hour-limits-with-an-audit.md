@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-12-15 |
 | Status | Proposed |
-| Deciders | Diogo Pereira |
+| Deciders | Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa |
 
 ## Context
 
@@ -19,11 +19,13 @@ An extra hour was defined on 2026-12-06. It is time served outside the scheduled
 We will store the four hour limits in `escala-api`, let only the admin change them, keep every change, and send the limits to the worker with each check.
 
 - **Who:** only the `ADMIN` role changes the limits (ADR 0006). The API answers 403 to a member or a supervisor, and nothing changes. The admin is taken from the token.
-- **Values:** whole hours, at least 1. The weekly limits are at most 168. An invalid value is refused with 400, naming the field and a code, and nothing is saved. [TODO: an upper bound for the extra limits, Diogo Pereira]
+- **Values:** each of the four limits is a whole number of hours from 1 to 168, because all four are per week and a week has 168 hours. An invalid value is refused with 400, naming the field and a code, and nothing is saved.
 - **Scope:** the limits belong to the corps, one value per service type (professional, volunteer). They are not set per member.
 - **Audit:** every change keeps the old value, the new value, who changed it and when. The admin sees this history.
 - **Contract:** the limits travel in each `AvaliacaoPedida` as an additional field, and `schemaVersion` stays 1 (ADR 0008). The worker uses only the limits it receives (ADR 0007).
-- **Defaults:** the worker's current values (40 and 24 weekly, 10 and 8 extra) become the defaults. [TODO: whether that means the values `escala-api` starts with, the values the worker uses when an event has no limits, or both; Diogo Pereira]
+- **Defaults:** the worker's current values (40 and 24 weekly, 10 and 8 extra) become the defaults, in two places:
+  - `escala-api` starts with them, because the migration that creates the limits writes these values.
+  - The worker keeps its environment variables and uses them when an event arrives without limits, such as a message that was already in the queue during the deploy.
 - **Evidence:** each evaluation records the limits it used (RF23).
 - **What this ADR does not decide:** this ADR covers only storing and editing the limits. The rules that use the extra limits come with SCRUM-84 and SCRUM-86.
 
@@ -46,7 +48,7 @@ ADR 0014 still holds for every other operational rule.
   - Each evaluation says which limits it used, so a refusal under RN12 can be explained after a limit changes.
 - **Negative:**
   - `escala-api` gets a new table and a Flyway migration (ADR 0019) for the limits and their history.
-  - `AvaliacaoPedida` changes. Its schema forbids unknown fields (`additionalProperties: false`), so the schema, the producer and the consumer change in the same pull request, with contract tests. ADR 0008 says a schema change needs a `schemaVersion` and dual-read during rollout. Here `schemaVersion` stays 1, so the defaults must cover any event sent without the limits.
+  - `AvaliacaoPedida` changes. Its schema forbids unknown fields (`additionalProperties: false`), so the schema, the producer and the consumer change in the same pull request, with contract tests. ADR 0008 says a schema change needs a `schemaVersion` and dual-read during rollout, but here `schemaVersion` stays 1. We follow the precedent of the four earlier changes to `AvaliacaoPedida` (SCRUM-171, SCRUM-72, SCRUM-159, SCRUM-169), which all stayed at `schemaVersion` 1 with the schema, the producer and the consumer in the same pull request. The worker's fallback to its environment variables plays the part of the dual-read: an event without limits is still evaluated.
   - A limit set too high weakens RN12. The bounds and the audit limit that risk, but they do not prevent it.
   - The Members page gets an "Hour limits" panel for admins, which must meet WCAG 2.1 AA (RNF10).
   - Sending the limits with each check must not make the check slower than 5 s at the 95th percentile (RNF01).
@@ -61,5 +63,5 @@ RF21 and RF23 (function checks, and evidence of the limits each evaluation used)
 - Jira: SCRUM-177, SCRUM-180 (and SCRUM-169, SCRUM-84, SCRUM-86)
 - Requirements: RF21, RF23, RN12, RNF01, RNF10
 - Supersedes: 0014 in part (the four hour limits only)
-- Other ADRs or pages: 0006 (roles), 0007 (deterministic eligibility in the worker), 0008 (events carry the state the consumer needs), 0014 (operational rules as configuration)
+- Other ADRs or pages: 0003 (one database per component), 0006 (roles), 0007 (deterministic eligibility in the worker), 0008 (events carry the state the consumer needs), 0014 (operational rules as configuration), 0019 (Flyway)
 - Date evidence: proposed on 2026-12-15 in the pull request for SCRUM-180. What counts as an extra hour was decided on 2026-12-06 (SCRUM-177).
