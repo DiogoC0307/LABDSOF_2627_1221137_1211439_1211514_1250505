@@ -55,6 +55,19 @@
             </span>
           </div>
 
+          @if (role.role === 'DRIVER') {
+            <!-- The licence class the vehicle needs (RN03, SCRUM-161) -->
+            <label class="licence-field" for="new-shift-licence">
+              Licence class
+              <select id="new-shift-licence" (change)="setLicence(licenceSelect.value)" #licenceSelect>
+                <option value="" [selected]="licence() === null">Not required</option>
+                @for (licenceClass of licenceClasses; track licenceClass) {
+                  <option [value]="licenceClass" [selected]="licence() === licenceClass">{{ licenceClass }}</option>
+                }
+              </select>
+            </label>
+          }
+
           <!-- Some or all of the role's people need a valid TAS -->
           <div class="flex min-h-[44px] flex-wrap items-center justify-between gap-3">
             <label class="tas-switch">

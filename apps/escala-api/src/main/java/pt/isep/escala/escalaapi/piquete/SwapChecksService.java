@@ -88,13 +88,14 @@ class SwapChecksService implements SwapChecks {
 				.filter(other -> !other.getId().equals(leaving.getId()))
 				.map(other -> new AvaliacaoPedidaFactory.Period(other.getStartsAt(), other.getEndsAt()))
 				.toList();
-		String requiredCertification = slots.findById(taking.getSlotId()) // Taking a slot that requires TAS asks it of the member too
-				.map(slot -> slot.group().requiredCertification())
-				.orElse(null);
+		// Taking a slot that requires TAS or a licence class asks it of the member too
+		SlotRequirements requirements = slots.findById(taking.getSlotId())
+				.map(Slot::requirements)
+				.orElse(SlotRequirements.NONE);
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, PURPOSE_SWAP, check.getId(), taking.getSlotId(), taking.getStartsAt(),
-						taking.getEndsAt(), requiredCertification, member, away, others),
+						taking.getEndsAt(), requirements, member, away, others),
 				clock.instant()));
 		metrics.requested(PURPOSE_SWAP);
 	}

@@ -276,6 +276,93 @@ class EligibilityRulesTest {
 		assertThatThrownBy(() -> violated(slot, candidate)).isInstanceOf(MalformedEventException.class);
 	}
 
+	@Test
+	@DisplayName("TC-SCRUM-161-01 a member with a valid class C licence is ELIGIBLE for a slot that needs class C")
+	void aValidLicenceOfTheClass() {
+		assertThat(violated(licenceSlot(SATURDAY_MORNING, "C"), withLicences("[{\"class\":\"C\",\"expiresOn\":\"2030-01-01\"}]")))
+				.isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-02 a member with only class B breaks RN03 on a slot that needs class C")
+	void onlyClassB() {
+		JsonNode classB = withLicences("[{\"class\":\"B\",\"expiresOn\":\"2030-01-01\"}]");
+		assertThat(violated(licenceSlot(SATURDAY_MORNING, "C"), classB)).containsExactly("RN03");
+		assertThat(EligibilityRules.result(violated(licenceSlot(SATURDAY_MORNING, "C"), classB))).isEqualTo("INELIGIBLE");
+		assertThat(violated(licenceSlot(SATURDAY_MORNING, "C"), candidate(true, "[]", "[]"))).containsExactly("RN03");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-03 a licence counts on its expiry day, not the day after, on the slot's start day in Lisbon")
+	void aLicenceCountsOnItsExpiryDay() {
+		JsonNode slot = licenceSlot(SATURDAY_MORNING, "C");
+		assertThat(violated(slot, withLicences("[{\"class\":\"C\",\"expiresOn\":\"2026-12-05\"}]"))).isEmpty();
+		assertThat(violated(slot, withLicences("[{\"class\":\"C\",\"expiresOn\":\"2026-12-04\"}]"))).containsExactly("RN03");
+		// 2027-07-15 00:30 in Lisbon (WEST, UTC+1) is 2027-07-14 23:30 in UTC: the licence expired the day before
+		JsonNode afterMidnight = licenceSlot("""
+				{"slotId":"5f0c3a52-8d1e-4a5e-9a51-3a3c1f3b9d10","start":"2027-07-14T23:30:00Z","end":"2027-07-15T07:30:00Z"}
+				""", "C");
+		assertThat(violated(afterMidnight, withLicences("[{\"class\":\"C\",\"expiresOn\":\"2027-07-14\"}]")))
+				.containsExactly("RN03");
+		assertThat(violated(afterMidnight, withLicences("[{\"class\":\"C\",\"expiresOn\":\"2027-07-15\"}]"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-04 a member with only CE recorded breaks RN03 on a slot that needs class C: no class is inferred")
+	void onlyCeRecorded() {
+		JsonNode slot = licenceSlot(SATURDAY_MORNING, "C");
+		assertThat(violated(slot, withLicences("[{\"class\":\"CE\",\"expiresOn\":\"2030-01-01\"}]"))).containsExactly("RN03");
+		assertThat(violated(slot, withLicences("""
+				[{"class":"C","expiresOn":"2030-01-01"},{"class":"CE","expiresOn":"2030-01-01"}]
+				"""))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-05 on a slot with no required licence, licences are not checked")
+	void aSlotWithoutLicenceDoesNotCheckLicences() {
+		assertThat(violated(slot(), candidate(true, "[]", "[]"))).isEmpty();
+		assertThat(violated(slot(), withLicences("[{\"class\":\"B\",\"expiresOn\":\"2020-01-01\"}]"))).isEmpty();
+		JsonNode explicitNull = ((ObjectNode) JSON.readTree(SATURDAY_MORNING)).putNull("requiredLicenceClass");
+		assertThat(violated(explicitNull, withLicences("[]"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("An older message with only licenceClasses, with no dates, is checked by class alone")
+	void anOlderMessageIsCheckedByClass() {
+		JsonNode slot = licenceSlot(SATURDAY_MORNING, "C");
+		assertThat(violated(slot, withLicenceClasses("[\"B\",\"C\"]"))).isEmpty();
+		assertThat(violated(slot, withLicenceClasses("[\"B\",\"CE\"]"))).containsExactly("RN03");
+	}
+
+	@Test
+	@DisplayName("A licence expiry that is not a date is a malformed event")
+	void anUnreadableLicenceExpiryIsMalformed() {
+		JsonNode slot = licenceSlot(SATURDAY_MORNING, "C");
+		JsonNode candidate = withLicences("[{\"class\":\"C\",\"expiresOn\":\"soon\"}]");
+		assertThatThrownBy(() -> violated(slot, candidate)).isInstanceOf(MalformedEventException.class);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-06 a member within the age limit is ELIGIBLE; one past it breaks RN08")
+	void theAgeLimit() {
+		assertThat(violated(slot(), candidate(true, "[]", "[]"))).isEmpty();
+		JsonNode pastIt = ((ObjectNode) candidate(true, "[]", "[]")).put("withinAgeLimit", false);
+		assertThat(violated(slot(), pastIt)).containsExactly("RN08");
+		assertThat(EligibilityRules.result(violated(slot(), pastIt))).isEqualTo("INELIGIBLE");
+	}
+
+	@Test
+	@DisplayName("RN03 and RN08 are listed in rule order with the others")
+	void rn03AndRn08InRuleOrder() {
+		String busy = """
+				[{"start":"2026-12-05T12:00:00Z","end":"2026-12-05T13:00:00Z"},
+				 {"start":"2026-12-01T00:00:00Z","end":"2026-12-02T00:00:00Z"}]
+				""";
+		JsonNode slot = ((ObjectNode) tasSlot(SATURDAY_MORNING)).put("requiredLicenceClass", "C");
+		JsonNode candidate = ((ObjectNode) candidate(false, busy, busy)).put("withinAgeLimit", false);
+		assertThat(violated(slot, candidate)).containsExactly("RN01", "RN02", "RN03", "RN05", "RN06", "RN08", "RN12");
+	}
+
 	private static List<String> violated(JsonNode slot, JsonNode candidate) {
 		return EligibilityRules.violated(slot, candidate, LIMITS);
 	}
@@ -302,6 +389,21 @@ class EligibilityRulesTest {
 	// The slot, requiring TAS
 	private static JsonNode tasSlot(String slot) {
 		return ((ObjectNode) JSON.readTree(slot)).put("requiredCertification", "TAS");
+	}
+
+	// The slot, needing a driver with a licence of the class
+	private static JsonNode licenceSlot(String slot, String licenceClass) {
+		return ((ObjectNode) JSON.readTree(slot)).put("requiredLicenceClass", licenceClass);
+	}
+
+	// A free member on the active roster, with the given licences and their expiry dates
+	private static JsonNode withLicences(String licences) {
+		return ((ObjectNode) candidate(true, "[]", "[]")).set("licences", JSON.readTree(licences));
+	}
+
+	// As an older message sends it: the classes, with no dates
+	private static JsonNode withLicenceClasses(String classes) {
+		return ((ObjectNode) candidate(true, "[]", "[]")).set("licenceClasses", JSON.readTree(classes));
 	}
 
 	// A free member on the active roster, with a TAS until the given day

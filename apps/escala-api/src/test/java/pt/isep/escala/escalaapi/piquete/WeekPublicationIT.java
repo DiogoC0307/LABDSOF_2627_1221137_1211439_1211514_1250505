@@ -699,4 +699,51 @@ class WeekPublicationIT {
 		return new ShiftConfirmationService(slots, assignments, notifications, Clock.fixed(now, ZoneOffset.UTC), 24,
 				covers, 4);
 	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-07 a published shift keeps the licence class its Driver role needs, and only its drivers are checked for it")
+	void theDriverLicenceClassIsPublishedAndItsDriversCheckedForIt() throws Exception {
+		Week week = nextWeek();
+		UUID driver = member("Paulo Pesados");
+		UUID crew = member("Rita Tripulante");
+		String shift = """
+				{"key":"c","id":null,"dutyDate":"%s","period":"DAY","startsAt":"%s","endsAt":"%s","crew":%s,
+				 "assigned":[{"role":"DRIVER","memberId":"%s"},{"role":"CREW_MEMBER","memberId":"%s"}],
+				 "driverLicenceClass":"C"}"""
+				.formatted(week.wednesday(), at(week.wednesday(), "08:00"), at(week.wednesday(), "20:00"),
+						crew(0, 1, 1), driver, crew);
+		UUID id = publish(week(week, shift));
+
+		Map<UUID, UUID> assignments = assignmentsOf(id);
+		JsonNode onDriver = objectMapper.readTree(jdbc.queryForObject(
+				"SELECT payload FROM outbox_event WHERE routing_key = 'avaliacao.pedida' AND payload LIKE ?", String.class,
+				"%\"assignmentId\":\"" + assignments.get(driver) + "\"%"));
+		JsonNode onCrew = objectMapper.readTree(jdbc.queryForObject(
+				"SELECT payload FROM outbox_event WHERE routing_key = 'avaliacao.pedida' AND payload LIKE ?", String.class,
+				"%\"assignmentId\":\"" + assignments.get(crew) + "\"%"));
+		assertThat(onDriver.path("slot").path("requiredLicenceClass").asString()).isEqualTo("C");
+		assertThat(onCrew.path("slot").path("requiredLicenceClass").isNull()).isTrue();
+
+		everyoneEligible(id);
+		published(id, "PUBLISHED");
+		assertThat(weekAsMembersSeeIt(week).get(0).path("driverLicenceClass").asString()).isEqualTo("C");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-02 a driver the worker refuses for the licence class blocks the week with RN03")
+	void aDriverWithoutTheLicenceClassBlocksTheWeek() throws Exception {
+		Week week = nextWeek();
+		UUID driver = member("Sergio Ligeiros");
+		String shift = """
+				{"key":"c","id":null,"dutyDate":"%s","period":"DAY","startsAt":"%s","endsAt":"%s","crew":%s,
+				 "assigned":[{"role":"DRIVER","memberId":"%s"}],"driverLicenceClass":"C"}"""
+				.formatted(week.wednesday(), at(week.wednesday(), "08:00"), at(week.wednesday(), "20:00"),
+						crew(0, 1, 0), driver);
+		UUID id = publish(week(week, shift));
+		answer(assignmentsOf(id).get(driver), "INELIGIBLE", "RN03");
+
+		JsonNode conflicts = published(id, "BLOCKED").path("conflicts");
+		assertThat(conflicts).hasSize(1);
+		assertThat(conflicts.get(0).path("rules").get(0).asString()).isEqualTo("RN03");
+	}
 }

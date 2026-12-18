@@ -386,4 +386,28 @@ class ShiftPiqueteIT {
 				.andExpect(jsonPath("$.slots.length()").value(4));
 		assertThat(groups(id)).containsExactlyInAnyOrder("DRIVER+TAS", "DRIVER+TAS", "CREW_MEMBER", "CREW_MEMBER");
 	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-07 the licence class a shift's Driver role needs is saved with the shift; Not required is null")
+	void theDriverLicenceClassIsSavedWithTheShift() throws Exception {
+		LocalDate day = inDays(17);
+		String withClass = """
+				{"dutyDate":"%s","period":"DAY","startsAt":"%s","endsAt":"%s","crew":%s,"driverLicenceClass":"C"}"""
+				.formatted(day, at(day, "08:00"), at(day, "20:00"), crew(0, 1, 1));
+		String response = mockMvc.perform(create(withClass))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.driverLicenceClass").value("C"))
+				.andReturn().getResponse().getContentAsString();
+		UUID id = UUID.fromString(com.jayway.jsonpath.JsonPath.read(response, "$.id"));
+		assertThat(driverLicenceClass(id)).isEqualTo(pt.isep.escala.escalaapi.member.LicenceClass.C);
+
+		mockMvc.perform(change(id, dayShift(day, crew(0, 1, 1)), MockTokens.supervisor()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.driverLicenceClass").doesNotExist());
+		assertThat(driverLicenceClass(id)).isNull();
+	}
+
+	private pt.isep.escala.escalaapi.member.LicenceClass driverLicenceClass(UUID id) {
+		return transactions.execute(tx -> piquetes.findById(id).orElseThrow().getDriverLicenceClass());
+	}
 }

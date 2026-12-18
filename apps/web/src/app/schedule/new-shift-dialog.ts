@@ -8,7 +8,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
+import { LICENCE_CLASSES, LicenceClass, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import { Crew, emptyCrew } from './schedule-model';
 import {
   MINUTES_IN_DAY,
@@ -31,14 +31,15 @@ export interface NewShiftData {
 }
 
 /**
- * What "Create shift" gives back: the shift's times, how many people each role needs, and how many of them need a
- * valid TAS.
+ * What "Create shift" gives back: the shift's times, how many people each role needs, how many of them need a
+ * valid TAS, and the licence class its drivers need (left out when none is).
  */
 export interface NewShift {
   start: number;
   end: number;
   crew: Crew;
   tas: Crew;
+  licence?: LicenceClass;
 }
 
 /**
@@ -77,6 +78,10 @@ export class NewShiftDialog {
     CREW_MEMBER: false,
   });
   private readonly tas = signal<Crew>(emptyCrew());
+
+  /** The licence class the Driver role needs (SCRUM-161); null is "Not required". */
+  protected readonly licence = signal<LicenceClass | null>(null);
+  protected readonly licenceClasses = LICENCE_CLASSES;
   
   /** A Start or End box holding text that is not a time: the shift can't be created until it is fixed. */
   private readonly startWrong = signal(false);
@@ -141,6 +146,13 @@ export class NewShiftDialog {
     this.crew.update((crew) => ({ ...crew, [role]: crew[role] > 0 ? 0 : 1 }));
     this.tasOn.update((on) => ({ ...on, [role]: false }));
     this.tas.update((tas) => ({ ...tas, [role]: 0 }));
+    if (role === 'DRIVER') {
+      this.licence.set(null);
+    }
+  }
+
+  protected setLicence(value: string): void {
+    this.licence.set((LICENCE_CLASSES as readonly string[]).includes(value) ? (value as LicenceClass) : null);
   }
 
   /** 
@@ -180,7 +192,14 @@ export class NewShiftDialog {
     if (this.canCreate()) {
       const tas = emptyCrew();
       this.chosen().forEach((role) => (tas[role.role] = role.tasOn ? role.tas : 0));
-      this.dialogRef.close({ start: this.start(), end: this.end(), crew: this.crew(), tas });
+      const licence = this.crew().DRIVER > 0 ? this.licence() : null;
+      this.dialogRef.close({
+        start: this.start(),
+        end: this.end(),
+        crew: this.crew(),
+        tas,
+        ...(licence ? { licence } : {}),
+      });
     }
   }
 }

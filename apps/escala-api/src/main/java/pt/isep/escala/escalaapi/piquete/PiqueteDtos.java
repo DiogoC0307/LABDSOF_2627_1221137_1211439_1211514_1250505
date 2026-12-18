@@ -7,6 +7,7 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import pt.isep.escala.escalaapi.member.LicenceClass;
 
 record CreatePiqueteRequest(LocalDate dutyDate, LocalTime startTime) {
 
@@ -15,12 +16,21 @@ record CreatePiqueteRequest(LocalDate dutyDate, LocalTime startTime) {
 	}
 }
 
+/**
+ * A shift's day, period, times and crew, with the licence class its Driver role needs (SCRUM-161; null for "Not
+ * required").
+ */
 record PiqueteRequest(
 		LocalDate dutyDate, ShiftPeriod period, OffsetDateTime startsAt, OffsetDateTime endsAt,
-		List<CrewNeed> crew) {
+		List<CrewNeed> crew, LicenceClass driverLicenceClass) {
+
+	PiqueteRequest(LocalDate dutyDate, ShiftPeriod period, OffsetDateTime startsAt, OffsetDateTime endsAt,
+			List<CrewNeed> crew) {
+		this(dutyDate, period, startsAt, endsAt, crew, null);
+	}
 
 	boolean onlyDutyDate() {
-		return period == null && startsAt == null && endsAt == null && crew == null;
+		return period == null && startsAt == null && endsAt == null && crew == null && driverLicenceClass == null;
 	}
 }
 
@@ -50,7 +60,8 @@ record PiqueteResponse(
 		Instant startsAt,
 		Instant endsAt,
 		Integer minimumCrew,
-		List<SlotResponse> slots) {
+		List<SlotResponse> slots,
+		LicenceClass driverLicenceClass) {
 }
 
 record PresenceRequest(PresenceDecision decision) {

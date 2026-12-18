@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { isoWeek, todayInLisbon } from './iso-week';
-import { SlotRole } from './piquete';
+import { LicenceClass, SlotRole } from './piquete';
 import { SavedDraft, ScheduleDraftApi } from './schedule-draft-api';
 import { PublicationRequest, publicationRequest } from './schedule-publication';
 import { changeCount, restoredWeek } from './schedule-rules';
@@ -99,8 +99,18 @@ export class ScheduleDraftService {
 
   /**
    * A new shift on a day, with the crew chosen in the Add shift dialog and nobody on it~
+   *
+   * licence is the class its drivers need (SCRUM-161), null for "Not required".
    */
-  add(monday: string, dutyDate: string, start: number, end: number, crew: Crew, tas: Crew = emptyCrew()): DraftShift {
+  add(
+    monday: string,
+    dutyDate: string,
+    start: number,
+    end: number,
+    crew: Crew,
+    tas: Crew = emptyCrew(),
+    licence: LicenceClass | null = null,
+  ): DraftShift {
     // A shift of a saved draft may already have the next id
     const taken = new Set(this.shifts(monday).map((each) => each.id));
     let id = `new-${++this.lastNew}`;
@@ -117,6 +127,7 @@ export class ScheduleDraftService {
       assigned: emptyAssigned(),
       tas: { ...tas }, // How many of each role need a valid TAS
       onTas: emptyAssigned(),
+      ...(licence && crew.DRIVER > 0 ? { licence } : {}),
       slots: [],
       change: 'new',
     };
@@ -133,7 +144,8 @@ export class ScheduleDraftService {
   }
 
   /**
-   * How many people a role needs; 0 takes the role off the shift, with the people assigned to it and its TAS
+   * How many people a role needs; 0 takes the role off the shift, with the people assigned to it and its TAS, and for
+   * the Driver role the licence class it needs
    */
   setNeeded(monday: string, id: string, role: SlotRole, count: number): void {
     this.update(monday, id, (shift) => ({
@@ -142,7 +154,15 @@ export class ScheduleDraftService {
       assigned: count > 0 ? shift.assigned : { ...shift.assigned, [role]: [] },
       tas: { ...emptyCrew(), ...shift.tas, [role]: count > 0 ? tasOf(shift, role) : 0 },
       onTas: { ...emptyAssigned(), ...shift.onTas, [role]: count > 0 ? onTasOf(shift, role) : [] },
+      ...(role === 'DRIVER' && count <= 0 ? { licence: undefined } : {}),
     }));
+  }
+
+  /**
+   * The licence class the shift's drivers need (RN03, SCRUM-161); null is "Not required"
+   */
+  setLicence(monday: string, id: string, licence: LicenceClass | null): void {
+    this.update(monday, id, (shift) => ({ ...shift, licence }));
   }
 
   /**

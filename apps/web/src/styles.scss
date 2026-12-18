@@ -254,6 +254,33 @@ app-root:has(app-week-schedule) {
   }
 }
 
+// "Licence class" a Driver role needs (SCRUM-161): a native select, so it works with the keyboard
+.licence-field {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  color: #33312d;
+
+  select {
+    box-sizing: border-box;
+    min-width: 140px;
+    height: 44px;
+    padding: 0 10px;
+    font: inherit;
+    color: #1c1b19;
+    background: #fff;
+    border: 1px solid #8a8780;
+    border-radius: 10px;
+
+    &:focus-visible {
+      outline: 2px solid #0b5cab;
+      outline-offset: 2px;
+    }
+  }
+}
+
 // "Requires TAS" switch (native switch where the browser has one, a checkbox elsewhere)
 .tas-switch {
   display: inline-flex;

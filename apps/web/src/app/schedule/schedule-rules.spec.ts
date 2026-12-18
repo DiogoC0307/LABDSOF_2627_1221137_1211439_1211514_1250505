@@ -377,4 +377,39 @@ describe('schedule-rules', () => {
       expect(balancedOnTas(['a', 'b'], [], 3, 2)).toEqual(['b']);
     });
   });
+
+  describe('Licence class (SCRUM-161)', () => {
+    it('TC-SCRUM-161-07 reads the licence class the Driver role needs from the API', () => {
+      const published = fromPiquete({
+        id: 'p1',
+        dutyDate: '2026-11-26',
+        startsAt: '2026-11-26T08:00:00Z',
+        endsAt: '2026-11-26T20:00:00Z',
+        minimumCrew: 1,
+        slots: [{ id: 'a', role: 'DRIVER', status: 'OPEN' }],
+        driverLicenceClass: 'C',
+      })!;
+      expect(published.licence).toBe('C');
+    });
+
+    it('restores the saved licence class, and a different one is an edit', () => {
+      const published = shift({ id: 'p1', crew: { CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 0 } });
+      const saved = {
+        key: 'p1',
+        id: 'p1',
+        dutyDate: '2026-11-26',
+        period: 'DAY' as const,
+        startsAt: '2026-11-26T08:00:00Z',
+        endsAt: '2026-11-26T20:00:00Z',
+        crew: [{ role: 'DRIVER' as const, count: 1 }],
+        assigned: [],
+      };
+      const [same] = restoredWeek([published], [saved], '2026-11-25').shifts;
+      expect(same.change).toBe('published');
+      const [restored] = restoredWeek([published], [{ ...saved, driverLicenceClass: 'C' as const }], '2026-11-25')
+        .shifts;
+      expect(restored.licence).toBe('C');
+      expect(restored.change).toBe('edited');
+    });
+  });
 });

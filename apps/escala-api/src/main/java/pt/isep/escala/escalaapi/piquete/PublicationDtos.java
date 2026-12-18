@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import pt.isep.escala.escalaapi.member.LicenceClass;
 
 /**
  * The week the supervisor publishes, with every shift of the week on a day that has not passed.
@@ -25,10 +26,16 @@ record PublishedShift(
 		OffsetDateTime startsAt,
 		OffsetDateTime endsAt,
 		List<CrewNeed> crew,
-		List<AssignedMember> assigned) {
+		List<AssignedMember> assigned,
+		@JsonInclude(JsonInclude.Include.NON_NULL) LicenceClass driverLicenceClass) {
+
+	PublishedShift(String key, UUID id, LocalDate dutyDate, ShiftPeriod period, OffsetDateTime startsAt,
+			OffsetDateTime endsAt, List<CrewNeed> crew, List<AssignedMember> assigned) {
+		this(key, id, dutyDate, period, startsAt, endsAt, crew, assigned, null);
+	}
 
 	PiqueteRequest asPiqueteRequest() {
-		return new PiqueteRequest(dutyDate, period, startsAt, endsAt, crew);
+		return new PiqueteRequest(dutyDate, period, startsAt, endsAt, crew, driverLicenceClass);
 	}
 }
 

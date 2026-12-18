@@ -1782,6 +1782,14 @@ components:
           example: "2026-12-01T20:00:00Z"
         crew:
           $ref: "#/components/schemas/Crew"
+        driverLicenceClass:
+          type: string
+          nullable: true
+          enum: [B, C1, C, C1E, CE, null]
+          description: >
+            The driving licence class the shift's Driver role needs (RN03, SCRUM-161): each member on a DRIVER slot of the
+            shift must hold a valid licence of exactly this class on the day it starts. Null or left out is "Not
+            required": the licence is not checked.
     UpdatePiqueteRequest:
       type: object
       required: [dutyDate, period, startsAt, endsAt, crew]
@@ -1802,6 +1810,14 @@ components:
           example: "2026-12-02T08:00:00Z"
         crew:
           $ref: "#/components/schemas/Crew"
+        driverLicenceClass:
+          type: string
+          nullable: true
+          enum: [B, C1, C, C1E, CE, null]
+          description: >
+            The driving licence class the shift's Driver role needs (RN03, SCRUM-161): each member on a DRIVER slot of the
+            shift must hold a valid licence of exactly this class on the day it starts. Null or left out is "Not
+            required": the licence is not checked.
     Crew:
       type: array
       description: >
@@ -1868,6 +1884,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SlotResponse"
+        driverLicenceClass:
+          type: string
+          nullable: true
+          enum: [B, C1, C, C1E, CE, null]
+          description: >
+            The licence class the shift's Driver role needs (RN03, SCRUM-161); null when none is required
     SlotResponse:
       type: object
       required: [id, role, requiresTas, status]
@@ -1942,6 +1964,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AssignedMember"
+        driverLicenceClass:
+          type: string
+          nullable: true
+          enum: [B, C1, C, C1E, CE, null]
+          description: >
+            The driving licence class the shift's Driver role needs (RN03, SCRUM-161): each member on a DRIVER slot of the
+            shift must hold a valid licence of exactly this class on the day it starts. Null or left out is "Not
+            required": the licence is not checked.
     AssignedMember:
       type: object
       required: [role, memberId]
@@ -2216,6 +2246,13 @@ components:
           type: boolean
           default: false
           description: For a slot of the role that requires TAS, so RN02 is checked too (SCRUM-168)
+        licenceClass:
+          type: string
+          nullable: true
+          enum: [B, C1, C, C1E, CE, null]
+          description: >
+            For a role that needs a driving licence of this class (the shift's Driver role), so RN03 is checked too
+            (SCRUM-161). Null or left out: the licence is not checked.
         otherShifts:
           type: array
           description: The other shifts of the week in the supervisor's draft, one entry per member on each
