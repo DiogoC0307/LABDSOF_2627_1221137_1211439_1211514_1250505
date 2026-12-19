@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import pt.isep.escala.escalaapi.member.LicenceClass;
 
 @Entity
 @Table(name = "piquete")
@@ -37,6 +38,11 @@ class Piquete {
 	private Instant endsAt;
 
 	private Integer minimumCrew;
+
+	/** The licence class its Driver role needs (RN03, SCRUM-161), or null when none is required. */
+	@Enumerated(EnumType.STRING)
+	@Column(length = 5)
+	private LicenceClass driverLicenceClass;
 
 	@OneToMany(mappedBy = "piquete", cascade = CascadeType.ALL, orphanRemoval = true)
 	private List<Slot> slots = new ArrayList<>();
@@ -73,6 +79,10 @@ class Piquete {
 		return minimumCrew;
 	}
 
+	LicenceClass getDriverLicenceClass() {
+		return driverLicenceClass;
+	}
+
 	List<Slot> getSlots() {
 		return slots;
 	}
@@ -84,6 +94,11 @@ class Piquete {
 		this.startsAt = startsAt;
 		this.endsAt = endsAt;
 		this.minimumCrew = minimumCrew;
+	}
+
+	/** The licence class the shift's drivers need, or null for "Not required" (SCRUM-161). */
+	void requireDriverLicence(LicenceClass licenceClass) {
+		this.driverLicenceClass = licenceClass;
 	}
 
 	void addSlot(Slot slot) {

@@ -478,6 +478,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
             created.end,
             created.crew,
             created.tas,
+            created.licence ?? null,
           );
           this.selectedId.set(shift.id);
         }

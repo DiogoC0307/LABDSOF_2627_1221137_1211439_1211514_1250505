@@ -3,19 +3,26 @@ package pt.isep.escala.escalaapi.piquete;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import pt.isep.escala.escalaapi.member.LicenceClass;
 
 /**
- * Who can take a role on a shift the supervisor is building with requiresTas on one of its slots that require TAS
+ * Who can take a role on a shift the supervisor is building with requiresTas on one of its slots that require TAS, and
+ * licenceClass when its Driver role needs a driving licence of that class (SCRUM-161)
  */
 record CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role,
-		List<OtherShift> otherShifts, Boolean requiresTas) {
+		List<OtherShift> otherShifts, Boolean requiresTas, LicenceClass licenceClass) {
 
 	CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role, List<OtherShift> otherShifts) {
-		this(startsAt, endsAt, role, otherShifts, null);
+		this(startsAt, endsAt, role, otherShifts, null, null);
 	}
 
-	String requiredCertification() {
-		return SlotGroup.of(role, requiresTas).requiredCertification();
+	CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role, List<OtherShift> otherShifts,
+			Boolean requiresTas) {
+		this(startsAt, endsAt, role, otherShifts, requiresTas, null);
+	}
+
+	SlotRequirements requirements() {
+		return SlotRequirements.of(SlotGroup.of(role, requiresTas), licenceClass);
 	}
 }
 

@@ -2,9 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map, switchMap, takeWhile, timer, last, timeout, catchError, of } from 'rxjs';
 import { addDays, isoWeek, longDay } from './iso-week';
-import { CrewNeed, ROLE_LABELS, SLOT_ROLES, ShiftPeriod, SlotRole } from './piquete';
+import { CrewNeed, LicenceClass, ROLE_LABELS, SLOT_ROLES, ShiftPeriod, SlotRole } from './piquete';
 import { ConflictLine } from './schedule-dialogs';
-import { DraftShift, ScheduleMember, onTasOf, tasOf } from './schedule-model';
+import { DraftShift, ScheduleMember, licenceOf, onTasOf, tasOf } from './schedule-model';
 import { MINUTES_IN_DAY, rangeLabel, timeLabel } from './schedule-rules';
 import { lisbonInstant } from './shift-time';
 
@@ -20,7 +20,7 @@ export interface PublicationConflict {
   dutyDate: string;
   memberId?: string | null;
   role?: SlotRole | null;
-  rules?: string[] | null; // RN01, RN02, RN05, RN06, RN12
+  rules?: string[] | null; // RN01, RN02, RN03, RN05, RN06, RN08, RN12
 }
 
 export interface Publication {
@@ -40,6 +40,7 @@ export interface PublishedShift {
   endsAt: string;
   crew: CrewNeed[];
   assigned: { role: SlotRole; memberId: string; requiresTas?: boolean }[];
+  driverLicenceClass?: LicenceClass; // The licence class the Driver role needs, left out when none is (SCRUM-161)
 }
 
 export interface PublicationRequest {
@@ -88,8 +89,14 @@ export function publicationRequest(monday: string, shifts: DraftShift[], today: 
             onTasOf(shift, role).includes(memberId) ? { role, memberId, requiresTas: true } : { role, memberId },
           ),
         ),
+        ...withLicence(shift),
       })),
   };
+}
+
+function withLicence(shift: DraftShift): { driverLicenceClass?: LicenceClass } {
+  const licence = licenceOf(shift);
+  return licence ? { driverLicenceClass: licence } : {};
 }
 
 // A role's crew: the slots that require TAS as an entry of their own, then the others
@@ -146,8 +153,10 @@ function outcome(publication: Publication): PublicationOutcome {
 const RULE_PROBLEMS: Record<string, string> = {
   RN01: "isn't on the active roster, so they can't be scheduled.",
   RN02: "doesn't have a valid TAS on the day of this shift.",
+  RN03: "doesn't have a valid driving licence of the class this vehicle needs on the day of this shift.",
   RN05: 'is on another shift at the same time.',
   RN06: "said they can't come during this shift.",
+  RN08: "can't be scheduled, as they are past the active-roster age limit.",
   RN12: 'would go over their weekly hours limit with this shift.',
 };
 

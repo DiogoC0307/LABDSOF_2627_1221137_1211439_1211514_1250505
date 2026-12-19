@@ -52,6 +52,21 @@ describe('Schedule publication', () => {
       ]);
     });
 
+    it('TC-SCRUM-161-07 sends the licence class the Driver role needs, and nothing when it is not required', () => {
+      const [needsC, notRequired, noDrivers] = publicationRequest(
+        '2026-11-30',
+        [
+          shift({ id: 'p-1', licence: 'C' }),
+          shift({ id: 'p-2', licence: null }),
+          shift({ id: 'p-3', crew: { CREW_CHIEF: 1, DRIVER: 0, CREW_MEMBER: 1 }, licence: 'CE' }),
+        ],
+        '2026-12-01',
+      ).shifts;
+      expect(needsC.driverLicenceClass).toBe('C');
+      expect('driverLicenceClass' in notRequired).toBe(false);
+      expect('driverLicenceClass' in noDrivers).toBe(false);
+    });
+
     it('sends every shift from today on, with its crew, its members and its times in UTC', () => {
       const request = publicationRequest(
         '2026-11-30',
@@ -189,6 +204,27 @@ describe('Schedule publication', () => {
       );
       expect(line.problem).toBe(
         "Ana Costa (Crew chief) doesn't have a valid TAS on the day of this shift.",
+      );
+    });
+
+    it('TC-SCRUM-161-02 says when a driver has no valid licence of the class (RN03), or is past the age limit (RN08)', () => {
+      const lines = conflictLines(
+        [
+          {
+            type: 'INELIGIBLE',
+            shiftKey: 'p-1',
+            shiftId: 'p-1',
+            dutyDate: '2026-12-02',
+            memberId: 'm-ana',
+            role: 'DRIVER',
+            rules: ['RN03', 'RN08'],
+          },
+        ],
+        shifts,
+        members,
+      );
+      expect(lines[0].problem).toBe(
+        "Ana Costa (Driver) doesn't have a valid driving licence of the class this vehicle needs on the day of this shift. They also can't be scheduled, as they are past the active-roster age limit.",
       );
     });
 
