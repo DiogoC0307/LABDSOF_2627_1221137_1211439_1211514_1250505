@@ -115,14 +115,16 @@ class SupervisorApprovalIT extends CoverITSupport {
 		assertThat(swapNotifications(MockTokens.SUPERVISOR_ID, "SUPERVISOR", swap.id())).containsExactly("SWAP_APPLIED");
 	}
 
-	@Test
-	@DisplayName("TC-SCRUM-74-04 approval on: a cover waits for the supervisor; rejected, it goes back to the other driver asked, who can take it")
-	void rejectedCoverGoesBackToTheOthers() throws Exception {
-		Instant start = SATURDAY.plusDays(21).atTime(20, 0).atZone(LISBON).toInstant();
-		Instant end = SATURDAY.plusDays(22).atTime(8, 0).atZone(LISBON).toInstant();
-		UUID vacated = member("Approval Vacated Driver", "DRIVER");
-		UUID first = member("Approval First Driver", "DRIVER");
-		UUID second = member("Approval Second Driver", "DRIVER");
+	/** A driver slot whose driver can't come, two other drivers asked, and approval on. */
+	private record CoverAsked(Slot slot, UUID coverId, UUID first, UUID second, Map<UUID, UUID> offers) {
+	}
+
+	private CoverAsked twoDriversAskedWithApproval(String prefix, int daysAhead) throws Exception {
+		Instant start = SATURDAY.plusDays(daysAhead).atTime(20, 0).atZone(LISBON).toInstant();
+		Instant end = SATURDAY.plusDays(daysAhead + 1L).atTime(8, 0).atZone(LISBON).toInstant();
+		UUID vacated = member(prefix + " Vacated Driver", "DRIVER");
+		UUID first = member(prefix + " First Driver", "DRIVER");
+		UUID second = member(prefix + " Second Driver", "DRIVER");
 		Slot slot = shift(SlotRole.DRIVER, start, end);
 		holds(slot, vacated, start, end);
 		cannotCome(slot);
@@ -133,45 +135,64 @@ class SupervisorApprovalIT extends CoverITSupport {
 		await().atMost(Duration.ofSeconds(10)).until(() -> "OFFERED".equals(offerStatus(offers.get(first)))
 				&& "OFFERED".equals(offerStatus(offers.get(second))));
 		approval(true);
+		return new CoverAsked(slot, coverId, first, second, offers);
+	}
 
-		MockHttpServletResponse waiting = coverAction(coverId, "accept", MockTokens.bearer(first, "MEMBER"), null);
+	@Test
+	@DisplayName("TC-SCRUM-74-04 approval on: a cover a member accepts waits for the supervisor, and nobody else can take it meanwhile")
+	void coverWaitsForTheSupervisor() throws Exception {
+		CoverAsked asked = twoDriversAskedWithApproval("Approval Wait", 21);
+
+		MockHttpServletResponse waiting = coverAction(asked.coverId(), "accept",
+				MockTokens.bearer(asked.first(), "MEMBER"), null);
 
 		assertThat(waiting.getStatus()).isEqualTo(202);
-		assertThat(coverOf(slot)).containsEntry("status", "AWAITING").containsEntry("awaiting_member_id", first);
-		assertThat(confirmedOn(slot)).isZero();
-		assertThat(types(notified(MockTokens.SUPERVISOR_ID, "SUPERVISOR", coverId))).contains("COVER_APPROVAL_REQUESTED");
-		// The other driver can't take it meanwhile
-		MockHttpServletResponse meanwhile = coverAction(coverId, "accept", MockTokens.bearer(second, "MEMBER"), null);
+		assertThat(coverOf(asked.slot())).containsEntry("status", "AWAITING")
+				.containsEntry("awaiting_member_id", asked.first());
+		assertThat(confirmedOn(asked.slot())).isZero();
+		assertThat(types(notified(MockTokens.SUPERVISOR_ID, "SUPERVISOR", asked.coverId())))
+				.contains("COVER_APPROVAL_REQUESTED");
+		MockHttpServletResponse meanwhile = coverAction(asked.coverId(), "accept",
+				MockTokens.bearer(asked.second(), "MEMBER"), null);
 		assertThat(meanwhile.getStatus()).isEqualTo(409);
 		assertThat(json(meanwhile).path("code").asString()).isEqualTo("awaiting_approval");
 
-		MockHttpServletResponse read = mockMvc.perform(get("/api/v1/cover-requests/" + coverId)
+		MockHttpServletResponse read = mockMvc.perform(get("/api/v1/cover-requests/" + asked.coverId())
 						.header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor()))
 				.andReturn().getResponse();
 		assertThat(Contracts.responseErrors("GET", "/api/v1/cover-requests/{id}", 200, "application/json",
 				read.getContentAsString())).isEmpty();
-		assertThat(json(read).path("awaitingMemberName").asString()).isEqualTo("Approval First Driver");
+		assertThat(json(read).path("awaitingMemberName").asString()).isEqualTo("Approval Wait First Driver");
+	}
 
-		MockHttpServletResponse rejected = coverAction(coverId, "reject", MockTokens.supervisor(),
+	@Test
+	@DisplayName("TC-SCRUM-74-04 a rejected cover goes back to the other driver asked, who takes it once the supervisor approves")
+	void rejectedCoverGoesBackToTheOthers() throws Exception {
+		CoverAsked asked = twoDriversAskedWithApproval("Approval Reject", 28);
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.first(), "MEMBER"), null);
+
+		MockHttpServletResponse rejected = coverAction(asked.coverId(), "reject", MockTokens.supervisor(),
 				"{\"reason\":\"First is on leave that night.\"}");
 
 		assertThat(rejected.getStatus()).isEqualTo(200);
-		assertThat(coverOf(slot)).containsEntry("status", "OPEN").containsEntry("rejection_reason",
+		assertThat(coverOf(asked.slot())).containsEntry("status", "OPEN").containsEntry("rejection_reason",
 				"First is on leave that night.");
-		assertThat(offerStatus(offers.get(first))).isEqualTo("NOT_OFFERED");
-		JsonNode told = notified(first, "MEMBER", coverId).stream()
+		assertThat(offerStatus(asked.offers().get(asked.first()))).isEqualTo("NOT_OFFERED");
+		JsonNode told = notified(asked.first(), "MEMBER", asked.coverId()).stream()
 				.filter(each -> "COVER_REJECTED".equals(each.path("type").asString())).findFirst().orElseThrow();
 		assertThat(told.path("note").asString()).isEqualTo("First is on leave that night.");
-		assertThat(types(notified(second, "MEMBER", coverId))).containsExactly("COVER_REQUESTED", "COVER_REQUESTED");
+		assertThat(types(notified(asked.second(), "MEMBER", asked.coverId())))
+				.containsExactly("COVER_REQUESTED", "COVER_REQUESTED");
 
 		// The second driver accepts, the supervisor approves: the slot is theirs, once
-		assertThat(coverAction(coverId, "accept", MockTokens.bearer(second, "MEMBER"), null).getStatus()).isEqualTo(202);
-		MockHttpServletResponse approved = coverAction(coverId, "approve", MockTokens.supervisor(), null);
-		assertThat(approved.getStatus()).isEqualTo(200);
-		assertThat(coverAction(coverId, "approve", MockTokens.supervisor(), null).getStatus()).isEqualTo(200);
-		assertThat(coverOf(slot)).containsEntry("status", "FILLED").containsEntry("filled_by_member_id", second);
-		assertThat(confirmedOn(slot)).isEqualTo(1);
-		assertThat(types(notified(second, "MEMBER", coverId))).contains("COVER_APPROVED");
+		assertThat(coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.second(), "MEMBER"), null)
+				.getStatus()).isEqualTo(202);
+		assertThat(coverAction(asked.coverId(), "approve", MockTokens.supervisor(), null).getStatus()).isEqualTo(200);
+		assertThat(coverAction(asked.coverId(), "approve", MockTokens.supervisor(), null).getStatus()).isEqualTo(200);
+		assertThat(coverOf(asked.slot())).containsEntry("status", "FILLED")
+				.containsEntry("filled_by_member_id", asked.second());
+		assertThat(confirmedOn(asked.slot())).isEqualTo(1);
+		assertThat(types(notified(asked.second(), "MEMBER", asked.coverId()))).contains("COVER_APPROVED");
 	}
 
 	@Test

@@ -18,7 +18,7 @@ import pt.isep.escala.escalaapi.member.Rank;
 @Table(name = "corps_settings")
 class CorpsSettings {
 
-	static final short ID = 1;
+	static final short ONLY_ROW = 1;
 
 	@Id
 	private short id;

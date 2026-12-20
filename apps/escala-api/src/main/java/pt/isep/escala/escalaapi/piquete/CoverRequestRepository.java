@@ -16,10 +16,6 @@ interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID> {
 	List<CoverRequest> findByStatus(CoverRequest.Status status);
 
 	/**
-	 * Fills an OPEN request in one statement (SCRUM-73 AC2, ADR 0021): of two members accepting at once, the second
-	 * waits for the first's row lock and then finds the request no longer OPEN. 1 when this member filled it, 0 otherwise.
-	 */
-	/**
 	 * A member accepts and the corps requires approval (SCRUM-74 AC4): the OPEN request waits for the supervisor, in one
 	 * statement as for {@link #fill}, so of two members accepting at once only the first waits. 1 when this member's
 	 * acceptance was stored, 0 otherwise.
@@ -42,6 +38,10 @@ interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID> {
 			@Param("at") Instant at, @Param("awaiting") CoverRequest.Status awaiting,
 			@Param("filled") CoverRequest.Status filled);
 
+	/**
+	 * Fills an OPEN request in one statement (SCRUM-73 AC2, ADR 0021): of two members accepting at once, the second
+	 * waits for the first's row lock and then finds the request no longer OPEN. 1 when this member filled it, 0 otherwise.
+	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("update CoverRequest r set r.status = :filled, r.filledByMemberId = :member, r.filledAt = :at, "
 			+ "r.version = r.version + 1 where r.id = :id and r.status = :open")

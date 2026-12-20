@@ -78,7 +78,7 @@ public class CorpsSettingsService {
 	}
 
 	private CorpsSettings current() {
-		return settings.findById(CorpsSettings.ID).orElseThrow();
+		return settings.findById(CorpsSettings.ONLY_ROW).orElseThrow();
 	}
 
 	private static CorpsSettingsResponse view(CorpsSettings found) {
