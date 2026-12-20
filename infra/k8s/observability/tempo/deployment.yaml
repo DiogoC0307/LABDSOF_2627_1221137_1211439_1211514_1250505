@@ -34,7 +34,9 @@ spec:
             - name: otlp-grpc
               containerPort: 4317
           resources:
-            requests: { cpu: 50m, memory: 192Mi }
+            # 50m likely starved Tempo on the shared VM: its querier timed out dialling its own frontend on 127.0.0.1:9095,
+            # so /ready stayed 503 ("number of queriers connected to query-frontend is 0")
+            requests: { cpu: 200m, memory: 192Mi }
             limits: { memory: 512Mi }
           readinessProbe:
             httpGet: { path: /ready, port: 3200 }
