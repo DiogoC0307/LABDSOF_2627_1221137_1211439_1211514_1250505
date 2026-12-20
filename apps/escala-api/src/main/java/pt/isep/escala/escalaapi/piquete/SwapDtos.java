@@ -26,7 +26,13 @@ record SwapResponse(
 		Instant colleagueEndsAt,
 		UUID requesterSlotId,
 		UUID colleagueSlotId,
-		String week) {
+		String week,
+		// Why the supervisor rejected it (SCRUM-74 AC2); null unless REJECTED
+		String rejectionReason) {
+}
+
+/** The supervisor's reason for rejecting a swap or a cover (SCRUM-74 AC2). Required. */
+record Rejection(String reason) {
 }
 
 /** A colleague's published shift the caller may ask to swap, after the function check. */

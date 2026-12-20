@@ -43,6 +43,12 @@ class SwapRefusals {
 		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
 	}
 
+	/** An approval and a rejection sent at once (SCRUM-74, RNF05): the second one finds the swap already decided. */
+	@ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+	ResponseEntity<Map<String, Object>> decidedMeanwhile(HttpServletRequest request) {
+		return refused(new SwapRefusal("id", "already_closed", "This swap is no longer waiting for approval."), request);
+	}
+
 	/** The colleague agreed, and the swap stays pending until a current eligible evaluation arrives (SCRUM-79). */
 	static final class SwapAwaiting extends RuntimeException {
 

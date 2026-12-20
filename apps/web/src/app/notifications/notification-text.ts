@@ -49,6 +49,11 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   SWAP_REQUESTED: { icon: 'swap_horiz', kind: 'changed' },
   SWAP_DECLINED: { icon: 'swap_horiz', kind: 'removed' },
   SWAP_APPLIED: { icon: 'swap_horiz', kind: 'assigned' },
+  SWAP_APPROVAL_REQUESTED: { icon: 'approval', kind: 'changed' },
+  SWAP_REJECTED: { icon: 'block', kind: 'removed' },
+  COVER_APPROVAL_REQUESTED: { icon: 'approval', kind: 'changed' },
+  COVER_APPROVED: { icon: 'event_available', kind: 'assigned' },
+  COVER_REJECTED: { icon: 'block', kind: 'removed' },
 };
 
 /**
@@ -122,6 +127,25 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         title: 'Swap done',
         detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
       };
+    case 'SWAP_APPROVAL_REQUESTED':
+      return {
+        title: 'Approve swap?',
+        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Check: eligible.`,
+      };
+    case 'SWAP_REJECTED':
+      return {
+        title: 'Swap rejected',
+        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Rejected: ${notification.note ?? 'no reason given'}`,
+      };
+    case 'COVER_APPROVAL_REQUESTED':
+      return { title: 'Approve cover?', detail: `${slotWords(notification)}. Check: eligible.` };
+    case 'COVER_APPROVED':
+      return { title: 'Cover approved', detail: `${slotWords(notification)}. You are covering this shift.` };
+    case 'COVER_REJECTED':
+      return {
+        title: 'Cover rejected',
+        detail: `${slotWords(notification)}. Rejected: ${notification.note ?? 'no reason given'}`,
+      };
   }
 }
 
@@ -144,6 +168,30 @@ export function answeredPresenceNote(status: string | null | undefined): string 
   return null;
 }
 
+/** What a member sees while their swap or cover waits for the supervisor (SCRUM-74). */
+export const WAITING_FOR_SUPERVISOR = 'Waiting for the supervisor.';
+
+/**
+ * The answer to the supervisor's Approve or Reject (SCRUM-74): 200 decided; 409 already decided or no longer valid,
+ * with the API's sentence when it gives one; anything else can be tried again.
+ */
+export function decisionAnswer(decision: 'approve' | 'reject', status: number, body: unknown): CoverAnswer {
+  if (status === 200) {
+    return { note: decision === 'approve' ? 'Approved.' : 'Rejected.', done: true };
+  }
+  const refusal = (body ?? {}) as { code?: string; message?: string };
+  if (status === 409 && refusal.code === 'no_longer_eligible') {
+    return { note: "Can't be approved: the member is no longer free then.", done: true };
+  }
+  if (status === 409) {
+    return { note: refusal.message ?? 'This is no longer waiting for approval.', done: true };
+  }
+  if (status === 403) {
+    return { note: 'You may not approve this one.', done: true };
+  }
+  return { note: 'Could not send. Try again.', done: false };
+}
+
 /** What the member sees under a request to cover, after tapping Accept; done: the request can no longer be taken. */
 export interface CoverAnswer {
   note: string;
@@ -158,7 +206,13 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
   if (status === 200) {
     return { note: 'You are covering this shift.', done: true };
   }
+  if (status === 202) {
+    return { note: WAITING_FOR_SUPERVISOR, done: true };
+  }
   const refusal = (body ?? {}) as { code?: string; reason?: string | null };
+  if (status === 409 && refusal.code === 'awaiting_approval') {
+    return { note: "Another member's answer is waiting for the supervisor.", done: true };
+  }
   if (status === 409 && refusal.code === 'already_filled') {
     return { note: 'Someone else covered it first.', done: true };
   }

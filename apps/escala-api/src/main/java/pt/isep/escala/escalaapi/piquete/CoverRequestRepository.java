@@ -19,6 +19,29 @@ interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID> {
 	 * Fills an OPEN request in one statement (SCRUM-73 AC2, ADR 0021): of two members accepting at once, the second
 	 * waits for the first's row lock and then finds the request no longer OPEN. 1 when this member filled it, 0 otherwise.
 	 */
+	/**
+	 * A member accepts and the corps requires approval (SCRUM-74 AC4): the OPEN request waits for the supervisor, in one
+	 * statement as for {@link #fill}, so of two members accepting at once only the first waits. 1 when this member's
+	 * acceptance was stored, 0 otherwise.
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("update CoverRequest r set r.status = :awaiting, r.awaitingMemberId = :member, r.awaitingSince = :at, "
+			+ "r.version = r.version + 1 where r.id = :id and r.status = :open")
+	int await(@Param("id") UUID id, @Param("member") UUID memberId, @Param("at") Instant at,
+			@Param("open") CoverRequest.Status open, @Param("awaiting") CoverRequest.Status awaiting);
+
+	/**
+	 * The supervisor approves (SCRUM-74): the AWAITING request is filled by the member who accepted, in one statement,
+	 * so an approval and a rejection sent at once have one effect (RNF05). 1 when it was filled, 0 otherwise.
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("update CoverRequest r set r.status = :filled, r.filledByMemberId = r.awaitingMemberId, r.filledAt = :at, "
+			+ "r.awaitingMemberId = null, r.awaitingSince = null, r.decidedBy = :supervisor, r.decidedAt = :at, "
+			+ "r.version = r.version + 1 where r.id = :id and r.status = :awaiting and r.awaitingMemberId = :member")
+	int approve(@Param("id") UUID id, @Param("member") UUID memberId, @Param("supervisor") UUID supervisorId,
+			@Param("at") Instant at, @Param("awaiting") CoverRequest.Status awaiting,
+			@Param("filled") CoverRequest.Status filled);
+
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("update CoverRequest r set r.status = :filled, r.filledByMemberId = :member, r.filledAt = :at, "
 			+ "r.version = r.version + 1 where r.id = :id and r.status = :open")
