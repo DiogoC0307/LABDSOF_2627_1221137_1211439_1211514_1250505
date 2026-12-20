@@ -25,6 +25,10 @@ public class OutboxEvent {
 
 	private Instant publishedAt;
 
+	/** W3C traceparent of the span that wrote the row (SCRUM-93); null when there was none. */
+	@Column(length = 55)
+	private String traceparent;
+
 	protected OutboxEvent() {
 	}
 
@@ -33,6 +37,7 @@ public class OutboxEvent {
 		this.routingKey = routingKey;
 		this.payload = payload;
 		this.createdAt = createdAt;
+		this.traceparent = OutboxTracing.currentTraceparent();
 	}
 
 	public UUID getId() {
@@ -45,6 +50,10 @@ public class OutboxEvent {
 
 	public String getPayload() {
 		return payload;
+	}
+
+	public String getTraceparent() {
+		return traceparent;
 	}
 
 	public void markPublished(Instant at) {

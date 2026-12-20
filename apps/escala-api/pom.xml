@@ -19,6 +19,10 @@
 		     GHSA-93j5-89vc-pph4 and GHSA-jh4v-gfqj-7rhx, and three MEDIUM, GHSA-7822-rcf6-97fx, GHSA-cqgh-8p3p-mx4m and GHSA-h6w7-qmcm-q6xr).
 		     5.37.0 is the latest release on Maven Central and has none of them. Remove this override when the Spring Boot version we use manages 5.37.0 or later. -->
 		<rabbit-amqp-client.version>5.37.0</rabbit-amqp-client.version>
+		<!-- SCRUM-93: the OpenTelemetry API the outbox uses to keep one trace. It must not be newer than the API bundled in the
+		     Java agent the Dockerfile downloads (OTEL_AGENT_VERSION 2.26.1 bundles 1.60.1), or the agent does not bridge it.
+		     Bump both together. -->
+		<opentelemetry.version>1.60.1</opentelemetry.version>
 		<jacoco.version>0.8.15</jacoco.version>
 		<!-- Contract tests (SCRUM-96): JSON Schema 2020-12 for contracts/events/ and OpenAPI 3.0 for contracts/openapi.yaml, on Jackson 3 -->
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
@@ -62,6 +66,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-amqp</artifactId>
 		</dependency>
+		<!-- SCRUM-93: trace context stored with each outbox row. Without the Java agent it is a no-op. -->
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-api</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
@@ -104,6 +113,11 @@
 		<dependency>
 			<groupId>org.awaitility</groupId>
 			<artifactId>awaitility</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-sdk-testing</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
