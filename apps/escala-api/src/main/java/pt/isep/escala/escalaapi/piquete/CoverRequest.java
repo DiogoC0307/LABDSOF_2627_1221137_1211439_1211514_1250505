@@ -214,12 +214,6 @@ class CoverRequest {
 		return true;
 	}
 
-	/** The supervisor approved: who decided and when, recorded once the request is FILLED. */
-	void approvedBy(UUID supervisorId, Instant at) {
-		this.decidedBy = supervisorId;
-		this.decidedAt = at;
-	}
-
 	boolean isOpen() {
 		return status == Status.OPEN;
 	}
