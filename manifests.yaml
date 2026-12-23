@@ -809,7 +809,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:541126cbaf931e94fdaf29bf1db70b9978aa285a
+        image: ghcr.io/diogoc0307/elegibilidade-worker:9730965fd8043f9faefeab1bc55089685719d3f8
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -884,7 +884,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:541126cbaf931e94fdaf29bf1db70b9978aa285a
+        image: ghcr.io/diogoc0307/escala-api:9730965fd8043f9faefeab1bc55089685719d3f8
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -917,97 +917,6 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: rabbitmq
-  namespace: escala-dev
-spec:
-  replicas: 1
-  revisionHistoryLimit: 0
-  selector:
-    matchLabels:
-      app: rabbitmq
-  template:
-    metadata:
-      labels:
-        app: rabbitmq
-    spec:
-      containers:
-      - args:
-        - (sh /setup/setup.sh &); exec docker-entrypoint.sh rabbitmq-server
-        command:
-        - /bin/sh
-        - -c
-        env:
-        - name: RABBITMQ_DEFAULT_USER
-          valueFrom:
-            secretKeyRef:
-              key: username
-              name: rabbitmq-credentials
-        - name: RABBITMQ_DEFAULT_PASS
-          valueFrom:
-            secretKeyRef:
-              key: password
-              name: rabbitmq-credentials
-        - name: ESCALA_API_USER
-          valueFrom:
-            secretKeyRef:
-              key: username
-              name: rabbitmq-escala-api
-        - name: ESCALA_API_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              key: password
-              name: rabbitmq-escala-api
-        - name: ELEGIBILIDADE_WORKER_USER
-          valueFrom:
-            secretKeyRef:
-              key: username
-              name: rabbitmq-elegibilidade-worker
-        - name: ELEGIBILIDADE_WORKER_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              key: password
-              name: rabbitmq-elegibilidade-worker
-        - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
-          value: +S 1:1 +sbwt none +sbwtdcpu none +sbwtdio none
-        image: rabbitmq:4-management-alpine
-        name: rabbitmq
-        ports:
-        - containerPort: 5672
-          name: amqp
-        - containerPort: 15672
-          name: management
-        readinessProbe:
-          exec:
-            command:
-            - /bin/sh
-            - -c
-            - rabbitmqctl list_queues -q name | grep -q '^worker.avaliacao-pedida$'
-          initialDelaySeconds: 30
-          periodSeconds: 30
-          timeoutSeconds: 20
-        resources:
-          limits:
-            memory: 256Mi
-          requests:
-            cpu: 25m
-            memory: 128Mi
-        volumeMounts:
-        - mountPath: /setup/setup.sh
-          name: config
-          readOnly: true
-          subPath: setup.sh
-        - mountPath: /etc/rabbitmq/definitions.json
-          name: config
-          readOnly: true
-          subPath: definitions.json
-      volumes:
-      - configMap:
-          name: rabbitmq-config
-        name: config
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
   name: web
   namespace: escala-dev
 spec:
@@ -1021,7 +930,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:541126cbaf931e94fdaf29bf1db70b9978aa285a
+      - image: ghcr.io/diogoc0307/escala-web:9730965fd8043f9faefeab1bc55089685719d3f8
         name: web
         ports:
         - containerPort: 80
@@ -1160,6 +1069,109 @@ spec:
       resources:
         requests:
           storage: 2Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  namespace: escala-dev
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: rabbitmq
+  serviceName: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      containers:
+      - args:
+        - (sh /setup/setup.sh &); exec docker-entrypoint.sh rabbitmq-server
+        command:
+        - /bin/sh
+        - -c
+        env:
+        - name: RABBITMQ_DEFAULT_USER
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: rabbitmq-credentials
+        - name: RABBITMQ_DEFAULT_PASS
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: rabbitmq-credentials
+        - name: ESCALA_API_USER
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: rabbitmq-escala-api
+        - name: ESCALA_API_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: rabbitmq-escala-api
+        - name: ELEGIBILIDADE_WORKER_USER
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: rabbitmq-elegibilidade-worker
+        - name: ELEGIBILIDADE_WORKER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: rabbitmq-elegibilidade-worker
+        - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
+          value: +S 1:1 +sbwt none +sbwtdcpu none +sbwtdio none
+        image: rabbitmq:4-management-alpine
+        name: rabbitmq
+        ports:
+        - containerPort: 5672
+          name: amqp
+        - containerPort: 15672
+          name: management
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - rabbitmqctl list_queues -q name | grep -q '^worker.avaliacao-pedida$'
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 20
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 25m
+            memory: 128Mi
+        volumeMounts:
+        - mountPath: /setup/setup.sh
+          name: config
+          readOnly: true
+          subPath: setup.sh
+        - mountPath: /etc/rabbitmq/definitions.json
+          name: config
+          readOnly: true
+          subPath: definitions.json
+        - mountPath: /var/lib/rabbitmq
+          name: data
+      volumes:
+      - configMap:
+          name: rabbitmq-config
+        name: config
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 512Mi
 ---
 apiVersion: batch/v1
 kind: CronJob
