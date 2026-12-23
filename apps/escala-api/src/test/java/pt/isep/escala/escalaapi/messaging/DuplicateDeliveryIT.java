@@ -40,7 +40,7 @@ class DuplicateDeliveryIT {
 	JdbcTemplate jdbc;
 
 	@Test
-	@DisplayName("TC-SCRUM-95-02 the same AvaliacaoConcluida delivered twice is applied once (RNF05)")
+	@DisplayName("TC-SCRUM-95-02 / TC-SCRUM-155-03 the same AvaliacaoConcluida delivered twice is applied once (RNF05)")
 	void sameEventTwiceIsAppliedOnce(CapturedOutput output) {
 		UUID assignmentId = MessagingTestSupport.insertPendingSlot(jdbc);
 		UUID eventId = UUID.randomUUID();
