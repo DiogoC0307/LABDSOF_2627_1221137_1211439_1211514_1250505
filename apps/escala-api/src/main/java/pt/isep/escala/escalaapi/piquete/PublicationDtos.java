@@ -56,10 +56,10 @@ record AssignedMember(SlotRole role, UUID memberId, @JsonInclude(JsonInclude.Inc
 record PublicationResponse(UUID id, String week, WeekPublication.Status status, List<PublicationConflict> conflicts) {
 }
 
-// Conflict/Why a shift cannot be published
+// Conflict/Why a shift cannot be published. engineVersion is the version of the rules that refused the member (SCRUM-80)
 record PublicationConflict(
 		PublicationConflict.Type type, String shiftKey, UUID shiftId, LocalDate dutyDate, UUID memberId,
-		SlotRole role, List<String> rules) {
+		SlotRole role, List<String> rules, String engineVersion) {
 
 	enum Type {
 		EMPTY_SHIFT,

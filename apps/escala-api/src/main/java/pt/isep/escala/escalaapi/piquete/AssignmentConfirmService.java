@@ -2,6 +2,7 @@ package pt.isep.escala.escalaapi.piquete;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,7 +36,11 @@ class AssignmentConfirmService {
 		}
 		String blocked = AssignmentBlock.refusal(assignment);
 		if (blocked != null) {
-			throw new Blocked(blocked);
+			boolean refused = assignment.getEvaluationState() == Assignment.EvaluationState.EVALUATED
+					&& Assignment.INELIGIBLE.equals(assignment.getResult());
+			throw refused
+					? new Blocked(blocked, assignment.getViolatedRules(), assignment.getEngineVersion())
+					: new Blocked(blocked);
 		}
 		Instant now = clock.instant();
 		if (assignment.getStatus() != Assignment.Status.CONFIRMED) {
@@ -51,11 +56,31 @@ class AssignmentConfirmService {
 	record Confirmed(UUID assignmentId, String status, UUID evaluationId, String engineVersion) {
 	}
 
-	/** The confirmation is refused. The message is "Check pending", a rule template, or the outdated sentence. */
+	/**
+	 * The confirmation is refused. The message is "Check pending", a rule template, or the outdated sentence. When the
+	 * rules refused it, with their codes and the version that gave them (SCRUM-80).
+	 */
 	static final class Blocked extends RuntimeException {
 
+		private final transient List<String> rules;
+		private final String engineVersion;
+
 		Blocked(String message) {
+			this(message, List.of(), null);
+		}
+
+		Blocked(String message, List<String> rules, String engineVersion) {
 			super(message);
+			this.rules = rules;
+			this.engineVersion = engineVersion;
+		}
+
+		List<String> rules() {
+			return rules;
+		}
+
+		String engineVersion() {
+			return engineVersion;
 		}
 	}
 }
