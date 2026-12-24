@@ -172,14 +172,9 @@ const VIEWS: { user: string; views: View[] }[] = [
         open: async (page) => {
           await openSchedule(page);
           await page.getByRole('button', { name: 'Next week', exact: true }).click();
-          // a week with no shifts can be edited at once; a published one after "Edit schedule"
-          const edit = page.getByRole('button', { name: 'Edit schedule' });
-          const add = page.getByRole('button', { name: /^Add shift on / }).first();
-          await expect(edit.or(add).first()).toBeVisible();
-          if (await edit.isVisible()) {
-            await edit.click();
-          }
-          await expect(add).toBeVisible();
+          // a coming week is edited at once, when it has loaded; "Edit schedule" is of this week, and still there for an instant
+          await expect(page.getByRole('button', { name: 'Edit schedule' })).toHaveCount(0);
+          await expect(page.getByRole('button', { name: /^Add shift on / }).first()).toBeVisible();
         },
       },
       MEMBERS,

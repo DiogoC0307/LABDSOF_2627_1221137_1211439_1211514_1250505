@@ -77,6 +77,8 @@ class SecurityConfig {
 						// SCRUM-171: only the supervisor asks who can take a role on a shift, as only they build the week
 						.requestMatchers(HttpMethod.POST, CANDIDATE_CHECKS).hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, CANDIDATE_CHECKS + "/*").hasRole(SUPERVISOR)
+						// SCRUM-80: only the supervisor reads why the rules accepted or refused a swap or a cover
+						.requestMatchers(HttpMethod.GET, SWAPS + "/*/checks", "/api/v1/cover-requests/*/checks").hasRole(SUPERVISOR)
 						// SCRUM-66: only the supervisor publishes a week and follows its checks
 						.requestMatchers(HttpMethod.POST, PUBLICATIONS).hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, PUBLICATIONS + "/*").hasRole(SUPERVISOR)
@@ -93,6 +95,9 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, MEMBERS, "/api/v1/certification-types").hasAnyRole(SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.GET, MEMBERS + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, MEMBERS).hasRole(ADMIN)
+						// SCRUM-82: every role reads and hides only its own cover balance (checked in CoverBalanceService)
+						.requestMatchers(HttpMethod.GET, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*", MEMBERS + "/*/certifications").hasRole(ADMIN)
 						// SCRUM-64: every role declares its own unavailability (09); only one's own periods are
 						// found (checked in UnavailabilityService); a change is DELETE and POST, there is no PUT.
