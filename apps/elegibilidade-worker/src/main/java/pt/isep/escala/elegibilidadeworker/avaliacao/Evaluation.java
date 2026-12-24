@@ -33,6 +33,19 @@ class Evaluation {
 	@Column(nullable = false)
 	private String engineVersion;
 
+	// The limits it used, in hours (RF23, ADR 0022); null for the evaluations made before V5
+	@Column
+	private Integer weeklyLimitProfessional;
+
+	@Column
+	private Integer weeklyLimitVolunteer;
+
+	@Column
+	private Integer extraLimitProfessional;
+
+	@Column
+	private Integer extraLimitVolunteer;
+
 	@Column(nullable = false)
 	private String traceId;
 
@@ -42,6 +55,7 @@ class Evaluation {
 	protected Evaluation() {
 	}
 
+	@SuppressWarnings("java:S107") // One parameter for each thing an evaluation keeps
 	Evaluation(
 			UUID id,
 			UUID requestEventId,
@@ -49,6 +63,7 @@ class Evaluation {
 			String result,
 			List<String> violatedRules,
 			String engineVersion,
+			HourLimits limits,
 			String traceId,
 			Instant createdAt) {
 		this.id = id;
@@ -57,6 +72,10 @@ class Evaluation {
 		this.result = result;
 		this.violatedRules = String.join(",", violatedRules);
 		this.engineVersion = engineVersion;
+		this.weeklyLimitProfessional = (int) limits.weeklyHours().professional().toHours();
+		this.weeklyLimitVolunteer = (int) limits.weeklyHours().volunteer().toHours();
+		this.extraLimitProfessional = (int) limits.extraHours().professional().toHours();
+		this.extraLimitVolunteer = (int) limits.extraHours().volunteer().toHours();
 		this.traceId = traceId;
 		this.createdAt = createdAt;
 	}
