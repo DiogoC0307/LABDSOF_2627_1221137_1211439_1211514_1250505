@@ -63,6 +63,22 @@ class SwapCheck {
 		return id;
 	}
 
+	Assignment.EvaluationState getEvaluationState() {
+		return evaluationState;
+	}
+
+	String getResult() {
+		return result;
+	}
+
+	String getEngineVersion() {
+		return engineVersion;
+	}
+
+	Instant getEvaluatedAt() {
+		return evaluatedAt;
+	}
+
 	UUID getSwapRequestId() {
 		return swapRequestId;
 	}
