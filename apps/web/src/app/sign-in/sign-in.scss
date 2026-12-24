@@ -1,40 +1,85 @@
+// Layout and type are mostly Tailwind classes in the template; these are the page's own pieces.
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 1.5rem;
+}
+
+.flame {
+  width: 44px;
+  height: 44px;
+  font-size: 44px;
+}
+
 h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.375rem;
+  margin: 4px 0 0;
+  font-size: 1.875rem;
+  line-height: 1.15;
 }
 
-.notice {
-  margin: 0 0 1rem;
-  color: #0b5cab;
-}
-
-.error {
-  margin: 1rem 0 0;
-  color: #8a1f1f;
+h2 {
+  margin: 14px 0 0;
+  font-size: 1.125rem;
 }
 
 .users {
-  list-style: none;
-  padding: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
 }
 
+li + li {
+  border-top: 1px solid var(--app-divider);
+}
+
+// A person: the whole row is the button
 button {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
   display: flex;
-  justify-content: space-between;
-  font: inherit;
-  background: #0b5cab;
-  color: #fff;
-  border: 0;
-  border-radius: 0.25rem;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 14px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface);
+  text-align: left;
+  background: transparent;
+  border-radius: 0;
+
+  &:hover {
+    background: var(--app-tint);
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+    border-radius: 15px;
+  }
 }
 
 .role {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.chevron {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--mat-sys-on-surface-variant);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.error {
+  margin: 0;
 }

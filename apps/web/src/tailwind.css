@@ -14,37 +14,25 @@
 @source './';
 
 /*
- * One palette: Tailwind's colours point to the Material tokens defined by mat.theme() in
- * styles.scss, so `bg-primary` and a Material button show the same colour.
+ * One palette: Tailwind's colours point to the tokens of styles.scss (Material's and the app's own), so `bg-primary`
+ * and a Material button show the same colour. No colour values here: they are all in styles.scss (SCRUM-183).
  */
 @theme inline {
   --color-primary: var(--mat-sys-primary);
   --color-on-primary: var(--mat-sys-on-primary);
   --color-primary-container: var(--mat-sys-primary-container);
   --color-on-primary-container: var(--mat-sys-on-primary-container);
-  --color-secondary: var(--mat-sys-secondary);
-  --color-on-secondary: var(--mat-sys-on-secondary);
-  --color-tertiary: var(--mat-sys-tertiary);
-  --color-on-tertiary: var(--mat-sys-on-tertiary);
   --color-error: var(--mat-sys-error);
   --color-on-error: var(--mat-sys-on-error);
+
+  --color-page: var(--mat-sys-background);
   --color-surface: var(--mat-sys-surface);
-  --color-on-surface: var(--mat-sys-on-surface);
-  --color-on-surface-variant: var(--mat-sys-on-surface-variant);
-  --color-outline: var(--mat-sys-outline);
-  --color-outline-variant: var(--mat-sys-outline-variant);
-}
+  --color-ink: var(--mat-sys-on-surface);
+  --color-ink-soft: var(--app-ink-soft);
+  --color-ink-muted: var(--mat-sys-on-surface-variant);
+  --color-line: var(--mat-sys-outline-variant);
+  --color-divider: var(--app-divider);
 
-/*
- * The navbar's color palette
-
- * blue color-brand is the apps' primary color (buttons and the sign-in screen);
- * color-fire-600 is the apps' fire icon color.
- */
-@theme {
-  --color-brand: #0b5cab;
-  --color-fire-600: #b3261e;
-  --color-ink: #1c1b19;
-  --color-ink-muted: #4a4843;
-  --color-line: #d9d7d2;
+  --color-tint: var(--app-tint);
+  --color-warn: var(--app-warn);
 }

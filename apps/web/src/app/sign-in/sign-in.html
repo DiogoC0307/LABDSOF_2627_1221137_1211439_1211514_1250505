@@ -1,17 +1,33 @@
 <section class="sign-in" aria-label="Sign in">
-  <h1>Sign in</h1>
-  <p class="notice">Simulated sign-in: pick a user. Synthetic data only.</p>
-  <ul class="users">
-    @for (user of users(); track user.id) {
-      <li>
-        <button type="button" (click)="signIn(user)">
-          <strong>{{ user.fullName }}</strong>
-          <span class="role">{{ user.role }}</span>
-        </button>
-      </li>
-    }
-  </ul>
+  <header>
+    <span class="flex text-error">
+      <mat-icon fontSet="material-symbols-outlined" class="flame">local_fire_department</mat-icon>
+    </span>
+    <h1>Escala</h1>
+    <p class="m-0 text-[1.0625rem] text-ink-muted">Your shifts, always up to date.</p>
+  </header>
+
+  <h2>Who are you?</h2>
+  @for (group of groups(); track $index) {
+    <ul class="users">
+      @for (user of group; track user.id) {
+        <li>
+          <button type="button" (click)="signIn(user)">
+            <app-person-circle [name]="user.fullName" />
+            <span class="min-w-0 flex-1 wrap-break-word">{{ user.fullName }}</span>
+            <span class="role">{{ roles[user.role] }}</span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </li>
+      }
+    </ul>
+  }
   @if (error()) {
     <p class="error" role="alert">{{ error() }}</p>
   }
+  <p class="m-0 text-[0.9375rem] text-ink-muted">
+    Simulated sign-in, without a password. Every person here is invented.
+  </p>
 </section>

@@ -55,7 +55,6 @@ export class WeekSelector {
   // "This week", "Next week", "In 2 weeks" over the dates
   protected readonly relativeLabel = computed(() => relativeWeekLabel(this.monday(), this.currentMonday()));
   protected readonly range = computed(() => weekRange(this.monday())); // "23 – 29 November 2026"
-  protected readonly toggleLabel = computed(() => `${this.relativeLabel()}, ${this.range()}. Choose week`);
 
   // Calendar
   protected readonly pickerOpen = signal(false);

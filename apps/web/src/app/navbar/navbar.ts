@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 import { AccessRole, AuthService } from '../auth/auth.service';
 import { NotificationBell } from '../notifications/notification-bell';
+import { AccountMenu } from './account-menu';
 
 interface NavLink {
   path: string;
@@ -21,7 +21,7 @@ const LINKS: readonly NavLink[] = [
 
 @Component({
   selector: 'app-navbar',
-  imports: [RouterLink, RouterLinkActive, MatButton, MatIcon, NotificationBell],
+  imports: [RouterLink, RouterLinkActive, MatIcon, NotificationBell, AccountMenu],
   templateUrl: './navbar.html',
   styleUrl: './navbar.css',
   changeDetection: ChangeDetectionStrategy.Eager,
