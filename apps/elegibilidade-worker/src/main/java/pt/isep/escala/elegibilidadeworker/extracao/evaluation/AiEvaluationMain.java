@@ -21,17 +21,18 @@ import java.util.Map;
 import java.util.function.Function;
 import pt.isep.escala.elegibilidadeworker.extracao.ExtractionResult;
 import pt.isep.escala.elegibilidadeworker.extracao.claude.ClaudeCliExtractor;
+import pt.isep.escala.elegibilidadeworker.extracao.claude.PromptVersion;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The SCRUM-38 run: Claude Haiku through the Claude Code CLI on the evaluation dataset, scored by the same
+ * The SCRUM-38 and SCRUM-157 runs: Claude Haiku through the Claude Code CLI on an evaluation dataset, scored by the same
  * {@link EvaluationScorer} as the rule-based baseline. It runs inside the worker container (the {@code ai-eval}
  * service of {@code compose.yaml}), one case at a time. No Spring: started with Spring Boot's
  * {@code PropertiesLauncher}.
  *
  * <p>Options: {@code --dataset <file>} {@code --out <folder>} {@code --runs <n>} (default 3) {@code --timeout <60s>}
- * {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
+ * {@code --prompt v0|v1} (default v0, the product's) {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
  * before the real run).
  *
  * <p>It refuses to run unless {@code AI_ENABLED=true} and {@code CLAUDE_CODE_OAUTH_TOKEN} are set and
@@ -40,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class AiEvaluationMain {
 
-	static final String LABEL = "Claude Haiku via the Claude Code CLI, prompt v0";
+	private static final String LABEL = "Claude Haiku via the Claude Code CLI, prompt ";
 	static final Duration MEASUREMENT_TIMEOUT = Duration.ofSeconds(60);
 	private static final String PREFIX = "ai-eval: ";
 
@@ -76,7 +77,7 @@ public final class AiEvaluationMain {
 			return 2;
 		}
 		ClaudeCliExtractor extractor = new ClaudeCliExtractor(ClaudeCliExtractor.Settings.defaults()
-				.withCommand(options.command()).withTimeout(options.timeout()), environment);
+				.withCommand(options.command()).withTimeout(options.timeout()).withPrompt(options.prompt()), environment);
 		try {
 			return options.smoke() ? smoke(extractor, out) : evaluate(extractor, options, out);
 		}
@@ -112,11 +113,11 @@ public final class AiEvaluationMain {
 		List<EvaluationReport> reports = new ArrayList<>();
 		for (int run = 1; run <= options.runs(); run++) {
 			int current = run;
-			out.printf(Locale.ROOT, "ai-eval: run %d of %d, %d cases, timeout %d s%n", run, options.runs(),
-					cases.size(), options.timeout().toSeconds());
+			out.printf(Locale.ROOT, "ai-eval: prompt %s, run %d of %d, %d cases, timeout %d s%n", options.prompt().label(),
+					run, options.runs(), cases.size(), options.timeout().toSeconds());
 			int[] done = { 0 };
 			EvaluationReport report = new EvaluationScorer(extractor,
-					LABEL + ", run " + run + " of " + options.runs(), EvaluationReport.MODEL_LATENCY_NOTE)
+					label(options) + ", run " + run + " of " + options.runs(), EvaluationReport.MODEL_LATENCY_NOTE)
 					.score(cases, r -> out.printf(Locale.ROOT, "ai-eval: run %d case %d/%d %s %s %.1f s%n", current,
 							++done[0], cases.size(), r.testCase().id(), r.actual().outcome(), r.latencyMs() / 1000))
 					.withDataset(options.datasetCommit(), sha256);
@@ -132,15 +133,23 @@ public final class AiEvaluationMain {
 		return 0;
 	}
 
+	private static String label(Options options) {
+		return LABEL + options.prompt().label();
+	}
+
 	/** The three runs side by side, run 1 first (the headline: no run is picked after the fact). */
 	static String summary(List<EvaluationReport> reports, Options options, String sha256) {
 		StringBuilder md = new StringBuilder();
 		md.append("# Claude Haiku through the Claude Code CLI on the evaluation dataset\n\n");
-		md.append("- **Extractor:** ").append(LABEL).append(" (`ClaudeCliExtractor`); model reported: ")
+		md.append("- **Extractor:** ").append(label(options)).append(" (`ClaudeCliExtractor`); model reported: ")
 				.append(reports.stream().flatMap(r -> r.models().stream()).distinct().sorted().reduce((a, b) -> a + ", " + b)
 						.orElse("none"))
 				.append(".\n");
-		md.append("- **Dataset:** commit `").append(options.datasetCommit() == null ? "not recorded" : options.datasetCommit())
+		if (options.prompt() == PromptVersion.V1) {
+			md.append("- **Prompt v1** was written after the results of v0 on the 60 cases were known (SCRUM-157), so its "
+					+ "result on those 60 cases is not an independent measure.\n");
+		}
+		md.append("- **Dataset:** `").append(options.dataset().getFileName()).append("`, commit `").append(options.datasetCommit() == null ? "not recorded" : options.datasetCommit())
 				.append("`; SHA-256 `").append(sha256).append("`.\n");
 		md.append("- **Runs:** ").append(reports.size()).append(", one case at a time, timeout ")
 				.append(options.timeout().toSeconds()).append(" s per call (the product uses 10 s). **Run 1 is the headline**; "
@@ -201,14 +210,15 @@ public final class AiEvaluationMain {
 		return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(lf));
 	}
 
-	record Options(Path dataset, Path out, int runs, Duration timeout, String datasetCommit, List<String> command,
-			boolean smoke) {
+	record Options(Path dataset, Path out, int runs, Duration timeout, PromptVersion prompt, String datasetCommit,
+			List<String> command, boolean smoke) {
 
 		static Options parse(String[] args) {
 			Path dataset = null;
 			Path out = Path.of("target", "ai-eval");
 			int runs = 3;
 			Duration timeout = MEASUREMENT_TIMEOUT;
+			PromptVersion prompt = PromptVersion.V0;
 			String commit = null;
 			List<String> command = new ArrayList<>();
 			boolean smoke = false;
@@ -220,6 +230,7 @@ public final class AiEvaluationMain {
 					case "--out" -> out = Path.of(value(rest, option));
 					case "--runs" -> runs = Integer.parseInt(value(rest, option));
 					case "--timeout" -> timeout = Duration.parse("PT" + value(rest, option).toUpperCase(Locale.ROOT));
+					case "--prompt" -> prompt = PromptVersion.of(value(rest, option));
 					case "--dataset-commit" -> commit = value(rest, option);
 					case "--command" -> command.add(value(rest, option));
 					case "--smoke" -> smoke = true;
@@ -232,7 +243,7 @@ public final class AiEvaluationMain {
 			if (runs < 1) {
 				throw new IllegalArgumentException("--runs must be at least 1");
 			}
-			return new Options(dataset, out, runs, timeout, commit,
+			return new Options(dataset, out, runs, timeout, prompt, commit,
 					command.isEmpty() ? List.of("claude") : List.copyOf(command), smoke);
 		}
 

@@ -82,11 +82,18 @@ public final class ClaudeCliExtractor implements UnavailabilityExtractor {
 
 	/**
 	 * {@code command} is how the CLI is started (normally {@code ["claude"]}); {@code model} is the CLI's model alias;
-	 * {@code timeout} is 7 s in the product (ADR 0016) and longer when it is measured.
+	 * {@code timeout} is 7 s in the product (ADR 0016) and longer when it is measured; {@code prompt} is v0 in the
+	 * product and chosen by the evaluation run (SCRUM-157).
 	 */
-	public record Settings(List<String> command, String model, Duration timeout, DayParts dayParts) {
+	public record Settings(List<String> command, String model, Duration timeout, DayParts dayParts,
+			PromptVersion prompt) {
 
 		public static final Duration PRODUCT_TIMEOUT = Duration.ofSeconds(7);
+
+		/** The product's prompt, v0. */
+		public Settings(List<String> command, String model, Duration timeout, DayParts dayParts) {
+			this(command, model, timeout, dayParts, PromptVersion.V0);
+		}
 
 		public Settings {
 			command = List.copyOf(command);
@@ -95,6 +102,7 @@ public final class ClaudeCliExtractor implements UnavailabilityExtractor {
 			}
 			Objects.requireNonNull(model, "model");
 			Objects.requireNonNull(dayParts, "dayParts");
+			Objects.requireNonNull(prompt, "prompt");
 			if (timeout == null || timeout.isNegative() || timeout.isZero()) {
 				throw new IllegalArgumentException("timeout must be positive");
 			}
@@ -105,11 +113,15 @@ public final class ClaudeCliExtractor implements UnavailabilityExtractor {
 		}
 
 		public Settings withTimeout(Duration newTimeout) {
-			return new Settings(command, model, newTimeout, dayParts);
+			return new Settings(command, model, newTimeout, dayParts, prompt);
 		}
 
 		public Settings withCommand(List<String> newCommand) {
-			return new Settings(newCommand, model, timeout, dayParts);
+			return new Settings(newCommand, model, timeout, dayParts, prompt);
+		}
+
+		public Settings withPrompt(PromptVersion newPrompt) {
+			return new Settings(command, model, timeout, dayParts, newPrompt);
 		}
 	}
 
@@ -126,7 +138,7 @@ public final class ClaudeCliExtractor implements UnavailabilityExtractor {
 					+ "would use it instead of " + TOKEN_VARIABLE + " (ADR 0016). Unset it.");
 		}
 		this.environment = Map.copyOf(environment);
-		this.prompt = new ExtractionPrompt(settings.dayParts());
+		this.prompt = new ExtractionPrompt(settings.dayParts(), settings.prompt());
 	}
 
 	public static ClaudeCliExtractor fromSystemEnvironment(Settings settings) {
