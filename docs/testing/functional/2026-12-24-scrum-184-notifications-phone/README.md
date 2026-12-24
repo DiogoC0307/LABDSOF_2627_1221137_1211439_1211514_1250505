@@ -22,6 +22,7 @@
 | 9 | TC-SCRUM-184-07 | "I can't come" in the list, "Keep my shift", and again | The same question as on the shift; nothing is sent, not even "read", until it is confirmed; "I'm coming" is one tap | Pass ([04](04-question-and-answers-360.png)). **Before**, one tap gave the place up |
 | 10 | TC-SCRUM-184-09 | The keyboard only; Escape and the bell again at once | The focus stays in the list, goes to the notification answered, and back to the bell | Pass. **It failed before:** the bell said that the list was open and nothing showed |
 | 11 | TC-SCRUM-100-01 to 06 | The principal journey, against the API of the stack | As before, with "Yes, I can" for a cover | Pass (automated) |
+| 12 | TC-SCRUM-184-04 | A member who said "Yes, I can" to two covers, one then approved and one rejected with a reason, opens the list | Both requests are under "Earlier" with no answers, and say "You are covering this shift." and "Rejected:" with the reason; nothing cut at 320 px, and axe finds nothing | Pass ([11](11-cover-decided-360-320.png)). **It failed before:** "Yes, I can" was still there |
 
 axe-core 4.14.1 (WCAG 2.1 A and AA) finds nothing serious or critical at 360 and 1280 px in the list, the list with answers given, the question and the swap.
 
