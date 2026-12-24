@@ -13,33 +13,39 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { finalize } from 'rxjs';
+import { MatIcon } from '@angular/material/icon';
 import { AuthService } from '../auth/auth.service';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
+import { PRESENCE_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
+import { PersonCircle } from '../shared/person-circle';
 import { longDay, todayInLisbon } from './iso-week';
-import { LICENCE_CLASSES, LicenceClass, PresenceStatus, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
+import { PlaceToAnswer, PresenceAnswers, PresenceDecision } from './presence';
+import { LICENCE_CLASSES, LicenceClass, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import { ScheduleDirectory } from './schedule-directory';
 import { ScheduleDraftService } from './schedule-draft.service';
 import { scheduleDialogConfig } from './schedule-dialogs';
 import { SwapDialog } from './swap-dialog';
-import { DraftShift, licenceOf, onTasOf, tasOf } from './schedule-model';
+import { DraftShift, licenceOf, tasOf } from './schedule-model';
 import {
   Candidate,
   MINUTES_IN_DAY,
-  RoleState,
+  ShiftPlace,
   candidates,
   endAfter,
   parseTime,
+  peopleLabel,
+  placesOf,
   rangeLabel,
   readNeeded,
-  roleState,
   rolesOf,
+  stateLabel,
   tasError,
   timeLabel,
 } from './schedule-rules';
+export type { PresenceDecision } from './presence'; // The notifications list reads it from here (SCRUM-184 part B)
 import { TimeField, WHOLE_HOURS, endHours, endLabel } from './time-field';
 
 // Number of candidates to show before the "Show all" button appears
@@ -62,55 +68,31 @@ function cantComeReason(rule: string, licence: LicenceClass | null): string | nu
 // The refusals listed under "Can't come during this shift": unavailable then (RN06), or not allowed to (RN03, RN08)
 const CANT_COME_RULES = ['RN03', 'RN06', 'RN08'];
 
-export type PresenceDecision = 'COMING' | 'CANNOT_COME';
-
-interface PresenceResponse {
-  slotId: string;
-  presenceStatus: PresenceStatus;
-  slotStatus: string;
-  slotFreed: boolean;
-}
-
-export interface AssignedPersonView {
-  id: string;
-  name: string;
+/** A place on the shift as a row: who holds it, or nobody yet. */
+interface PlaceRow extends ShiftPlace {
+  name: string | null; // null: nobody yet
   me: boolean; // The person signed in: their row stands out (SCRUM-67)
-  slotId?: string;
-  presenceStatus?: PresenceStatus | null;
+  roleName: string; // "Driver" or "Driver with TAS"
+  answer: string | null; // "Coming", "Not answered"; null when the place is not published with this person
+  coming: boolean;
+  place: PlaceToAnswer | null; // To answer for, by the member or a supervisor
   canSayComing: boolean;
   canSayCannot: boolean;
   canAskSwap: boolean;
+  hasActions: boolean; // The supervisor's row opens on what they can do for this person
 }
 
+// What a role needs, in "Edit times and places"
 interface RoleSection {
   role: SlotRole;
   name: string;
   required: number;
-  state: RoleState; // Ex: "1 of 1 · Full", "2 of 3 · Needs 1"
-  pill: string;
   tas: number; // How many of its people need a valid TAS (0 when "Requires TAS" is off)
   licence: LicenceClass | null; // For the Driver role, the licence class it needs (SCRUM-161); null when none is
   error: string | null; // A Needed or With TAS number that can't be taken, as the supervisor typed it
-  groups: SlotGroupView[];
 }
 
-/**
- * The role's slots that require TAS, or the others (SCRUM-168): who is on them and who can take them. A role with no
- * TAS has one group and no title.
- */
-interface SlotGroupView {
-  requiresTas: boolean;
-  title: string | null; // "With TAS" or "Without TAS" when the role has both, or only slots with TAS
-  label: string; // "Driver" or "Driver with TAS", for the buttons' names
-  pill: string | null;
-  state: RoleState;
-  people: AssignedPersonView[];
-  check: 'checking' | 'done' | 'failed'; // The eligibility worker's answer about who can take the group
-  shown: Candidate[];
-  hidden: number;
-}
-
-// The slots of a role that are alike: with TAS or without
+// The places of a role that are alike: with TAS or without (SCRUM-168)
 interface Group {
   role: SlotRole;
   requiresTas: boolean;
@@ -120,36 +102,31 @@ function groupKey(group: Group): string {
   return `${group.role}|${group.requiresTas}`;
 }
 
-/** 
- * The role's groups: the slots that require TAS, then the others
-*/
-function groupsOf(shift: DraftShift, role: SlotRole): { requiresTas: boolean; required: number }[] {
-  const tas = Math.min(tasOf(shift, role), shift.crew[role]);
-  const others = shift.crew[role] - tas;
-  return [
-    ...(tas > 0 ? [{ requiresTas: true, required: tas }] : []),
-    ...(others > 0 || tas === 0 ? [{ requiresTas: false, required: others }] : []),
-  ];
+function groupName(group: Group): string {
+  return group.requiresTas ? `${ROLE_LABELS[group.role]} with TAS` : ROLE_LABELS[group.role];
 }
 
 /**
- * A selected shift side panel component with its date, time, roles, assigned people, and candidates
+ * A shift (SCRUM-184): its day, time and crew, one row for each place, with the member's own answers at the bottom.
+ *
+ * While the supervisor can change it, an open place shows who can take it: under the crew on a computer, in its place
+ * on a phone. "Edit times and places" has the times, the roles and how many people each needs.
  */
 @Component({
   selector: 'app-shift-panel',
-  imports: [MatButton, MatIconButton, TimeField],
+  imports: [MatButton, MatIcon, MatIconButton, NgTemplateOutlet, PersonCircle, TimeField],
   templateUrl: './shift-panel.html',
   styleUrl: './shift-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-col' },
 })
 export class ShiftPanel {
-  private readonly http = inject(HttpClient);
   private readonly dialog = inject(MatDialog);
   protected readonly auth = inject(AuthService);
   private readonly draft = inject(ScheduleDraftService);
   private readonly directory = inject(ScheduleDirectory);
   private readonly checks = inject(CandidateChecks);
+  protected readonly presence = inject(PresenceAnswers);
   protected readonly directoryError = this.directory.error; // The members could not be loaded
   private readonly injector = inject(Injector);
 
@@ -158,19 +135,24 @@ export class ShiftPanel {
   readonly weekShifts = input.required<DraftShift[]>(); // For who is already on a shift at the same time
   readonly editable = input.required<boolean>();
   readonly note = input<string | null>(null); // For shifts that have already happened
+  readonly wide = input(true); // Beside the week on a computer, or over it on a phone
 
   readonly closed = output<void>();
   readonly deleteRequested = output<void>();
-  readonly presenceUpdated = output<void>();
-
-  protected readonly updatingPresenceId = signal<string | null>(null);
-  protected readonly presenceError = signal<string | null>(null);
-  protected readonly presenceOverrides = signal<Record<string, PresenceStatus>>({});
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly offerTitle = viewChild<ElementRef<HTMLElement>>('offerTitle');
 
   protected readonly day = computed(() => longDay(this.shift().dutyDate));
   protected readonly time = computed(() => rangeLabel(this.shift().start, this.shift().end));
+  protected readonly shortDate = computed(() => this.day().replace(/^(\w{3})\w*/, '$1')); // "Sat 26 December"
+  protected readonly people = computed(() => peopleLabel(this.shift()));
+  protected readonly state = computed(() => stateLabel(this.shift()));
+
+  private readonly editPressed = signal(false);
+  protected readonly editing = computed(() => this.editPressed() && this.editable());
+  protected readonly openRow = signal<string | null>(null); // The person whose actions are shown, by place
+  private readonly chosen = signal<Group | null>(null); // The open place pressed
 
   // Start and end time input fields values and dropdown options
   protected readonly startShown = computed(() => timeLabel(this.shift().start));
@@ -211,7 +193,7 @@ export class ShiftPanel {
     return endLabel(end);
   };
 
-  private readonly expanded = signal<ReadonlySet<string>>(new Set());
+  private readonly expanded = signal(false); // All who can come, not only the first
 
   // A Needed or With TAS number the panel can't take, by role, until the box is left
   private readonly typedError = signal<Partial<Record<SlotRole, string>>>({});
@@ -230,101 +212,122 @@ export class ShiftPanel {
     }));
   });
 
+  /** Who is on the shift, and the places with nobody yet. */
+  protected readonly rows = computed<PlaceRow[]>(() => {
+    const shift = this.shift();
+    const me = this.auth.session()?.memberId ?? null;
+    const isSupervisor = this.auth.isSupervisor();
+
+    return placesOf(shift).map((place) => {
+      const { role, memberId } = place;
+      const mine = memberId !== null && memberId === me;
+      const name = memberId === null ? null : this.nameOf(shift, memberId);
+      const slot =
+        memberId === null ? undefined : shift.slots.find((each) => each.role === role && each.memberId === memberId);
+      const status = slot ? this.presence.statusOf(slot) : null;
+      const mayAnswer = Boolean(slot?.id) && (isSupervisor || mine);
+      const closed = status === 'CANNOT_COME' || status === 'NO_ANSWER';
+      const canSayComing = mayAnswer && status !== 'COMING' && !closed;
+      const canSayCannot = mayAnswer && !closed;
+      return {
+        ...place,
+        name,
+        me: mine,
+        roleName: groupName(place),
+        answer: status ? inWords(PRESENCE_LABELS, status) : null,
+        coming: status === 'COMING',
+        place: slot ? { slotId: slot.id, shift: `${this.day()}, ${this.time()}`, member: mine ? null : name } : null,
+        canSayComing,
+        canSayCannot,
+        canAskSwap: mine && !this.editable() && Boolean(slot?.id) && shift.dutyDate >= todayInLisbon(),
+        hasActions: memberId !== null && (this.editable() || (isSupervisor && !mine && canSayCannot)),
+      };
+    });
+  });
+
+  // The place of the person signed in, answered for at the bottom
+  protected readonly mine = computed(() => this.rows().find((row) => row.me) ?? null);
+
+  // The kinds of place with nobody yet
+  private readonly openGroups = computed<Group[]>(() => {
+    const open = this.rows().filter((row) => row.memberId === null);
+    return open.filter((row, index) => open.findIndex((each) => groupKey(each) === groupKey(row)) === index);
+  });
+
+  /** The place being filled: the one pressed; on a computer, the first open one until another is. */
+  protected readonly filling = computed(() => {
+    if (!this.editable() || this.editing()) {
+      return null;
+    }
+    const chosen = this.chosen();
+    const open = this.openGroups();
+    const still = open.find((group) => chosen !== null && groupKey(group) === groupKey(chosen));
+    return still ?? (this.wide() ? (open[0] ?? null) : null);
+  });
+
+  // On a phone the candidates take the place of the crew
+  protected readonly onlyCandidates = computed(() => !this.wide() && this.filling() !== null);
+
   /**
-   * What the eligibility worker is asked for each role the shift needs, while it can be changed (SCRUM-171): the
+   * What the eligibility worker is asked about each kind of open place, while the shift can be changed (SCRUM-171): the
    * shift's times and who is on the week's other shifts. A new question is asked when either changes.
    */
   private readonly questions = computed(() => {
     if (!this.editable()) {
       return new Map<string, CandidateQuestion>();
     }
-    const shift = this.shift();
-    const week = this.weekShifts();
     return new Map(
-      rolesOf(shift.crew).flatMap((role) =>
-        groupsOf(shift, role).map(({ requiresTas }) => [
-          groupKey({ role, requiresTas }),
-          candidateQuestion(shift, role, week, requiresTas),
-        ]),
-      ),
+      this.openGroups().map((group) => [
+        groupKey(group),
+        candidateQuestion(this.shift(), group.role, this.weekShifts(), group.requiresTas),
+      ]),
     );
   });
 
-  /** Only the roles the shift needs get a section. */
+  /** Who can take the place being filled, as the worker answered. */
+  protected readonly offer = computed(() => {
+    const group = this.filling();
+    if (!group) {
+      return null;
+    }
+    const question = this.questions().get(groupKey(group));
+    const check = question ? this.checks.checks()[question.key] : undefined;
+    const eligible = new Set(
+      check?.state === 'done'
+        ? check.answers.filter((answer) => answer.result === 'ELIGIBLE').map((answer) => answer.memberId)
+        : [],
+    );
+    const all = candidates(this.shift(), group.role, this.directory.members(), this.weekShifts(), eligible);
+    const shown = this.expanded() ? all : all.slice(0, NUM_CANDIDATES);
+    return {
+      ...group,
+      name: groupName(group),
+      title: `Add a ${groupName(group).charAt(0).toLowerCase()}${groupName(group).slice(1)}`,
+      check: check?.state ?? 'checking',
+      count: all.length,
+      shown: shown.map((candidate: Candidate) => ({
+        ...candidate,
+        serviceType: candidate.member.serviceType ? inWords(SERVICE_TYPE_LABELS, candidate.member.serviceType) : null,
+      })),
+      hidden: all.length - shown.length,
+    };
+  });
+
+  /** What each role the shift needs asks for, in "Edit times and places". */
   protected readonly sections = computed<RoleSection[]>(() => {
     const shift = this.shift();
-    const currentMemberId = this.auth.session()?.memberId ?? null;
-    const isSupervisor = this.auth.isSupervisor();
-    const overrides = this.presenceOverrides();
-
-    return rolesOf(shift.crew).map((role) => {
-      const required = shift.crew[role];
-      const tas = tasOf(shift, role);
-      const people: AssignedPersonView[] = shift.assigned[role].map((id, index) => {
-        const matchingSlot = shift.slots.find((slot) => slot.role === role && slot.memberId === id);
-        const key = matchingSlot?.id ?? `${shift.id}-${role}-${index}`;
-        const presenceStatus = overrides[key] ?? matchingSlot?.presenceStatus ?? null;
-        const mayAnswer = Boolean(matchingSlot?.id) && (isSupervisor || id === currentMemberId);
-        const closed = presenceStatus === 'CANNOT_COME' || presenceStatus === 'NO_ANSWER';
-        return {
-          id,
-          name: this.nameOf(shift, id),
-          me: id === currentMemberId,
-          slotId: matchingSlot?.id,
-          presenceStatus,
-          canSayComing: mayAnswer && presenceStatus !== 'COMING' && !closed,
-          canSayCannot: mayAnswer && !closed,
-          canAskSwap:
-            id === currentMemberId &&
-            !this.editable() &&
-            Boolean(matchingSlot?.id) &&
-            shift.dutyDate >= todayInLisbon(),
-        };
-      });
-      const state = roleState(required, people.length);
-      const onTas = onTasOf(shift, role);
-      const split = tas > 0;
-      const groups = groupsOf(shift, role).map(({ requiresTas, required: groupRequired }) => {
-        const key = groupKey({ role, requiresTas });
-        const question = this.questions().get(key);
-        const check = question ? this.checks.checks()[question.key] : undefined;
-        const eligible = new Set(
-          check?.state === 'done'
-            ? check.answers
-                .filter((answer) => answer.result === 'ELIGIBLE')
-                .map((answer) => answer.memberId)
-            : [],
-        );
-        const all = candidates(shift, role, this.directory.members(), this.weekShifts(), eligible);
-        const shown = this.expanded().has(key) ? all : all.slice(0, NUM_CANDIDATES);
-        const groupPeople = people.filter((person) => onTas.includes(person.id) === requiresTas);
-        const groupState = roleState(groupRequired, groupPeople.length);
-        const tasTitle = requiresTas ? 'With TAS' : 'Without TAS';
-        return {
-          requiresTas,
-          title: split ? tasTitle : null,
-          label: requiresTas ? `${ROLE_LABELS[role]} with TAS` : ROLE_LABELS[role],
-          pill: split ? pill(groupState, groupRequired, groupPeople.length) : null,
-          state: groupState,
-          people: groupPeople,
-          check: check?.state ?? 'checking',
-          shown,
-          hidden: all.length - shown.length,
-        };
-      });
-      return {
-        role,
-        name: ROLE_LABELS[role],
-        required,
-        state,
-        pill: pill(state, required, people.length),
-        tas,
-        licence: role === 'DRIVER' ? licenceOf(shift) : null,
-        error: this.typedError()[role] ?? null,
-        groups,
-      };
-    });
+    return rolesOf(shift.crew).map((role) => ({
+      role,
+      name: ROLE_LABELS[role],
+      required: shift.crew[role],
+      tas: tasOf(shift, role),
+      licence: role === 'DRIVER' ? licenceOf(shift) : null,
+      error: this.typedError()[role] ?? null,
+    }));
   });
+
+  protected readonly isPast = computed(() => this.shift().dutyDate < todayInLisbon());
+  protected readonly licence = computed(() => licenceOf(this.shift()));
 
   /**
    * Who the worker found can't come for some or all of the shift's time (RN06, from "When I can't"), or can't take
@@ -332,24 +335,22 @@ export class ShiftPanel {
    * sentence (RF22, SCRUM-161).
    */
   protected readonly cantCome = computed(() => {
-    const licence = licenceOf(this.shift());
-    const reasons = new Map<string, Set<string>>();
-    for (const question of this.questions().values()) {
-      const check = this.checks.checks()[question.key];
-      if (check?.state === 'done') {
-        check.answers
-          .filter((answer) => answer.rules.some((rule) => CANT_COME_RULES.includes(rule)))
-          .forEach((answer) => {
-            const theirs = reasons.get(answer.memberId) ?? new Set<string>();
-            answer.rules
-              .map((rule) => cantComeReason(rule, licence))
-              .forEach((reason) => reason && theirs.add(reason));
-            reasons.set(answer.memberId, theirs);
-          });
-      }
+    const group = this.filling();
+    const question = group ? this.questions().get(groupKey(group)) : undefined;
+    const check = question ? this.checks.checks()[question.key] : undefined;
+    if (check?.state !== 'done') {
+      return [];
     }
-    return [...reasons]
-      .map(([id, theirs]) => ({ id, name: this.directory.name(id), reason: [...theirs].join(' ') }))
+    return check.answers
+      .filter((answer) => answer.rules.some((rule) => CANT_COME_RULES.includes(rule)))
+      .map((answer) => ({
+        id: answer.memberId,
+        name: this.directory.name(answer.memberId),
+        reason: answer.rules
+          .map((rule) => cantComeReason(rule, this.licence()))
+          .filter((reason) => reason !== null)
+          .join(' '),
+      }))
       .sort((a, b) => a.name.localeCompare(b.name));
   });
 
@@ -378,45 +379,70 @@ export class ShiftPanel {
     effect(() => {
       shiftId();
       untracked(() => {
-        this.expanded.set(new Set());
+        this.editPressed.set(false);
         this.typedError.set({});
-        this.presenceError.set(null);
-        afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
+        this.presence.clear();
+        this.showCrew();
       });
     });
   }
 
-  protected askSwap(person: AssignedPersonView): void {
-    if (!person.slotId) {
-      return;
+  protected askSwap(row: PlaceRow): void {
+    if (row.place) {
+      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: row.place.slotId }, 'dialog'));
     }
-    this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: person.slotId }, 'dialog'));
   }
 
-  protected confirmPresence(person: AssignedPersonView, decision: PresenceDecision): void {
-    if (!person.slotId || this.updatingPresenceId() === person.slotId) {
-      return;
+  protected answer(row: PlaceRow, decision: PresenceDecision): void {
+    if (row.place) {
+      this.presence.answer(row.place, decision);
     }
-    this.presenceError.set(null);
-    this.updatingPresenceId.set(person.slotId);
+  }
 
-    this.http
-      .post<PresenceResponse>(`/api/v1/slots/${person.slotId}/presence`, { decision })
-      .pipe(finalize(() => this.updatingPresenceId.set(null)))
-      .subscribe({
-        next: (res) => {
-          this.presenceOverrides.update((prev) => ({
-            ...prev,
-            [person.slotId!]: res.presenceStatus,
-          }));
-          this.presenceUpdated.emit();
-        },
-        error: (failure: HttpErrorResponse) => {
-          this.presenceError.set(
-            failure.status === 403 ? 'Only the member on this shift can confirm it.' : 'Could not update shift confirmation.',
-          );
-        },
-      });
+  /** Why the last answer for this person was not sent. */
+  protected failedFor(row: PlaceRow): string | null {
+    const failed = this.presence.failed();
+    return failed && failed.slotId === row.place?.slotId ? failed.message : null;
+  }
+
+  protected isFilling(row: PlaceRow): boolean {
+    const filling = this.filling();
+    return filling !== null && groupKey(filling) === groupKey(row);
+  }
+
+  /** Shows what can be done for a person on the shift, or hides it. */
+  protected toggleRow(row: PlaceRow): void {
+    this.openRow.update((key) => (key === row.key ? null : row.key));
+  }
+
+  /** The people for an open place: under the crew on a computer, in the place of the crew on a phone. */
+  protected fill(row: PlaceRow): void {
+    this.chosen.set({ role: row.role, requiresTas: row.requiresTas });
+    this.expanded.set(false);
+    if (this.wide()) {
+      afterNextRender(() => this.offerTitle()?.nativeElement.focus(), { injector: this.injector });
+    } else {
+      this.focusHeading();
+    }
+  }
+
+  protected edit(): void {
+    this.editPressed.set(true);
+    this.focusHeading();
+  }
+
+  /** Back to the crew, from "Edit times and places" or from the people for a place. */
+  protected showCrew(): void {
+    this.editPressed.set(false);
+    this.chosen.set(null);
+    this.openRow.set(null);
+    this.expanded.set(false);
+    this.focusHeading();
+  }
+
+  // What is shown changed: it is read from its title
+  private focusHeading(): void {
+    afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
   }
 
   /** Adds a role the shift needs, for 1 person, or takes it off with the people assigned to it (not its only role). */
@@ -488,29 +514,27 @@ export class ShiftPanel {
     this.typedError.update((errors) => ({ ...errors, [role]: error ?? undefined }));
   }
 
-  protected assign(role: SlotRole, memberId: string, requiresTas = false): void {
-    this.draft.assign(this.monday(), this.shift().id, role, memberId, requiresTas);
+  protected assign(group: Group, memberId: string): void {
+    this.draft.assign(this.monday(), this.shift().id, group.role, memberId, group.requiresTas);
+    this.showCrew();
   }
 
-  protected unassign(role: SlotRole, memberId: string): void {
-    this.draft.unassign(this.monday(), this.shift().id, role, memberId);
+  protected unassign(row: PlaceRow): void {
+    if (row.memberId !== null) {
+      this.draft.unassign(this.monday(), this.shift().id, row.role, row.memberId);
+      this.showCrew();
+    }
   }
 
-  /** Asks the worker again about a group whose check failed. */
-  protected checkAgain(role: SlotRole, requiresTas = false): void {
-    const question = this.questions().get(groupKey({ role, requiresTas }));
+  /** Asks the worker again about a place whose check failed. */
+  protected checkAgain(group: Group): void {
+    const question = this.questions().get(groupKey(group));
     if (question) {
       this.checks.retry(question);
     }
   }
 
-  protected showAll(role: SlotRole, requiresTas = false): void {
-    this.expanded.update((keys) => new Set([...keys, groupKey({ role, requiresTas })]));
+  protected showAll(): void {
+    this.expanded.set(true);
   }
-}
-
-function pill(state: RoleState, required: number, assigned: number): string {
-  return state === 'full'
-    ? `${assigned} of ${required} · Full`
-    : `${assigned} of ${required} · Needs ${required - assigned}`;
 }

@@ -195,16 +195,30 @@ app-root {
   }
 }
 
+/* The Schedule on a phone: the first shift as high as it can be (SCRUM-184) */
+@media (width < 64rem) {
+  .page:has(app-week-schedule) {
+    padding-top: 0.5rem;
+  }
+}
+
 /*
  * Schedule page
  * 
  * On a desktop the page is a column as tall as the screen that never scrolls. Smaller screens scroll as usual.
  */
 @media (min-width: 64rem) {
-  .page:has(app-week-schedule) {
+  app-root:has(app-week-schedule) {
     display: flex;
     flex-direction: column;
     height: 100dvh;
+  }
+
+  .page:has(app-week-schedule) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0; // What the menu leaves, so that the buttons at the bottom of a shift are on the screen
     padding-bottom: 0;
   }
 }

@@ -15,7 +15,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { MatButton } from '@angular/material/button';
@@ -24,6 +23,7 @@ import { Observable, Subscription, forkJoin, map, of } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES } from './piquete';
+import { PresenceAnswers, PresenceDecision } from './presence';
 import { formatLisbon, formatLisbonClock } from '../unavailability/lisbon-time';
 import {
   ConflictsData,
@@ -45,24 +45,26 @@ import {
 } from './schedule-publication';
 import { DraftShift, onTasOf } from './schedule-model';
 import {
+  MINUTES_IN_DAY,
   Range,
-  ShiftState,
   assignedCount,
   daySegments,
   freeGaps,
   fromPiquete,
-  missingCount,
-  missingLabel,
   newShiftRange,
+  peopleLabel,
+  placesOf,
   rangeLabel,
-  rangeWords,
   shiftState,
+  stateLabel,
   timeLabel,
-  totalOf,
 } from './schedule-rules';
 import { NewShift, NewShiftData, NewShiftDialog } from './new-shift-dialog';
+import { Sheet } from '../shared/sheet';
+import { DayStrip, StripDay } from './day-strip';
+import { ShiftCard, ShiftCardView } from './shift-card';
 import { ShiftPanel } from './shift-panel';
-import { PlacedSegment, placeSegments } from './shift-time';
+import { PlacedSegment, lisbonTime, placeSegments } from './shift-time';
 import { weekRange } from './week-label';
 import { WeekSelector } from './week-selector';
 
@@ -72,23 +74,12 @@ type StatusTone = 'green' | 'amber' | 'grey';
 
 type EditAction = 'edit' | 'stop' | 'discard' | null; // The button left of Publish
 
-// A shift as a card in the grid, or as a row in the phone's list
-interface ShiftCard {
-  key: string;
-  shift: DraftShift;
-  state: ShiftState;
-  selected: boolean;
+// A shift's card, with where it is in the grid
+interface PlacedCard extends ShiftCardView {
   top: number;
   height: number;
   left: number;
   width: number;
-  from: string; // "00:00"
-  to: string; // "08:00"
-  people: string; // "4 of 5 firefighters"
-  tag: string; // "Full" or "Needs 1 driver, 2 crew members"
-  change: string | null; // "New" or "Edited" while unpublished
-  mine: string | null; // For the label ""You · Role" on the member's own shift"
-  label: string;
 }
 
 // "+ Add shift" in a free time of a day
@@ -103,23 +94,17 @@ interface AddSlot {
   label: string;
 }
 
-// A row of a day in the phone's list: a shift or a free time
-interface DayEntry {
-  key: string;
-  card?: ShiftCard;
-  slot?: AddSlot;
-}
-
 // A day of the week: its column in the grid, or its card in the phone's list
 interface DayColumn {
   date: string;
   header: string; // "Thu 26"
   title: string; // "Thursday 26 November", in the phone's list
+  phoneTitle: string; // "Today, Thursday 26" or "Friday 27 November"
   today: boolean;
   past: boolean;
-  cards: ShiftCard[];
+  cards: PlacedCard[];
   slots: AddSlot[];
-  entries: DayEntry[]; // The day's shifts (a night shift only on the day it starts) and free times, in order
+  starting: PlacedCard[]; // The phone's list: the shifts that start on the day, in order (a night shift is there once)
   add: (Range & { label: string }) | null; // The day's own Add shift button, with the times its dialog opens on
 }
 
@@ -140,7 +125,8 @@ interface CachedWeek {
  */
 @Component({
   selector: 'app-week-schedule',
-  imports: [WeekSelector, ShiftPanel, MatButton, NgTemplateOutlet, CdkTrapFocus],
+  imports: [WeekSelector, DayStrip, Sheet, ShiftCard, ShiftPanel, MatButton, NgTemplateOutlet],
+  providers: [PresenceAnswers],
   templateUrl: './week-schedule.html',
   styleUrl: './week-schedule.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -155,6 +141,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private readonly savedDrafts = inject(ScheduleDraftApi);
   private readonly directory = inject(ScheduleDirectory);
   private readonly publisher = inject(SchedulePublisher);
+  protected readonly presence = inject(PresenceAnswers);
   private request?: Subscription;
 
   private readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
@@ -190,6 +177,39 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private readonly loadDirectory = effect(() => {
     if (this.selectedId() !== null && this.auth.isSupervisor()) {
       untracked(() => this.directory.load());
+    }
+  });
+
+  // A saved draft has only the ids of the members put on it: their names are needed for the circles of the crew
+  private readonly loadNames = effect(() => {
+    const unnamed =
+      this.auth.isSupervisor() &&
+      this.weekShifts().some((shift) => placesOf(shift).some((place) => this.nameOf(shift, place.memberId) === ''));
+    if (unnamed) {
+      untracked(() => this.directory.load());
+    }
+  });
+
+  // The week as it is now published has the answers sent before it was loaded
+  private readonly published = computed(() => this.drafts.week(this.monday())?.published);
+  private readonly forgetAnswers = effect(() => {
+    this.published();
+    untracked(() => {
+      this.presence.forget();
+      // The shift shown is not on the page any more, as one the member gave up in My Shifts
+      if (this.selectedId() !== null && this.selected() === null) {
+        this.closePanel();
+      }
+    });
+  });
+
+  private readonly reloadAfterAnswer = this.presence.answered.subscribe((slotId) => {
+    this.reloadFromServer();
+    // The button pressed on the card is gone, and the card may be in another place: the focus goes to the card
+    if (this.selectedId() === null) {
+      const shift = this.weekShifts().find((each) => each.slots.some((slot) => slot.id === slotId));
+      const gone = this.mineOnly() && this.presence.said().gaveUp; // No longer one of the member's shifts
+      this.focusLater(shift && !gone ? `[data-shift-id="${shift.id}"]` : null);
     }
   });
 
@@ -243,9 +263,92 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.error() === null,
   );
 
-  // The days listed on a phone: in My Shifts only those with the member's shifts
-  protected readonly listedDays = computed(() =>
-    this.mineOnly() ? this.days().filter((day) => day.entries.length > 0) : this.days(),
+  // Phone, My Shifts: the shifts of the week still to answer, first of all
+  protected readonly needAnswer = computed(() =>
+    this.mineOnly()
+      ? this.days()
+          .flatMap((day) => day.starting)
+          .filter((card) => card.answer !== null)
+      : [],
+  );
+
+  // The days listed on a phone: in My Shifts only those with the member's shifts, without those above
+  private readonly listed = computed(() => {
+    const above = new Set(this.needAnswer().map((card) => card.key));
+    const days = this.days().map((day) => ({
+      ...day,
+      starting: day.starting.filter((card) => !above.has(card.key)),
+    }));
+    if (this.mineOnly()) {
+      return days.filter((day) => day.starting.length > 0);
+    }
+    return this.nothingToAdd() ? [] : days;
+  });
+
+  // In this week the days before today are behind a button, but not last night's shift while it is still on
+  private readonly hidden = computed(() =>
+    this.weekKind() === 'current'
+      ? this.listed().filter((day) => day.past && !day.starting.some((card) => this.stillOn(card.shift)))
+      : [],
+  );
+  protected readonly listedDays = computed(() => this.listed().filter((day) => !this.hidden().includes(day)));
+  protected readonly earlierDays = computed(() => (this.showEarlier() ? this.hidden() : []));
+  protected readonly showEarlier = signal(false);
+
+  // My Shifts: today's shifts, with last night's while it is still on, and then the others of the week
+  protected readonly nowDays = computed(() =>
+    this.mineOnly() && this.weekKind() === 'current'
+      ? this.listedDays().filter((day) => day.today || day.past)
+      : [],
+  );
+  protected readonly otherDays = computed(() => this.listedDays().filter((day) => !this.nowDays().includes(day)));
+  protected readonly earlierLabel = computed(() => {
+    const days = this.hidden();
+    if (days.length === 0) {
+      return null;
+    }
+    if (this.showEarlier()) {
+      return 'Hide earlier days';
+    }
+    return days.length === 1 ? `Show ${days[0].title}` : `Show ${days.length} earlier days`;
+  });
+
+  // Phone, a week with no shifts, and what to do next. My Shifts has its own (noneMine)
+  protected readonly emptyNote = computed(() => {
+    if (this.mineOnly() || this.loadedWeek() !== this.monday() || this.error() !== null || this.shifts().length > 0) {
+      return null;
+    }
+    if (this.weekKind() === 'past') {
+      return 'There were no shifts in this week.';
+    }
+    if (!this.auth.isSupervisor()) {
+      return 'No shifts are published for this week yet.';
+    }
+    return 'No shifts yet. Add the first one.';
+  });
+
+  protected readonly canAddFirst = computed(() => this.emptyNote() !== null && this.auth.isSupervisor() && this.weekKind() !== 'past');
+
+  // Seven days with no shifts and no way to add one are not listed: the note says it
+  private readonly nothingToAdd = computed(() => this.emptyNote() !== null && !this.editable());
+
+  // The seven days under the week, for the supervisor on a phone
+  protected readonly strip = computed<StripDay[]>(() =>
+    this.days().map((day) => {
+      const [weekday, number] = day.header.split(' ');
+      const shifts = this.weekShifts().filter((shift) => shift.dutyDate === day.date);
+      const full = shifts.every((shift) => stateLabel(shift) === 'Full');
+      const state = full ? 'full' : 'short';
+      return {
+        date: day.date,
+        weekday,
+        day: number,
+        month: day.title.split(' ')[2],
+        state: shifts.length === 0 ? 'none' : state,
+        today: day.today,
+        past: day.past,
+      };
+    }),
   );
 
   // "Showing the last loaded roster, last updated at 14:05" (on another day, "on Monday 30 November at 14:05")
@@ -274,7 +377,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
     if (changes > 0) {
       return {
-        text: `${changes} unpublished ${changes === 1 ? 'change' : 'changes'}`,
+        text: `${changes} ${changes === 1 ? 'change' : 'changes'} not published`,
         tone: 'amber',
       };
     }
@@ -289,14 +392,6 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
     return { text: 'Published', tone: 'green' };
   });
-
-  // Today's day, shown first on a phone in this week only
-  protected readonly todayColumn = computed(() =>
-    this.weekKind() === 'current' ? (this.days().find((day) => day.today) ?? null) : null,
-  );
-
-  // Today on a phone, but not in My Shifts on a week without the member's shifts
-  protected readonly todayShown = computed(() => (this.noneMine() ? null : this.todayColumn()));
 
   // Edit schedule, Stop editing or Discard changes
   protected readonly editAction = computed<EditAction>(() => {
@@ -340,24 +435,16 @@ export class WeekSchedule implements OnInit, OnDestroy {
       // The day's own Add shift button opens on the first free time, or 08:00 to 20:00 when the day is all covered
       const suggested = gaps.length > 0 ? newShiftRange(gaps[0]) : { from: 8 * 60, to: 20 * 60 };
 
-      // The phone's list: shifts (a night shift only on the day it starts) and free times, in order
-      const entries: (DayEntry & { at: number })[] = [
-        ...cards
-          .filter((card) => card.shift.dutyDate === date)
-          .map((card) => ({ key: card.key, card, at: card.shift.start })),
-        ...slots.map((slot) => ({ key: slot.key, slot, at: slot.from })),
-      ];
-      entries.sort((a, b) => a.at - b.at);
-
       return {
         date,
         header: shortDay(date),
         title: longDay(date),
+        phoneTitle: date === this.today ? `Today, ${longDay(date).split(' ').slice(0, 2).join(' ')}` : longDay(date),
         today: date === this.today,
         past: date < this.today,
         cards,
         slots,
-        entries,
+        starting: cards.filter((card) => card.shift.dutyDate === date).sort((a, b) => a.shift.start - b.shift.start),
         add: canAdd ? { ...suggested, label: `Add shift on ${longDay(date)}` } : null,
       };
     });
@@ -405,6 +492,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.media?.removeEventListener('change', this.onMediaChange);
+    this.reloadAfterAnswer.unsubscribe();
     this.request?.unsubscribe();
   }
 
@@ -412,6 +500,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected goTo(monday: string): void {
     if (monday !== this.monday()) {
       this.selectedId.set(null);
+      this.showEarlier.set(false);
+      this.presence.clear();
       this.monday.set(monday);
       this.load();
     }
@@ -442,9 +532,41 @@ export class WeekSchedule implements OnInit, OnDestroy {
     this.selectedId.set(shift.id);
   }
 
+  // A day chosen under the week: its shifts, also when they are behind "Show earlier days"
+  protected goToDay(date: string): void {
+    if (this.hidden().some((day) => day.date === date)) {
+      this.showEarlier.set(true);
+    }
+    this.focusLater(`[data-day="${date}"]`);
+  }
+
+  // "I'm coming" or "I can't come" on a card of the phone's list
+  protected answer(card: ShiftCardView, decision: PresenceDecision): void {
+    if (card.answer) {
+      this.presence.answer(card.answer, decision);
+    }
+  }
+
+  // Why the last answer given on this card was not sent; the shift's sheet shows it itself
+  protected answerError(card: ShiftCardView): string | null {
+    const failed = this.presence.failed();
+    return failed && !card.selected && failed.slotId === card.answer?.slotId ? failed.message : null;
+  }
+
   // "+ Add shift" in a free time: the dialog opens on that time, at most 12 hours of it
   protected addShift(slot: AddSlot): void {
     this.askNewShift(slot.date, newShiftRange({ from: slot.from, to: slot.to }));
+  }
+
+  // "Add shift" in a week with none: on today, or on the Monday of a later week
+  protected addFirst(): void {
+    if (this.weekKind() === 'current') {
+      this.editing.set(true);
+    }
+    const day = this.days().find((each) => each.add);
+    if (day) {
+      this.addOnDay(day);
+    }
   }
 
   // The day's own Add shift button
@@ -600,35 +722,57 @@ export class WeekSchedule implements OnInit, OnDestroy {
   }
 
   // A shift's card, placed at its hours in the day's column
-  private card(shift: DraftShift, placed: PlacedSegment<DraftShift>): ShiftCard {
-    const required = totalOf(shift.crew);
-    const assigned = assignedCount(shift);
-    const missing = missingCount(shift);
-
-    // A shift from before roles has no roles yet
-    const firefighters = required === 1 ? 'firefighter' : 'firefighters';
-    const people = required === 0 ? 'No roles yet' : `${assigned} of ${required} ${firefighters}`;
+  private card(shift: DraftShift, placed: PlacedSegment<DraftShift>): PlacedCard {
+    const me = this.auth.session()?.memberId;
     const mine = this.myRole(shift);
+    const slot = mine ? shift.slots.find((each) => each.memberId === me) : undefined;
+    const presence = slot ? this.presence.statusOf(slot) : null;
+    const state = shiftState(shift, this.today);
+    const day = longDay(shift.dutyDate);
+    const open = slot?.id && state !== 'past' && (presence === null || presence === 'UNCONFIRMED');
 
     return {
       key: `${shift.id}-${placed.from}`,
       shift,
-      state: shiftState(shift, this.today),
+      state,
       selected: shift.id === this.selectedId(),
       top: placed.topPercent,
       height: placed.heightPercent,
       left: placed.leftPercent,
       width: placed.widthPercent,
+      day,
       from: timeLabel(shift.start),
       to: timeLabel(shift.end),
-      people,
-      tag: cardTag(shift, required, missing),
+      people: peopleLabel(shift),
+      tag: stateLabel(shift),
       change: CHANGE_LABELS[shift.change],
       mine: mine ? `You · ${mine}` : null,
-      label:
-        `${longDay(shift.dutyDate).split(' ')[0]} ${rangeWords(shift.start, shift.end)}, ${people}` +
-        (mine ? `, you are ${mine}` : ''),
+      crew: placesOf(shift).map(({ key, memberId }) => ({
+        key,
+        name: this.nameOf(shift, memberId),
+        you: memberId !== null && memberId === me,
+      })),
+      coming: presence === 'COMING',
+      answer: open ? { slotId: slot.id, shift: `${day}, ${rangeLabel(shift.start, shift.end)}`, member: null } : null,
     };
+  }
+
+  // The name of who holds a place: null when nobody does, and "" until the members are loaded
+  private nameOf(shift: DraftShift, memberId: string | null): string | null {
+    if (memberId === null) {
+      return null;
+    }
+    return (
+      shift.slots.find((slot) => slot.memberId === memberId)?.memberName ??
+      this.directory.members().find((member) => member.id === memberId)?.name ??
+      ''
+    );
+  }
+
+  // Last night's shift, until it ends this morning
+  private stillOn(shift: DraftShift): boolean {
+    const now = lisbonTime(new Date().toISOString());
+    return addDays(shift.dutyDate, 1) === now.date && shift.end - MINUTES_IN_DAY > now.minutes;
   }
 
   // The member's own role on a shift, "Driver" or "Driver with TAS"; none for the supervisor, who edits the week
@@ -737,14 +881,6 @@ const CHANGE_LABELS: Record<DraftShift['change'], string | null> = {
   edited: 'Edited',
   published: null,
 };
-
-// The state tag on a shift card: no roles yet, full, or who it still needs
-function cardTag(shift: DraftShift, required: number, missing: number): string {
-  if (required === 0) {
-    return 'Choose roles';
-  }
-  return missing === 0 ? 'Full' : missingLabel(shift);
-}
 
 // Whether the member holds a place on the shift
 function isOn(shift: DraftShift, memberId: string): boolean {

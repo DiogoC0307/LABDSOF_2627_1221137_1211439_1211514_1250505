@@ -34,5 +34,8 @@
   --color-divider: var(--app-divider);
 
   --color-tint: var(--app-tint);
+  --color-you: var(--app-you);
+  --color-ok: var(--app-ok);
   --color-warn: var(--app-warn);
+  --color-warn-tint: var(--app-warn-tint);
 }

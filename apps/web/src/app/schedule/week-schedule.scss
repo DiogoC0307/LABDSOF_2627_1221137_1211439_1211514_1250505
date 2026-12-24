@@ -1,6 +1,6 @@
 // Schedule page styles (layout and spacing are Tailwind classes in the template)
 
-// Page takes the whole screen width, centred on it (margins, not a transform, so the phone's drawer stays fixed)
+// Page takes the whole screen width, centred on it (margins, not a transform, so the phone's sheet stays fixed)
 .week {
   box-sizing: border-box;
   width: 100vw;
@@ -61,7 +61,7 @@
   min-height: 0;
 }
 
-// Day name in the grid's header and in the phone's list
+// Day name in the grid's header
 .day-header--today {
   color: var(--mat-sys-on-primary);
   background: var(--mat-sys-primary);
@@ -91,92 +91,103 @@
   background-color: var(--app-past);
 }
 
-// Shift card, one button that selects the shift. The left line shows its state and the tag says it in words
-.shift-card {
-  position: absolute;
-  box-sizing: border-box;
-  display: block;
-  min-height: 0;
-  padding: 8px 8px 8px 10px;
-  overflow: hidden;
-  font: inherit;
-  text-align: left;
-  color: var(--mat-sys-on-surface);
-  background: var(--app-tint);
-  border: 1px solid var(--app-tint-line);
-  border-left: 6px solid var(--app-warn-stripe);
-  border-radius: 8px;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--app-tint-hover);
-  }
-}
-
-.shift-card--full {
-  border-left-color: var(--app-ok-stripe);
-}
-
-.shift-card--past {
-  background: var(--app-past-card);
-  border-color: var(--mat-sys-outline-variant);
-  border-left-color: var(--app-past-stripe);
-
-  &:hover {
-    background: var(--app-past-card-hover);
-  }
-}
-
-// Selected shift card
-.shift-card--selected,
-.shift-card--selected:hover {
-  background: var(--mat-sys-primary-container);
-  border-top: 2px solid var(--mat-sys-primary);
-  border-right: 2px solid var(--mat-sys-primary);
-  border-bottom: 2px solid var(--mat-sys-primary);
-}
-
-// Shift card tags ("Full", "Needs 2 more", "New", "Edited")
-.tag {
-  display: inline-block;
-  padding: 1px 8px;
-  font-size: 13px;
+// Phone: a title, with the status on its right, then the cards of its shifts
+.section-title,
+.day-title {
+  margin: 0;
+  font-size: 1.125rem;
   font-weight: 700;
-  line-height: 1.4;
-  border-radius: 999px;
+  line-height: 1.45;
+  color: var(--mat-sys-on-surface);
 }
 
-.tag--full {
-  color: var(--app-ok);
-  background: var(--app-ok-tint);
+.section-title {
+  margin-bottom: 6px;
+  line-height: max(32px, 1.3em);
 }
 
-.tag--short {
-  color: var(--app-warn);
-  background: var(--app-warn-tint);
+// The status beside the first title of a phone
+.float-right .week-status {
+  padding: 5px 12px;
+  font-size: 0.9375rem;
 }
 
-.tag--change {
-  color: var(--mat-sys-primary);
+.day-title {
+  scroll-margin-top: 1rem;
+}
+
+.day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.day-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 8px;
+}
+
+.day-line .day-add {
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+}
+
+.day-list-item--past .day-title {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  clear: both;
+}
+
+// Phone, supervisor: over the tab bar, as fixed as it is (navbar.css); the week leaves room for it at its end
+.week:has(> .publish-bar) {
+  padding-bottom: 4rem;
+}
+
+.publish-bar {
+  position: fixed;
+  right: 0;
+  bottom: calc(var(--app-tab-bar-height) + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 8px 16px;
   background: var(--mat-sys-surface);
-  border: 1px solid var(--mat-sys-primary);
-}
+  border-top: 1px solid var(--mat-sys-outline-variant);
 
-// The member's own shift role labelled on the shift card
-.tag--mine {
-  color: var(--mat-sys-on-primary);
-  background: var(--app-you);
-}
+  @media (min-width: 48rem) {
+    bottom: 0;
+  }
 
-// Phone: a shift is a full-width row of its day
-.shift-card--row {
-  position: static;
-  width: 100%;
-  padding: 12px 12px 12px 14px;
-}
+  @media (height < 20rem) {
+    position: static;
+    margin-top: 16px;
+  }
 
-.day-list-item--past {
-  background: var(--app-past);
+  // Words only, on two lines when they do not fit
+  .week-status {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
 }
 
 // Add shift slot, in a free time of 2 hours or more
@@ -205,39 +216,27 @@
   }
 }
 
-.add-slot--row {
-  position: static;
-  flex-direction: row;
-  gap: 8px;
-  min-height: 52px;
-  padding: 8px 12px;
-}
-
-// Day's own Add shift button ("+" in the grid's header, "+ Add shift" in the phone's day card), for any time of the day
-.day-add,
-.day-add-text {
+// Day's own Add shift button, "+" beside the day's name, for any time of the day
+.day-add {
   box-sizing: border-box;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
   font: inherit;
   color: var(--mat-sys-primary);
   background: var(--mat-sys-surface);
   border: 1px solid var(--app-tint-line);
+  border-radius: 999px;
   cursor: pointer;
 
   &:hover {
     background: var(--app-tint);
   }
-}
-
-.day-add {
-  width: 36px;
-  height: 36px;
-  min-height: 0;
-  padding: 0;
-  border-radius: 999px;
 
   svg {
     width: 18px;
@@ -247,32 +246,4 @@
     stroke-width: 2.5;
     stroke-linecap: round;
   }
-}
-
-.day-add-text {
-  min-height: 44px;
-  padding: 0 12px;
-  font-size: 15px;
-  font-weight: 700;
-  white-space: nowrap;
-  border-radius: var(--app-button-shape);
-}
-
-// Phone: shift side panel as a drawer from the right, over a dimmed page
-.drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: var(--app-backdrop);
-}
-
-.shift-aside--drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 41;
-  box-sizing: border-box;
-  width: min(100%, 420px);
-  padding: 8px;
 }

@@ -1,0 +1,186 @@
+// The box: light blue, with the line of the shift's state on its left
+:host {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--app-tint);
+  border: 1px solid var(--app-tint-line);
+  border-left: 6px solid var(--app-warn-stripe);
+  border-radius: var(--app-field-shape);
+}
+
+:host([data-state='full']) {
+  border-left-color: var(--app-ok-stripe);
+}
+
+:host([data-state='past']) {
+  background: var(--app-past-card);
+  border-color: var(--mat-sys-outline-variant);
+  border-left-color: var(--app-past-stripe);
+}
+
+:host(.selected) {
+  background: var(--mat-sys-primary-container);
+  border-top: 2px solid var(--mat-sys-primary);
+  border-right: 2px solid var(--mat-sys-primary);
+  border-bottom: 2px solid var(--mat-sys-primary);
+}
+
+// In the hour grid: as tall as its hours. When these are few, who it needs comes before the circles
+:host(.in-grid) {
+  position: absolute;
+  container-type: size;
+
+  .shift-card {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .time {
+    font-size: 1rem;
+  }
+}
+
+@container (height < 11rem) {
+  .tags {
+    order: -1;
+  }
+}
+
+// The button is all of the box, except the answers
+.shift-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  justify-content: flex-start; // The text is at the top of a tall card of the grid
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  font: inherit;
+  font-weight: 400;
+  text-align: left;
+  color: var(--mat-sys-on-surface);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--app-tint-hover);
+  }
+
+  &:focus-visible {
+    outline-offset: -4px;
+  }
+}
+
+.shift-card--past:hover {
+  background: var(--app-past-card-hover);
+}
+
+.shift-card--selected:hover {
+  background: transparent;
+}
+
+.day {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+// Side by side while they fit, one under the other in a narrow column of the grid
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.time {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.people {
+  font-size: 0.9375rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.crew,
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag {
+  padding: 3px 10px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  border-radius: 14px; // Round on one line, and not an egg on three
+}
+
+.tag--full {
+  color: var(--app-ok);
+  background: var(--app-ok-tint);
+}
+
+.tag--short {
+  color: var(--app-warn);
+  background: var(--app-warn-tint);
+}
+
+.shift-card--past .tag--full,
+.shift-card--past .tag--short {
+  color: var(--mat-sys-on-surface-variant);
+  background: var(--mat-sys-outline-variant);
+}
+
+.tag--change {
+  color: var(--mat-sys-primary);
+  background: var(--mat-sys-surface);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
+}
+
+// The member's own role on the shift
+.tag--mine {
+  color: var(--mat-sys-on-primary);
+  background: var(--app-you);
+}
+
+.coming {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--app-ok);
+
+  svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 8px;
+  padding: 0 12px 12px;
+
+  button {
+    height: 48px;
+    padding: 0 8px;
+  }
+}

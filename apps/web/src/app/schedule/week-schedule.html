@@ -1,89 +1,33 @@
 <section class="week flex flex-col lg:min-h-0 lg:flex-1" aria-labelledby="week-relative week-range">
-  <!-- Page header (week selector; fire risk over the status label, Edit / Discard and Publish buttons), one per line on a phone -->
+  <!-- Page header: the week; on a computer also today's fire risk over the status label and the buttons -->
   <div
-    class="flex flex-col items-center gap-3 px-4 py-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:px-6"
+    class="flex flex-col items-center gap-2 px-4 pb-2 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:gap-3 lg:px-6 lg:pt-3 lg:pb-3"
   >
     <!-- Week selector, with Shifts/Weekly Schedule slider on its right -->
-    <div class="flex w-full flex-col items-center gap-3 lg:w-auto lg:flex-row">
+    <div class="flex w-full flex-col items-center gap-2 lg:w-auto lg:flex-row lg:gap-3">
       <app-week-selector
         [monday]="monday()"
         [currentMonday]="currentMonday"
         [today]="today"
         (weekChange)="goTo($event)"
-      />
+      >
+        @if (!wide() && auth.isSupervisor()) {
+          <app-day-strip [days]="strip()" (chosen)="goToDay($event)" />
+        }
+      </app-week-selector>
       <ng-content select="[week-view]" />
     </div>
 
-    <!-- Right side: today's fire risk (projected by the Schedule page), then the status and buttons -->
-    <div class="flex flex-col items-center gap-2 lg:items-end">
+    <!-- Today's fire risk (projected by the Schedule page), then the status and buttons; on a phone these are below -->
+    <div class="flex w-full flex-col items-center gap-2 lg:w-auto lg:items-end">
       <ng-content select="[week-risk]" />
 
-      <div class="flex flex-col items-center gap-3 lg:flex-row lg:flex-wrap">
-        <!-- Status label (an output is announced like role="status") -->
-        <output
-          class="week-status text-[16px] font-semibold rounded-full"
-          [class.week-status--green]="status().tone === 'green'"
-          [class.week-status--amber]="status().tone === 'amber'"
-        >
-          <span
-            class="status-dot"
-            [class.status-dot--green]="status().tone === 'green'"
-            [class.status-dot--amber]="status().tone === 'amber'"
-            aria-hidden="true"
-          ></span>
-          {{ status().text }}
-        </output>
-
-        <!-- Edit schedule / Stop editing / Discard changes, and Publish schedule -->
-        @if (editAction() || auth.isSupervisor()) {
-          <div class="flex flex-wrap justify-center gap-3">
-            @switch (editAction()) {
-              @case ('edit') {
-                <button
-                  mat-stroked-button
-                  type="button"
-                  class="btn-outline-primary"
-                  (click)="startEditing()"
-                >
-                  Edit schedule
-                </button>
-              }
-              @case ('stop') {
-                <button
-                  mat-stroked-button
-                  type="button"
-                  class="btn-outline-primary"
-                  (click)="stopEditing()"
-                >
-                  Stop editing
-                </button>
-              }
-              @case ('discard') {
-                <button
-                  mat-stroked-button
-                  type="button"
-                  class="btn-outline-primary"
-                  (click)="discard()"
-                >
-                  Discard changes
-                </button>
-              }
-            }
-
-            @if (auth.isSupervisor()) {
-              <button
-                mat-flat-button
-                type="button"
-                class="btn-publish"
-                [disabled]="!canPublish()"
-                (click)="confirmPublish()"
-              >
-                {{ publishing() ? 'Publishing…' : 'Publish schedule' }}
-              </button>
-            }
-          </div>
-        }
-      </div>
+      @if (wide()) {
+        <div class="flex flex-row flex-wrap items-center gap-3">
+          <ng-container *ngTemplateOutlet="weekStatus" />
+          <ng-container *ngTemplateOutlet="weekActions" />
+        </div>
+      }
     </div>
   </div>
 
@@ -106,19 +50,12 @@
     </output>
   }
 
-  <!-- My Shifts on a week the member is on -->
-  @if (noneMine() && !wide()) {
-    <div class="none-mine mx-4 mb-3 flex flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-4 lg:mx-6">
-      <p class="m-0 text-[17px] font-semibold text-ink">You have no shifts this week.</p>
-      <button mat-stroked-button type="button" class="btn-outline-primary" (click)="showWeek.emit()">
-        See the weekly schedule
-      </button>
-    </div>
-  }
+  <!-- An answer, in words. It stays on the page when the place was given up: the shift is no longer the member's -->
+  <output [class]="presence.said().gaveUp ? 'notice mx-4! mb-2! lg:mx-6!' : 'sr-only'">{{ presence.said().text }}</output>
 
   <!-- Page content (week grid and shift side panel; on a phone, the days as a list and the side panel as a drawer) -->
-  <div class="flex flex-col gap-4 px-4 pb-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:px-6">
-    <div #grid tabindex="-1" class="week-grid flex min-w-0 flex-1 flex-col lg:min-h-0">
+  <div class="flex flex-col gap-4 px-4 lg:pb-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:px-6">
+    <div #grid tabindex="-1" class="week-grid min-w-0 flex-1 lg:flex lg:flex-col lg:min-h-0">
       <!-- Desktop: week grid -->
       @if (wide()) {
         <div
@@ -175,24 +112,15 @@
               >
                 <!-- Shift cards -->
                 @for (card of day.cards; track card.key) {
-                  <button
-                    type="button"
-                    class="shift-card"
-                    [class.shift-card--past]="card.state === 'past'"
-                    [class.shift-card--full]="card.state === 'full'"
-                    [class.shift-card--short]="card.state === 'short'"
-                    [class.shift-card--selected]="card.selected"
-                    [attr.data-shift-id]="card.shift.id"
+                  <app-shift-card
+                    [inGrid]="true"
+                    [card]="card"
                     [style.top]="'calc(' + card.top + '% + 2px)'"
                     [style.height]="'calc(' + card.height + '% - 4px)'"
                     [style.left]="'calc(' + card.left + '% + 4px)'"
                     [style.width]="'calc(' + card.width + '% - 8px)'"
-                    [attr.aria-pressed]="card.selected"
-                    [attr.aria-label]="card.label"
-                    (click)="select(card.shift)"
-                  >
-                    <ng-container *ngTemplateOutlet="cardBody; context: { $implicit: card }" />
-                  </button>
+                    (opened)="select(card.shift)"
+                  />
                 }
 
                 <!-- Add shift slots in the free times -->
@@ -214,67 +142,92 @@
           </ul>
         </div>
       } @else {
-        <!-- Phone: today first -->
-        @if (todayShown(); as today) {
-          <section class="mb-5 flex flex-col gap-2" aria-labelledby="today-heading">
-            <h2 id="today-heading" class="m-0 text-[20px] font-bold text-ink">Today</h2>
-            <div class="today-card rounded-2xl border-2 border-primary bg-surface p-3">
-              <div class="mb-2 flex items-center justify-between gap-2">
-                <p class="m-0 text-[16px] font-semibold text-ink-soft">{{ today.title }}</p>
-                <ng-container *ngTemplateOutlet="dayAdd; context: { $implicit: today }" />
-              </div>
-              <ng-container *ngTemplateOutlet="dayEntries; context: { $implicit: today }" />
-            </div>
-          </section>
-          <h2 class="m-0 mb-2 text-[20px] font-bold text-ink">This week</h2>
+        <!-- Phone. A supervisor's status is in the bar at the bottom -->
+        @if (!auth.isSupervisor()) {
+          <div class="float-right ml-3"><ng-container *ngTemplateOutlet="weekStatus" /></div>
         }
 
-        <!-- Phone: one card per day, with its shifts and free times in order -->
-        <ol class="day-list m-0 flex list-none flex-col gap-3 p-0" aria-label="Days of the week">
-          @for (day of listedDays(); track day.date) {
-            <li
-              class="day-list-item rounded-2xl border border-line bg-surface p-3"
-              [class.day-list-item--past]="day.past"
-              [attr.aria-label]="day.title"
-            >
-              <div class="mb-2 flex items-center justify-between gap-2">
-                <h3 class="m-0 flex items-center gap-2 text-[17px] font-bold">
-                  <span
-                    class="day-header rounded-full px-3 py-1"
-                    [class.day-header--today]="day.today"
-                    [class.day-header--past]="day.past"
-                    [attr.aria-current]="day.today ? 'date' : null"
-                  >{{ day.title }}</span
-                  >
-                  @if (day.today) {
-                    <span class="text-[14px] font-semibold text-primary">Today</span>
-                  }
-                </h3>
-                <ng-container *ngTemplateOutlet="dayAdd; context: { $implicit: day }" />
-              </div>
+        @if (noneMine()) {
+          <div class="none-mine card clear-both mt-3!">
+            <p class="m-0 text-[1.0625rem] font-semibold text-ink">You have no shifts this week.</p>
+            <button mat-stroked-button type="button" class="btn-outline-primary mt-3!" (click)="showWeek.emit()">
+              See the weekly schedule
+            </button>
+          </div>
+        }
+        @if (emptyNote(); as note) {
+          <div class="empty-week card clear-both">
+            <p class="m-0 text-[1.0625rem] font-semibold text-ink">{{ note }}</p>
+            @if (canAddFirst()) {
+              <button mat-flat-button type="button" class="add-first mt-3!" (click)="addFirst()">Add shift</button>
+            }
+          </div>
+        }
 
-              <ng-container *ngTemplateOutlet="dayEntries; context: { $implicit: day }" />
-            </li>
+        <!-- My Shifts: what needs an answer, today, and the other days -->
+        @if (needAnswer().length > 0) {
+          <section class="need-answer mb-5" aria-labelledby="need-answer-heading">
+            <h2 id="need-answer-heading" class="section-title">Need your answer</h2>
+            <div class="cards">
+              @for (card of needAnswer(); track card.key) {
+                <ng-container *ngTemplateOutlet="phoneCard; context: { $implicit: card, showDay: true }" />
+              }
+            </div>
+          </section>
+        }
+        @if (nowDays().length > 0) {
+          <section class="today mb-5" aria-labelledby="today-heading">
+            <h2 id="today-heading" class="section-title">Today</h2>
+            <div class="cards">
+              @for (day of nowDays(); track day.date) {
+                @for (card of day.starting; track card.key) {
+                  <ng-container *ngTemplateOutlet="phoneCard; context: { $implicit: card, showDay: day.past }" />
+                }
+              }
+            </div>
+          </section>
+        }
+        @if (mineOnly() && weekKind() === 'current' && otherDays().length > 0) {
+          <h2 class="section-title">This week</h2>
+        }
+
+        @if (otherDays().length > 0) {
+          <ol class="day-list" aria-label="Days of the week">
+            @for (day of otherDays(); track day.date) {
+              <ng-container *ngTemplateOutlet="phoneDay; context: { $implicit: day }" />
+            }
+          </ol>
+        }
+
+        <!-- The days of this week that have passed -->
+        @if (earlierLabel(); as label) {
+          <button
+            mat-button
+            type="button"
+            class="earlier -ml-3!"
+            [attr.aria-expanded]="showEarlier()"
+            (click)="showEarlier.set(!showEarlier())"
+          >
+            {{ label }}
+          </button>
+          @if (showEarlier()) {
+            <ol class="day-list mt-3" aria-label="Earlier days">
+              @for (day of earlierDays(); track day.date) {
+                <ng-container *ngTemplateOutlet="phoneDay; context: { $implicit: day }" />
+              }
+            </ol>
           }
-        </ol>
+        }
       }
     </div>
 
-    <!-- Shift side panel, a drawer over the page on a phone (a tap outside or Escape closes it) -->
+    <!-- The shift: beside the week, or over the page on a phone -->
     @if (selected(); as shift) {
-      @if (!wide()) {
-        <div
-          class="drawer-backdrop"
-          aria-hidden="true"
-          (click)="closePanel()"
-          (keydown.escape)="closePanel()"
-        ></div>
-      }
-      <aside
-        class="shift-aside flex w-full shrink-0 flex-col lg:min-h-0 lg:w-[420px]"
-        [class.shift-aside--drawer]="!wide()"
-        [cdkTrapFocus]="!wide()"
-        (keydown.escape)="$event.defaultPrevented || closePanel()"
+      <app-sheet
+        class="shift-aside lg:w-[420px] lg:shrink-0"
+        label="Shift details"
+        [over]="!wide()"
+        (closed)="closePanel()"
       >
         <app-shift-panel
           class="flex-1"
@@ -283,87 +236,106 @@
           [weekShifts]="weekShifts()"
           [editable]="selectedEditable()"
           [note]="selectedNote()"
-          (presenceUpdated)="reloadFromServer()"
+          [wide]="wide()"
           (closed)="closePanel()"
           (deleteRequested)="confirmDelete()"
         />
-      </aside>
+      </app-sheet>
     }
   </div>
+
+  <!-- Phone, supervisor: the status and what to do with the week, always on the screen -->
+  @if (!wide() && auth.isSupervisor()) {
+    <div class="publish-bar">
+      <ng-container *ngTemplateOutlet="weekStatus" />
+      <ng-container *ngTemplateOutlet="weekActions" />
+    </div>
+  }
 </section>
 
-<!-- Phone: a day's shifts and free times, in Today and in the week's list -->
-<ng-template #dayEntries let-day>
-  <div class="flex flex-col gap-2">
-    @for (entry of day.entries; track entry.key) {
-      @if (entry.card; as card) {
-        <button
-          type="button"
-          class="shift-card shift-card--row"
-          [class.shift-card--past]="card.state === 'past'"
-          [class.shift-card--full]="card.state === 'full'"
-          [class.shift-card--short]="card.state === 'short'"
-          [class.shift-card--selected]="card.selected"
-          [attr.data-shift-id]="card.shift.id"
-          [attr.aria-pressed]="card.selected"
-          [attr.aria-label]="card.label"
-          (click)="select(card.shift)"
-        >
-          <ng-container *ngTemplateOutlet="cardBody; context: { $implicit: card }" />
-        </button>
-      } @else if (entry.slot; as slot) {
-        <button
-          type="button"
-          class="add-slot add-slot--row"
-          [attr.aria-label]="slot.label"
-          (click)="addShift(slot)"
-        >
-          <span class="text-[15px] font-bold">+ Add shift</span>&ngsp;
-          <span class="text-[14px]">{{ slot.range }}</span>
-        </button>
-      }
-    } @empty {
-      <p class="m-0 text-[15px] text-ink-muted">No shifts</p>
-    }
-  </div>
+<!-- The week's status (an output is announced like role="status"); in the page once -->
+<ng-template #weekStatus>
+  <output
+    class="week-status text-[1rem] font-semibold rounded-full"
+    [class.week-status--green]="status().tone === 'green'"
+    [class.week-status--amber]="status().tone === 'amber'"
+  >
+    <span
+      class="status-dot"
+      [class.status-dot--green]="status().tone === 'green'"
+      [class.status-dot--amber]="status().tone === 'amber'"
+      aria-hidden="true"
+    ></span>
+    {{ status().text }}
+  </output>
 </ng-template>
 
-<!-- Phone: a day's own Add shift button, for any time of the day -->
-<ng-template #dayAdd let-day>
-  @if (day.add; as add) {
-    <button
-      type="button"
-      class="day-add-text"
-      [attr.aria-label]="add.label"
-      (click)="addOnDay(day)"
-    >
-      + Add shift
-    </button>
+<!-- Edit schedule / Stop editing / Discard changes, and Publish schedule. Shorter on a phone, and only what can be done -->
+<ng-template #weekActions>
+  @if (auth.isSupervisor()) {
+    <div class="flex shrink-0 flex-wrap justify-end gap-2 lg:gap-3">
+      @switch (editAction()) {
+        @case ('edit') {
+          <button mat-stroked-button type="button" class="btn-outline-primary" (click)="startEditing()">
+            Edit schedule
+          </button>
+        }
+        @case ('stop') {
+          <button mat-stroked-button type="button" class="btn-outline-primary" (click)="stopEditing()">
+            Stop editing
+          </button>
+        }
+        @case ('discard') {
+          @if (wide()) {
+            <button mat-stroked-button type="button" class="btn-outline-primary" (click)="discard()">
+              Discard changes
+            </button>
+          } @else {
+            <button mat-button type="button" class="discard" (click)="discard()">Discard</button>
+          }
+        }
+      }
+
+      @if (wide() || canPublish() || publishing()) {
+        <button mat-flat-button type="button" class="btn-publish" [disabled]="!canPublish()" (click)="confirmPublish()">
+          {{ publishing() ? 'Publishing…' : wide() ? 'Publish schedule' : 'Publish' }}
+        </button>
+      }
+    </div>
   }
 </ng-template>
 
-<!-- Shift card content (times, people and tags), the same in the grid and on a phone -->
-<ng-template #cardBody let-card>
-  <!-- Times on one line, or broken after the dash in a narrow column -->
-  <span class="block text-[15px] font-bold text-ink"
-  ><span class="whitespace-nowrap">{{ card.from }} –</span>&ngsp;<span
-    class="whitespace-nowrap"
-  >{{ card.to }}</span
-  ></span
-  >
-  <span class="block text-[14px] text-ink-soft">{{ card.people }}</span>
-  <span class="mt-1 flex flex-wrap gap-1">
-    <span
-      class="tag"
-      [class.tag--full]="card.tag === 'Full'"
-      [class.tag--short]="card.tag !== 'Full'"
-    >{{ card.tag }}</span
-    >
-    @if (card.change) {
-      <span class="tag tag--change">{{ card.change }}</span>
-    }
-    @if (card.mine) {
-      <span class="tag tag--mine">{{ card.mine }}</span>
-    }
-  </span>
+<!-- Phone: a day with its shifts. The strip under the week goes to its heading -->
+<ng-template #phoneDay let-day>
+  <li class="day-list-item" [class.day-list-item--past]="day.past" [attr.aria-label]="day.title">
+    <div class="day-line">
+      <h3 class="day-title" tabindex="-1" [attr.data-day]="day.date" [attr.aria-current]="day.today ? 'date' : null">
+        {{ day.phoneTitle }}
+      </h3>
+      @if (day.add; as add) {
+        <button type="button" class="day-add" [attr.aria-label]="add.label" (click)="addOnDay(day)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      }
+    </div>
+    <div class="cards">
+      @for (card of day.starting; track card.key) {
+        <ng-container *ngTemplateOutlet="phoneCard; context: { $implicit: card, showDay: false }" />
+      } @empty {
+        <p class="m-0 text-[1rem] text-ink-muted">No shifts yet.</p>
+      }
+    </div>
+  </li>
+</ng-template>
+
+<!-- Phone: a shift, with the member's two answers when they have not given one -->
+<ng-template #phoneCard let-card let-showDay="showDay">
+  <app-shift-card
+    [card]="card"
+    [showDay]="showDay"
+    [sending]="presence.sending() !== null"
+    [error]="answerError(card)"
+    (opened)="select(card.shift)"
+    (answered)="answer(card, $event)"
+  />
 </ng-template>

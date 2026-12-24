@@ -65,7 +65,7 @@ describe('Schedule', () => {
       expect(page.querySelectorAll('.add-slot').length).toBe(0);
       expect(page.textContent).not.toContain('Edit schedule');
       expect(page.textContent).not.toContain('Publish schedule');
-      expect(page.textContent).not.toContain('Fire risk:');
+      expect(page.textContent).not.toContain('Fire risk');
     },
   );
 
@@ -194,8 +194,10 @@ describe('Schedule', () => {
 
   it("TC-SCRUM-76-01 shows today's fire risk, when it was updated, and IPMA as the source, above the buttons", () => {
     const page = withRisk({ rcm: 4, fetchedAt: '2026-11-21T10:00:00Z', dataAgeHours: 0 });
-    expect(page.textContent).toContain('Fire risk: 4 (very high) - updated 10:00 - Source: IPMA');
-    expect(page.textContent).toContain('www.ipma.pt');
+    expect(page.textContent).toContain('Fire risk today: very high (4)');
+    const source = page.querySelector<HTMLAnchorElement>('.risk a')!;
+    expect(source.getAttribute('href')).toBe('https://www.ipma.pt/');
+    expect(page.querySelector('.risk')!.textContent!.replace(/\s+/g, ' ')).toContain('IPMA (www.ipma.pt), 10:00');
     expect(page.textContent).not.toContain('out of date');
 
     // In the week bar, on the right: the risk first, then the status and the buttons
@@ -209,7 +211,8 @@ describe('Schedule', () => {
   it('TC-SCRUM-76-02 shows the last value with its age and a warning that it may be out of date', () => {
     const page = withRisk({ rcm: 4, fetchedAt: '2026-11-21T07:00:00Z', dataAgeHours: 3, assumedHigher: true });
     const risk = page.querySelector('[week-risk]')?.textContent ?? '';
-    expect(risk).toContain('Fire risk: 4 (very high) - updated 07:00 - Source: IPMA');
+    expect(risk).toContain('Fire risk today: very high (4)');
+    expect(risk).toContain('07:00');
     expect(risk).toContain('3 h');
     expect(risk).toContain('out of date');
     expect(risk).toContain('The schedule is unchanged.');

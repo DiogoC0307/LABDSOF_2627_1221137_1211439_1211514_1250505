@@ -1,0 +1,75 @@
+@let shift = card();
+<button
+  type="button"
+  class="shift-card"
+  [class.shift-card--past]="shift.state === 'past'"
+  [class.shift-card--full]="shift.state === 'full'"
+  [class.shift-card--short]="shift.state === 'short'"
+  [class.shift-card--selected]="shift.selected"
+  [attr.data-shift-id]="shift.shift.id"
+  [attr.aria-pressed]="shift.selected"
+  (click)="opened.emit()"
+>
+  <!-- The button's name is what is written on it (WCAG 2.5.3), with the day when it is written above the card -->
+  <span [class]="showDay() ? 'day' : 'sr-only'">{{ shift.day }}</span
+  >&ngsp;
+  <span class="line">
+    <!-- Times on one line, or broken after the dash in a narrow column -->
+    <span class="time"
+      ><span class="whitespace-nowrap">{{ shift.from }} –</span>&ngsp;<span class="whitespace-nowrap">{{
+        shift.to
+      }}</span></span
+    >&ngsp;
+    @if (shift.mine) {
+      <span class="tag tag--mine">{{ shift.mine }}</span
+      >&ngsp;
+    }
+    <span [class]="shift.mine || inGrid() ? 'sr-only' : 'people'">{{ shift.people }}</span>
+  </span>&ngsp;
+  <span class="line">
+    @if (shift.crew.length > 0) {
+      <span class="crew">
+        @for (place of shift.crew; track place.key) {
+          <app-person-circle [name]="place.name" [you]="place.you" [past]="shift.state === 'past'" [small]="true" />
+        }
+      </span>
+    }
+    <span class="tags">
+      @if (shift.change) {
+        <span class="tag tag--change">{{ shift.change }}</span
+        >&ngsp;
+      }
+      <span class="tag" [class.tag--full]="shift.tag === 'Full'" [class.tag--short]="shift.tag !== 'Full'">{{
+        shift.tag
+      }}</span>
+    </span>
+  </span>&ngsp;
+  @if (shift.coming) {
+    <span class="coming">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
+      You said you're coming
+    </span>
+  }
+</button>
+
+@if (!inGrid() && shift.answer) {
+  <div class="answers">
+    <button mat-flat-button type="button" class="card-coming" [disabled]="sending()" (click)="answered.emit('COMING')">
+      I'm coming
+      <span class="sr-only"> on {{ shift.day }}</span>
+    </button>
+    <button
+      mat-stroked-button
+      type="button"
+      class="card-cannot-come btn-outline-primary"
+      [disabled]="sending()"
+      (click)="answered.emit('CANNOT_COME')"
+    >
+      I can't come
+      <span class="sr-only"> on {{ shift.day }}</span>
+    </button>
+  </div>
+  @if (error(); as message) {
+    <p class="error mx-3! mb-3! mt-0!" role="alert">{{ message }}</p>
+  }
+}

@@ -1,0 +1,135 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import {
+  MAT_DIALOG_DATA,
+  MatDialog,
+  MatDialogActions,
+  MatDialogClose,
+  MatDialogContent,
+  MatDialogTitle,
+} from '@angular/material/dialog';
+import { Subject, finalize } from 'rxjs';
+import { PresenceStatus, Slot } from './piquete';
+import { scheduleDialogConfig } from './schedule-dialogs';
+
+export type PresenceDecision = 'COMING' | 'CANNOT_COME';
+
+interface PresenceResponse {
+  slotId: string;
+  presenceStatus: PresenceStatus;
+  slotStatus: string;
+  slotFreed: boolean;
+}
+
+/** The place answered for: the shift in words, and the member's name when a supervisor answers for them. */
+export interface PlaceToAnswer {
+  slotId: string;
+  shift: string; // "Saturday 26 December, 08:00 – 20:00"
+  member: string | null; // null: the person signed in
+}
+
+/** Asks before "I can't come" is sent: the place opens at once and it can't be undone (SCRUM-184, AC7). */
+@Component({
+  selector: 'app-cannot-come-dialog',
+  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>{{ place.member ? "Mark " + place.member + " as can't come?" : "Tell them you can't come?" }}</h2>
+    <mat-dialog-content>
+      <p>
+        {{ place.shift }}. {{ place.member ? 'Their' : 'Your' }} place opens now and Escala asks colleagues to
+        cover. You can't undo this.
+      </p>
+    </mat-dialog-content>
+    <mat-dialog-actions>
+      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">
+        {{ place.member ? 'Keep their shift' : 'Keep my shift' }}
+      </button>
+      <button mat-flat-button type="button" class="dialog-destructive" [mat-dialog-close]="true">
+        {{ place.member ? "Mark as can't come" : "I can't come" }}
+      </button>
+    </mat-dialog-actions>
+  `,
+})
+export class CannotComeDialog {
+  protected readonly place = inject<PlaceToAnswer>(MAT_DIALOG_DATA);
+}
+
+/**
+ * "I'm coming" and "I can't come", sent from a shift card or from the shift's sheet (SCRUM-70, SCRUM-184). The
+ * Schedule page provides it, so both show the same state.
+ */
+@Injectable()
+export class PresenceAnswers {
+  private readonly http = inject(HttpClient);
+  private readonly dialog = inject(MatDialog);
+
+  readonly sending = signal<string | null>(null); // The slot whose answer is on its way
+  readonly failed = signal<{ slotId: string; message: string } | null>(null);
+  // The last answer in words: read by a screen reader, and on the page when the place was given up
+  readonly said = signal<{ text: string; gaveUp: boolean }>({ text: '', gaveUp: false });
+  readonly answered = new Subject<string>(); // The slot answered
+
+  // The answers given since the week was loaded, by slot
+  private readonly given = signal<Record<string, PresenceStatus>>({});
+
+  statusOf(slot: Slot): PresenceStatus | null {
+    return this.given()[slot.id] ?? slot.presenceStatus ?? null;
+  }
+
+  answer(place: PlaceToAnswer, decision: PresenceDecision): void {
+    if (this.sending() !== null) {
+      return;
+    }
+    if (decision === 'COMING') {
+      this.send(place, decision);
+      return;
+    }
+    this.dialog
+      .open<CannotComeDialog, PlaceToAnswer, boolean>(CannotComeDialog, scheduleDialogConfig(place, 'alertdialog'))
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          this.send(place, decision);
+        }
+      });
+  }
+
+  /** The week was loaded again: it has the answers now. */
+  forget(): void {
+    this.given.set({});
+  }
+
+  /** Another week or shift is shown: what was said of the last one goes. */
+  clear(): void {
+    this.failed.set(null);
+    this.said.set({ text: '', gaveUp: false });
+  }
+
+  private send({ slotId, shift, member }: PlaceToAnswer, decision: PresenceDecision): void {
+    this.failed.set(null);
+    this.sending.set(slotId);
+    this.http
+      .post<PresenceResponse>(`/api/v1/slots/${slotId}/presence`, { decision })
+      .pipe(finalize(() => this.sending.set(null)))
+      .subscribe({
+        next: ({ presenceStatus }) => {
+          this.given.update((all) => ({ ...all, [slotId]: presenceStatus }));
+          const words = decision === 'COMING' ? 'coming' : "can't come";
+          const you = decision === 'COMING' ? "You said you're coming" : "You said you can't come";
+          const text = `${member ? `${member} is marked as ${words}` : you}. ${shift}.`;
+          this.said.set({ text, gaveUp: decision === 'CANNOT_COME' });
+          this.answered.next(slotId);
+        },
+        error: (failure: HttpErrorResponse) =>
+          this.failed.set({
+            slotId,
+            message:
+              failure.status === 403
+                ? 'Only the member on this shift can confirm it.'
+                : 'Could not update shift confirmation.',
+          }),
+      });
+  }
+}

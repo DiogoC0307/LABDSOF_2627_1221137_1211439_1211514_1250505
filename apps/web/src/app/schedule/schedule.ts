@@ -58,14 +58,14 @@ export class Schedule implements OnInit {
 
   protected readonly risk = signal<TodayRisk | null>(null);
 
-  /** "Fire risk: 4 (very high) - updated hh:mm - Source: IPMA" (SCRUM-76). */
+  /** "Fire risk today: very high (4)" and the time it was updated, "07:00" (SCRUM-76). */
   protected readonly riskLine = computed(() => {
     const risk = this.risk();
     if (!this.auth.isSupervisor() || risk?.rcm == null || !risk.fetchedAt) {
       return null;
     }
     const label = RISK_LABELS[risk.rcm] ?? String(risk.rcm);
-    return `Fire risk: ${risk.rcm} (${label}) - updated ${formatLisbonClock(risk.fetchedAt)} - Source: IPMA`;
+    return { level: `Fire risk today: ${label} (${risk.rcm})`, updated: formatLisbonClock(risk.fetchedAt) };
   });
 
   protected readonly riskAge = computed(() => {

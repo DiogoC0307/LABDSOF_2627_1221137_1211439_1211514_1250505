@@ -203,6 +203,54 @@ export function missingLabel(shift: DraftShift): string {
   return `Needs ${parts.join(', ')}`;
 }
 
+/** How many people the shift has and needs: "4 of 5 firefighters". A shift from before roles has none yet. */
+export function peopleLabel(shift: DraftShift): string {
+  const required = totalOf(shift.crew);
+  return required === 0
+    ? 'No roles yet'
+    : `${assignedCount(shift)} of ${required} ${required === 1 ? 'firefighter' : 'firefighters'}`;
+}
+
+/** The shift's state in words: no roles yet, full, or who it still needs. */
+export function stateLabel(shift: DraftShift): string {
+  if (totalOf(shift.crew) === 0) {
+    return 'Choose roles';
+  }
+  return missingCount(shift) === 0 ? 'Full' : missingLabel(shift);
+}
+
+/** A place on a shift: who holds it, or nobody yet. */
+export interface ShiftPlace {
+  key: string;
+  role: SlotRole;
+  requiresTas: boolean;
+  memberId: string | null;
+}
+
+/**
+ * Every place of the shift, in the order of the roles (SCRUM-184): those that require TAS first, and in each the people
+ * before the open places.
+ */
+export function placesOf(shift: DraftShift): ShiftPlace[] {
+  return SLOT_ROLES.flatMap((role) => {
+    const tas = Math.min(tasOf(shift, role), shift.crew[role]);
+    const onTas = onTasOf(shift, role);
+    return [
+      { requiresTas: true, needed: tas },
+      { requiresTas: false, needed: shift.crew[role] - tas },
+    ].flatMap(({ requiresTas, needed }) => {
+      const people = shift.assigned[role].filter((id) => onTas.includes(id) === requiresTas);
+      const open = Array.from({ length: Math.max(0, needed - people.length) }, () => null);
+      return [...people, ...open].map((memberId, index) => ({
+        key: `${role}-${requiresTas}-${memberId ?? `open-${index}`}`,
+        role,
+        requiresTas,
+        memberId,
+      }));
+    });
+  });
+}
+
 /**
  * Past: on a day before today. Not editable.
  *

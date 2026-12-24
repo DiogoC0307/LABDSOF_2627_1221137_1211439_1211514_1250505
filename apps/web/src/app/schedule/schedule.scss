@@ -9,7 +9,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   width: min(100%, 24rem);
-  padding: 6px;
+  padding: 3px;
   background: var(--mat-sys-surface);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 999px;
@@ -17,18 +17,26 @@
   // Desktop: beside the week selector, as wide as its two labels
   @media (min-width: 64rem) {
     width: auto;
+    padding: 6px;
   }
 }
 
 .view-switch__thumb {
   position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: 6px;
-  width: calc(50% - 6px);
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
   background: var(--mat-sys-primary);
   border-radius: 999px;
   transition: transform 200ms ease;
+
+  @media (min-width: 64rem) {
+    top: 6px;
+    bottom: 6px;
+    left: 6px;
+    width: calc(50% - 6px);
+  }
 }
 
 .view-switch__thumb--end {
@@ -37,11 +45,13 @@
 
 .view-switch__option {
   position: relative; // Above the thumb
-  height: 60px; // As tall as the week selector's arrows and label
+  height: 44px;
+  min-height: 44px; // Shorter on a phone; on a desktop as tall as the week selector's arrows and label
   min-width: 0;
   padding: 0 0.25rem; // On a phone the two halves share the width, and "Weekly Schedule" just fits
 
   @media (min-width: 64rem) {
+    height: 60px;
     padding: 0 1rem;
   }
 
@@ -68,5 +78,26 @@
 @media (prefers-reduced-motion: reduce) {
   .view-switch__thumb {
     transition: none;
+  }
+}
+
+// Today's fire risk: on a phone, as wide as the week above it
+.risk {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 0.9375rem;
+  color: var(--app-warn);
+  background: var(--app-warn-tint);
+  border-radius: var(--app-field-shape);
+
+  a {
+    color: inherit;
   }
 }

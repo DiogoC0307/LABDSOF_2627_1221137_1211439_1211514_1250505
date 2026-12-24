@@ -28,6 +28,7 @@ export interface WeekDraft {
 export interface ScheduleMember {
   id: string;
   name: string;
+  serviceType?: string; // PROFESSIONAL or VOLUNTEER
   roles: SlotRole[];
 }
 

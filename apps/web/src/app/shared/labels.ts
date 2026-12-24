@@ -41,6 +41,19 @@ export const WEEKDAY_LABELS: Readonly<Record<string, string>> = {
   SUN: 'Sunday',
 };
 
+/** What a member answered about a shift they are on (SCRUM-184). */
+export const PRESENCE_LABELS: Readonly<Record<string, string>> = {
+  UNCONFIRMED: 'Not answered',
+  COMING: 'Coming',
+  CANNOT_COME: "Can't come",
+  NO_ANSWER: 'No answer',
+};
+
+export const SERVICE_TYPE_LABELS: Readonly<Record<string, string>> = {
+  PROFESSIONAL: 'Professional',
+  VOLUNTEER: 'Volunteer',
+};
+
 /** The words of a code; a code the app does not know yet is shown as words too ("NEW_RANK" is "New rank"). */
 export function inWords(labels: Readonly<Record<string, string>>, code: string): string {
   const words = code.replaceAll('_', ' ').toLowerCase();

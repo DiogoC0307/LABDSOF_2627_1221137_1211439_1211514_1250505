@@ -1,8 +1,8 @@
 // Layout, spacing and type are Tailwind classes in the template; these are the panel's own pieces.
 
 .icon {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -10,39 +10,167 @@
   stroke-linejoin: round;
 }
 
-// The role's state
-.role-pill--full {
-  background: var(--app-ok-tint);
-  color: var(--app-ok);
-}
-
-.role-pill--short {
-  background: var(--app-warn-tint);
-  color: var(--app-warn);
-}
-
-// The only role of a shift stays chosen
-.role-choice:disabled {
-  cursor: default;
-}
-
 .outline-none {
   outline: none;
 }
 
-// The signed-in member's assigned shift on the shift
+.btn-back {
+  --mat-icon-button-state-layer-size: 44px;
+
+  color: var(--mat-sys-on-surface);
+}
+
+// A person, or a place with nobody yet: a row, and a button when there is something to do with it
+.person {
+  margin: 0 -12px;
+  border-radius: var(--app-field-shape);
+}
+
+.row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap; // Large text: the answer goes under the name
+  gap: 4px 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--mat-sys-on-surface);
+  background: transparent;
+  border: 0;
+  border-radius: var(--app-field-shape);
+}
+
+button.row {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--app-tint);
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--app-tint);
+  }
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 12px 12px;
+}
+
+.expand {
+  flex-shrink: 0;
+  color: var(--mat-sys-on-surface-variant);
+  transition: transform 150ms ease;
+
+  [aria-expanded='true'] > & {
+    transform: rotate(180deg);
+  }
+}
+
+// The signed-in member's own row
 .person--me {
   background: var(--app-you-tint);
-  box-shadow: inset 0 0 0 2px var(--app-you);
 }
 
 .you-tag {
-  display: inline-block;
-  padding: 1px 8px;
-  font-size: 13px;
   font-weight: 700;
-  line-height: 1.4;
-  color: var(--mat-sys-on-primary);
-  background: var(--app-you);
+  color: var(--app-you);
+
+  &::after {
+    content: ' ·';
+  }
+}
+
+.answer {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface-variant);
+
+  svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.answer--coming {
+  color: var(--app-ok);
+}
+
+.answer--mine {
+  color: var(--app-you);
+}
+
+.row .tag {
+  flex-shrink: 0;
+}
+
+.tag {
+  padding: 3px 10px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.35;
   border-radius: 999px;
+}
+
+.tag--full {
+  color: var(--app-ok);
+  background: var(--app-ok-tint);
+}
+
+.tag--short {
+  color: var(--app-warn);
+  background: var(--app-warn-tint);
+}
+
+.candidate {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 60px;
+  padding: 4px 0;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+
+.btn-assign {
+  height: 44px;
+}
+
+// The buttons at the bottom, two side by side
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--app-divider);
+
+  button {
+    height: 48px;
+    padding: 0 8px;
+  }
+}
+
+.wide {
+  grid-column: 1 / -1;
 }
