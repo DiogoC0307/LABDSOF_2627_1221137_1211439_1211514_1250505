@@ -1,7 +1,7 @@
 <!-- Week bar (previous week arrow, week label that opens the calendar, next week arrow) -->
 <div>
   <div
-    class="week-bar flex items-center gap-1 p-1.5 bg-white border border-[#D9D7D2] rounded-[18px]"
+    class="week-bar flex items-center gap-1 p-1.5 max-[359px]:gap-0 max-[359px]:px-0 bg-surface border border-line rounded-[18px]"
     cdkOverlayOrigin
     #bar="cdkOverlayOrigin"
   >
@@ -21,20 +21,20 @@
         [class.week-toggle--current]="isCurrentWeek()"
         aria-haspopup="dialog"
         [attr.aria-expanded]="pickerOpen()"
-        [attr.aria-label]="toggleLabel()"
         (click)="togglePicker()"
       >
         <span class="week-relative flex items-center gap-1 text-[16px] font-bold leading-tight">
           <span id="week-relative">{{ relativeLabel() }}</span>
           <svg class="week-caret size-5" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 9l6 6 6-6" />
-          </svg>
-        </span>
+          </svg> </span
+        >&ngsp;
         <span
           id="week-range"
-          class="text-[18px] font-bold leading-tight text-[#1C1B19] whitespace-nowrap"
+          class="text-[18px] font-bold leading-tight text-ink whitespace-nowrap max-[359px]:text-[16px] max-[359px]:whitespace-normal"
           >{{ range() }}</span
-        >
+        >&ngsp;
+        <span class="sr-only">Choose week</span>
       </button>
     </h2>
 
@@ -65,7 +65,7 @@
     open
     #calendar
     id="week-calendar"
-    class="calendar static m-0 flex flex-col w-[18.5rem] max-w-[calc(100vw-2rem)] box-border p-3 bg-white border border-[#D9D7D2] rounded-[18px] shadow-[0_8px_24px_rgba(28,27,25,0.12)]"
+    class="calendar static m-0 flex flex-col w-[18.5rem] max-w-[calc(100vw-2rem)] box-border p-3 bg-surface border border-line rounded-[18px] shadow-[0_8px_24px_var(--app-shadow)]"
     aria-label="Choose a week"
     cdkTrapFocus
   >
@@ -80,7 +80,7 @@
         <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
       </button>
       <p
-        class="calendar-month m-0 text-[16px] font-semibold text-[#1C1B19] text-center"
+        class="calendar-month m-0 text-[16px] font-semibold text-ink text-center"
         aria-live="polite"
       >
         {{ pickerTitle() }}
@@ -92,7 +92,7 @@
 
     <!-- Days of the week -->
     <div
-      class="grid grid-cols-7 items-center mb-1 text-center text-[12px] text-[#57554F]"
+      class="grid grid-cols-7 items-center mb-1 text-center text-[12px] text-ink-muted"
       aria-hidden="true"
     >
       <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span

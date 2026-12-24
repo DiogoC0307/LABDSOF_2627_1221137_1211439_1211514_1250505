@@ -1,27 +1,20 @@
-/*
- * Icon sizes.
- */
-.icon-26,
-.icon-28,
-.icon-30,
-.icon-32 {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  font-size: var(--icon-size);
-}
-
-.icon-26 {
-  --icon-size: 26px;
-}
-
+/* The flame beside the app's name; the other icons are 24px */
 .icon-28 {
-  --icon-size: 28px;
+  width: 28px;
+  height: 28px;
+  font-size: 28px;
 }
 
-.icon-30 {
-  --icon-size: 30px;
-}
+/*
+ * On a very short screen, as a page zoomed to 400% (WCAG 1.4.10), fixed bars would leave little room to read: there
+ * both bars are at the top and scroll away with the page.
+ */
+@media (height < 20rem) {
+  :host {
+    position: static;
+  }
 
-.icon-32 {
-  --icon-size: 32px;
+  .tab-bar {
+    position: static;
+  }
 }
