@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from '../app';
+import { RANKS, ROSTER_STATUSES, SERVICE_FUNCTIONS } from './member.service';
 import {
   flushNotificationRequests,
   flushRosterRisk,
@@ -71,6 +72,19 @@ describe('Members', () => {
     return element;
   }
 
+  /** Opens a member's row in the list. */
+  function openRow(fixture: ComponentFixture<App>): HTMLElement {
+    const row = page(fixture).querySelector<HTMLElement>(`[data-member-id="${driver.id}"]`)!;
+    row.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!.click();
+    fixture.detectChanges();
+    return row;
+  }
+
+  /** The words of a problem beside its field. */
+  function problem(fixture: ComponentFixture<App>, field: string): string | undefined {
+    return page(fixture).querySelector(`app-field-error[data-field="${field}"]`)?.textContent?.trim();
+  }
+
   /** Opens the registration form and fills in the member of AC1, with the given TAS expiry. */
   async function fillDriver(fixture: ComponentFixture<App>, tasExpiresOn: string) {
     http().expectOne('/api/v1/certification-types').flush(types);
@@ -119,13 +133,12 @@ describe('Members', () => {
     expect(TestBed.inject(Router).url).toBe('/members');
     http().expectOne('/api/v1/members').flush([driver]);
     fixture.detectChanges();
-    const row = page(fixture).querySelector(`[data-member-id="${driver.id}"]`);
-    expect(row?.textContent).toContain('Synthetic Driver One');
-    expect(row?.textContent).toContain('ACTIVE_ROSTER');
-    expect(row?.textContent).toContain('DRIVER');
-    expect(row?.querySelector('.licence')?.textContent).toContain('C');
-    expect(row?.querySelector('.certification')?.textContent).toContain('TAS');
-    expect(row?.querySelector('.certification')?.textContent).toContain('2027-03-31');
+    const row = openRow(fixture);
+    expect(row.textContent).toContain('Synthetic Driver One');
+    expect(row.textContent).toContain('Active roster');
+    expect(row.textContent).toContain('Driver');
+    expect(row.querySelector('.licence')?.textContent).toBe('C, until 30 June 2030');
+    expect(row.querySelector('.certification')?.textContent).toBe('TAS, until 31 March 2027');
   });
 
   it('TC-SCRUM-159-01 the Professional or volunteer dropdown sits between Rank and Roster and starts empty on a new member', async () => {
@@ -189,7 +202,7 @@ describe('Members', () => {
     fixture.detectChanges();
 
     http().expectNone({ method: 'POST', url: '/api/v1/members' });
-    expect(page(fixture).querySelector('[role="alert"] [data-field="serviceType"]')?.textContent).toContain('required');
+    expect(problem(fixture, 'serviceType')).toBe('Choose professional or volunteer.');
     expect(TestBed.inject(Router).url).toBe('/members/new');
   });
 
@@ -201,8 +214,7 @@ describe('Members', () => {
     fixture.detectChanges();
 
     http().expectNone({ method: 'POST', url: '/api/v1/members' });
-    const error = page(fixture).querySelector('[role="alert"] [data-field="certifications[0].expiresOn"]');
-    expect(error?.textContent).toContain('expires before it was issued');
+    expect(problem(fixture, 'certifications[0].expiresOn')).toContain('expires before it was issued');
     expect(TestBed.inject(Router).url).toBe('/members/new');
   });
 
@@ -219,8 +231,7 @@ describe('Members', () => {
       );
     fixture.detectChanges();
 
-    const error = page(fixture).querySelector('[role="alert"] [data-field="certifications[0].expiresOn"]');
-    expect(error?.textContent).toContain('expires before it was issued');
+    expect(problem(fixture, 'certifications[0].expiresOn')).toContain('expires before it was issued');
     expect(TestBed.inject(Router).url).toBe('/members/new');
   });
 
@@ -238,7 +249,7 @@ describe('Members', () => {
     fixture.detectChanges();
 
     http().expectNone({ method: 'POST', url: '/api/v1/members' });
-    expect(page(fixture).querySelector('[role="alert"] [data-field="licences"]')?.textContent).toContain('driving licence');
+    expect(problem(fixture, 'licences')).toContain('driving licence');
   });
 
   /**
@@ -313,7 +324,7 @@ describe('Members', () => {
     page(fixture).querySelector('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     http().expectNone({ method: 'PUT', url: `/api/v1/members/${driver.id}` });
-    expect(page(fixture).querySelectorAll('[role="alert"] li')).toHaveLength(0);
+    expect(page(fixture).querySelectorAll('[data-field], [aria-invalid], form [role="alert"]')).toHaveLength(0);
   });
 
   /** The visible text of a label, without the text of a control inside it (e.g. the options of a select). */
@@ -441,6 +452,7 @@ describe('Members', () => {
     http().expectOne('/api/v1/members').flush([driver]);
     fixture.detectChanges();
 
+    expect(openRow(fixture).querySelector('.licence')).not.toBeNull();
     expect(page(fixture).textContent).toContain('Synthetic Driver One');
     expect(page(fixture).querySelector('.contact')).toBeNull();
     expect(page(fixture).querySelector('a.register')).toBeNull();
@@ -452,9 +464,183 @@ describe('Members', () => {
     http().expectOne('/api/v1/members').flush([{ ...driver, contact: 'synthetic@example.test' }]);
     fixture.detectChanges();
 
+    openRow(fixture);
     expect(page(fixture).querySelector('.contact')?.textContent).toContain('synthetic@example.test');
     expect(page(fixture).querySelector('a.register')?.getAttribute('href')).toBe('/members/new');
     expect(page(fixture).querySelector('a.edit')?.getAttribute('href')).toBe(`/members/${driver.id}/edit`);
+  });
+
+  /** The list of the supervisor or the admin with these members, over the synthetic driver's data. */
+  async function list(...members: object[]) {
+    const fixture = await start('/members');
+    http()
+      .expectOne('/api/v1/members')
+      .flush(members.map((member, i) => ({ ...driver, id: `${driver.id.slice(0, -2)}${10 + i}`, ...member })));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  function names(fixture: ComponentFixture<App>): string[] {
+    return [...page(fixture).querySelectorAll('.rows strong')].map((name) => name.textContent!);
+  }
+
+  it('TC-SCRUM-185-03 every code of a member is in words, in the list and in the form', async () => {
+    const codes = /\b(CADET|TRAINEE|CHIEF|OFFICER|COMMANDER|DRIVER|MEMBER|SUPERVISOR|ADMIN|PROFESSIONAL|VOLUNTEER)\b|[A-Z]_[A-Z]/;
+    const every = RANKS.map((rank, i) => ({
+      rank,
+      rosterStatus: ROSTER_STATUSES[i % ROSTER_STATUSES.length],
+      accessRole: ['MEMBER', 'SUPERVISOR', 'ADMIN'][i % 3],
+      functions: i === 0 ? [] : SERVICE_FUNCTIONS.slice(0, (i % 3) + 1),
+      licences: i === 0 ? [] : driver.licences,
+      certifications: i === 0 ? [] : driver.certifications,
+    }));
+    const fixture = await list({ rank: null }, { rank: 'NEW_RANK' }, ...every);
+    page(fixture).querySelectorAll<HTMLButtonElement>('.member').forEach((row) => row.click());
+    fixture.detectChanges();
+    const text = page(fixture).querySelector('main')!.textContent!;
+    expect(text).not.toMatch(codes);
+    for (const words of ['Firefighter, 3rd class', 'Sub-chief', 'Reserve roster', 'Supervisor', 'New rank', 'No functions', 'None']) {
+      expect(text).toContain(words);
+    }
+
+    await TestBed.inject(Router).navigateByUrl('/members/new');
+    fixture.detectChanges();
+    http().expectOne('/api/v1/certification-types').flush(types);
+    fixture.detectChanges();
+    const form = page(fixture).querySelector('main')!.textContent!;
+    expect(form).toContain('Firefighter, 3rd class');
+    expect(form).not.toMatch(codes);
+  });
+
+  it('TC-SCRUM-185-03 the search finds a name without its accents and the filter keeps one function; both say how many', async () => {
+    const fixture = await list(
+      { fullName: 'Synthetic Simões', functions: ['DRIVER'] },
+      { fullName: 'Synthetic Lopes', functions: ['CREW_CHIEF', 'DRIVER'] },
+      { fullName: 'Synthetic Antunes', functions: ['CREW_MEMBER'] },
+    );
+    const button = (label: string) =>
+      [...page(fixture).querySelectorAll<HTMLButtonElement>('[role="group"] button')].find(
+        (each) => each.textContent?.trim() === label,
+      )!;
+    const search = field<HTMLInputElement>(fixture, 'search');
+    const count = () => page(fixture).querySelector('output.count')?.textContent?.trim();
+    expect(visibleText(search.labels![0]) || search.labels![0].querySelector('.sr-only')?.textContent).toBe('Search by name');
+    expect(names(fixture)).toHaveLength(3);
+    expect(count()).toBe('');
+
+    setValue(search, ' SIMOES');
+    fixture.detectChanges();
+    expect(names(fixture)).toEqual(['Synthetic Simões']);
+    expect(count()).toBe('1 of 3 members');
+
+    setValue(search, '');
+    button('Drivers').click();
+    fixture.detectChanges();
+    expect(names(fixture)).toEqual(['Synthetic Simões', 'Synthetic Lopes']);
+    expect(button('Drivers').getAttribute('aria-pressed')).toBe('true');
+    expect(button('All 3').getAttribute('aria-pressed')).toBe('false');
+
+    setValue(search, 'antunes');
+    fixture.detectChanges();
+    expect(names(fixture)).toEqual([]);
+    expect(page(fixture).querySelector('.rows')?.textContent).toContain('No members match.');
+
+    setValue(search, '');
+    button('All 3').click();
+    fixture.detectChanges();
+    expect(names(fixture)).toHaveLength(3);
+  });
+
+  it('TC-SCRUM-185-03 a row is a button that says if it is open, with "Edit" beside it and not inside it', async () => {
+    const fixture = await list({}, { fullName: 'Synthetic Driver Two' });
+    const [first, second] = page(fixture).querySelectorAll<HTMLButtonElement>('button.member');
+    expect(first.getAttribute('aria-expanded')).toBe('false');
+    expect(page(fixture).querySelector('.details')).toBeNull();
+
+    first.click();
+    second.click();
+    fixture.detectChanges();
+    expect(first.getAttribute('aria-expanded')).toBe('true');
+    expect(page(fixture).querySelectorAll('.details')).toHaveLength(2);
+    expect(first.getAttribute('aria-controls')).toBe(page(fixture).querySelector('.details')!.id);
+    const edit = page(fixture).querySelector('a.edit')!;
+    expect(edit.closest('button')).toBeNull();
+    expect(edit.getAttribute('aria-label')).toBe('Edit Synthetic Driver One');
+
+    first.click();
+    fixture.detectChanges();
+    expect(first.getAttribute('aria-expanded')).toBe('false');
+    expect(page(fixture).querySelectorAll('.details')).toHaveLength(1);
+  });
+
+  it('TC-SCRUM-185-03 "No members yet." is only for a list that was loaded', async () => {
+    const fixture = await start('/members');
+    expect(page(fixture).textContent).not.toContain('No members');
+    http().expectOne('/api/v1/members').flush('fail', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('[role="alert"]')?.textContent).toContain('Could not load the members');
+    expect(page(fixture).textContent).not.toContain('No members');
+  });
+
+  it('TC-SCRUM-185-04 each problem is under its field, tied to it, and the first field has the focus', async () => {
+    const fixture = await start('/members/new');
+    http().expectOne('/api/v1/certification-types').flush(types);
+    document.body.append(page(fixture));
+    await fixture.whenStable();
+    page(fixture).querySelector<HTMLButtonElement>('button.add-licence')!.click();
+    page(fixture).querySelector<HTMLButtonElement>('button.add-certification')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    await fixture.whenStable();
+
+    for (const [name, path, words] of [
+      ['fullName', 'fullName', 'Enter the name.'],
+      ['serviceType', 'serviceType', 'Choose professional or volunteer.'],
+      ['licenceExpiresOn-0', 'licences[0].expiresOn', 'Enter the expiry date.'],
+      ['certIssuedOn-0', 'certifications[0].issuedOn', 'Enter the issue date.'],
+      ['certExpiresOn-0', 'certifications[0].expiresOn', 'Enter the expiry date.'],
+    ]) {
+      const control = field(fixture, name);
+      expect(control.getAttribute('aria-invalid'), name).toBe('true');
+      expect(control.getAttribute('aria-describedby'), name).toBe(`error-${path}`);
+      expect(document.getElementById(`error-${path}`)?.textContent, name).toBe(words);
+      expect(control.closest('.field')?.contains(document.getElementById(`error-${path}`)), name).toBe(true);
+    }
+    expect(page(fixture).querySelectorAll('[aria-invalid]')).toHaveLength(5);
+    expect(document.activeElement).toBe(field(fixture, 'fullName'));
+
+    // the rows go by number: without the first one, its problem is not left on another
+    page(fixture).querySelector<HTMLButtonElement>('button[aria-label="Remove licence 1"]')!.click();
+    page(fixture).querySelector<HTMLButtonElement>('button.add-licence')!.click();
+    fixture.detectChanges();
+    expect(problem(fixture, 'licences[0].expiresOn')).toBeUndefined();
+    expect(problem(fixture, 'certifications[0].issuedOn')).toBe('Enter the issue date.');
+  });
+
+  it('TC-SCRUM-185-04 no answer of the API is left out: a known field has it, anything else is said over the button', async () => {
+    const fixture = await start('/members/new');
+    await fillDriver(fixture, '2027-03-31');
+    const save = page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+    const answer = (errors: object[]) => {
+      save.click();
+      http().expectOne({ method: 'POST', url: '/api/v1/members' }).flush({ status: 400, errors }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+    };
+
+    answer([
+      { field: 'licences[0].licenceClass', code: 'duplicate' },
+      { field: 'fullName', code: 'too_long' },
+      { field: 'rank', code: 'a_new_code' },
+    ]);
+    expect(problem(fixture, 'licences[0].licenceClass')).toBe('This one is in the list twice.');
+    expect(problem(fixture, 'fullName')).toContain('at most 120 characters');
+    expect(problem(fixture, 'rank')).toBe('Check this field.');
+    expect(page(fixture).querySelector('form [role="alert"]')).toBeNull();
+
+    answer([{ field: 'functions[0]', code: 'required' }]);
+    expect(page(fixture).querySelector('form [role="alert"]')?.textContent).toContain('not saved');
   });
 
   it('the guard sends a supervisor away from the registration form', async () => {

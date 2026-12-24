@@ -1,78 +1,109 @@
-@if (aiEnabled()) {
-  <section class="message" aria-label="In my own words">
-    <h2>In my own words</h2>
-    <form (ngSubmit)="send()" aria-label="Free text">
-      <label>
-        When can't you serve?
-        <textarea name="text" maxlength="500" rows="2" placeholder="não posso sábado de manhã" [(ngModel)]="text"></textarea>
-      </label>
-      <button type="submit" class="send" [disabled]="sending()">Send</button>
-    </form>
-
+<section class="message card" aria-labelledby="own-words">
+  <h2 id="own-words" class="mt-0! text-lg!">Say it in your own words</h2>
+  <form (ngSubmit)="send()" aria-label="Free text" class="m-0!" novalidate>
+    <label>
+      When can't you serve?
+      <textarea
+        name="text"
+        maxlength="500"
+        rows="2"
+        autocomplete="off"
+        placeholder="não posso sábado de manhã"
+        [attr.aria-describedby]="sendError() ? 'text-error' : null"
+        [attr.aria-invalid]="sendError() ? true : null"
+        [readonly]="state() === 'proposed'"
+        [(ngModel)]="text"
+      ></textarea>
+    </label>
     @if (sendError()) {
-      <p class="error" role="alert">{{ sendError() }}</p>
+      <p id="text-error" class="error m-0!" role="alert">{{ sendError() }}</p>
     }
-    @switch (state()) {
-      @case ('reading') {
-        <output>Reading…</output>
-      }
-      @case ('nothing') {
-        <output>No dates found in your message. Use the form above.</output>
-      }
-      @case ('late') {
-        <output>This is taking too long. Your text is still here; use the form above.</output>
-      }
+    @if (state() !== 'proposed') {
+      <button type="submit" class="send" [disabled]="sending()">Send</button>
     }
+  </form>
 
-    @if (state() === 'proposed') {
-      <div class="proposal">
-        <p class="auto">Read automatically. Check it, change it if needed, and confirm.</p>
+  @switch (state()) {
+    @case ('reading') {
+      <output class="mt-3! mb-0!">Reading…</output>
+    }
+    @case ('nothing') {
+      <output class="mt-3! mb-0!">No dates found in your message. Pick the dates below.</output>
+    }
+    @case ('late') {
+      <output class="mt-3! mb-0!">This is taking too long. Your text is still here; pick the dates below.</output>
+    }
+  }
+
+  @if (state() === 'proposed') {
+    <div class="proposal" role="group" aria-labelledby="proposal-title" aria-describedby="proposal-dates" tabindex="-1">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="proposal-title" class="m-0 text-base font-normal text-ink-muted">Is this right?</h3>
+        <span class="auto">Read automatically</span>
+      </div>
+      <ul id="proposal-dates" class="m-0 flex list-none flex-col gap-2 p-0">
+        @for (period of periods(); track $index) {
+          <li class="when flex flex-col">
+            <strong class="text-xl">{{ words(period).days }}</strong>
+            <span class="text-lg">{{ words(period).time }}</span>
+          </li>
+        }
+      </ul>
+
+      @if (editing()) {
         @for (period of periods(); track $index; let i = $index) {
           <fieldset class="period">
-            <div class="row">
-              <label>
-                From
-                <input type="date" [attr.name]="'startDate-' + i" [(ngModel)]="period.startDate" />
-              </label>
-              <label>
-                Until
-                <input type="date" [attr.name]="'endDate-' + i" [(ngModel)]="period.endDate" />
-              </label>
+            <legend class="font-semibold">{{ periods().length > 1 ? 'Dates ' + (i + 1) : 'Dates' }}</legend>
+            <div class="dates">
+              @for (part of parts; track part.key) {
+                <div class="field">
+                  <label>
+                    {{ part.label }}
+                    <input
+                      [type]="part.type"
+                      [attr.name]="part.key + '-' + i"
+                      [attr.aria-describedby]="'error-' + path(i, part.key)"
+                      [attr.aria-invalid]="problem(i, part.key) ? true : null"
+                      [(ngModel)]="period[part.key]"
+                    />
+                  </label>
+                  <app-field-error [field]="path(i, part.key)" [text]="problem(i, part.key)" />
+                </div>
+              }
             </div>
-            <div class="row">
-              <label>
-                from (optional)
-                <input type="time" [attr.name]="'startTime-' + i" [(ngModel)]="period.startTime" />
-              </label>
-              <label>
-                to (optional, whole day if empty)
-                <input type="time" [attr.name]="'endTime-' + i" [(ngModel)]="period.endTime" />
-              </label>
-            </div>
-            <fieldset class="weekdays">
+            <p class="hint">The times are for every day. Leave them empty for whole days. Lisbon time.</p>
+            <fieldset class="weekdays" [attr.aria-describedby]="'error-' + path(i, 'weekdays')">
               <legend>Only on (every day if none)</legend>
-              @for (day of weekdays; track day) {
-                <label>
-                  <input type="checkbox" [attr.name]="'weekday-' + i + '-' + day" [checked]="hasDay(period, day)"
-                    (change)="toggleDay(period, day)" />
-                  {{ day }}
+              @for (day of weekdays; track day.code) {
+                <label class="role-choice">
+                  <input
+                    type="checkbox"
+                    [attr.name]="'weekday-' + i + '-' + day.code"
+                    [attr.data-invalid]="problem(i, 'weekdays') ? '' : null"
+                    [checked]="hasDay(period, day.code)"
+                    (change)="toggleDay(period, day.code)"
+                  />
+                  {{ day.label }}
                 </label>
               }
             </fieldset>
+            <app-field-error [field]="path(i, 'weekdays')" [text]="problem(i, 'weekdays')" />
           </fieldset>
         }
+      }
 
-        @if (errors().length > 0) {
-          <ul class="error" role="alert">
-            @for (error of errors(); track error.field + error.code) {
-              <li [attr.data-field]="error.field">{{ message(error) }}</li>
-            }
-          </ul>
-        }
+      @if (proposalError()) {
+        <p class="error m-0!" role="alert">{{ proposalError() }}</p>
+      }
 
-        <button type="button" class="confirm" [disabled]="confirming()" (click)="confirm()">Confirm</button>
-        <button type="button" class="secondary discard" (click)="discard()">Discard</button>
+      <button type="button" class="confirm" [disabled]="confirming()" (click)="confirm()">Yes, save it</button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="secondary change flex-auto px-3" [attr.aria-expanded]="editing()" (click)="toggleEditor()">
+          Change dates
+        </button>
+        <button type="button" class="secondary discard flex-auto px-3" (click)="discard()">Write again</button>
       </div>
-    }
-  </section>
-}
+      <p class="hint">Nothing is saved until you say yes.</p>
+    </div>
+  }
+</section>

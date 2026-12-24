@@ -1,55 +1,89 @@
-<header class="top">
-  <h1>When I can't</h1>
-</header>
-<p class="lead">Only dates and times, in Lisbon time. Nobody sees why.</p>
+<h1 class="text-[1.75rem]!">When I can't</h1>
+<p class="lead">Only the dates are kept. Nobody sees why.</p>
 
-<form (ngSubmit)="save()" aria-label="Unavailability">
-  <div class="row">
-    <label>
-      From
-      <input type="date" name="startDate" [(ngModel)]="startDate" required />
-    </label>
-    <label>
-      at (optional)
-      <input type="time" name="startTime" [(ngModel)]="startTime" />
-    </label>
-  </div>
-  <div class="row">
-    <label>
-      Until
-      <input type="date" name="endDate" [(ngModel)]="endDate" required />
-    </label>
-    <label>
-      at (optional, whole day if empty)
-      <input type="time" name="endTime" [(ngModel)]="endTime" />
-    </label>
-  </div>
+@if (ai()) {
+  <app-unavailability-message (confirmed)="changed()" (byHand)="formOpen.set(true)" (aiOff)="ai.set(false)" />
+  <button
+    type="button"
+    class="secondary by-hand mt-3 w-full"
+    [attr.aria-expanded]="formOpen()"
+    (click)="toggleForm()"
+  >
+    Pick the dates myself
+  </button>
+}
 
-  @if (errors().length > 0) {
-    <ul class="error" role="alert">
-      @for (error of errors(); track error.field + error.code) {
-        <li [attr.data-field]="error.field">{{ message(error) }}</li>
-      }
-    </ul>
-  }
+@if (ai() === false || (ai() && formOpen())) {
+  <form (ngSubmit)="save()" aria-label="Unavailability" class="card mt-3" novalidate>
+    <div class="dates">
+      <div class="field">
+        <label>
+          First day
+          <input
+            type="date"
+            name="startDate"
+            [(ngModel)]="startDate"
+            required
+            aria-describedby="error-startsAt"
+            [attr.aria-invalid]="text('startsAt') ? true : null"
+          />
+        </label>
+        <app-field-error field="startsAt" [text]="text('startsAt')" />
+      </div>
+      <label>
+        Start time
+        <input type="time" name="startTime" [(ngModel)]="startTime" aria-describedby="whole-day" />
+      </label>
+      <div class="field">
+        <label>
+          Last day
+          <input
+            type="date"
+            name="endDate"
+            [(ngModel)]="endDate"
+            required
+            aria-describedby="error-endsAt"
+            [attr.aria-invalid]="text('endsAt') ? true : null"
+          />
+        </label>
+        <app-field-error field="endsAt" [text]="text('endsAt')" />
+      </div>
+      <label>
+        End time
+        <input type="time" name="endTime" [(ngModel)]="endTime" aria-describedby="whole-day" />
+      </label>
+    </div>
+    <p id="whole-day" class="hint">Leave the times empty for whole days. Lisbon time.</p>
+    @if (formError()) {
+      <p class="error m-0!" role="alert">{{ formError() }}</p>
+    }
+    <button type="submit" [disabled]="saving()">Save</button>
+  </form>
+}
 
-  <button type="submit" [disabled]="saving()">Save</button>
-</form>
-
-<app-unavailability-message (confirmed)="reload()" />
-
+<h2 class="saved-title mt-6! text-lg!" tabindex="-1">Dates I can't serve</h2>
 @if (loadError()) {
   <p class="error" role="alert">{{ loadError() }}</p>
 }
-
-<h2>My periods</h2>
-<ul class="list periods">
-  @for (period of periods(); track period.id) {
-    <li [attr.data-id]="period.id">
-      <span>{{ format(period.startsAt) }} → {{ format(period.endsAt) }}</span>
-      <button type="button" class="secondary delete" (click)="remove(period)">Remove</button>
+<ul class="rows periods">
+  @for (period of saved(); track period.id) {
+    <li [attr.data-id]="period.id" class="flex items-center gap-2 py-1.5 pr-1 pl-4">
+      <span class="flex min-w-0 flex-1 flex-col">
+        <strong class="font-semibold">{{ period.days }}</strong>
+        <span class="text-[0.9375rem] text-ink-muted">{{ period.time }}</span>
+      </span>
+      <button
+        type="button"
+        class="delete bg-transparent px-3 text-error"
+        [attr.aria-label]="'Remove ' + period.days + ', ' + period.time"
+        (click)="remove(period.id)"
+      >
+        Remove
+      </button>
     </li>
   } @empty {
-    <li class="empty">No periods.</li>
+    @if (loaded()) {
+      <li class="empty m-0! p-4">No dates yet.</li>
+    }
   }
 </ul>

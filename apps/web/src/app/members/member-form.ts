@@ -1,8 +1,21 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { FieldError, focusFirstInvalid } from '../shared/field-error';
+import { FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
 import {
   CertificationType,
   InvalidField,
@@ -27,33 +40,46 @@ interface CertificationRow {
   expiresOn: string;
 }
 
-const MESSAGES: Record<string, string> = {
-  required: 'is required.',
-  too_long: 'is too long.',
-  duplicate: 'appears twice.',
-  unknown_certification_type: 'is an unknown certification type.',
-  expires_before_issued: 'The certification expires before it was issued.',
-  driver_without_licence: 'A driver needs a driving licence.',
-  not_saved: 'The member was not saved. Try again.',
+/** The fields with a place of their own for what is wrong with them, as the API names them. */
+const OWN_FIELD =
+  /^(fullName|rank|serviceType|rosterStatus|contact|licences|licences\[\d+\]\.(licenceClass|expiresOn)|certifications\[\d+\]\.(type|issuedOn|expiresOn))$/;
+
+const REQUIRED: Record<string, string> = {
+  fullName: 'Enter the name.',
+  rank: 'Choose the rank.',
+  serviceType: 'Choose professional or volunteer.',
+  rosterStatus: 'Choose the roster.',
+  licenceClass: 'Choose the licence class.',
+  type: 'Choose the certification.',
+  issuedOn: 'Enter the issue date.',
+  expiresOn: 'Enter the expiry date.',
 };
 
-/** Codes whose message names the field it is about. */
-const PER_FIELD = new Set(['required', 'too_long', 'duplicate', 'unknown_certification_type']);
+const MESSAGES: Record<string, string> = {
+  too_long: 'This is too long: at most 120 characters.',
+  duplicate: 'This one is in the list twice.',
+  unknown_certification_type: 'Escala does not know this certification. Choose another.',
+  expires_before_issued: 'The certification expires before it was issued.',
+  driver_without_licence: 'A driver needs a driving licence.',
+};
 
 /**
  * Register a member, or edit one, as the admin (SCRUM-77): details, whether they are a professional or a volunteer
  * (SCRUM-159), functions, licences and certifications. The form checks what it can before sending; the API checks
- * everything again and its errors are shown the same way.
+ * everything again and its errors are shown the same way, each under its field and in words (SCRUM-185).
  */
 @Component({
   selector: 'app-member-form',
-  imports: [FormsModule],
+  imports: [FieldError, FormsModule, MatButtonModule, MatIconModule, RouterLink],
   templateUrl: './member-form.html',
+  styleUrl: './member-form.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class MemberForm implements OnInit {
   private readonly members = inject(MemberService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly memberId = inject(ActivatedRoute).snapshot.paramMap.get('id');
 
   protected readonly ranks = RANKS;
@@ -61,10 +87,18 @@ export class MemberForm implements OnInit {
   protected readonly rosterStatuses = ROSTER_STATUSES;
   protected readonly licenceClasses = LICENCE_CLASSES;
   protected readonly serviceFunctions = SERVICE_FUNCTIONS;
+  protected readonly words = inWords;
+  protected readonly rankLabels = RANK_LABELS;
+  protected readonly rosterLabels = ROSTER_LABELS;
+  protected readonly functionLabels = FUNCTION_LABELS;
   protected readonly editing = this.memberId !== null;
 
   protected readonly types = signal<CertificationType[]>([]);
   protected readonly errors = signal<InvalidField[]>([]);
+  /** A problem that is of no field of the form: not saved. */
+  protected readonly formError = computed(() =>
+    this.errors().some(({ field }) => !OWN_FIELD.test(field)) ? 'The member was not saved. Try again.' : null,
+  );
   protected readonly loadError = signal<string | null>(null);
   /** True while the save is in flight: the button is disabled, so a second click sends nothing (SCRUM-158). */
   protected readonly saving = signal(false);
@@ -116,6 +150,7 @@ export class MemberForm implements OnInit {
 
   protected removeLicence(index: number): void {
     this.licences.splice(index, 1);
+    this.forgetErrors('licences');
   }
 
   protected addCertification(): void {
@@ -124,11 +159,21 @@ export class MemberForm implements OnInit {
 
   protected removeCertification(index: number): void {
     this.certifications.splice(index, 1);
+    this.forgetErrors('certifications');
   }
 
-  protected message(error: InvalidField): string {
-    const text = MESSAGES[error.code] ?? 'is not valid.';
-    return PER_FIELD.has(error.code) ? `${error.field} ${text}` : text;
+  protected typeName(code: string): string {
+    return this.types().find((type) => type.code === code)?.name ?? '';
+  }
+
+  /** What is wrong with a field, in words. */
+  protected text(field: string): string | null {
+    const error = this.errors().find((each) => each.field === field);
+    if (!error) {
+      return null;
+    }
+    const name = field.slice(field.lastIndexOf('.') + 1);
+    return (error.code === 'required' ? REQUIRED[name] : MESSAGES[error.code]) ?? 'Check this field.';
   }
 
   protected save(): void {
@@ -136,7 +181,7 @@ export class MemberForm implements OnInit {
       return;
     }
     const errors = this.check();
-    this.errors.set(errors);
+    this.showErrors(errors);
     if (errors.length > 0) {
       return;
     }
@@ -159,8 +204,20 @@ export class MemberForm implements OnInit {
     this.saving.set(true);
     request.pipe(finalize(() => this.saving.set(false))).subscribe({
       next: () => void this.router.navigateByUrl('/members'),
-      error: (error: unknown) => this.errors.set(this.apiErrors(error)),
+      error: (error: unknown) => this.showErrors(this.apiErrors(error)),
     });
+  }
+
+  private showErrors(errors: InvalidField[]): void {
+    this.errors.set(errors);
+    if (errors.length > 0) {
+      focusFirstInvalid(this.page, this.injector);
+    }
+  }
+
+  /** The rows of a list changed, so its errors, which go by row number, are no longer of the right rows. */
+  private forgetErrors(list: string): void {
+    this.errors.update((errors) => errors.filter(({ field }) => !field.startsWith(list)));
   }
 
   /** What the form can check before sending: the API checks the same and more. */
