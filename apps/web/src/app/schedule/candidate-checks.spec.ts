@@ -43,6 +43,18 @@ describe('CandidateChecks', () => {
       expect(withTas.key).not.toBe(without.key);
     });
 
+    it('TC-SCRUM-161-07 asks for the Driver role with the licence class the shift needs, so RN03 is checked too', () => {
+      const needsC = shift({ crew: { CREW_CHIEF: 1, DRIVER: 1, CREW_MEMBER: 0 }, licence: 'C' });
+      const driver = candidateQuestion(needsC, 'DRIVER', []);
+      expect(driver.body.licenceClass).toBe('C');
+      expect('licenceClass' in candidateQuestion(needsC, 'CREW_CHIEF', []).body).toBe(false);
+      expect(candidateQuestion(needsC, 'DRIVER', [], true).body.licenceClass).toBe('C');
+
+      const notRequired = candidateQuestion({ ...needsC, licence: null }, 'DRIVER', []);
+      expect('licenceClass' in notRequired.body).toBe(false);
+      expect(driver.key).not.toBe(notRequired.key);
+    });
+
     it("sends who is on the week's other shifts, not on this one, and is the same whatever their order", () => {
       const self = shift({ assigned: { ...emptyAssigned(), CREW_CHIEF: ['m-self'] } });
       const monday = shift({

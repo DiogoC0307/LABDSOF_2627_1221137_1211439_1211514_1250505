@@ -193,15 +193,19 @@ describe('WeekSchedule', () => {
     endsAt: string;
     role: string;
     requiresTas?: boolean;
+    licenceClass?: string;
     otherShifts: { memberId: string; startsAt: string; endsAt: string }[];
   }
 
   // Whose TAS has expired, for a slot that requires one
   const withoutValidTas = new Set(['m-joao']);
 
+  // Who holds only class B, for a Driver role that needs another class
+  const onlyClassB = new Set(['m-marta']);
+
   /**
    * The eligibility worker's answer, as escala-api gives it (SCRUM-171), for every member with the role: RN01 off the
-   * active roster, RN02 no valid TAS on a slot that requires one, RN05 on another shift of the week at the same time,
+   * active roster, RN02 no valid TAS on a slot that requires one, RN03 no licence of the class asked for, RN05 on another shift of the week at the same time,
    * RN06 said they can't come.
    */
   function workerAnswer(body: CheckBody) {
@@ -220,6 +224,9 @@ describe('WeekSchedule', () => {
           }
           if (body.requiresTas && withoutValidTas.has(member.id)) {
             rules.push('RN02');
+          }
+          if (body.licenceClass && body.licenceClass !== 'B' && onlyClassB.has(member.id)) {
+            rules.push('RN03');
           }
           if (
             body.otherShifts.some(
@@ -670,7 +677,9 @@ describe('WeekSchedule', () => {
     });
 
     // Answers every save of the draft, and gives the last week saved
-    function lastSaved(): { shifts: { crew: unknown[]; assigned: unknown[] }[] } | null {
+    function lastSaved(): {
+      shifts: { crew: unknown[]; assigned: unknown[]; driverLicenceClass?: string }[];
+    } | null {
       let last = null;
       for (let round = 0; round < 20; round++) {
         const saves = http()
@@ -738,6 +747,60 @@ describe('WeekSchedule', () => {
         { role: 'DRIVER', memberId: 'm-rui', requiresTas: true },
         { role: 'DRIVER', memberId: 'm-joao' },
       ]);
+    });
+
+    it('TC-SCRUM-161-07 a Driver role can need a licence class: only members with it are offered, the others say why', async () => {
+      const fixture = await nextWeek();
+      columns(fixture)[0].querySelector<HTMLButtonElement>('.add-slot')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      chooseInDialog(fixture, 'Driver');
+
+      // A labelled native select under the role's name, "Not required" by default
+      const inDialog = dialog()!.querySelector<HTMLSelectElement>('select#new-shift-licence')!;
+      expect(inDialog.labels![0].textContent).toContain('Licence class');
+      expect(inDialog.value).toBe('');
+      expect(Array.from(inDialog.options).map((option) => option.textContent!.trim())).toEqual([
+        'Not required',
+        'B',
+        'C1',
+        'C',
+        'C1E',
+        'CE',
+      ]);
+      inDialog.value = 'C';
+      inDialog.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      press(fixture, 'Create shift');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const [check] = http().match(isCandidateCheck);
+      expect((check.request.body as CheckBody).licenceClass).toBe('C');
+      check.flush(workerAnswer(check.request.body as CheckBody));
+      flushDirectory(fixture);
+
+      // Marta holds only class B: she is not offered, and is listed with the rule's sentence (RN03)
+      expect(element(fixture).querySelector('[aria-label="Assign Marta Silva as Driver"]')).toBeNull();
+      const cantCome = panel(fixture)!.querySelector('[aria-labelledby="cant-come-title"]')!;
+      expect(cantCome.textContent).toContain('Marta Silva');
+      expect(cantCome.textContent).toContain('No valid class C driving licence on the day of this shift.');
+      click(fixture, '[aria-label="Assign Rui Almeida as Driver"]');
+      expect(lastSaved()!.shifts[0].driverLicenceClass).toBe('C');
+
+      // In the panel: "Not required" asks again without the licence, and the shift is saved without it
+      const inPanel = panel(fixture)!.querySelector<HTMLSelectElement>('select#driver-licence-class')!;
+      expect(inPanel.labels![0].textContent).toContain('Licence class');
+      expect(inPanel.value).toBe('C');
+      inPanel.value = '';
+      inPanel.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      const [again] = http().match(isCandidateCheck);
+      expect('licenceClass' in (again.request.body as CheckBody)).toBe(false);
+      again.flush(workerAnswer(again.request.body as CheckBody));
+      fixture.detectChanges();
+      expect(element(fixture).querySelector('[aria-label="Assign Marta Silva as Driver"]')).not.toBeNull();
+      expect('driverLicenceClass' in lastSaved()!.shifts[0]).toBe(false);
     });
 
     it('TC-SCRUM-168-07 more with TAS than needed, or none, is an error and the shift is not created or changed', async () => {

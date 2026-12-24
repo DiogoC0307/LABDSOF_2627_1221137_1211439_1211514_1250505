@@ -298,6 +298,7 @@ class PiqueteService {
 		int size = crew(request).values().stream().mapToInt(Integer::intValue).sum();
 		piquete.schedule(request.dutyDate(), request.period(), request.startsAt().toInstant(),
 				request.endsAt().toInstant(), size);
+		piquete.requireDriverLicence(request.driverLicenceClass());
 	}
 
 	private PiqueteResponse response(Piquete piquete) {
@@ -331,6 +332,6 @@ class PiqueteService {
 				})
 				.toList();
 		return new PiqueteResponse(piquete.getId(), piquete.getDutyDate(), piquete.getPeriod(), piquete.getStartsAt(),
-				piquete.getEndsAt(), piquete.getMinimumCrew(), slots);
+				piquete.getEndsAt(), piquete.getMinimumCrew(), slots, piquete.getDriverLicenceClass());
 	}
 }

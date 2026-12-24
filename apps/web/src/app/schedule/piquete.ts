@@ -9,6 +9,10 @@ export const ROLE_LABELS: Record<SlotRole, string> = {
   CREW_MEMBER: 'Crew member',
 };
 
+// The driving licence classes a Driver role can need (RN03, SCRUM-161)
+export const LICENCE_CLASSES = ['B', 'C1', 'C', 'C1E', 'CE'] as const;
+export type LicenceClass = (typeof LICENCE_CLASSES)[number];
+
 export type PresenceStatus = 'UNCONFIRMED' | 'COMING' | 'CANNOT_COME' | 'NO_ANSWER';
 
 export interface Slot {
@@ -43,6 +47,7 @@ export interface Piquete {
   endsAt?: string | null;
   minimumCrew?: number | null;
   slots: Slot[];
+  driverLicenceClass?: LicenceClass | null; // The licence class its drivers need; null when none is required
 }
 
 /** The body of POST /api/v1/piquetes and PUT /api/v1/piquetes/{id}. */
@@ -52,6 +57,7 @@ export interface ShiftRequest {
   startsAt: string;
   endsAt: string;
   crew: CrewNeed[]; // Required roles and quantity of each role for the shift. When count is 0, the role is not required for the shift.
+  driverLicenceClass?: LicenceClass | null; // The licence class the Driver role needs (SCRUM-161); null for "Not required"
 }
 
 /** What the form opens on: a new shift on a day, or a shift to change. */

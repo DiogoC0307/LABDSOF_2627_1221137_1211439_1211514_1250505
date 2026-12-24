@@ -306,4 +306,21 @@ class CandidateCheckIT {
 		assertThat(pedidoOf(checksOf(withoutTas).get(driver)).path("slot").path("requiredCertification").isNull())
 				.isTrue();
 	}
+
+	@Test
+	@DisplayName("TC-SCRUM-161-07 a check for a Driver role that needs class C asks the worker for it, with the member's licences and their expiry")
+	void aCheckForADriverThatNeedsALicenceClassAsksForIt() throws Exception {
+		UUID driver = member("Rui Pesados", "ACTIVE_ROSTER", "DRIVER");
+		UUID withClass = start("""
+				{"startsAt":"%s","endsAt":"%s","role":"DRIVER","licenceClass":"C","otherShifts":[]}""".formatted(START, END));
+		UUID notRequired = start(request("DRIVER", ""));
+
+		JsonNode pedido = pedidoOf(checksOf(withClass).get(driver));
+		assertThat(pedido.path("slot").path("requiredLicenceClass").asString()).isEqualTo("C");
+		assertThat(pedido.path("candidate").path("licenceClasses").get(0).asString()).isEqualTo("C");
+		assertThat(pedido.path("candidate").path("licences").get(0).path("class").asString()).isEqualTo("C");
+		assertThat(pedido.path("candidate").path("licences").get(0).path("expiresOn").asString()).isEqualTo("2033-06-30");
+		assertThat(pedidoOf(checksOf(notRequired).get(driver)).path("slot").path("requiredLicenceClass").isNull())
+				.isTrue();
+	}
 }

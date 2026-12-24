@@ -1,8 +1,12 @@
+# A StatefulSet with a volume (SCRUM-155): queued messages survive a restart of the pod. RabbitMQ keeps its data in
+# /var/lib/rabbitmq/mnesia/rabbit@<hostname>, and a StatefulSet pod keeps its hostname (rabbitmq-0), so the restarted
+# broker finds the same folder. Queues are durable (definitions.json) and every message is persistent.
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata: { name: rabbitmq, namespace: escala-dev }
 spec:
-  revisionHistoryLimit: 0      # keep only the ReplicaSet that has pods (rollback is done with Argo CD / Git)
+  serviceName: rabbitmq
+  revisionHistoryLimit: 0      # rollback is done with Argo CD / Git
   replicas: 1
   selector: { matchLabels: { app: rabbitmq } }
   template:
@@ -42,9 +46,17 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /setup/setup.sh, subPath: setup.sh, readOnly: true }
             - { name: config, mountPath: /etc/rabbitmq/definitions.json, subPath: definitions.json, readOnly: true }
+            - { name: data, mountPath: /var/lib/rabbitmq }
       volumes:
         - name: config
           configMap: { name: rabbitmq-config }
+  # Messages are small and short-lived, and the VM disk is short of space (SCRUM-174). Not backed up: see
+  # docs/operations/deployment-and-operations.md (Backups).
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 512Mi } }
 ---
 apiVersion: v1
 kind: Service

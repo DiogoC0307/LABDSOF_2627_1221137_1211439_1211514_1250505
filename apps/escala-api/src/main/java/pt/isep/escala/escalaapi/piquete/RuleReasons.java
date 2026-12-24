@@ -29,8 +29,10 @@ final class RuleReasons {
 		return switch (code) {
 			case "RN01" -> "Not on the active roster.";
 			case "RN02" -> "No valid TAS on the day of the shift.";
+			case "RN03" -> "No valid driving licence of the class this vehicle needs on the day of the shift.";
 			case "RN05" -> "Already on another shift then.";
 			case "RN06" -> "Unavailable then.";
+			case "RN08" -> "Past the active-roster age limit.";
 			case "RN12" -> "Over the weekly hours limit with this shift.";
 			default -> code;
 		};

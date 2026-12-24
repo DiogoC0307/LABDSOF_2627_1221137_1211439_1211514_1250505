@@ -8,6 +8,7 @@ import {
   WeekDraft,
   emptyAssigned,
   emptyCrew,
+  licenceOf,
   onTasOf,
   tasOf,
 } from './schedule-model';
@@ -333,6 +334,7 @@ export function fromPiquete(piquete: Piquete): DraftShift | null {
     assigned,
     tas,
     onTas,
+    ...(piquete.driverLicenceClass ? { licence: piquete.driverLicenceClass } : {}),
     slots: piquete.slots,
     change: 'published',
   };
@@ -424,6 +426,7 @@ function fromSaved(saved: PublishedShift, original: DraftShift | undefined): Dra
     assigned,
     tas,
     onTas,
+    ...(saved.driverLicenceClass ? { licence: saved.driverLicenceClass } : {}),
     slots: original?.slots ?? [],
     change: 'published',
   };
@@ -439,6 +442,7 @@ function sameShift(a: DraftShift, b: DraftShift): boolean {
     a.dutyDate === b.dutyDate &&
     a.start === b.start &&
     a.end === b.end &&
+    licenceOf(a) === licenceOf(b) &&
     SLOT_ROLES.every(
       (role) =>
         a.crew[role] === b.crew[role] &&

@@ -20,12 +20,12 @@ import { finalize } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
 import { longDay, todayInLisbon } from './iso-week';
-import { PresenceStatus, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
+import { LICENCE_CLASSES, LicenceClass, PresenceStatus, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import { ScheduleDirectory } from './schedule-directory';
 import { ScheduleDraftService } from './schedule-draft.service';
 import { scheduleDialogConfig } from './schedule-dialogs';
 import { SwapDialog } from './swap-dialog';
-import { DraftShift, onTasOf, tasOf } from './schedule-model';
+import { DraftShift, licenceOf, onTasOf, tasOf } from './schedule-model';
 import {
   Candidate,
   MINUTES_IN_DAY,
@@ -44,6 +44,23 @@ import { TimeField, WHOLE_HOURS, endHours, endLabel } from './time-field';
 
 // Number of candidates to show before the "Show all" button appears
 const NUM_CANDIDATES = 3;
+
+/** Why a member the worker refused is listed under "Can't come during this shift", by rule (RF22, SCRUM-161). */
+function cantComeReason(rule: string, licence: LicenceClass | null): string | null {
+  switch (rule) {
+    case 'RN03':
+      return licence
+        ? `No valid class ${licence} driving licence on the day of this shift.`
+        : 'No valid driving licence of the class this vehicle needs on the day of this shift.';
+    case 'RN08':
+      return 'Past the active-roster age limit.';
+    default:
+      return null;
+  }
+}
+
+// The refusals listed under "Can't come during this shift": unavailable then (RN06), or not allowed to (RN03, RN08)
+const CANT_COME_RULES = ['RN03', 'RN06', 'RN08'];
 
 export type PresenceDecision = 'COMING' | 'CANNOT_COME';
 
@@ -72,6 +89,7 @@ interface RoleSection {
   state: RoleState; // Ex: "1 of 1 · Full", "2 of 3 · Needs 1"
   pill: string;
   tas: number; // How many of its people need a valid TAS (0 when "Requires TAS" is off)
+  licence: LicenceClass | null; // For the Driver role, the licence class it needs (SCRUM-161); null when none is
   error: string | null; // A Needed or With TAS number that can't be taken, as the supervisor typed it
   groups: SlotGroupView[];
 }
@@ -301,25 +319,41 @@ export class ShiftPanel {
         state,
         pill: pill(state, required, people.length),
         tas,
+        licence: role === 'DRIVER' ? licenceOf(shift) : null,
         error: this.typedError()[role] ?? null,
         groups,
       };
     });
   });
 
-  // Who the worker found can't come for some or all of the shift's time (RN06, from "When I can't")
+  /**
+   * Who the worker found can't come for some or all of the shift's time (RN06, from "When I can't"), or can't take
+   * it: no valid licence of the class the Driver role needs (RN03) or past the age limit (RN08), with the rule's
+   * sentence (RF22, SCRUM-161).
+   */
   protected readonly cantCome = computed(() => {
-    const ids = new Set<string>();
+    const licence = licenceOf(this.shift());
+    const reasons = new Map<string, Set<string>>();
     for (const question of this.questions().values()) {
       const check = this.checks.checks()[question.key];
       if (check?.state === 'done') {
         check.answers
-          .filter((answer) => answer.rules.includes('RN06'))
-          .forEach((answer) => ids.add(answer.memberId));
+          .filter((answer) => answer.rules.some((rule) => CANT_COME_RULES.includes(rule)))
+          .forEach((answer) => {
+            const theirs = reasons.get(answer.memberId) ?? new Set<string>();
+            answer.rules
+              .map((rule) => cantComeReason(rule, licence))
+              .forEach((reason) => reason && theirs.add(reason));
+            reasons.set(answer.memberId, theirs);
+          });
       }
     }
-    return [...ids].map((id) => this.directory.name(id)).sort((a, b) => a.localeCompare(b));
+    return [...reasons]
+      .map(([id, theirs]) => ({ id, name: this.directory.name(id), reason: [...theirs].join(' ') }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   });
+
+  protected readonly licenceClasses = LICENCE_CLASSES;
 
   /**
    * Returns the name of a member, either from the directory or from the shift's slots
@@ -417,6 +451,14 @@ export class ShiftPanel {
   protected showNeeded(role: SlotRole, field: HTMLInputElement): void {
     field.value = String(this.shift().crew[role]);
     this.showError(role, null);
+  }
+
+  /** The licence class the Driver role needs; "" is "Not required" (SCRUM-161). */
+  protected setLicence(value: string): void {
+    const licence = (LICENCE_CLASSES as readonly string[]).includes(value) ? (value as LicenceClass) : null;
+    if (licence !== licenceOf(this.shift())) {
+      this.draft.setLicence(this.monday(), this.shift().id, licence);
+    }
   }
 
   /** "Requires TAS" on: every person of the role needs one, the usual ambulance crew; off: none do (SCRUM-168). */
