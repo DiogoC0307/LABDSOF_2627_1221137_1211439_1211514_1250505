@@ -3,7 +3,7 @@ import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { http, signInAs, testProviders } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
-import { groupNotifications, notificationAge, notificationCopy } from './notification-text';
+import { coverAnswer, groupNotifications, notificationAge, notificationCopy } from './notification-text';
 import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
 
 /** The member's notifications: what they say, when they arrived, how they are grouped, and the bell. */
@@ -751,6 +751,211 @@ describe('Notifications', () => {
         fixture.detectChanges();
 
         expect(note()).toBe("This swap can't be done.");
+      });
+    });
+
+    describe('supervisor approval (SCRUM-74)', () => {
+      const swapApproval = notification({
+        id: 'n-40',
+        type: 'SWAP_APPROVAL_REQUESTED',
+        role: 'DRIVER',
+        counterpartRole: 'DRIVER',
+        swapRequestId: 'swap-7',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        previousStartsAt: '2026-12-01T08:00:00Z',
+        previousEndsAt: '2026-12-01T20:00:00Z',
+        read: true,
+      });
+      const coverApproval = notification({
+        id: 'n-41',
+        type: 'COVER_APPROVAL_REQUESTED',
+        role: 'DRIVER',
+        coverRequestId: 'c-7',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        read: true,
+      });
+
+      function note(): string | undefined {
+        return document.querySelector('.panel .cover-note')?.textContent?.trim();
+      }
+
+      it('TC-SCRUM-74-01 asks the supervisor to approve a swap, with who exchanges, and approves it in one tap', () => {
+        answer([swapApproval]);
+        openList();
+        http().expectOne('/api/v1/swaps/swap-7').flush({ requesterName: 'Ana Silva', colleagueName: 'Rui Costa' });
+        fixture.detectChanges();
+        expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Approve swap?');
+        expect(document.querySelector('.panel .approval-who')?.textContent?.trim()).toBe(
+          'Ana Silva and Rui Costa exchange these shifts.',
+        );
+
+        button('Approve').click();
+        fixture.detectChanges();
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-7/approve').flush({});
+        fixture.detectChanges();
+
+        expect(button('Approve')).toBeUndefined();
+        expect(note()).toBe('Approved.');
+      });
+
+      it('TC-SCRUM-74-02 rejects only with a reason, and sends it', () => {
+        answer([swapApproval]);
+        openList();
+        http().expectOne('/api/v1/swaps/swap-7').flush({ requesterName: 'Ana Silva', colleagueName: 'Rui Costa' });
+        fixture.detectChanges();
+
+        button('Reject').click();
+        fixture.detectChanges();
+        const reason = document.querySelector<HTMLTextAreaElement>('.panel textarea.reject-reason')!;
+        expect(document.querySelector(`label[for="${reason.id}"]`)?.textContent).toContain('Reason');
+        // Sent empty: nothing goes to the server and the field says why
+        document.querySelector<HTMLButtonElement>('.panel button.send-reject')!.click();
+        fixture.detectChanges();
+        expect(document.querySelector('.panel .reject-error')?.textContent?.trim()).toBe('Write a reason.');
+        expect(reason.getAttribute('aria-invalid')).toBe('true');
+
+        reason.value = 'Both are needed for the drill.';
+        reason.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        document.querySelector<HTMLButtonElement>('.panel button.send-reject')!.click();
+        fixture.detectChanges();
+        const sent = http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-7/reject');
+        expect(sent.request.body).toEqual({ reason: 'Both are needed for the drill.' });
+        sent.flush({});
+        fixture.detectChanges();
+
+        expect(note()).toBe('Rejected.');
+      });
+
+      it('TC-SCRUM-74-04 asks to approve a cover, with who leaves and who comes in, and says when it no longer can be', () => {
+        answer([coverApproval]);
+        openList();
+        http()
+          .expectOne('/api/v1/cover-requests/c-7')
+          .flush({ vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-rui', awaitingMemberName: 'Rui Costa' });
+        fixture.detectChanges();
+        expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Approve cover?');
+        expect(document.querySelector('.panel .approval-who')?.textContent?.trim()).toBe('Ana Silva leaves, Rui Costa comes in.');
+
+        button('Approve').click();
+        fixture.detectChanges();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-7/approve')
+          .flush({ code: 'no_longer_eligible', reason: 'ON_DUTY' }, { status: 409, statusText: 'Conflict' });
+        fixture.detectChanges();
+
+        expect(note()).toBe("Can't be approved: the member is no longer free then.");
+        // The cover still waits: Reject stays, and names the member it is for
+        expect(button('Approve')).toBeUndefined();
+        button('Reject').click();
+        fixture.detectChanges();
+        const reason = document.querySelector<HTMLTextAreaElement>('.panel textarea.reject-reason')!;
+        reason.value = 'Rui is no longer free.';
+        reason.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        document.querySelector<HTMLButtonElement>('.panel button.send-reject')!.click();
+        fixture.detectChanges();
+        const sent = http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-7/reject');
+        expect(sent.request.body).toEqual({ reason: 'Rui is no longer free.', memberId: 'm-rui' });
+        sent.flush({});
+        fixture.detectChanges();
+        expect(note()).toBe('Rejected.');
+      });
+
+      it('keeps Reject when a swap can no longer be approved', () => {
+        answer([swapApproval]);
+        openList();
+        http().expectOne('/api/v1/swaps/swap-7').flush({ requesterName: 'Ana Silva', colleagueName: 'Rui Costa' });
+        fixture.detectChanges();
+
+        button('Approve').click();
+        fixture.detectChanges();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-7/approve')
+          .flush(
+            { message: "This swap can't be approved: its eligibility check is no longer valid.", errors: [{ field: 'id', code: 'not_eligible' }] },
+            { status: 409, statusText: 'Conflict' },
+          );
+        fixture.detectChanges();
+
+        expect(note()).toBe("This swap can't be approved: its eligibility check is no longer valid.");
+        expect(button('Approve')).toBeUndefined();
+        expect(button('Reject')).toBeDefined();
+      });
+
+      it('names the member of each acceptance: after a rejection, the new one shows who accepted next', () => {
+        const next = { ...coverApproval, id: 'n-44', createdAt: '2026-12-01T11:00:00Z' };
+        answer([next, { ...coverApproval, createdAt: '2026-12-01T10:00:00Z' }]);
+        openList();
+        const reads = http().match('/api/v1/cover-requests/c-7');
+        expect(reads.length).toBe(2);
+        reads[0].flush({ vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-marta', awaitingMemberName: 'Marta Reis' });
+        reads[1].flush({ vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-rui', awaitingMemberName: 'Rui Costa' });
+        fixture.detectChanges();
+
+        const who = [...document.querySelectorAll('.panel .approval-who')].map((each) => each.textContent?.trim());
+        expect(who).toEqual(['Ana Silva leaves, Marta Reis comes in.', 'Ana Silva leaves, Rui Costa comes in.']);
+        expect(document.querySelectorAll('.panel button.approve').length).toBe(1);
+      });
+
+      it('offers no Approve once the swap was applied by another supervisor', () => {
+        answer([swapApproval, notification({ id: 'n-42', type: 'SWAP_APPLIED', swapRequestId: 'swap-7', read: true })]);
+        openList();
+        http().expectOne('/api/v1/swaps/swap-7').flush({ requesterName: 'Ana Silva', colleagueName: 'Rui Costa' });
+        fixture.detectChanges();
+
+        expect(button('Approve')).toBeUndefined();
+      });
+
+      it('tells the member who accepted a cover that it waits for the supervisor (202)', () => {
+        answer([
+          notification({
+            id: 'n-43',
+            type: 'COVER_REQUESTED',
+            role: 'DRIVER',
+            coverRequestId: 'c-8',
+            startsAt: '2026-12-05T20:00:00Z',
+            endsAt: '2026-12-06T08:00:00Z',
+            read: true,
+          }),
+        ]);
+        openList();
+        button('Accept').click();
+        fixture.detectChanges();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-8/accept')
+          .flush({ status: 'AWAITING_APPROVAL' }, { status: 202, statusText: 'Accepted' });
+        fixture.detectChanges();
+
+        expect(note()).toBe('Waiting for the supervisor.');
+      });
+
+      it('tells a member whose answer was rejected why Accept no longer works', () => {
+        answer([]);
+        expect(coverAnswer(409, { code: 'no_longer_eligible', reason: 'REJECTED' })).toEqual({
+          note: 'The supervisor rejected your answer, so you can no longer take it.',
+          done: true,
+        });
+      });
+
+      it('shows the member the rejection and its reason', () => {
+        answer([]);
+        expect(
+          notificationCopy(
+            notification({
+              type: 'COVER_REJECTED',
+              role: 'DRIVER',
+              startsAt: '2026-12-05T20:00:00Z',
+              endsAt: '2026-12-06T08:00:00Z',
+              note: 'You are on leave that night.',
+            }),
+          ),
+        ).toEqual({
+          title: 'Cover rejected',
+          detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day). Rejected: You are on leave that night.',
+        });
       });
     });
   });

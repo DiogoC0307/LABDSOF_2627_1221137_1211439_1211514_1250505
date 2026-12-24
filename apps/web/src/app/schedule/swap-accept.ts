@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { EMPTY, Observable, catchError, exhaustMap, last, of, startWith, switchMap, takeUntil, takeWhile, timer } from 'rxjs';
+import { CoverAnswer, WAITING_FOR_SUPERVISOR } from '../notifications/notification-text';
 import type { SwapView } from './swap-dialog';
 
 const POLL_EVERY_MS = 1000;
@@ -36,4 +37,14 @@ export function isBeingChecked(swap: SwapView): boolean {
 /** The sentence for a swap that one of the two can't do; null when nothing refuses it. */
 export function swapRefusedText(swap: SwapView): string | null {
   return swap.refusal ? `This swap can't be done. ${swap.refusal}` : null;
+}
+
+/** What the bell says after Accept, and whether Accept goes away. */
+export function swapAnswer(swap: SwapView): CoverAnswer {
+  if (isBeingChecked(swap)) {
+    return { note: SWAP_CHECK_PENDING, done: false };
+  }
+  // SCRUM-74: the corps requires the supervisor's approval
+  const accepted = swap.status === 'AWAITING_APPROVAL' ? WAITING_FOR_SUPERVISOR : 'Swap done.';
+  return { note: swapRefusedText(swap) ?? accepted, done: true };
 }
