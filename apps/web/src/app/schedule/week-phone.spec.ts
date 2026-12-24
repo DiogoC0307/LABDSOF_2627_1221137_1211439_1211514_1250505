@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { flushDraftRequests, http, signInAs, testProviders, weekRequest } from '../testing/test-support';
+import { RosterChanges } from './roster-changes';
 import { WeekSchedule } from './week-schedule';
 
 const ME = '00000000-0000-4000-8000-000000000001';
@@ -320,6 +321,26 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       expect(circles.map((circle) => circle.classList.contains('open'))).toEqual([false, false, true, false, true]);
       expect(circles.map((circle) => circle.classList.contains('you'))).toEqual([false, false, false, true, false]);
       expect(words(card)).toContain('Needs 1 driver, 1 crew member');
+    });
+
+    it('TC-SCRUM-184-07e a shift swapped away in the notifications closes, and the focus stays in the notifications', () => {
+      wide = true;
+      const friday = shift('p-fri', '2026-11-27', [me('COMING')]);
+      const saturday = shift('p-sat', '2026-11-28', [me('COMING')]);
+      const fixture = open('MEMBER', [saturday]);
+      openShift(fixture);
+      const notification = document.body.appendChild(document.createElement('button'));
+      notification.focus();
+
+      TestBed.inject(RosterChanges).changed.next();
+      weekRequest().flush([friday]);
+      fixture.detectChanges();
+      TestBed.tick();
+
+      expect(ids(page(fixture))).toEqual(['p-fri']);
+      expect(page(fixture).querySelector('[aria-label="Shift details"]')).toBeNull();
+      expect(document.activeElement).toBe(notification);
+      notification.remove();
     });
 
     it.each(['MEMBER', 'SUPERVISOR'])('TC-SCRUM-184-02 is a row of the shift, for the %s', (role) => {

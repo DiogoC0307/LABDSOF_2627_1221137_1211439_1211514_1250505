@@ -149,6 +149,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   // A cover or a swap accepted outside this page (SCRUM-176)
   private readonly rosterChanged = inject(RosterChanges).changed.subscribe(() => this.reloadFromServer());
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
 
   readonly mine = input(false); // Shows the shifts of the signed in member only
@@ -204,7 +205,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.presence.forget();
       // The shift shown is not on the page any more, as one the member gave up in My Shifts
       if (this.selectedId() !== null && this.selected() === null) {
-        this.closePanel();
+        if (this.focusIsElsewhere()) {
+          this.selectedId.set(null);
+        } else {
+          this.closePanel();
+        }
       }
     });
   });
@@ -801,6 +806,12 @@ export class WeekSchedule implements OnInit, OnDestroy {
       range: rangeLabel(from, to),
       label: `Add shift ${rangeLabel(from, to)} on ${longDay(date).split(' ')[0]}`,
     };
+  }
+
+  // Beside the page, on a computer: in the notifications, where a swap was just accepted, the focus stays
+  private focusIsElsewhere(): boolean {
+    const focused = document.activeElement;
+    return this.wide() && focused !== null && focused !== document.body && !this.host.contains(focused);
   }
 
   // After the next render, focuses the element, or the grid when it is gone
