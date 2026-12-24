@@ -195,6 +195,11 @@ app-root {
   }
 }
 
+/* As wide as the week, which goes out to the edges of the screen: "My covers" is under it, not in 24rem (SCRUM-184) */
+.page:has(app-week-schedule) {
+  width: 100%;
+}
+
 /* The Schedule on a phone: the first shift as high as it can be (SCRUM-184) */
 @media (width < 64rem) {
   .page:has(app-week-schedule) {

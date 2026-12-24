@@ -30,27 +30,27 @@ export interface CoverBalanceView {
   template: `
     @if (balance(); as current) {
       @if (current.hidden) {
-        <p class="cover-balance-hidden m-0 flex flex-wrap items-center gap-x-2 text-[15px] text-[#4a4a4a]">
+        <p class="cover-balance-hidden m-0 flex flex-wrap items-center gap-x-2 text-[15px] text-ink-soft">
           Cover balance hidden ·
-          <button type="button" class="show-balance min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[15px] font-semibold text-[#8a1c1c] underline focus-visible:outline-2 focus-visible:outline-offset-2" [disabled]="saving()" (click)="setHidden(false)">
+          <button type="button" class="show-balance min-h-11 min-w-11 cursor-pointer border-0 bg-transparent p-0 text-[15px] font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2" [disabled]="saving()" (click)="setHidden(false)">
             Show
           </button>
         </p>
       } @else {
-        <section class="cover-balance flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[#d0d0d0] bg-white px-4 py-2" aria-labelledby="cover-balance-title">
+        <section class="cover-balance flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-line bg-surface px-4 py-2" aria-labelledby="cover-balance-title">
           <h2 id="cover-balance-title" class="m-0 basis-full text-base font-semibold">My covers, last 12 months</h2>
           <p class="cover-balance-counts m-0 text-[15px]">Covers given: {{ current.given }} · received: {{ current.received }}</p>
-          <button type="button" class="hide-balance min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[15px] font-semibold text-[#8a1c1c] underline focus-visible:outline-2 focus-visible:outline-offset-2" aria-describedby="cover-balance-title" [disabled]="saving()" (click)="setHidden(true)">
+          <button type="button" class="hide-balance min-h-11 min-w-11 cursor-pointer border-0 bg-transparent p-0 text-[15px] font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2" aria-describedby="cover-balance-title" [disabled]="saving()" (click)="setHidden(true)">
             Hide
           </button>
         </section>
       }
       @if (error()) {
-        <p class="cover-balance-error m-0 text-sm text-[#b3261e]" role="alert">{{ error() }}</p>
+        <p class="cover-balance-error m-0 text-sm text-error" role="alert">{{ error() }}</p>
       }
     }
   `,
-  host: { class: 'block px-4 py-2' },
+  host: { class: 'block pt-3 lg:px-2 lg:pt-0 lg:pb-4' },
 })
 export class CoverBalance implements OnInit {
   private readonly http = inject(HttpClient);
