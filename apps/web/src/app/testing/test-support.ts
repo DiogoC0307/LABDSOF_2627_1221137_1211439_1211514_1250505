@@ -78,20 +78,31 @@ export function isDraftRequest(req: { url: string }): boolean {
   return req.url.startsWith('/api/v1/schedule-drafts/');
 }
 
+/** Whether a request is for a member's own cover balance: /api/v1/members/{id}/cover-balance (SCRUM-82). */
+export function isCoverBalanceRequest(req: { url: string }): boolean {
+  return /^\/api\/v1\/members\/[^/]+\/cover-balance$/.test(req.url);
+}
+
+/** A member with no covers, and the card shown (SCRUM-82). */
+export const emptyCoverBalance = { given: 0, received: 0, hidden: false, since: '2025-11-25T10:00:00Z' };
+
 /**
  * Answers every request for the supervisor's drafts until none is left: a read finds no draft (404), a save or a
- * discard succeeds. A save answered can send the next one, so it goes round again.
+ * discard succeeds. A save answered can send the next one, so it goes round again. The cover balance that My Shifts
+ * reads (SCRUM-82) is answered too, as a member with no covers, so the pages that show it need nothing more.
  */
 export function flushDraftRequests(): void {
   for (let round = 0; round < 20; round++) {
     const open = http()
-      .match(isDraftRequest)
+      .match((req) => isDraftRequest(req) || isCoverBalanceRequest(req))
       .filter((request) => !request.cancelled);
     if (open.length === 0) {
       return;
     }
     for (const request of open) {
-      if (request.request.method === 'GET') {
+      if (isCoverBalanceRequest(request.request)) {
+        request.flush(emptyCoverBalance);
+      } else if (request.request.method === 'GET') {
         request.flush(null, { status: 404, statusText: 'Not Found' });
       } else if (request.request.method === 'PUT') {
         request.flush({ ...request.request.body, updatedAt: '2026-11-25T10:00:00Z' });
