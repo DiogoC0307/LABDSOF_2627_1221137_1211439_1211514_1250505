@@ -4,6 +4,17 @@
   "title": "AvaliacaoPedida",
   "type": "object",
   "additionalProperties": false,
+  "$defs": {
+    "hoursByServiceType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["professional", "volunteer"],
+      "properties": {
+        "professional": { "type": "integer", "minimum": 1, "maximum": 168 },
+        "volunteer": { "type": "integer", "minimum": 1, "maximum": 168 }
+      }
+    }
+  },
   "required": [
     "eventId",
     "type",
@@ -40,6 +51,16 @@
           "type": ["string", "null"],
           "description": "The driving licence class the slot's driver needs (RN03, SCRUM-161), as chosen on the shift's Driver role; null when none is required, and the licence is then not checked."
         }
+      }
+    },
+    "hourLimits": {
+      "type": "object",
+      "description": "The corps' limits on a member's hours in a week, whole hours, when the check was asked (SCRUM-177, ADR 0022). Optional, so older messages still validate; without it the worker uses its own configuration. extraHours is not used by any rule yet (SCRUM-84, SCRUM-86).",
+      "additionalProperties": false,
+      "required": ["weeklyHours", "extraHours"],
+      "properties": {
+        "weeklyHours": { "$ref": "#/$defs/hoursByServiceType" },
+        "extraHours": { "$ref": "#/$defs/hoursByServiceType" }
       }
     },
     "candidate": {

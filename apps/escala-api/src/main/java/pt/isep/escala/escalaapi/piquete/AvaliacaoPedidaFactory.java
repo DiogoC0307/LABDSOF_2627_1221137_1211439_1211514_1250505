@@ -9,6 +9,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import pt.isep.escala.escalaapi.limits.CurrentHourLimits;
+import pt.isep.escala.escalaapi.limits.HourLimits;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.RosterStatus;
 import pt.isep.escala.escalaapi.member.ServiceType;
@@ -32,9 +34,11 @@ class AvaliacaoPedidaFactory {
 	}
 
 	private final ObjectMapper objectMapper;
+	private final CurrentHourLimits hourLimits;
 
-	AvaliacaoPedidaFactory(ObjectMapper objectMapper) {
+	AvaliacaoPedidaFactory(ObjectMapper objectMapper, CurrentHourLimits hourLimits) {
 		this.objectMapper = objectMapper;
+		this.hourLimits = hourLimits;
 	}
 
 	/**
@@ -119,7 +123,16 @@ class AvaliacaoPedidaFactory {
 		} else {
 			slotNode.put("requiredLicenceClass", requirements.licenceClass().name());
 		}
+		// The limits in force when the check is asked (RN12, SCRUM-177)
+		HourLimits limits = hourLimits.current();
+		ObjectNode limitsNode = root.putObject("hourLimits");
+		byServiceType(limitsNode.putObject("weeklyHours"), limits.weeklyHours());
+		byServiceType(limitsNode.putObject("extraHours"), limits.extraHours());
 		return root;
+	}
+
+	private static void byServiceType(ObjectNode into, HourLimits.ByServiceType hours) {
+		into.put("professional", hours.professional()).put("volunteer", hours.volunteer());
 	}
 
 	private static void periods(ArrayNode into, List<Period> periods) {
