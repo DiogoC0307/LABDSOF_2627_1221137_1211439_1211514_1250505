@@ -21,12 +21,14 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Observable, tap } from 'rxjs';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
+import { RosterChanges } from '../schedule/roster-changes';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
 import { SwapDialog } from '../schedule/swap-dialog';
@@ -126,6 +128,8 @@ export class NotificationBell {
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly roster = inject(RosterChanges);
   private readonly window = inject(DOCUMENT).defaultView!;
   protected readonly skeletons = [0, 1, 2];
   protected readonly open = signal(false);
@@ -312,7 +316,7 @@ export class NotificationBell {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.steps.destroy());
+    this.destroyRef.onDestroy(() => this.steps.destroy());
   }
 
   protected toggle(): void {
@@ -362,6 +366,7 @@ export class NotificationBell {
         this.over = null;
         this.updateSteps();
       }),
+      takeUntilDestroyed(this.destroyRef),
     );
   }
 
@@ -566,6 +571,9 @@ export class NotificationBell {
   private setCover(id: string, state: CoverState): void {
     this.covers.update((all) => ({ ...all, [id]: state }));
     this.keepFocus(id);
+    if (state.answer?.done) {
+      this.roster.changed.next(); // Taken, or no longer free: the week on screen loads again (SCRUM-176)
+    }
   }
 
   // The button pressed is gone or can't be used now: the focus goes to its notification, not out of the list
