@@ -20,6 +20,7 @@ import {
 } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
 import { SlotRole } from './piquete';
+import { RosterChanges } from './roster-changes';
 
 /** Ask to swap one of my published slots, or open a request to see it and decline. */
 export type SwapDialogData = { kind: 'ask'; slotId: string } | { kind: 'request'; requestId: string };
@@ -100,6 +101,7 @@ export class SwapDialog {
   private readonly dialogRef = inject<MatDialogRef<SwapDialog>>(MatDialogRef);
   private readonly data = inject<SwapDialogData>(MAT_DIALOG_DATA);
   private readonly auth = inject(AuthService);
+  private readonly roster = inject(RosterChanges);
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -210,6 +212,7 @@ export class SwapDialog {
         this.asking.set(false);
         this.checkNote.set(isBeingChecked(updated) ? SWAP_CHECK_PENDING : null);
         this.request.set(updated);
+        this.roster.changed.next();
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
