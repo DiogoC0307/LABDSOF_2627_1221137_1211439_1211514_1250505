@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { http, setValue, signInAs, testProviders } from '../testing/test-support';
 import { CorpsSettings } from './corps-settings';
 
@@ -141,6 +142,17 @@ describe('Corps settings', () => {
     await save();
     http().expectNone((request) => request.method === 'PUT');
     expect(status()).toBe('');
+  });
+
+  it.each([
+    ['MEMBER', '/'],
+    ['SUPERVISOR', '/'],
+    ['ADMIN', '/settings'],
+  ])('TC-SCRUM-177-04 only the admin opens the page: %s goes to %s', async (role, url) => {
+    signInAs(role);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/settings');
+    expect(router.url).toBe(url);
   });
 
   it('says when the settings could not be loaded, and has nothing to save', () => {
