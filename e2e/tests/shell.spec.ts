@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { axe } from './axe';
+import { appKeptOffline } from './service-worker';
 import { account, signIn } from './sign-in';
 
 /**
@@ -345,21 +346,7 @@ test.describe('App shell (SCRUM-183)', () => {
         }
       });
       await page.goto('/');
-      // the service worker starts once the app is stable, within 30 s, and then fetches the app and its icons
-      await expect
-        .poll(
-          () =>
-            page.evaluate(async () => {
-              const app = Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'), (each) =>
-                each instanceof HTMLScriptElement ? each.src : (each as HTMLLinkElement).href,
-              );
-              const files = ['/index.html', '/icons/material-symbols.woff2', ...app];
-              const cached = await Promise.all(files.map((file) => caches.match(file)));
-              return navigator.serviceWorker.controller !== null && cached.every((file) => file !== undefined);
-            }),
-          { message: 'the app and its icons, kept by the service worker', timeout: 45_000 },
-        )
-        .toBe(true);
+      await appKeptOffline(page);
 
       await context.setOffline(true);
       await expect(async () => {

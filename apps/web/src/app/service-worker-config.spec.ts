@@ -9,6 +9,7 @@ interface NavigationUrl {
 interface Manifest {
   navigationUrls: NavigationUrl[];
   assetGroups: { name: string; installMode: string; urls: string[]; patterns: string[] }[];
+  dataGroups: unknown[];
 }
 
 /** ngsw.json as `ng build` writes it: the same Generator, with an empty dist or these files (the asset hashes do not matter here). */
@@ -76,5 +77,16 @@ describe('Service worker assets', () => {
     const group = assetGroups.find((each) => each.urls.includes(icons));
     expect(group?.installMode).toBe('prefetch');
     expect(assetGroups.flatMap((each) => each.patterns)).toEqual([]);
+  });
+});
+
+/**
+ * The service worker keeps no answer of the API (SCRUM-184): it gave the week it had kept as if the API had answered,
+ * so the page could not say that it was offline, and the week stayed on the device after signing out. The app keeps the
+ * last week itself, with the time it was loaded (RNF06).
+ */
+describe('Service worker data', () => {
+  it('TC-SCRUM-184-08a: no answer of the API is kept', async () => {
+    expect((await manifest()).dataGroups).toEqual([]);
   });
 });
