@@ -20,6 +20,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-183-03 | With the service worker, after the first visit the app opens offline with its icons and asks no other site |
 | TC-SCRUM-183-04 | At 320 and 360 px no page scrolls sideways and no menu entry is cut, also with the text at 200% (TC-SCRUM-163-01, 03) |
 | TC-SCRUM-183-05 | Selects and text boxes of the member form have the same height, 48 px or more (TC-SCRUM-163-02) |
+| TC-SCRUM-163-04 | The note of a week still being checked starts and ends where the week does, at 360 and 1280 px |
 | TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px. One exception, the name of the shift cards, waits for SCRUM-184 |
 | TC-SCRUM-183-09 | Every icon the app uses is in the icon file it serves. The list of icons and how to add one are at the top of the file |
 

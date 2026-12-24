@@ -20,6 +20,7 @@
 | 8 | TC-SCRUM-183-05, TC-SCRUM-163-02 | The member form with a licence and a certification | Selects and text boxes with the same height, 48 px or more | Pass: selects 19 to 48 px, text boxes 64 to 48 px ([08](08-other-pages-360.png)) |
 | 9 | TC-SCRUM-183-03 | First visit, then offline and reload | The app opens with its icons and asked no other site | Pass (automated) |
 | 10 | TC-SCRUM-183-08 | axe on every page at 360 and 1280 px | Nothing serious or critical | Pass, with one exception written in the test: the name of the shift cards, which SCRUM-184 makes again |
+| 11 | TC-SCRUM-163-04 | A week whose checks do not finish in a minute, at 360 and 1280 px (answers made up in the browser, nothing saved) | The note "Still checking the members on this week…" starts and ends where the week does | Pass: at 1280 px the note went from the left edge of the page (0 px) to 24 px, as the week ([10](10-note-1280.png)) |
 
 The automated part is in [`e2e/tests/shell.spec.ts`](../../../../e2e/tests/shell.spec.ts).
 

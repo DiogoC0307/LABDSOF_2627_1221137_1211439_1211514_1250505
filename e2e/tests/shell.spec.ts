@@ -212,6 +212,20 @@ test.describe('App shell (SCRUM-183)', () => {
     expect(heights[0]).toBeGreaterThanOrEqual(48);
   });
 
+  for (const width of [360, 1280]) {
+    test(`TC-SCRUM-163-04 the note of a week still being checked starts where the week starts at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stillChecking(page);
+      const note = page.locator('output.notice', { hasText: 'Still checking the members on this week.' });
+      await expect(note).toBeVisible();
+      const edges = (box: { x: number; width: number } | null) => [box!.x, box!.x + box!.width];
+      expect(edges(await note.boundingBox())).toEqual(edges(await page.locator('.week-grid').boundingBox()));
+      expect((await note.boundingBox())!.x).toBeGreaterThanOrEqual(16);
+    });
+  }
+
   for (const viewport of [
     { width: 360, height: 740 },
     { width: 1280, height: 900 },
@@ -312,6 +326,33 @@ async function menuEntriesCut(page: Page): Promise<(string | null)[]> {
       })
       .map((tab) => tab.textContent),
   );
+}
+
+/**
+ * The supervisor publishes a week and its checks do not finish in a minute. The answers about that week are made up
+ * here, and the minute is the browser's clock moved on, so nothing is saved.
+ */
+async function stillChecking(page: Page): Promise<void> {
+  await page.clock.install();
+  await signIn(page, 'Synthetic Supervisor');
+  const publication = { id: '00000000-0000-4000-8000-000000000163', week: '', status: 'CHECKING', conflicts: [] };
+  await page.route('**/api/v1/piquetes?week=*', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/schedule-drafts/*', (route) =>
+    route.fulfill({ status: route.request().method() === 'GET' ? 404 : 200, json: {} }),
+  );
+  await page.route('**/api/v1/schedule-publications', (route) => route.fulfill({ status: 202, json: publication }));
+  await page.route('**/api/v1/schedule-publications/*', (route) => route.fulfill({ json: publication }));
+
+  await page.getByRole('button', { name: 'Next week', exact: true }).click();
+  await page.getByRole('button', { name: /^Add shift on Saturday \d/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add shift' });
+  await dialog.getByRole('button', { name: 'Crew member', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Create shift' }).click();
+  await page.getByRole('button', { name: 'Close shift details' }).click(); // over the page on a phone
+  await page.getByRole('button', { name: 'Publish schedule' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
+  await page.clock.fastForward(61_000);
 }
 
 async function signOut(page: Page): Promise<void> {

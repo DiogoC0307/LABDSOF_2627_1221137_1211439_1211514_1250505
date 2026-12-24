@@ -87,20 +87,21 @@
     </div>
   </div>
 
+  <!-- Notes on the week, as wide as the week. With "!", as the global .notice, .error and output rules are in no layer -->
   @if (offline()) {
-    <p class="notice mx-4 mb-2 lg:mx-6">{{ offlineNote() }}</p>
+    <p class="notice mx-4! mb-2! lg:mx-6!">{{ offlineNote() }}</p>
   }
 
   @if (error()) {
-    <p class="error mx-4 mb-2 lg:mx-6" role="alert">{{ error() }}</p>
+    <p class="error mx-4! mb-2! lg:mx-6!" role="alert">{{ error() }}</p>
   }
 
   @if (publishNote()) {
-    <output class="notice mx-4 mb-2 lg:mx-6">{{ publishNote() }}</output>
+    <output class="notice mx-4! mb-2! lg:mx-6!">{{ publishNote() }}</output>
   }
 
   @if (auth.isSupervisor() && drafts.saveFailed()) {
-    <output class="notice save-failed mx-4 mb-2 lg:mx-6">
+    <output class="notice save-failed mx-4! mb-2! lg:mx-6!">
       Your latest changes could not be saved. They are kept on this device for now, and saved with your next change.
     </output>
   }
