@@ -71,6 +71,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
   - The circles use the initials of `memberName`, which every slot already has for members too (SCRUM-67). When it is null, the place is open.
 - "I can't come" frees the place at once and can't be undone, so ask to confirm first (SCRUM-184 AC7). "I'm coming" can still become "I can't come". A member answers until the shift ends, by the Lisbon clock: one of today that has ended is not under "Need your answer" and has no answers, one still on keeps them. The notifications do the same, and say "The shift has ended." The supervisor's "Mark as coming" and "Mark as can't come" go then too.
 - "Ask to swap", and the answers to a cover, a swap or an approval, go when the shift starts, because the API refuses them from then on; for a swap, when the first of its two shifts starts. The notification says "The shift has started." or "One of these shifts has started."
+- A cover the supervisor approved or rejected (SCRUM-74) is no longer a question: its request goes to "Earlier" with no answers, and says "You are covering this shift." or "Rejected:" and the reason.
 - The supervisor can answer for a member (SCRUM-172). Then the buttons say "Mark as coming" and "Mark as can't come", never "I'm coming".
 - "Nothing is saved until you confirm" stays true for the AI proposal, and "Read automatically" stays visible (SCRUM-75 AC1).
 - The fire risk always shows its source with the link to www.ipma.pt, the time of the data, and the notice when it may be out of date (SCRUM-76).
