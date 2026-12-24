@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { signIn } from './sign-in';
 
 /**
  * The principal journey (SCRUM-100, §7.2.2 row 10), in a browser against the Compose stack, with synthetic data only.
@@ -47,17 +48,6 @@ function saturdayOf(ahead: number): { long: string; short: string } {
     long: words({ weekday: 'long', day: 'numeric', month: 'long' }),
     short: words({ weekday: 'short', day: 'numeric' }),
   };
-}
-
-function startsWith(text: string): RegExp {
-  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
-}
-
-/** Signs in with the simulated sign-in screen, as a person does. */
-async function signIn(page: Page, fullName: string): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: startsWith(fullName) }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 }
 
 /** Shows the week `ahead` weeks from this one, waiting for each week's piquetes. */

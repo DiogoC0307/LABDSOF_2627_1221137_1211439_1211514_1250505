@@ -12,13 +12,13 @@
 
 // The role's state
 .role-pill--full {
-  background: #e3f4e6;
-  color: #1d5b2a;
+  background: var(--app-ok-tint);
+  color: var(--app-ok);
 }
 
 .role-pill--short {
-  background: #fff0d1;
-  color: #6e4300;
+  background: var(--app-warn-tint);
+  color: var(--app-warn);
 }
 
 // The only role of a shift stays chosen
@@ -32,8 +32,8 @@
 
 // The signed-in member's assigned shift on the shift
 .person--me {
-  background: #f1ecfb;
-  box-shadow: inset 0 0 0 2px #6a4bc4;
+  background: var(--app-you-tint);
+  box-shadow: inset 0 0 0 2px var(--app-you);
 }
 
 .you-tag {
@@ -42,7 +42,7 @@
   font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
-  color: #fff;
-  background: #5a3cb4;
+  color: var(--mat-sys-on-primary);
+  background: var(--app-you);
   border-radius: 999px;
 }
