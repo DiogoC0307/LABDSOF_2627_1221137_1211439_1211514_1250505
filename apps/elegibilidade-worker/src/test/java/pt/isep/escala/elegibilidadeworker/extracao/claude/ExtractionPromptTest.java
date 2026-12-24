@@ -79,11 +79,11 @@ class ExtractionPromptTest {
 
 	@ParameterizedTest
 	@EnumSource(PromptVersion.class)
-	@DisplayName("TC-SCRUM-157-01, TC-SCRUM-201-01 zero-shot: no message of the two evaluation datasets is in the prompt, with or without accents")
+	@DisplayName("TC-SCRUM-157-01, TC-SCRUM-201-01 zero-shot: no message of the three evaluation datasets is in the prompt, with or without accents")
 	void zeroShot(PromptVersion version) throws IOException {
 		String prompt = plain(prompt(version));
 		assertThat(prompt).doesNotContain("\"").doesNotContain("example");
-		for (String file : List.of("unavailability.jsonl", "unavailability-v1.jsonl")) {
+		for (String file : List.of("unavailability.jsonl", "unavailability-v1.jsonl", "unavailability-v2.jsonl")) {
 			List<String> messages = messages(file);
 			assertThat(messages).as(file).isNotEmpty().allSatisfy(message -> assertThat(prompt).doesNotContain(message));
 		}
