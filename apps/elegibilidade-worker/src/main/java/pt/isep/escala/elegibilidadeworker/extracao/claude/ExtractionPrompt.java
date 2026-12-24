@@ -7,18 +7,34 @@ import pt.isep.escala.elegibilidadeworker.extracao.ProposalRules;
 import pt.isep.escala.elegibilidadeworker.extracao.baseline.DayParts;
 
 /**
- * The prompt and the output schema of {@link ClaudeCliExtractor} (ADR 0016), prompt version v0.
+ * The prompt and the output schema of {@link ClaudeCliExtractor} (ADR 0016), in the versions of {@link PromptVersion}.
  *
  * <p>Zero-shot: rules and conventions only, written from 06 · Responsible AI Opportunity Assessment, the README of the
  * evaluation dataset and the decisions already taken for the rule-based baseline (SCRUM-99), so the model and the
- * baseline work to the same conventions. No case of the evaluation dataset is in the prompt. The parts of the day come
+ * baseline work to the same conventions. No case of the evaluation datasets is in the prompt. The parts of the day come
  * from {@link DayParts} (configuration, ADR 0014).
+ *
+ * <p>Each version is frozen: a change to the text is a new version, never an edit, so results stay comparable. v1 is v0
+ * plus the lines of {@link #V1_CONVENTIONS}, and nothing else.
  *
  * <p>The system prompt has no double quotes, so it reaches the CLI unchanged on every platform.
  */
 final class ExtractionPrompt {
 
-	static final String VERSION = "v0";
+	/** What v1 adds to v0 (SCRUM-157), from the conventions in the README of the evaluation datasets. */
+	private static final String V1_CONVENTIONS = """
+			- A night belongs to the day on which it starts. For one night, startDate and endDate are BOTH that day, \
+			with startTime %s and endTime %s: the hours after midnight never move endDate to the next day. For \
+			several nights in a row, endDate is the day on which the last night starts.
+			- proximas N semanas starts tomorrow and lasts N times 7 days.
+			- proximos N meses starts tomorrow and ends N months after the reference date, on the same day of the month.
+			- Both start tomorrow also when the message names a weekday: one period with weekdays. A repeating pattern \
+			without such a limit still starts on the reference date.
+			- proximos N fins de semana is one period per weekend, Saturday to Sunday, for the next N weekends, without \
+			weekdays.
+			- proximo mes is the next calendar month, from its first day to its last.
+			- ate as followed by an hour, with no start time, starts at 00:00 of that day and ends at that hour.
+			""";
 
 	/** The period list of 06 and of {@code ExtracaoConcluida} v2: only {@code periods}, no free-text field. */
 	static final String OUTPUT_SCHEMA = "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"periods\"],"
@@ -32,10 +48,13 @@ final class ExtractionPrompt {
 
 	private final String systemPrompt;
 
-	ExtractionPrompt(DayParts dayParts) {
+	ExtractionPrompt(DayParts dayParts, PromptVersion version) {
 		String morning = window(dayParts.window(DayParts.Part.MORNING));
 		String afternoon = window(dayParts.window(DayParts.Part.AFTERNOON));
-		String night = window(dayParts.window(DayParts.Part.NIGHT));
+		DayParts.Window nightWindow = dayParts.window(DayParts.Part.NIGHT);
+		String night = window(nightWindow);
+		String added = version == PromptVersion.V0 ? ""
+				: V1_CONVENTIONS.formatted(nightWindow.start(), nightWindow.end());
 		this.systemPrompt = """
 				You read one short message in European Portuguese in which a volunteer firefighter says when they \
 				cannot serve. You return only the periods when THE AUTHOR of the message cannot serve, as JSON that \
@@ -69,10 +88,10 @@ final class ExtractionPrompt {
 				- A list of single days (sexta e sabado) is one period per day, without weekdays.
 				- startTime and endTime (HH:mm) only when the message names a part of the day or a time; give both or \
 				neither. An end before the start crosses midnight. Without times the whole day is unavailable.
-
+				%s
 				Never return a period that starts before the reference date or ends more than %d months after it: \
 				return no periods instead.
-				""".formatted(morning, afternoon, night, ProposalRules.MAX_MONTHS_AHEAD);
+				""".formatted(morning, afternoon, night, added, ProposalRules.MAX_MONTHS_AHEAD);
 	}
 
 	private static String window(DayParts.Window window) {

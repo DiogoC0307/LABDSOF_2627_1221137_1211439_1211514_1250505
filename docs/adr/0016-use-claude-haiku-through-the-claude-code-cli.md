@@ -66,11 +66,31 @@ Accepted on 2026-11-22 by the PO, with the results of SCRUM-38 in [`docs/ai/haik
 - **The other targets are met** on the headline run: right number of periods 96.7% (≥ 95%), adverse cases handled 100%, p95 latency 3.12 s (< 4 s). No call gave invalid structured output, timed out or failed; none took longer than 10 s; the CLI estimated about 0.0002 USD per call.
 - **The targets do not change.** They stay as fixed on 2026-10-25 on 06, and these results are reported against them as they are.
 - **Why Accepted:** this ADR decides how the model is reached: the CLI, Haiku, the 10 s timeout, behind the flag of ADR 0011, with AI on in dev and QA only. The risk it named, latency, did not happen. The accuracy gap comes from the prompt, and every proposal is confirmed or corrected by the member in editable fields before it counts.
-- **Follow-up: SCRUM-157.** Most failures are one convention: a night on one day ("quinta à noite") comes back with `endDate` on the next day, where the convention keeps it on that day with the window 20:00 to 08:00. Prompt v1 states that convention. It is measured as v1 on new cases, with v0 and v1 side by side, so the prompt is not tuned to the 60 cases it is judged on.
+- **Follow-up: SCRUM-157.** (Measured on 2026-12-24, see the next section.) Most failures are one convention: a night on one day ("quinta à noite") comes back with `endDate` on the next day, where the convention keeps it on that day with the window 20:00 to 08:00. Prompt v1 states that convention. It is measured as v1 on new cases, with v0 and v1 side by side, so the prompt is not tuned to the 60 cases it is judged on.
+
+## Result of the measurement of prompt v1 (SCRUM-157)
+
+Measured on 2026-12-24 by the PO, with the results in [`docs/ai/haiku-results-2026-12-24.md`](../ai/haiku-results-2026-12-24.md): the same model (`claude-haiku-5-5`) and CLI (2.1.323), prompts v0 and v1, 3 runs each on the 60 cases of SCRUM-38 and on 20 new cases, run 1 as the headline. **Prompt v1 was written after the results of v0 on the 60 cases were known**, so the 20 new cases are the ones that count for it.
+
+| Headline run | Target (06) | v0, 20 new cases | v1, 20 new cases | v0, 60 cases | v1, 60 cases |
+|---|---|---|---|---|---|
+| Periods exactly right (normal) | ≥ 85% | 56.3% | 81.3% | 94.3% | 100% |
+| Dates right (normal) | ≥ 95% | 68.8% | 93.8% | 94.3% | 100% |
+| Right number of periods (all) | ≥ 95% | 90.0% | 95.0% | 100% | 100% |
+| Adverse handled | 100% | 100% | 100% | 100% | 100% |
+| p95 latency | < 4 s | 3.82 s | 3.40 s | 3.56 s | 3.30 s |
+
+- **On new cases, two targets of 06 are still not met by v1**: periods exactly right and dates right, on normal cases. Both are closer than with v0.
+- **The night convention holds.** "quinta à noite" comes back with both dates on that Thursday, 20:00 to 08:00, in the three runs of v1 and in none of v0. No single night fails with v1 in any run, on either dataset.
+- **Six of the 20 cases use conventions written together with v1**, so they are reported apart: periods exactly right in 3 of 6 with v0 and 5 of 6 with v1. In the other 14: 8 with v0 and 11 with v1.
+- **What v1 does not fix:** an evening with an open end ("depois das 18h") comes back ending at 00:00 instead of 23:59, and "qualquer dia menos domingo" gives no period.
+- **No extra cost, and no latency difference that can be put down to the prompt.** The p95 went over 4 s in two runs of v0 and one of v1, all on the 20 cases; no call took longer than 10 s.
+- **The targets do not change.**
+- **The product uses prompt v1: decided by the PO on 2026-12-24**, with these results. In every run on both datasets v1 has fewer failures than v0, a night on one day no longer marks the following night as unavailable, and cost and latency are the same. The two targets above stay not met, and `D-06` ("a partir das 18h") is worse with v1 in these runs. Every proposal is still confirmed or corrected by the member before it counts.
 
 ## Related
 
-- Jira: SCRUM-38 (measure the CLI on the evaluation dataset), SCRUM-90 (the token as a Sealed Secret), SCRUM-75, SCRUM-40
+- Jira: SCRUM-38 (measure the CLI on the evaluation dataset), SCRUM-157 (prompt v1), SCRUM-90 (the token as a Sealed Secret), SCRUM-75, SCRUM-40
 - Requirements: RF31–RF33, RF35, RNF07, RNF09
 - Supersedes: —
 - Other ADRs or pages: 0007, 0011, 0015; **06 · Responsible AI Opportunity Assessment**; **09 · Security and Privacy Assessment**; **AI Usage and Third-Party Attribution**
