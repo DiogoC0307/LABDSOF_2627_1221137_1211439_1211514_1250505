@@ -6,12 +6,15 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
 /**
  * A member asks one colleague to swap two published shifts (SCRUM-68). PENDING until the colleague declines or accepts.
- * Accepting exchanges the two published holders (SCRUM-69).
+ * Accepting exchanges the two published holders (SCRUM-69). When the corps requires the supervisor's approval
+ * (SCRUM-74), an accepted swap waits in AWAITING_APPROVAL until the supervisor applies it (ACCEPTED) or rejects it
+ * (REJECTED, with a reason).
  */
 @Entity
 @Table(name = "swap_request")
@@ -20,7 +23,9 @@ class SwapRequest {
 	enum Status {
 		PENDING,
 		DECLINED,
-		ACCEPTED
+		ACCEPTED,
+		AWAITING_APPROVAL,
+		REJECTED
 	}
 
 	@Id
@@ -71,7 +76,7 @@ class SwapRequest {
 	private String week;
 
 	@Enumerated(EnumType.STRING)
-	@Column(nullable = false, length = 8)
+	@Column(nullable = false, length = 17)
 	private Status status;
 
 	@Column(nullable = false)
@@ -80,6 +85,20 @@ class SwapRequest {
 	private Instant declinedAt;
 
 	private Instant acceptedAt;
+
+	// SCRUM-74: when it started waiting for the supervisor, who decided and when, and why it was rejected
+	private Instant approvalRequestedAt;
+
+	private UUID decidedBy;
+
+	private Instant decidedAt;
+
+	@Column(length = 500)
+	private String rejectionReason;
+
+	// An approval and a rejection sent at once: only the first stored decision counts (RNF05)
+	@Version
+	private long version;
 
 	protected SwapRequest() {
 	}
@@ -177,8 +196,59 @@ class SwapRequest {
 		return acceptedAt;
 	}
 
+	Instant getApprovalRequestedAt() {
+		return approvalRequestedAt;
+	}
+
+	UUID getDecidedBy() {
+		return decidedBy;
+	}
+
+	Instant getDecidedAt() {
+		return decidedAt;
+	}
+
+	String getRejectionReason() {
+		return rejectionReason;
+	}
+
 	boolean isPending() {
 		return status == Status.PENDING;
+	}
+
+	boolean isAwaitingApproval() {
+		return status == Status.AWAITING_APPROVAL;
+	}
+
+	/** The colleague accepted and the corps requires approval: nothing changes until the supervisor decides. */
+	boolean awaitApproval(Instant at) {
+		if (!isPending()) {
+			return false;
+		}
+		this.status = Status.AWAITING_APPROVAL;
+		this.approvalRequestedAt = at;
+		if (acceptedAt == null) {
+			this.acceptedAt = at;
+		}
+		return true;
+	}
+
+	/** The supervisor rejects it, with the reason both members will see. False unless it was waiting for them. */
+	boolean reject(UUID supervisorId, String reason, Instant at) {
+		if (!isAwaitingApproval()) {
+			return false;
+		}
+		this.status = Status.REJECTED;
+		this.rejectionReason = reason;
+		this.decidedBy = supervisorId;
+		this.decidedAt = at;
+		return true;
+	}
+
+	/** The supervisor approves it; {@link #accept} then records that the schedules changed. */
+	void approvedBy(UUID supervisorId, Instant at) {
+		this.decidedBy = supervisorId;
+		this.decidedAt = at;
 	}
 
 	/** The colleague declines. False when the request is no longer pending. */
@@ -198,13 +268,18 @@ class SwapRequest {
 		}
 	}
 
-	/** The colleague accepts and the schedules change. False when the request is no longer pending. */
+	/**
+	 * The schedules change: the colleague accepted, or the supervisor approved (SCRUM-74). False when the request is
+	 * neither pending nor waiting for the supervisor. The colleague's acceptance time is kept.
+	 */
 	boolean accept(Instant at) {
-		if (!isPending()) {
+		if (!isPending() && !isAwaitingApproval()) {
 			return false;
 		}
 		this.status = Status.ACCEPTED;
-		this.acceptedAt = at;
+		if (acceptedAt == null) {
+			this.acceptedAt = at;
+		}
 		return true;
 	}
 }
