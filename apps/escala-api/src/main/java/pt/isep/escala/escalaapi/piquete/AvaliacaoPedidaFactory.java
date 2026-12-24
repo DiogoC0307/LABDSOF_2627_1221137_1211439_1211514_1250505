@@ -33,6 +33,8 @@ class AvaliacaoPedidaFactory {
 
 	private static final String CANDIDATE = "candidate";
 
+	private static final String HOUR_LIMITS = "hourLimits";
+
 	record Period(Instant start, Instant end) {
 	}
 
@@ -101,10 +103,10 @@ class AvaliacaoPedidaFactory {
 		return objectMapper.writeValueAsString(root);
 	}
 
-	/** What the rules read in a payload: its slot and candidate, the same text whatever the order of each list. */
+	/** What the rules read in a payload: slot, hour limits and candidate, the same text whatever the order of each list. */
 	String facts(String payload) {
 		JsonNode root = objectMapper.readTree(payload);
-		return root.path("slot") + root.path(CANDIDATE).properties().stream()
+		return root.path("slot").toString() + root.path(HOUR_LIMITS) + root.path(CANDIDATE).properties().stream()
 				.map(fact -> fact.getKey() + "=" + (fact.getValue().isArray()
 						? fact.getValue().valueStream().map(JsonNode::toString).sorted().toList()
 						: fact.getValue()))
@@ -138,7 +140,7 @@ class AvaliacaoPedidaFactory {
 		}
 		// The limits in force when the check is asked (RN12, SCRUM-177)
 		HourLimits limits = hourLimits.current();
-		ObjectNode limitsNode = root.putObject("hourLimits");
+		ObjectNode limitsNode = root.putObject(HOUR_LIMITS);
 		byServiceType(limitsNode.putObject("weeklyHours"), limits.weeklyHours());
 		byServiceType(limitsNode.putObject("extraHours"), limits.extraHours());
 		return root;

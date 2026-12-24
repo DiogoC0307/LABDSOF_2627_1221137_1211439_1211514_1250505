@@ -690,7 +690,8 @@ paths:
         ADMIN only (ADR 0022). The four limits are sent together, each a whole number of hours from 1 to 168. Nothing is
         saved when one is invalid: 400 with a code for each invalid field (required, invalid for anything but a whole
         number, too_small, too_large). Each value that changed is kept in the history. The next checks use the new
-        limits; the ones already asked keep the limits they were sent with.
+        limits; the ones already asked keep the limits they were sent with, except that a swap still being checked is
+        checked again with the new ones before it is applied.
       operationId: changeHourLimits
       parameters:
         - $ref: "#/components/parameters/TraceId"
