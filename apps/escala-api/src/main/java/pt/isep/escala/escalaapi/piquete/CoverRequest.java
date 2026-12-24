@@ -12,7 +12,8 @@ import java.util.UUID;
 
 /**
  * A request to cover one slot whose member can't come (SCRUM-72; opened by SCRUM-71). OPEN until it is filled or its
- * shift starts. The supervisor is alerted at most once: when nobody is free and qualified, or when nobody accepts in
+ * shift starts. When the corps requires the supervisor's approval (SCRUM-74), a member's acceptance makes it AWAITING
+ * until the supervisor fills it or sends it back to the other members asked (OPEN, UC05 3a). The supervisor is alerted at most once: when nobody is free and qualified, or when nobody accepts in
  * time.
  */
 @Entity
@@ -27,6 +28,7 @@ class CoverRequest {
 
 	enum Status {
 		OPEN,
+		AWAITING,
 		FILLED,
 		CLOSED
 	}
@@ -63,7 +65,7 @@ class CoverRequest {
 	private Reason reason;
 
 	@Enumerated(EnumType.STRING)
-	@Column(nullable = false, length = 6)
+	@Column(nullable = false, length = 8)
 	private Status status;
 
 	// When the slot opened: the start of the time to cover (SCRUM-73 AC3)
@@ -80,6 +82,18 @@ class CoverRequest {
 	private UUID filledByMemberId;
 
 	private Instant filledAt;
+
+	// SCRUM-74: who accepted and waits for the supervisor, since when; who decided last, when, and why they rejected
+	private UUID awaitingMemberId;
+
+	private Instant awaitingSince;
+
+	private UUID decidedBy;
+
+	private Instant decidedAt;
+
+	@Column(length = 500)
+	private String rejectionReason;
 
 	// A change made from an older copy fails, so it never undoes an acceptance (ADR 0021)
 	@Version
@@ -159,6 +173,47 @@ class CoverRequest {
 		return filledAt;
 	}
 
+	UUID getAwaitingMemberId() {
+		return awaitingMemberId;
+	}
+
+	Instant getAwaitingSince() {
+		return awaitingSince;
+	}
+
+	UUID getDecidedBy() {
+		return decidedBy;
+	}
+
+	Instant getDecidedAt() {
+		return decidedAt;
+	}
+
+	String getRejectionReason() {
+		return rejectionReason;
+	}
+
+	boolean isAwaiting() {
+		return status == Status.AWAITING;
+	}
+
+	/**
+	 * The supervisor rejects the member's acceptance (SCRUM-74 AC4): the request is open again for the other members
+	 * asked. False unless it was waiting for the supervisor.
+	 */
+	boolean rejected(UUID supervisorId, String reason, Instant at) {
+		if (!isAwaiting()) {
+			return false;
+		}
+		this.status = Status.OPEN;
+		this.awaitingMemberId = null;
+		this.awaitingSince = null;
+		this.decidedBy = supervisorId;
+		this.decidedAt = at;
+		this.rejectionReason = reason;
+		return true;
+	}
+
 	boolean isOpen() {
 		return status == Status.OPEN;
 	}
@@ -173,8 +228,10 @@ class CoverRequest {
 		return true;
 	}
 
-	/** The shift has started with nobody covering: the request is over. */
+	/** The shift has started with nobody covering, or before the supervisor decided: the request is over. */
 	void close() {
 		this.status = Status.CLOSED;
+		this.awaitingMemberId = null;
+		this.awaitingSince = null;
 	}
 }

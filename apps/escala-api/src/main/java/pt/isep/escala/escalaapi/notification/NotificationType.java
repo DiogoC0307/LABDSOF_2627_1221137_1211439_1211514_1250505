@@ -23,5 +23,15 @@ public enum NotificationType {
 	/** To the member who asked: the colleague declined (SCRUM-68 AC2). */
 	SWAP_DECLINED,
 	/** To both members and the supervisor: the published shifts have exchanged holders (SCRUM-69). */
-	SWAP_APPLIED
+	SWAP_APPLIED,
+	/** To the supervisors who may approve: a swap the colleague accepted waits for them (SCRUM-74 AC1). */
+	SWAP_APPROVAL_REQUESTED,
+	/** To both members: the supervisor rejected the swap, with the reason (SCRUM-74 AC2). */
+	SWAP_REJECTED,
+	/** To the supervisors who may approve: a cover a member accepted waits for them (SCRUM-74 AC4). */
+	COVER_APPROVAL_REQUESTED,
+	/** To the member who accepted: the supervisor approved, the slot is theirs (SCRUM-74 AC4). */
+	COVER_APPROVED,
+	/** To the member who accepted: the supervisor rejected, with the reason (SCRUM-74 AC4). */
+	COVER_REJECTED
 }

@@ -159,11 +159,13 @@ class CoverRequestService {
 			Instant now = clock.instant();
 			boolean applied = "FAILED".equals(result)
 					? offer.failed(now)
-					: offer.evaluated(result, String.join(",", violatedRules), engineVersion, now, request.isOpen());
+					: offer.evaluated(result, String.join(",", violatedRules), engineVersion, now,
+							request.isOpen() || request.isAwaiting());
 			if (!applied) {
 				return false;
 			}
-			if (offer.isOffered()) {
+			// While another member's acceptance waits for the supervisor, the member is asked only if it is rejected
+			if (offer.isOffered() && request.isOpen()) {
 				notifications.cover(offer.getMemberId(), NotificationType.COVER_REQUESTED, week(request),
 						request.getPiqueteId(), request.getStartsAt(), request.getEndsAt(), request.getId(),
 						request.getRole().name(), null);
@@ -175,7 +177,8 @@ class CoverRequestService {
 	}
 
 	/**
-	 * The member's facts changed after they were checked (ADR 0021): their offers for open requests whose shift
+	 * The member's facts changed after they were checked (ADR 0021): their offers for open requests, and for those
+	 * waiting for the supervisor (SCRUM-74), whose shift
 	 * overlaps [from, to), waiting for the check or already made, are withdrawn, so accepting answers 409 with the
 	 * reason. A request left with nobody asked nor being checked alerts the supervisor (SCRUM-72 AC3). Runs in the
 	 * caller's transaction.
@@ -203,12 +206,15 @@ class CoverRequestService {
 	private void withdrawOffers(UUID memberId, Instant from, Instant to, CoverOffer.Withdrawal why) {
 		Instant now = clock.instant();
 		List<CoverOffer> found = offers.findOverlapping(memberId,
-				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED), CoverRequest.Status.OPEN, from, to);
+				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED),
+				List.of(CoverRequest.Status.OPEN, CoverRequest.Status.AWAITING), from, to);
 		for (CoverOffer offer : found) {
 			if (offer.withdraw(why, now)) {
 				log.info("cover offer withdrawn coverRequestId={} offerId={} reason={}", offer.getCoverRequestId(),
 						offer.getId(), why);
-				requests.findById(offer.getCoverRequestId()).ifPresent(this::escalateWhenNobodyIsLeft);
+				// One waiting for the supervisor is escalated only if it is rejected and nobody is left (reoffer)
+				requests.findById(offer.getCoverRequestId()).filter(CoverRequest::isOpen)
+						.ifPresent(this::escalateWhenNobodyIsLeft);
 			}
 		}
 	}
@@ -232,6 +238,19 @@ class CoverRequestService {
 	}
 
 	/**
+	 * The supervisor rejected a member's acceptance (SCRUM-74 AC4, UC05 3a): the request goes back to the other members
+	 * asked, who are told again. When nobody is left, the supervisor is alerted (SCRUM-72 AC3).
+	 */
+	void reoffer(CoverRequest request) {
+		offers.findByCoverRequestId(request.getId()).stream()
+				.filter(CoverOffer::isOffered)
+				.forEach(offer -> notifications.cover(offer.getMemberId(), NotificationType.COVER_REQUESTED, week(request),
+						request.getPiqueteId(), request.getStartsAt(), request.getEndsAt(), request.getId(),
+						request.getRole().name(), null));
+		escalateWhenNobodyIsLeft(request);
+	}
+
+	/**
 	 * Alerts the supervisor when nobody accepted a cover request in time (SCRUM-72 AC4), and closes the requests whose
 	 * shift has started.
 	 */
@@ -246,6 +265,13 @@ class CoverRequestService {
 			} else if (request.getEscalation() == null
 					&& deadline.hasPassed(request.getOpenedAt(), request.getStartsAt(), now)) {
 				escalate(request, CoverRequest.Escalation.NO_ACCEPTANCE);
+			}
+		}
+		// SCRUM-74: an acceptance still waiting for the supervisor when the shift starts is never applied
+		for (CoverRequest request : requests.findByStatus(CoverRequest.Status.AWAITING)) {
+			if (!now.isBefore(request.getStartsAt())) {
+				request.close();
+				log.info("cover request closed, the shift started before the supervisor decided id={}", request.getId());
 			}
 		}
 	}
@@ -274,7 +300,7 @@ class CoverRequestService {
 	}
 
 	// The ISO week of the shift, as the notifications carry it ("2026-W49"), on the Lisbon calendar
-	private static String week(CoverRequest request) {
+	static String week(CoverRequest request) {
 		LocalDate day = request.getStartsAt().atZone(PiqueteService.LISBON).toLocalDate();
 		return "%d-W%02d".formatted(day.get(IsoFields.WEEK_BASED_YEAR), day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
 	}
