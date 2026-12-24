@@ -91,7 +91,7 @@ One monorepo, one folder per deployable component.
 ├── e2e/                        Playwright test of the principal journey
 ├── infra/
 │   ├── compose/                nginx.conf of the web container in Compose
-│   ├── rabbitmq/               setup.sh (users, permissions) and definitions.json (exchanges, queues)
+│   ├── rabbitmq/               setup.sh (users, permissions) and definitions.json (exchanges, queues, policies)
 │   ├── observability/          Tempo and Grafana settings for the Compose profile `observability`
 │   ├── k8s/                    Kustomize manifests: dev, qa, prod and observability
 │   ├── argocd/                 Argo CD applications and ingress
