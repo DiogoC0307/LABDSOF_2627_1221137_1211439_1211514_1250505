@@ -19,7 +19,12 @@ export type NotificationType =
   | 'SWAP_DECLINED'
   | 'SWAP_APPLIED'
   | 'SHIFT_CONFIRMATION_REQUESTED'
-  | 'SHIFT_CONFIRMATION_EXPIRED';
+  | 'SHIFT_CONFIRMATION_EXPIRED'
+  | 'SWAP_APPROVAL_REQUESTED'
+  | 'SWAP_REJECTED'
+  | 'COVER_APPROVAL_REQUESTED'
+  | 'COVER_APPROVED'
+  | 'COVER_REJECTED';
 
 /** Why a slot opened (SCRUM-71): its member can't come, or did not confirm in time. */
 export type SlotOpening = 'CANNOT_COME' | 'NO_ANSWER';
@@ -47,6 +52,8 @@ export interface AppNotification {
   swapRequestId?: string | null;
   /** The function of the other shift on a swap notification. */
   counterpartRole?: SlotRole | null;
+  /** The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74). */
+  note?: string | null;
   createdAt: string;
   read: boolean;
 }

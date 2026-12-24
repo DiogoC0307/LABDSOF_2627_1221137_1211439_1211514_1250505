@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.isep.escala.escalaapi.auth.SignedInMember;
 
 /**
- * Ask a colleague to swap a shift (SCRUM-68). Any signed-in role, only about their own published shift. Accepting and
- * applying the swap is not this API (SCRUM-69).
+ * Ask a colleague to swap a shift (SCRUM-68), accept it (SCRUM-69), and, when the corps requires it, the supervisor's
+ * approval (SCRUM-74). Any signed-in role, only about their own published shift; approving only a supervisor.
  */
 @RestController
 @RequestMapping("/api/v1/swaps")
@@ -57,5 +57,18 @@ class SwapController {
 	@PostMapping("/{id}/accept")
 	SwapResponse accept(@PathVariable UUID id, @AuthenticationPrincipal SignedInMember member) {
 		return swaps.accept(member.memberId(), id);
+	}
+
+	/** SCRUM-74: a supervisor who may approve applies a swap waiting for them. */
+	@PostMapping("/{id}/approve")
+	SwapResponse approve(@PathVariable UUID id, @AuthenticationPrincipal SignedInMember supervisor) {
+		return swaps.approve(supervisor.memberId(), id);
+	}
+
+	/** SCRUM-74: a supervisor who may approve rejects a swap waiting for them, with a reason. */
+	@PostMapping("/{id}/reject")
+	SwapResponse reject(@PathVariable UUID id, @RequestBody(required = false) Rejection rejection,
+			@AuthenticationPrincipal SignedInMember supervisor) {
+		return swaps.reject(supervisor.memberId(), id, rejection == null ? null : rejection.reason());
 	}
 }
