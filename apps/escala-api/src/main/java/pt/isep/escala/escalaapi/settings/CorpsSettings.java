@@ -1,0 +1,63 @@
+package pt.isep.escala.escalaapi.settings;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import pt.isep.escala.escalaapi.member.Rank;
+
+/**
+ * The corps' settings the admin changes in the app (SCRUM-74). One row, as there is one corps per installation.
+ * Approval of swaps and covers is off by default: the supervisor is only informed (D-01 option C, RN11).
+ */
+@Entity
+@Table(name = "corps_settings")
+class CorpsSettings {
+
+	static final short ONLY_ROW = 1;
+
+	@Id
+	private short id;
+
+	@Column(nullable = false)
+	private boolean approvalRequired;
+
+	// RN11: the lowest rank of a supervisor who may approve; null means any supervisor
+	@Enumerated(EnumType.STRING)
+	@Column(length = 30)
+	private Rank approvingRank;
+
+	private UUID updatedBy;
+
+	private Instant updatedAt;
+
+	protected CorpsSettings() {
+	}
+
+	boolean isApprovalRequired() {
+		return approvalRequired;
+	}
+
+	Rank getApprovingRank() {
+		return approvingRank;
+	}
+
+	UUID getUpdatedBy() {
+		return updatedBy;
+	}
+
+	Instant getUpdatedAt() {
+		return updatedAt;
+	}
+
+	void change(boolean newApprovalRequired, Rank newApprovingRank, UUID by, Instant at) {
+		this.approvalRequired = newApprovalRequired;
+		this.approvingRank = newApprovingRank;
+		this.updatedBy = by;
+		this.updatedAt = at;
+	}
+}

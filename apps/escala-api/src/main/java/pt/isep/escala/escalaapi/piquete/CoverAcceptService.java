@@ -10,12 +10,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.isep.escala.escalaapi.notification.NotificationType;
+import pt.isep.escala.escalaapi.notification.Notifications;
+import pt.isep.escala.escalaapi.settings.CorpsSettingsService;
 
 /**
  * Accepting a cover request in one tap (SCRUM-73, ADR 0021). The answer is given at once (200): the member was already
  * checked by the eligibility rules when they were asked, and an offer whose facts changed since then was withdrawn
  * (CoverRequestService.withdraw), so no rule runs here. Of two members accepting at once, only the first stored answer
  * fills the request; the other gets 409 already_filled and is told the slot is covered.
+ *
+ * <p>When the corps requires the supervisor's approval (SCRUM-74 AC4), the first acceptance stored makes the request
+ * wait for the supervisor instead (202): nothing is assigned until they approve (CoverApprovalService).
  */
 @Service
 class CoverAcceptService {
@@ -24,7 +30,11 @@ class CoverAcceptService {
 	enum Refusal {
 		ALREADY_FILLED("already_filled"),
 		CLOSED("closed"),
-		NO_LONGER_ELIGIBLE("no_longer_eligible");
+		NO_LONGER_ELIGIBLE("no_longer_eligible"),
+		/** Another member's acceptance waits for the supervisor (SCRUM-74). */
+		AWAITING_APPROVAL("awaiting_approval"),
+		/** The supervisor decides on a request that is not waiting for them (SCRUM-74). */
+		NOT_AWAITING("not_awaiting");
 
 		private final String code;
 
@@ -74,9 +84,23 @@ class CoverAcceptService {
 		}
 	}
 
+	/** What an acceptance gives: the slot at once (200), or a wait for the supervisor (202, SCRUM-74). */
+	sealed interface Outcome permits Accepted, Awaiting {
+	}
+
 	/** What the member now holds. */
 	record Accepted(UUID coverRequestId, UUID slotId, UUID piqueteId, UUID assignmentId, SlotRole role,
-			Instant startsAt, Instant endsAt, Instant filledAt) {
+			Instant startsAt, Instant endsAt, Instant filledAt) implements Outcome {
+	}
+
+	/** The member's acceptance is stored and waits for the supervisor (SCRUM-74 AC4). Nothing is assigned yet. */
+	record Awaiting(UUID coverRequestId, UUID slotId, UUID piqueteId, SlotRole role, Instant startsAt, Instant endsAt,
+			Instant acceptedAt, String status) implements Outcome {
+
+		Awaiting(CoverRequest request) {
+			this(request.getId(), request.getSlotId(), request.getPiqueteId(), request.getRole(), request.getStartsAt(),
+					request.getEndsAt(), request.getAwaitingSince(), "AWAITING_APPROVAL");
+		}
 	}
 
 	private static final Logger log = LoggerFactory.getLogger(CoverAcceptService.class);
@@ -88,15 +112,21 @@ class CoverAcceptService {
 	private final CoverRequestService covers;
 	private final Clock clock;
 	private final Timer timeToFill;
+	private final CorpsSettingsService settings;
+	private final Notifications notifications;
 
+	@SuppressWarnings("java:S107") // The requests, offers, slots, shifts, alerts, clock, metrics and corps settings
 	CoverAcceptService(CoverRequestRepository requests, CoverOfferRepository offers, SlotRepository slots,
-			AssignmentRepository assignments, CoverRequestService covers, Clock clock, MeterRegistry registry) {
+			AssignmentRepository assignments, CoverRequestService covers, Clock clock, MeterRegistry registry,
+			CorpsSettingsService settings, Notifications notifications) {
 		this.requests = requests;
 		this.offers = offers;
 		this.slots = slots;
 		this.assignments = assignments;
 		this.covers = covers;
 		this.clock = clock;
+		this.settings = settings;
+		this.notifications = notifications;
 		// SCRUM-73 AC3: the time from "I can't come" to the acceptance; the share under 15 min is the success
 		// criterion (median < 15 min), read from the le="900.0" bucket over the count
 		this.timeToFill = Timer.builder("escala.cover.time_to_fill")
@@ -107,11 +137,15 @@ class CoverAcceptService {
 	}
 
 	@Transactional
-	Accepted accept(UUID coverRequestId, UUID memberId) {
+	Outcome accept(UUID coverRequestId, UUID memberId) {
 		CoverOffer offer = offers.findByCoverRequestIdAndMemberId(coverRequestId, memberId).orElseThrow(NotAsked::new);
 		if (offer.isAccepted()) {
-			// A second tap, or a retry: the slot is already theirs
-			return accepted(requests.findById(coverRequestId).orElseThrow(NotAsked::new));
+			// A second tap, or a retry: the slot is already theirs, or their acceptance already waits for the supervisor
+			CoverRequest request = requests.findById(coverRequestId).orElseThrow(NotAsked::new);
+			if (request.isAwaiting() && memberId.equals(request.getAwaitingMemberId())) {
+				return new Awaiting(request);
+			}
+			return accepted(request);
 		}
 		if (offer.getEvaluationState() == CoverOffer.EvaluationState.PENDING) {
 			throw new CheckBlocked(AssignmentBlock.CHECK_PENDING);
@@ -129,6 +163,9 @@ class CoverAcceptService {
 		CoverRequest request = requests.findById(coverRequestId).orElseThrow(NotAsked::new);
 		Instant now = clock.instant();
 		refuseUnlessOpen(request.getStatus(), request.getStartsAt(), now);
+		if (settings.approvalRequired()) {
+			return awaitApproval(request, offer, memberId, now);
+		}
 		if (requests.fill(coverRequestId, memberId, now, CoverRequest.Status.OPEN, CoverRequest.Status.FILLED) == 0) {
 			// Another member's answer was stored first, or the request closed meanwhile
 			CoverRequest.Status status = requests.findById(coverRequestId).map(CoverRequest::getStatus)
@@ -154,17 +191,48 @@ class CoverAcceptService {
 				request.getRole(), request.getStartsAt(), request.getEndsAt(), now);
 	}
 
+	/**
+	 * SCRUM-74 AC4: the first acceptance stored waits for the supervisors who may approve. The member's offer is
+	 * accepted, so the time to fill is measured from their tap, but no assignment is made until a supervisor approves.
+	 */
+	private Awaiting awaitApproval(CoverRequest request, CoverOffer offer, UUID memberId, Instant now) {
+		UUID coverRequestId = request.getId();
+		if (requests.await(coverRequestId, memberId, now, CoverRequest.Status.OPEN, CoverRequest.Status.AWAITING) == 0) {
+			CoverRequest.Status status = requests.findById(coverRequestId).map(CoverRequest::getStatus)
+					.orElse(CoverRequest.Status.CLOSED);
+			log.info("cover accept not stored, the request changed first coverRequestId={} offerId={} status={}",
+					coverRequestId, offer.getId(), status);
+			refuseUnlessOpen(status, request.getStartsAt(), now);
+			throw new Refused(Refusal.CLOSED, null);
+		}
+		CoverRequest waiting = requests.findById(coverRequestId).orElseThrow();
+		offers.findById(offer.getId()).orElseThrow().accept(now);
+		Duration toFill = Duration.between(waiting.getOpenedAt(), now);
+		timeToFill.record(toFill);
+		String week = CoverRequestService.week(waiting);
+		settings.approvers(waiting.getVacatedMemberId(), memberId)
+				.forEach(supervisor -> notifications.coverDecision(supervisor.getId(),
+						NotificationType.COVER_APPROVAL_REQUESTED, week, waiting.getPiqueteId(), waiting.getStartsAt(),
+						waiting.getEndsAt(), waiting.getId(), waiting.getRole().name(), null));
+		log.info("cover accepted, waiting for the supervisor coverRequestId={} offerId={}", coverRequestId,
+				offer.getId());
+		return new Awaiting(waiting);
+	}
+
 	private static void refuseUnlessOpen(CoverRequest.Status status, Instant startsAt, Instant now) {
 		if (status == CoverRequest.Status.FILLED) {
 			throw new Refused(Refusal.ALREADY_FILLED, null);
+		}
+		if (status == CoverRequest.Status.AWAITING) {
+			throw new Refused(Refusal.AWAITING_APPROVAL, null);
 		}
 		if (status == CoverRequest.Status.CLOSED || !now.isBefore(startsAt)) {
 			throw new Refused(Refusal.CLOSED, null);
 		}
 	}
 
-	// What the member already holds, for a second tap
-	private Accepted accepted(CoverRequest request) {
+	// What the member already holds, for a second tap or a second approval
+	Accepted accepted(CoverRequest request) {
 		Assignment assignment = assignments.findBySlotIdAndStatus(request.getSlotId(), Assignment.Status.CONFIRMED)
 				.stream()
 				.filter(each -> request.getId().equals(each.getCoverRequestId()))

@@ -32,6 +32,8 @@ class SecurityConfig {
 	static final String NOTIFICATIONS = "/api/v1/notifications";
 	static final String SWAPS = "/api/v1/swaps";
 	static final String ASSIGNMENTS = "/api/v1/assignments";
+	static final String CORPS_SETTINGS = "/api/v1/corps-settings";
+	static final String COVER_REQUESTS = "/api/v1/cover-requests";
 
 	private static final String MEMBER = "MEMBER";
 	private static final String SUPERVISOR = "SUPERVISOR";
@@ -109,6 +111,13 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, SWAPS, SWAPS + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, SWAPS, SWAPS + "/*/decline", SWAPS + "/*/accept")
 								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						// SCRUM-74: the supervisor approves or rejects a swap or cover waiting for them; the approving rank
+						// (RN11) is checked in the service. Only the admin changes the corps settings.
+						.requestMatchers(HttpMethod.POST, SWAPS + "/*/approve", SWAPS + "/*/reject",
+								COVER_REQUESTS + "/*/approve", COVER_REQUESTS + "/*/reject").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.GET, CORPS_SETTINGS).hasAnyRole(SUPERVISOR, ADMIN)
+						.requestMatchers(HttpMethod.PUT, CORPS_SETTINGS).hasRole(ADMIN)
 						// SCRUM-79: only the supervisor confirms an assignment, and only with a current eligible evaluation.
 						.requestMatchers(HttpMethod.POST, ASSIGNMENTS + "/*/confirm").hasRole(SUPERVISOR)
 						// SCRUM-76: today's fire risk is information for the supervisor. It does not change the schedule.
