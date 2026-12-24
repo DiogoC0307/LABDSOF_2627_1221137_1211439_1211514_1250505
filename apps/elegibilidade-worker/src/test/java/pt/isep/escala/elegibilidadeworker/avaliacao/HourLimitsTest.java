@@ -8,9 +8,12 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import pt.isep.escala.elegibilidadeworker.messaging.MalformedEventException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -58,6 +61,32 @@ class HourLimitsTest {
 		Map<String, String> negative = properties();
 		negative.put("escala.eligibility.extra-hours.volunteer", "-1");
 		assertThatThrownBy(() -> bind(negative)).isInstanceOf(BindException.class);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-177-02 the limits sent with the request are used, and the configured ones when it has none")
+	void receivedLimits() {
+		HourLimits configured = bind(properties());
+		HourLimits received = configured.orReceived(JSON.readTree("""
+				{"weeklyHours":{"professional":38,"volunteer":20},"extraHours":{"professional":12,"volunteer":6}}
+				"""));
+		assertThat(received.weeklyHours().of("PROFESSIONAL")).contains(Duration.ofHours(38));
+		assertThat(received.weeklyHours().of("VOLUNTEER")).contains(Duration.ofHours(20));
+		assertThat(received.extraHours().of("PROFESSIONAL")).contains(Duration.ofHours(12));
+		assertThat(received.extraHours().of("VOLUNTEER")).contains(Duration.ofHours(6));
+
+		assertThat(configured.orReceived(JSON.readTree("{}").path("hourLimits"))).isSameAs(configured);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "null", "{}", "{\"weeklyHours\":{\"professional\":40,\"volunteer\":24}}",
+			"{\"weeklyHours\":{\"professional\":40,\"volunteer\":1.5},\"extraHours\":{\"professional\":10,\"volunteer\":8}}",
+			"{\"weeklyHours\":{\"professional\":40,\"volunteer\":0},\"extraHours\":{\"professional\":10,\"volunteer\":8}}" })
+	@DisplayName("TC-SCRUM-177-02 limits that don't follow the contract are a malformed event, never a check with other limits")
+	void malformedLimits(String received) {
+		HourLimits configured = bind(properties());
+		JsonNode limits = JSON.readTree(received);
+		assertThatThrownBy(() -> configured.orReceived(limits)).isInstanceOf(MalformedEventException.class);
 	}
 
 	private static HourLimits bind(Map<String, String> properties) {
