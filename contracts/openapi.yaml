@@ -13,7 +13,8 @@ info:
     (SCRUM-64), GET /api/v1/risk/today for the supervisor (SCRUM-76), the candidate checks under
     /api/v1/candidate-checks (SCRUM-171), publishing a week under /api/v1/schedule-publications and the member's own
     notifications under /api/v1/notifications (SCRUM-66), the supervisor's draft of a week under
-    /api/v1/schedule-drafts (SCRUM-170), and the three Actuator health
+    /api/v1/schedule-drafts (SCRUM-170), the corps' hour limits under /api/v1/hour-limits for the admin
+    (SCRUM-177), and the three Actuator health
     endpoints under /actuator/health. Every other path
     is the planned product API and does not exist yet; escala-api answers 401 or 403 on it.
 
@@ -45,6 +46,8 @@ tags:
     description: Mocked sign-in with the seeded users (ADR 0006)
   - name: members
     description: Members with their functions, licences and certifications, and the certification types (SCRUM-77)
+  - name: hour-limits
+    description: The corps' weekly and extra hour limits, for the admin (SCRUM-177)
   - name: piquetes
     description: Piquetes and their slots
   - name: assignments
@@ -657,6 +660,76 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CertificationType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/hour-limits:
+    get:
+      tags: [hour-limits]
+      summary: The corps' hour limits, with who changed them last and when
+      description: ADMIN only.
+      operationId: getHourLimits
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: The limits in force
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HourLimits"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      tags: [hour-limits]
+      summary: Change the corps' hour limits
+      description: >
+        ADMIN only (ADR 0022). The four limits are sent together, each a whole number of hours from 1 to 168. Nothing is
+        saved when one is invalid: 400 with a code for each invalid field (required, invalid for anything but a whole
+        number, too_small, too_large). Each value that changed is kept in the history. The next checks use the new
+        limits; the ones already asked keep the limits they were sent with.
+      operationId: changeHourLimits
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HourLimitsRequest"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HourLimits"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/hour-limits/history:
+    get:
+      tags: [hour-limits]
+      summary: Every change of an hour limit, the newest first
+      description: ADMIN only.
+      operationId: listHourLimitChanges
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: One entry for each value that changed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HourLimitChange"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2831,6 +2904,57 @@ components:
         name:
           type: string
           example: Tripulante de Ambulância de Socorro
+    HoursByServiceType:
+      type: object
+      required: [professional, volunteer]
+      properties:
+        professional:
+          type: integer
+          minimum: 1
+          maximum: 168
+        volunteer:
+          type: integer
+          minimum: 1
+          maximum: 168
+    HourLimitsRequest:
+      type: object
+      required: [weeklyHours, extraHours]
+      properties:
+        weeklyHours:
+          $ref: "#/components/schemas/HoursByServiceType"
+        extraHours:
+          $ref: "#/components/schemas/HoursByServiceType"
+    HourLimits:
+      allOf:
+        - $ref: "#/components/schemas/HourLimitsRequest"
+        - type: object
+          required: [changedBy, changedAt]
+          properties:
+            changedBy:
+              type: string
+              nullable: true
+              description: The name of the admin who changed a limit last; null while they are the defaults
+            changedAt:
+              type: string
+              format: date-time
+              nullable: true
+    HourLimitChange:
+      type: object
+      required: [limit, oldValue, newValue, changedBy, changedAt]
+      properties:
+        limit:
+          type: string
+          enum: [WEEKLY_PROFESSIONAL, WEEKLY_VOLUNTEER, EXTRA_PROFESSIONAL, EXTRA_VOLUNTEER]
+        oldValue:
+          type: integer
+        newValue:
+          type: integer
+        changedBy:
+          type: string
+          description: The admin's name
+        changedAt:
+          type: string
+          format: date-time
     MemberDetailsRequest:
       type: object
       required: [fullName, rank, serviceType, rosterStatus, withinAgeLimit, functions]
