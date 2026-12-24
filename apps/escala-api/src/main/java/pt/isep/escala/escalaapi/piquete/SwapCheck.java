@@ -91,8 +91,14 @@ class SwapCheck {
 		return evaluationState == Assignment.EvaluationState.PENDING;
 	}
 
+	/** The rules refuse this member. A check that failed says nothing about them (SCRUM-187). */
 	boolean isRefused() {
-		return evaluationState == Assignment.EvaluationState.FAILED || Assignment.INELIGIBLE.equals(result);
+		return evaluationState == Assignment.EvaluationState.EVALUATED && Assignment.INELIGIBLE.equals(result);
+	}
+
+	/** The worker could not evaluate it, after all its retries. */
+	boolean isFailed() {
+		return evaluationState == Assignment.EvaluationState.FAILED;
 	}
 
 	boolean isFreshEligible(Instant changedAt) {
@@ -123,6 +129,11 @@ class SwapCheck {
 		this.evaluatedAt = at;
 		this.evaluationEventId = eventId;
 		return true;
+	}
+
+	/** Back to pending, for a check that failed. The time it failed stays, so an answer from before it is ignored. */
+	void askedAgain() {
+		this.evaluationState = Assignment.EvaluationState.PENDING;
 	}
 
 	boolean failed(Instant at) {
