@@ -1,7 +1,7 @@
 # Functional test: "When I can't", Members and the member form on a phone (SCRUM-185)
 
 - **Date:** 2026-12-24.
-- **Version:** "Before" is branch `feat/SCRUM-183-app-shell`; "After" is branch `feat/SCRUM-185-phone-pages`, which starts from it.
+- **Version:** "Before" is branch `feat/SCRUM-183-app-shell`; "After" is branch `feat/SCRUM-185-phone-pages`, which starts from it. Everything was run again after joining `main` with SCRUM-74 (`71271c8`), which adds Settings to the admin's bar: the "After" pictures are of that version.
 - **Who:** Diogo Pereira, with AI assistance (Claude), driving the PWA with Playwright.
 - **Where:** Docker Compose on a laptop. Both versions of the web app used the same API and the same data.
 - **Browser and device:** Chromium 159 on Windows 11, headless, with windows of 320 to 1440 px. Not a real phone.
