@@ -67,6 +67,26 @@ class SwapCheck {
 		return swapRequestId;
 	}
 
+	UUID getMemberId() {
+		return memberId;
+	}
+
+	Assignment.EvaluationState getEvaluationState() {
+		return evaluationState;
+	}
+
+	String getResult() {
+		return result;
+	}
+
+	String getEngineVersion() {
+		return engineVersion;
+	}
+
+	Instant getEvaluatedAt() {
+		return evaluatedAt;
+	}
+
 	boolean isPending() {
 		return evaluationState == Assignment.EvaluationState.PENDING;
 	}

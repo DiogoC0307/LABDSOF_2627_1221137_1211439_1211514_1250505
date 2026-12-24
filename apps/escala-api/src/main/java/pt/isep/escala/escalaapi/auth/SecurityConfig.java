@@ -75,6 +75,8 @@ class SecurityConfig {
 						// SCRUM-171: only the supervisor asks who can take a role on a shift, as only they build the week
 						.requestMatchers(HttpMethod.POST, CANDIDATE_CHECKS).hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, CANDIDATE_CHECKS + "/*").hasRole(SUPERVISOR)
+						// SCRUM-80: only the supervisor reads why the rules accepted or refused a swap or a cover
+						.requestMatchers(HttpMethod.GET, SWAPS + "/*/checks", "/api/v1/cover-requests/*/checks").hasRole(SUPERVISOR)
 						// SCRUM-66: only the supervisor publishes a week and follows its checks
 						.requestMatchers(HttpMethod.POST, PUBLICATIONS).hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, PUBLICATIONS + "/*").hasRole(SUPERVISOR)

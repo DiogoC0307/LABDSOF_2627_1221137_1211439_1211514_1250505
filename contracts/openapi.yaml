@@ -952,11 +952,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Check pending, not eligible, or outdated
+          description: Check pending, not eligible (with the rule codes and the version of the rules), or outdated
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/AssignmentRefusal"
   /api/v1/unavailabilities:
     get:
       tags: [unavailabilities]
@@ -1420,6 +1420,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/swaps/{id}/checks:
+    get:
+      tags: [swaps]
+      summary: Why the rules accepted or refused a swap (SCRUM-80)
+      description: >
+        Supervisor only. One entry per member checked for the shift they would take, with the rule codes and the version
+        of the rules that gave them (RF23). Empty when nobody was checked: the colleague has not accepted yet, or the
+        swap was applied with the evaluations the two shifts already had.
+      operationId: getSwapChecks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: One entry per member checked
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RuleCheck"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such swap request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/swaps/{id}/decline:
     post:
       tags: [swaps]
@@ -1551,6 +1589,43 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/cover-requests/{id}/checks:
+    get:
+      tags: [cover]
+      summary: Why the rules accepted or refused each member for a cover (SCRUM-80)
+      description: >
+        Supervisor only. One entry per member with the function of the open slot, with the rule codes and the version of
+        the rules that gave them (RF23).
+      operationId: getCoverChecks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: One entry per member checked
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RuleCheck"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such cover request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/cover-requests/{id}/accept:
     post:
       tags: [cover]
@@ -2027,8 +2102,9 @@ components:
       description: >
         Why the week cannot be published. EMPTY_SHIFT, a shift with nobody on it (memberId, role and rules are
         null); INELIGIBLE, the eligibility rules refused a member (rules has the codes: RN01 not on the active
-        roster, RN02 no valid TAS on the day of a slot that requires it, RN05 on another shift at the same time,
-        RN06 said they can't come); NOT_CHECKED, the member could
+        roster, RN02 no valid TAS on the day of a slot that requires it, RN03 no valid licence of the class the slot
+        requires, RN05 on another shift at the same time, RN06 said they can't come, RN08 past the age limit, RN12 over
+        the weekly hours); NOT_CHECKED, the member could
         not be checked after the retries (publishing again checks them again).
       properties:
         type:
@@ -2055,7 +2131,12 @@ components:
           nullable: true
           items:
             type: string
-            enum: [RN01, RN02, RN05, RN06]
+            enum: [RN01, RN02, RN03, RN05, RN06, RN08, RN12]
+        engineVersion:
+          type: string
+          nullable: true
+          description: The version of the rules that refused the member (SCRUM-80); null when no rule ran
+          example: REGRAS_V4
     Notification:
       type: object
       required: [id, type, week, createdAt, read]
@@ -2293,15 +2374,16 @@ components:
                 type: string
                 description: >
                   PENDING until the worker answers; INELIGIBLE with the codes of the rules broken (RN01 not on the
-                  active roster, RN02 no valid TAS on the day of a slot that requires it, RN05 on another shift at the
-                  same time, RN06 said they can't come); NOT_CHECKED when
+                  active roster, RN02 no valid TAS on the day of a slot that requires it, RN03 no valid licence of the
+                  class the slot requires, RN05 on another shift at the same time, RN06 said they can't come, RN08 past
+                  the age limit, RN12 over the weekly hours); NOT_CHECKED when
                   the worker could not evaluate them after its retries.
                 enum: [PENDING, ELIGIBLE, INELIGIBLE, NOT_CHECKED]
               rules:
                 type: array
                 items:
                   type: string
-                  enum: [RN01, RN02, RN05, RN06]
+                  enum: [RN01, RN02, RN03, RN05, RN06, RN08, RN12]
     SlotRole:
       type: string
       description: >
@@ -2646,6 +2728,52 @@ components:
           type: string
           format: date-time
           description: When the member's answer was stored
+    AssignmentRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          required: [message, rules, engineVersion]
+          properties:
+            message:
+              type: string
+            rules:
+              type: array
+              description: The codes of the rules broken (SCRUM-80); empty when the check is pending, failed or outdated
+              items:
+                type: string
+                enum: [RN01, RN02, RN03, RN05, RN06, RN08, RN12]
+            engineVersion:
+              type: string
+              nullable: true
+              description: The version of the rules that refused it; null when they did not
+              example: REGRAS_V4
+    RuleCheck:
+      type: object
+      required: [memberId, result, rules, engineVersion, evaluatedAt]
+      description: One member checked by the eligibility rules, with the version of the rules that answered (SCRUM-80)
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        result:
+          type: string
+          description: PENDING until the worker answers; NOT_CHECKED when it could not evaluate them after its retries
+          enum: [PENDING, ELIGIBLE, INELIGIBLE, NOT_CHECKED]
+        rules:
+          type: array
+          description: The codes of the rules broken; empty unless INELIGIBLE
+          items:
+            type: string
+            enum: [RN01, RN02, RN03, RN05, RN06, RN08, RN12]
+        engineVersion:
+          type: string
+          nullable: true
+          description: Null while PENDING and when NOT_CHECKED
+          example: REGRAS_V4
+        evaluatedAt:
+          type: string
+          format: date-time
+          nullable: true
     CoverRefusal:
       allOf:
         - $ref: "#/components/schemas/ErrorResponse"
