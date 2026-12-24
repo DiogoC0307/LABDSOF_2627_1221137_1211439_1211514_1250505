@@ -145,6 +145,9 @@ export async function openWeek(
       json: route.request().url().endsWith('2026-W52') ? shifts.map((shift) => toPiquete(shift, me)) : [],
     }),
   );
+  await page.route('**/api/v1/members/*/cover-balance', (route) =>
+    route.fulfill({ json: { given: 3, received: 1, hidden: false, since: '2025-12-24T10:00:00Z' } }),
+  );
   await page.route('**/api/v1/schedule-drafts/*', (route) => {
     const write = route.request().method();
     return write === 'GET'

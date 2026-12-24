@@ -1,7 +1,7 @@
 # Functional test: the Schedule and the shift on a phone (SCRUM-184, first part)
 
 - **Date:** 2026-12-24.
-- **Version:** "Before" is branch `feat/SCRUM-185-phone-pages`; "After" is branch `feat/SCRUM-184-schedule-phone`, which starts from it. The notifications and the swap dialog are the second part of the story and are not here.
+- **Version:** "Before" is branch `feat/SCRUM-185-phone-pages`; "After" is branch `feat/SCRUM-184-schedule-phone`, which starts from it, with `main` at `b7fea57`, which adds "My covers, last 12 months" (SCRUM-82). The notifications and the swap dialog are the second part of the story and are not here.
 - **Who:** Diogo Pereira, with AI assistance (Claude), driving the PWA with Playwright.
 - **Where:** Docker Compose on a laptop. Both versions of the web app used the same API.
 - **Browser and device:** Chromium 159 on Windows 11, headless, with windows of 320 to 1440 px. Not a real phone.
@@ -28,10 +28,11 @@ The notice of an out-of-date fire risk is shown whole, by decision of the Produc
 | 3 | TC-SCRUM-184-03 | The supervisor taps Sunday and then Monday under the week, assigns a driver, scrolls to the end | Each day says full, needs people or no shifts, and goes to its shifts, also to a day that has passed; "Publish" stays above the tab bar | Pass ([05](05-add-a-driver-360.png), [06](06-edit-times-and-places-360.png), [07](07-one-change-360.png)) |
 | 4 | TC-SCRUM-184-05 | At 320 px, a member with no shift and a shift with seven open places; at 360 px, text at 200% | Nothing cut, no sideways scroll, and the empty week says what to do next | Pass ([10](10-shift-member-320.png)). The label of the seven open places went out of the shift, and at 200% the seven days touched each other: both corrected here |
 | 5 | TC-SCRUM-184-06 | The same week at 360, 768, 1024 and 1440 px | The list and the hour grid have the same shifts, crew and labels; a shift opens over the page or beside the week | Pass ([08](08-shift-supervisor-before-after-1280.png), [09](09-my-shifts-1280.png)) |
-| 6 | TC-SCRUM-184-07 | "I can't come", then "Keep my shift", Escape, and "I can't come" again | The question names the shift and says that the place opens now; nothing is sent until it is confirmed | Pass ([03](03-i-cant-come-360.png)) |
-| 7 | TC-SCRUM-184-08 | With the service worker on, open a week, lose the network, open the app again | "You are offline" and the time the week was loaded; no week on the phone after "Sign out" | Pass. **It failed before:** the service worker answered as if it were the API, and the page wrote the present time |
-| 8 | TC-SCRUM-184-09 | A shift with the keyboard only; axe in every state below | The focus stays in the shift, and Escape goes back to its card; nothing serious or critical | Pass |
-| 9 | TC-SCRUM-100-01 to 06 | The principal journey, against the API of the stack | As before, with the question before "I can't come" | Pass (automated) |
+| 6 | TC-SCRUM-184-06 | "My covers" (SCRUM-82) at 360, 768, 1024 and 1440 px | Below the member's shifts and as wide, in the same colours, and not in the weekly schedule | Pass ([09](09-my-shifts-1280.png)). It was 24rem wide in the middle of a computer |
+| 7 | TC-SCRUM-184-07 | "I can't come", then "Keep my shift", Escape, and "I can't come" again | The question names the shift and says that the place opens now; nothing is sent until it is confirmed | Pass ([03](03-i-cant-come-360.png)) |
+| 8 | TC-SCRUM-184-08 | With the service worker on, open a week, lose the network, open the app again | "You are offline" and the time the week was loaded; no week on the phone after "Sign out" | Pass. **It failed before:** the service worker answered as if it were the API, and the page wrote the present time |
+| 9 | TC-SCRUM-184-09 | A shift with the keyboard only; axe in every state below | The focus stays in the shift, and Escape goes back to its card; nothing serious or critical | Pass |
+| 10 | TC-SCRUM-100-01 to 06 | The principal journey, against the API of the stack | As before, with the question before "I can't come" | Pass (automated) |
 
 A phone that already had the old copy of the week still has it the first time the app is opened after the update. It is gone the next time.
 

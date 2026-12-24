@@ -165,6 +165,21 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     }
   });
 
+  test('TC-SCRUM-184-06 from 360 to 1440 px "My covers" (SCRUM-82) is below the shifts of the member and as wide', async ({ page }) => {
+    await openWeek(page, 'Synthetic Member');
+    const covers = page.getByRole('region', { name: 'My covers, last 12 months' });
+    for (const width of [360, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const shifts = page.locator(width < 1024 ? '.need-answer app-shift-card' : '.week-grid');
+      await expect(shifts).toBeVisible();
+      const [week, card] = [(await shifts.boundingBox())!, (await covers.boundingBox())!];
+      expect([card.x, card.width], `at ${width} px`).toEqual([week.x, week.width]);
+      expect(card.y).toBeGreaterThan(week.y + week.height);
+    }
+    await page.getByRole('button', { name: 'Weekly Schedule' }).click();
+    await expect(covers).toBeHidden();
+  });
+
   test('TC-SCRUM-184-07 "I can\'t come" names the shift and changes nothing until it is confirmed', async ({ page }) => {
     await page.setViewportSize(PHONE);
     const sent = await openWeek(page, 'Synthetic Member');
@@ -244,6 +259,7 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     test(`TC-SCRUM-184-09 axe finds nothing serious for a member at ${size.width} px`, async ({ page }) => {
       await page.setViewportSize(size);
       await openWeek(page, 'Synthetic Member');
+      await expect(page.getByRole('region', { name: 'My covers, last 12 months' })).toBeVisible();
       const found = await axe(page, 'My Shifts');
       if (phone) {
         found.push(...(await small(page)));

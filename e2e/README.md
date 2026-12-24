@@ -43,7 +43,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-184-02 | An open place has its words and a dashed border, on the card and in the shift |
 | TC-SCRUM-184-03 | The seven days under the week go to their shifts; "Publish" stays on the screen |
 | TC-SCRUM-184-05 | At 320 px, no shifts and seven open places; at 360 px, text at 200%: nothing cut |
-| TC-SCRUM-184-06 | From 360 to 1440 px, the list and the hour grid show the same shifts, crew and labels |
+| TC-SCRUM-184-06 | From 360 to 1440 px, the list and the hour grid show the same shifts, crew and labels, and "My covers" (SCRUM-82) is below the member's shifts and as wide |
 | TC-SCRUM-184-07 | "I can't come" names the shift and sends nothing until it is confirmed |
 | TC-SCRUM-184-08 | With the service worker and no network: "You are offline", when the week was loaded, and no week left after "Sign out" |
 | TC-SCRUM-184-09 | Keyboard only, and axe in every state, at 360 and 1280 px |
