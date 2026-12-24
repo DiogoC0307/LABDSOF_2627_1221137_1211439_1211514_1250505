@@ -92,7 +92,8 @@ export function changedText(at: string | null | undefined, by?: string | null): 
   if (!at) {
     return 'Not changed yet.';
   }
-  return `Changed ${by ? `by ${by} ` : ''}on ${DAY.format(new Date(at))}`;
+  const who = by ? ` by ${by}` : '';
+  return `Changed${who} on ${DAY.format(new Date(at))}`;
 }
 
 /**

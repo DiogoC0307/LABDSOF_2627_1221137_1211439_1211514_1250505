@@ -94,13 +94,13 @@ export class CorpsSettings implements OnInit {
       }
       await this.saveApproval();
       this.saved.set(true);
-    } catch (refused) {
+    } catch (error_) {
       // A limit the API refused is said under its own field
       const underItsField =
         limitsChanged &&
         !limitsSaved &&
-        refused instanceof HttpErrorResponse &&
-        refused.status === 400;
+        error_ instanceof HttpErrorResponse &&
+        error_.status === 400;
       if (!underItsField) {
         this.error.set(
           limitsSaved
