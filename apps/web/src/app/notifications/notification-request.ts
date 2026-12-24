@@ -66,6 +66,18 @@ export function answeredNote(each: AppNotification, now: RequestNow): string {
   }
 }
 
+/** What the supervisor decided on a cover, for the member who accepted it; null for any other notification. */
+export function coverDecisionNote(each: AppNotification): string | null {
+  switch (each.type) {
+    case 'COVER_APPROVED':
+      return 'You are covering this shift.';
+    case 'COVER_REJECTED':
+      return `Rejected: ${each.note ?? 'no reason given'}`;
+    default:
+      return null;
+  }
+}
+
 export const SWAP_DECLINED = 'You declined this swap.';
 
 /** Who is in the request, in words, for the supervisor who decides it. */

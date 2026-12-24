@@ -39,6 +39,7 @@ import {
   SWAP_DECLINED,
   answeredNote,
   approvalOf,
+  coverDecisionNote,
   isAnswered,
   requestOf,
   tooLate,
@@ -199,6 +200,10 @@ export class NotificationBell {
     const list = this.notifications.list();
     // A request whose shift is covered can no longer be accepted
     const filled = new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId));
+    // What the supervisor said to the member who accepted a cover
+    const coverDecisions = new Map(
+      list.filter(coverDecisionNote).map((each) => [each.coverRequestId, coverDecisionNote(each)]),
+    );
     const covers = this.covers();
     // SCRUM-74: only the newest approval asked for a request can be decided, and none once it was applied
     const applied = new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId));
@@ -220,7 +225,8 @@ export class NotificationBell {
       const state = covers[each.id];
       const confirming = each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null;
       const swap = each.type === 'SWAP_REQUESTED' && each.swapRequestId != null;
-      const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
+      const coverDecision = asked ? coverDecisions.get(each.coverRequestId) : undefined;
+      const covered = asked && !coverDecision && filled.has(each.coverRequestId) && !state?.answer;
       const request = requests[each.id];
       // Answered before the list opened, or on another device
       const elsewhere = !state?.answer?.done && isAnswered(each, request);
@@ -229,7 +235,7 @@ export class NotificationBell {
       const decided = approval != null && isDecided(each, approval, newestApproval, applied, filled);
       const waiting =
         !state?.answer?.done &&
-        ((asked && !covered) ||
+        ((asked && !covered && !coverDecision) ||
           (swap && !applied.has(each.swapRequestId) && !elsewhere) ||
           (confirming && answered == null) ||
           (approval != null && !decided && !elsewhere));
@@ -241,7 +247,7 @@ export class NotificationBell {
       const canDecide = open && approval != null;
       // A request to cover is only known to be answered by being read: "Not this time" does no more than that
       const waits = (canAccept && !each.read) || canAcceptSwap || canConfirm || canDecide;
-      const first = waits || (kept.has(each.id) && !elsewhere && late === null);
+      const first = waits || (kept.has(each.id) && !elsewhere && !coverDecision && late === null);
       if (first) {
         toAnswer.add(each.id);
       }
@@ -270,7 +276,7 @@ export class NotificationBell {
           ? 'Already covered.'
           : elsewhere
             ? answeredNote(each, request)
-            : (late ?? state?.answer?.note ?? answered),
+            : (coverDecision ?? late ?? state?.answer?.note ?? answered),
       });
     }
     const groups = groupNotifications(list, (each) => toAnswer.has(each.id));

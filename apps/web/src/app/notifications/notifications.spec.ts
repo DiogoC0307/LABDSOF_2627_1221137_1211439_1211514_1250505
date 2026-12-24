@@ -698,6 +698,65 @@ describe('Notifications', () => {
         }
       });
 
+      describe('a cover that the supervisor decided', () => {
+        const theirs = notification({ id: 'other', type: 'COVER_REQUESTED', coverRequestId: 'c-2', ...shift });
+        const approved = notification({ id: 'decision', type: 'COVER_APPROVED', coverRequestId: 'c-1', ...shift });
+        const rejected = notification({
+          id: 'decision',
+          type: 'COVER_REJECTED',
+          coverRequestId: 'c-1',
+          note: 'You are on leave that night.',
+          ...shift,
+        });
+        const groupLabel = (id: string) =>
+          document.querySelector(`[data-notification="${id}"]`)?.closest('ul')?.previousElementSibling?.textContent;
+
+        const decisions: [string, AppNotification, string][] = [
+          ['approved', approved, 'You are covering this shift.'],
+          ['rejected', rejected, 'Rejected: You are on leave that night.'],
+          ['rejected with no reason', { ...rejected, note: null }, 'Rejected: no reason given'],
+        ];
+
+        it.each(decisions)('TC-SCRUM-184-04n: %s before the page was loaded, it asks nothing and says so', (_, decision, note) => {
+          answer([cover, theirs, decision]);
+          openList();
+
+          expect(answersOf('cover')).toEqual([]);
+          expect(noteOf('cover')).toBe(note);
+          expect(groupLabel('cover')).toBe('Earlier');
+          // The request for another place still asks
+          expect(answersOf('other')).toEqual(['Yes, I can', 'Not this time']);
+          expect(groupLabel('other')).toBe('Need your answer');
+        });
+
+        it.each(decisions)('TC-SCRUM-184-04o: %s with the list open, after "Yes, I can", it moves to "Earlier"', (_, decision, note) => {
+          answer([cover]);
+          openList();
+          button('Yes, I can').click();
+          read('cover');
+          http()
+            .expectOne({ method: 'POST', url: '/api/v1/cover-requests/c-1/accept' })
+            .flush({ status: 'AWAITING_APPROVAL' }, { status: 202, statusText: 'Accepted' });
+          fixture.detectChanges();
+          expect(noteOf('cover')).toBe('Waiting for the supervisor.');
+
+          vi.advanceTimersByTime(30_000);
+          answer([decision, { ...cover, read: true }]);
+
+          expect(answersOf('cover')).toEqual([]);
+          expect(noteOf('cover')).toBe(note);
+          expect(groupLabel('cover')).toBe('Earlier');
+        });
+
+        it('TC-SCRUM-184-04p: rejected and then covered by someone else, it says that theirs was rejected', () => {
+          answer([cover, rejected, notification({ id: 'filled', type: 'COVER_FILLED', coverRequestId: 'c-1', ...shift })]);
+          openList();
+
+          expect(answersOf('cover')).toEqual([]);
+          expect(noteOf('cover')).toBe('Rejected: You are on leave that night.');
+        });
+      });
+
       it('TC-SCRUM-184-04g: "Mark all as read" leaves first only what still needs an answer', () => {
         answer([cover, presence]);
         openList();
