@@ -1,0 +1,242 @@
+package pt.isep.escala.escalaapi.piquete;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import pt.isep.escala.escalaapi.auth.MockTokens;
+import pt.isep.escala.escalaapi.contract.Contracts;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Accepting a swap checks each member for the shift they would take, never for the one they leave (SCRUM-187, RF24).
+ * The week is published, so the two members who leave already have a current ELIGIBLE evaluation. The worker's answers
+ * are sent by the test; what it is asked is read from the outbox.
+ */
+class SwapCheckedMembersIT extends CoverITSupport {
+
+	private static final Instant TUESDAY_08 = SATURDAY.plusDays(3).atTime(8, 0).atZone(LISBON).toInstant();
+
+	private static final Instant TUESDAY_20 = SATURDAY.plusDays(3).atTime(20, 0).atZone(LISBON).toInstant();
+
+	private UUID requester;
+
+	private UUID colleague;
+
+	private Slot saturday;
+
+	private Slot tuesday;
+
+	private UUID swap;
+
+	/** The requester holds Saturday night and asks for the colleague's Tuesday. */
+	@BeforeEach
+	void aSwapOfTwoPublishedShifts() throws Exception {
+		requester = member("Swap Check Requester", "DRIVER");
+		colleague = member("Swap Check Colleague", "DRIVER");
+		saturday = shift(SlotRole.DRIVER, SATURDAY_20, SUNDAY_08);
+		tuesday = shift(SlotRole.DRIVER, TUESDAY_08, TUESDAY_20);
+		eligible(holds(saturday, requester, SATURDAY_20, SUNDAY_08));
+		eligible(holds(tuesday, colleague, TUESDAY_08, TUESDAY_20));
+		String created = mockMvc.perform(post("/api/v1/swaps").header(HttpHeaders.AUTHORIZATION, token(requester))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"requesterSlotId\":\"%s\",\"colleagueSlotId\":\"%s\"}".formatted(saturday.getId(),
+								tuesday.getId())))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		swap = UUID.fromString(objectMapper.readTree(created).path("id").asString());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-01 a colleague unavailable for the shift they would take is refused with the reason, and both shifts stay")
+	void anUnavailableColleagueIsRefused() throws Exception {
+		unavailable(colleague, SATURDAY_20, SUNDAY_08);
+
+		accept().andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("PENDING"));
+		assertThat(unavailabilitiesAskedFor(colleague)).isEqualTo(1);
+		assertThat(unavailabilitiesAskedFor(requester)).isZero();
+		answer(checks().get(requester), "ELIGIBLE");
+		answer(checks().get(colleague), "INELIGIBLE", "RN06");
+
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(colleague).path("refusal").asString()).isEqualTo("Unavailable then."));
+		// TC-SCRUM-187-05: not why, to the member who asked
+		assertThat(opened(requester).path("refusal").asString()).isEqualTo("Your colleague can't take this shift.");
+		assertThat(opened(colleague).path("status").asString()).isEqualTo("PENDING");
+		accept().andExpect(status().isConflict())
+				.andExpect(jsonPath("$.errors[0].code").value("not_eligible"))
+				.andExpect(jsonPath("$.message").value("Unavailable then."));
+		assertNothingChanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-02 the swap is applied only when both are eligible for the shift they take; TC-SCRUM-187-04 its checks keep the rules and their version")
+	void appliedWhenBothMayTakeTheShift() throws Exception {
+		accept().andExpect(status().isAccepted());
+		// Accepted twice, by a double tap: still one check each
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> asked = checks();
+		assertThat(asked).containsOnlyKeys(requester, colleague);
+		answer(asked.get(colleague), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).until(() -> "ELIGIBLE".equals(resultOf(asked.get(colleague))));
+		assertNothingChanged();
+
+		answer(asked.get(requester), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(colleague).path("status").asString()).isEqualTo("ACCEPTED"));
+
+		assertThat(holder(saturday)).isEqualTo(colleague);
+		assertThat(holder(tuesday)).isEqualTo(requester);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM notification WHERE type = 'SWAP_APPLIED' "
+				+ "AND swap_request_id = ? AND member_id = ?", Integer.class, swap, colleague)).isEqualTo(1);
+		assertThat(jdbc.queryForList("SELECT slot_id, result, violated_rules, engine_version FROM swap_check "
+				+ "WHERE swap_request_id = ? AND evaluated_at IS NOT NULL AND evaluation_event_id IS NOT NULL", swap))
+				.containsExactlyInAnyOrder(
+						Map.of("slot_id", saturday.getId(), "result", "ELIGIBLE", "violated_rules", "",
+								"engine_version", "REGRAS_V1"),
+						Map.of("slot_id", tuesday.getId(), "result", "ELIGIBLE", "violated_rules", "",
+								"engine_version", "REGRAS_V1"));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-03 a change after the check was asked asks for another one, and the old answer is not used")
+	void aCheckOlderThanTheMembersChangeIsNotUsed() throws Exception {
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> old = checks();
+		unavailable(colleague, SATURDAY_20, SUNDAY_08);
+
+		// Answered after the change, with the facts from before it
+		answer(old.get(requester), "ELIGIBLE");
+		answer(old.get(colleague), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).until(() -> !old.get(colleague).equals(checks().get(colleague)));
+		assertThat(checks()).containsEntry(requester, old.get(requester)).hasSize(2);
+		assertThat(unavailabilitiesAskedFor(colleague)).isEqualTo(1);
+		assertNothingChanged();
+		answer(checks().get(colleague), "INELIGIBLE", "RN06");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(colleague).path("refusal").asString()).isEqualTo("Unavailable then."));
+
+		// Free again: the refusal is older than this change, and accepting asks once more
+		UUID period = jdbc.queryForObject("SELECT id FROM unavailability WHERE member_id = ?", UUID.class, colleague);
+		mockMvc.perform(delete("/api/v1/unavailabilities/{id}", period).header(HttpHeaders.AUTHORIZATION, token(colleague)))
+				.andExpect(status().is2xxSuccessful());
+		accept().andExpect(status().isAccepted()).andExpect(jsonPath("$.refusal").isEmpty());
+		answer(checks().get(colleague), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-05 the colleague is not told why the member who asked can't take their shift")
+	void theColleagueDoesNotReadTheRequestersReason() throws Exception {
+		unavailable(requester, TUESDAY_08, TUESDAY_20);
+		accept().andExpect(status().isAccepted());
+		answer(checks().get(colleague), "ELIGIBLE");
+		answer(checks().get(requester), "INELIGIBLE", "RN06");
+
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(requester).path("refusal").asString()).isEqualTo("Unavailable then."));
+		assertThat(opened(colleague).path("refusal").asString()).isEqualTo("Your colleague can't take this shift.");
+		accept().andExpect(status().isConflict())
+				.andExpect(jsonPath("$.message").value("Your colleague can't take this shift."));
+		assertNothingChanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-07 a check the worker could not make is asked again when the colleague accepts again")
+	void aFailedCheckIsAskedAgain() throws Exception {
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> asked = checks();
+		answer(asked.get(requester), "ELIGIBLE");
+		answer(asked.get(colleague), "FAILED");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(colleague).path("checkFailed").asBoolean()).isTrue());
+		assertThat(opened(requester).path("checkFailed").asBoolean()).isTrue();
+		assertThat(opened(requester).path("refusal").isNull()).isTrue();
+		assertThat(timesAsked(asked.get(colleague))).isEqualTo(1);
+
+		accept().andExpect(status().isAccepted()).andExpect(jsonPath("$.checkFailed").value(false));
+		assertThat(checks()).isEqualTo(asked);
+		assertThat(timesAsked(asked.get(colleague))).isEqualTo(2);
+		assertThat(timesAsked(asked.get(requester))).isEqualTo(1);
+		answer(asked.get(colleague), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+	}
+
+	private int timesAsked(UUID check) {
+		return jdbc.queryForObject("SELECT count(DISTINCT id) FROM outbox_event WHERE routing_key = 'avaliacao.pedida' "
+				+ "AND payload LIKE ?", Integer.class, "%\"assignmentId\":\"" + check + "\"%");
+	}
+
+	private ResultActions accept() throws Exception {
+		ResultActions answered = mockMvc.perform(
+				post("/api/v1/swaps/{id}/accept", swap).header(HttpHeaders.AUTHORIZATION, token(colleague)));
+		assertMatchesTheContract("POST", "/api/v1/swaps/{id}/accept", answered.andReturn());
+		return answered;
+	}
+
+	private JsonNode opened(UUID memberId) throws Exception {
+		MvcResult answered = mockMvc.perform(
+				get("/api/v1/swaps/{id}", swap).header(HttpHeaders.AUTHORIZATION, token(memberId))).andReturn();
+		assertMatchesTheContract("GET", "/api/v1/swaps/{id}", answered);
+		return objectMapper.readTree(answered.getResponse().getContentAsString());
+	}
+
+	private static void assertMatchesTheContract(String method, String path, MvcResult answered) throws Exception {
+		assertThat(Contracts.responseErrors(method, path, answered.getResponse().getStatus(), "application/json",
+				answered.getResponse().getContentAsString())).isEmpty();
+	}
+
+	/** The checks of the swap, by member. */
+	private Map<UUID, UUID> checks() {
+		return jdbc.query("SELECT id, member_id FROM swap_check WHERE swap_request_id = ?",
+				(row, n) -> Map.entry(row.getObject("member_id", UUID.class), row.getObject("id", UUID.class)), swap)
+				.stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+	}
+
+	private int unavailabilitiesAskedFor(UUID memberId) {
+		return objectMapper.readTree(pedidoOf(checks().get(memberId))).path("candidate").path("unavailabilities").size();
+	}
+
+	private String resultOf(UUID check) {
+		return jdbc.queryForObject("SELECT result FROM swap_check WHERE id = ?", String.class, check);
+	}
+
+	private void assertNothingChanged() {
+		assertThat(holder(saturday)).isEqualTo(requester);
+		assertThat(holder(tuesday)).isEqualTo(colleague);
+	}
+
+	private UUID holder(Slot slot) {
+		return jdbc.queryForObject("SELECT member_id FROM assignment WHERE slot_id = ? AND status = 'CONFIRMED'",
+				UUID.class, slot.getId());
+	}
+
+	// As publishing the week leaves it: the member who holds the shift was found eligible for it
+	private void eligible(UUID assignmentId) {
+		jdbc.update("""
+				UPDATE assignment
+				SET evaluation_state = 'EVALUATED', result = 'ELIGIBLE', engine_version = 'REGRAS_V1',
+				    evaluated_at = changed_at + interval '1 second', evaluation_event_id = ?
+				WHERE id = ?
+				""", UUID.randomUUID(), assignmentId);
+	}
+
+	private static String token(UUID memberId) {
+		return MockTokens.bearer(memberId, "MEMBER");
+	}
+}
