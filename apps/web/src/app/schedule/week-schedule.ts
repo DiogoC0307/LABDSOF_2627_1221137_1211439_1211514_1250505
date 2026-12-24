@@ -659,7 +659,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       top: (from / 1440) * 100,
       height: ((to - from) / 1440) * 100,
       range: rangeLabel(from, to),
-      label: `Add shift on ${longDay(date).split(' ')[0]}, ${rangeWords(from, to)}`,
+      label: `Add shift ${rangeLabel(from, to)} on ${longDay(date).split(' ')[0]}`,
     };
   }
 

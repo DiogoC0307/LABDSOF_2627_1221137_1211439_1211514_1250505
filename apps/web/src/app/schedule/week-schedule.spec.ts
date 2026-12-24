@@ -333,8 +333,10 @@ describe('WeekSchedule', () => {
       flushWeek(fixture, '2026-W48');
 
       expect(title(fixture)).toBe('This week / 23 – 29 November 2026');
-      expect(toggle(fixture).getAttribute('aria-label')).toBe(
-        'This week, 23 – 29 November 2026. Choose week',
+      // Its text is its name (WCAG 2.5.3), with what it does at the end for a screen reader
+      expect(toggle(fixture).hasAttribute('aria-label')).toBe(false);
+      expect(toggle(fixture).textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'This week 23 – 29 November 2026 Choose week',
       );
       expect(toggle(fixture).getAttribute('aria-haspopup')).toBe('dialog');
       expect(toggle(fixture).classList).toContain('week-toggle--current');
@@ -565,7 +567,7 @@ describe('WeekSchedule', () => {
 
       expect(slotsPerDay(fixture)).toEqual([1, 1, 1, 1, 1, 1, 1]);
       const slot = columns(fixture)[0].querySelector('.add-slot')!;
-      expect(slot.getAttribute('aria-label')).toBe('Add shift on Monday, 00:00 to 24:00');
+      expect(slot.getAttribute('aria-label')).toBe('Add shift 00:00 – 24:00 on Monday');
       expect(buttonByText(element(fixture), 'Edit schedule')).toBeUndefined();
       expect(element(fixture).querySelectorAll('.day-add').length).toBe(7);
     });
