@@ -61,6 +61,8 @@ tags:
     description: Cover requests (SCRUM-72, SCRUM-73)
   - name: risk
     description: Today's operational risk from IPMA (planned)
+  - name: settings
+    description: The corps' settings the admin changes (SCRUM-74)
 paths:
   /actuator/health:
     get:
@@ -1535,6 +1537,87 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Swap"
+  /api/v1/swaps/{id}/approve:
+    post:
+      tags: [swaps]
+      summary: The supervisor approves a swap waiting for them (SCRUM-74)
+      description: >
+        Only a supervisor who may approve (RN11: of the approving rank or above, when the corps sets one) and who is not
+        one of the two members; 403 otherwise. The swap is applied only if both shifts are still held by the same
+        members with the functions they take and the eligibility check is still valid (RNF04); both members and the
+        supervisors are told (SWAP_APPLIED). Approving again what this supervisor already approved answers 200 with the
+        same swap (RNF05).
+      operationId: approveSwap
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: Approved and applied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/SwapRefusal"
+  /api/v1/swaps/{id}/reject:
+    post:
+      tags: [swaps]
+      summary: The supervisor rejects a swap waiting for them, with a reason (SCRUM-74 AC2)
+      description: >
+        Only a supervisor who may approve, as for approve. Nothing changes; both members are told (SWAP_REJECTED with
+        the reason in note) and see the reason when they open the request. Rejecting again answers 200 (RNF05).
+      operationId: rejectSwap
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Rejection"
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swap"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          $ref: "#/components/responses/SwapRefusal"
   /api/v1/slots/{id}/presence:
     post:
       tags: [presence]
@@ -1655,6 +1738,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CoverAcceptance"
+        "202":
+          description: >
+            The corps requires the supervisor's approval (SCRUM-74 AC4): the acceptance is stored and waits; nothing is
+            assigned until a supervisor approves. Accepting again answers 202 with the same wait.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverAwaiting"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -1666,12 +1757,171 @@ paths:
         "409":
           description: >
             The slot cannot be the member's: already_filled (another member's answer was stored first), closed (the shift
-            has started), or no_longer_eligible with the reason (UNAVAILABLE: the member declared an unavailability at that
+            has started), awaiting_approval (another member's acceptance waits for the supervisor, SCRUM-74), or
+            no_longer_eligible with the reason (UNAVAILABLE: the member declared an unavailability at that
             time; ON_DUTY: the member is now on another shift at that time; UC03 step 3b)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CoverRefusal"
+  /api/v1/cover-requests/{id}:
+    get:
+      tags: [cover]
+      summary: A cover request with who leaves and who accepted, for the supervisor (SCRUM-74)
+      operationId: getCoverRequest
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRequestView"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cover-requests/{id}/approve:
+    post:
+      tags: [cover]
+      summary: The supervisor approves a cover waiting for them (SCRUM-74 AC4)
+      description: >
+        Only a supervisor who may approve (RN11), and not the member who couldn't come nor the one who accepted; 403
+        otherwise. The member who accepted takes the slot as on an acceptance without approval (SCRUM-73), only if they
+        declared no unavailability and took no other shift at that time since (RNF04: 409 no_longer_eligible with the
+        reason). They are told (COVER_APPROVED); the member who couldn't come, the others asked and the supervisors get
+        COVER_FILLED. Approving again answers 200 with the same assignment (RNF05).
+      operationId: approveCover
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Approved; the slot is the member's
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverAcceptance"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: not_awaiting (the request is not waiting for the supervisor), closed, or no_longer_eligible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRefusal"
+  /api/v1/cover-requests/{id}/reject:
+    post:
+      tags: [cover]
+      summary: The supervisor rejects a cover waiting for them, with a reason (SCRUM-74 AC4)
+      description: >
+        Only a supervisor who may approve, as for approve. The member who accepted is told (COVER_REJECTED with the
+        reason in note), and the request goes back to the other free and qualified members asked, who get
+        COVER_REQUESTED again (UC05 3a). Rejecting again with the same reason answers 200 (RNF05).
+      operationId: rejectCover
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Rejection"
+      responses:
+        "200":
+          description: Rejected; the request is open again
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRequestView"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: not_awaiting (the request is not waiting for the supervisor)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRefusal"
+  /api/v1/corps-settings:
+    get:
+      tags: [settings]
+      summary: The corps' settings (SCRUM-74)
+      description: SUPERVISOR or ADMIN. Whether swaps and covers need the supervisor's approval, and the approving rank.
+      operationId: getCorpsSettings
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorpsSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      tags: [settings]
+      summary: The admin changes the corps' settings (SCRUM-74)
+      description: ADMIN only. The next swap or cover that would be applied uses the new value.
+      operationId: changeCorpsSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorpsSettings"
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorpsSettings"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/risk/today:
     get:
       tags: [risk]
@@ -2154,6 +2404,11 @@ components:
         by default) before its start has been reached, and names the slotId to answer for with POST /api/v1/slots/{id}/presence.
         SHIFT_CONFIRMATION_EXPIRED (SCRUM-71 AC2) goes to the member who did not answer by the deadline (4 h before the
         shift by default), because their slot was opened; the supervisor gets SLOT_OPENED with reason NO_ANSWER.
+        When the corps requires the supervisor's approval (SCRUM-74): SWAP_APPROVAL_REQUESTED and
+        COVER_APPROVAL_REQUESTED go to the supervisors who may approve, with the swap's or the cover's fields as on
+        the other swap and cover notifications; SWAP_REJECTED goes to both members of the swap, COVER_APPROVED and
+        COVER_REJECTED to the member who accepted the cover. note is the supervisor's reason on SWAP_REJECTED and
+        COVER_REJECTED.
       properties:
         id:
           type: string
@@ -2162,7 +2417,8 @@ components:
           type: string
           enum: [WEEKLY_SCHEDULE_PUBLISHED, ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED,
             SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED, SWAP_REQUESTED, SWAP_DECLINED,
-            SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED, SHIFT_CONFIRMATION_EXPIRED]
+            SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED, SHIFT_CONFIRMATION_EXPIRED, SWAP_APPROVAL_REQUESTED,
+            SWAP_REJECTED, COVER_APPROVAL_REQUESTED, COVER_APPROVED, COVER_REJECTED]
         week:
           type: string
           example: "2026-W49"
@@ -2228,6 +2484,10 @@ components:
           enum: [CREW_CHIEF, DRIVER, CREW_MEMBER]
           nullable: true
           description: The function of the colleague's shift on a swap notification (SCRUM-68)
+        note:
+          type: string
+          maxLength: 500
+          description: The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74); left out otherwise
         createdAt:
           type: string
           format: date-time
@@ -2255,7 +2515,10 @@ components:
           format: uuid
         status:
           type: string
-          enum: [PENDING, DECLINED, ACCEPTED]
+          enum: [PENDING, DECLINED, ACCEPTED, AWAITING_APPROVAL, REJECTED]
+          description: >
+            AWAITING_APPROVAL: the colleague accepted and the corps requires the supervisor's approval; nothing has
+            changed yet. REJECTED: the supervisor rejected it, with rejectionReason (SCRUM-74).
         requesterId:
           type: string
           format: uuid
@@ -2291,6 +2554,11 @@ components:
         week:
           type: string
           example: "2026-W49"
+        rejectionReason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: The supervisor's reason, set only on REJECTED (SCRUM-74 AC2)
     SwapOption:
       type: object
       required: [slotId, memberId, memberName, role, startsAt, endsAt]
@@ -2782,12 +3050,124 @@ components:
           properties:
             code:
               type: string
-              enum: [already_filled, closed, no_longer_eligible]
+              enum: [already_filled, closed, no_longer_eligible, awaiting_approval, not_awaiting]
             reason:
               type: string
-              enum: [UNAVAILABLE, ON_DUTY]
+              enum: [UNAVAILABLE, ON_DUTY, REJECTED]
               nullable: true
-              description: Set only with no_longer_eligible
+              description: Set only with no_longer_eligible; REJECTED when the supervisor rejected this member's answer (SCRUM-74)
+    CoverAwaiting:
+      type: object
+      required: [coverRequestId, slotId, piqueteId, role, startsAt, endsAt, acceptedAt, status]
+      description: The member's acceptance is stored and waits for the supervisor (SCRUM-74 AC4). Nothing is assigned yet.
+      properties:
+        coverRequestId:
+          type: string
+          format: uuid
+        slotId:
+          type: string
+          format: uuid
+        piqueteId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [CREW_CHIEF, DRIVER, CREW_MEMBER]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [AWAITING_APPROVAL]
+    CoverRequestView:
+      type: object
+      required: [id, status, role, startsAt, endsAt]
+      description: A cover request as the supervisor reads it before approving or rejecting (SCRUM-74). Names only.
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [OPEN, AWAITING, FILLED, CLOSED]
+        role:
+          type: string
+          enum: [CREW_CHIEF, DRIVER, CREW_MEMBER]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        vacatedMemberName:
+          type: string
+          nullable: true
+          description: Who leaves the shift
+        awaitingMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        awaitingMemberName:
+          type: string
+          nullable: true
+          description: Who accepted and comes in, while the request waits for the supervisor
+        awaitingSince:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+          description: The last rejection's reason
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+    Rejection:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why the supervisor rejects it; both members (swap) or the member who accepted (cover) see it
+        memberId:
+          type: string
+          format: uuid
+          description: >
+            Covers only, optional: the member whose acceptance is rejected (awaitingMemberId of the request the
+            supervisor read). When another member's acceptance waits by then, nothing is rejected: 200 if that
+            member's acceptance was already rejected (a late retry), 409 not_awaiting otherwise.
+    CorpsSettings:
+      type: object
+      required: [approvalRequired]
+      properties:
+        approvalRequired:
+          type: boolean
+          description: Swaps and covers need the supervisor's approval (SCRUM-74, RN11). Off by default.
+        approvingRank:
+          type: string
+          nullable: true
+          enum: [CADET, TRAINEE, FIREFIGHTER_3RD_CLASS, FIREFIGHTER_2ND_CLASS, FIREFIGHTER_1ST_CLASS, SUB_CHIEF, CHIEF,
+            OFFICER, COMMANDER, null]
+          description: The lowest rank of a supervisor who may approve; null means any supervisor (RN11)
+        updatedBy:
+          type: string
+          format: uuid
+          nullable: true
+          readOnly: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
     TodayRisk:
       type: object
       required: [dico, source, assumedHigher]

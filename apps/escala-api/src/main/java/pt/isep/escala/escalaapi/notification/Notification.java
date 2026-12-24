@@ -59,6 +59,10 @@ class Notification {
 	@Column(length = 11)
 	private String counterpartRole;
 
+	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2)
+	@Column(length = 500)
+	private String note;
+
 	@Column(nullable = false)
 	private Instant createdAt;
 
@@ -110,6 +114,16 @@ class Notification {
 		this.role = role;
 		this.counterpartRole = counterpartRole;
 		return this;
+	}
+
+	/** The supervisor's reason for a rejection (SCRUM-74). */
+	Notification withNote(String text) {
+		this.note = text;
+		return this;
+	}
+
+	String getNote() {
+		return note;
 	}
 
 	UUID getId() {
