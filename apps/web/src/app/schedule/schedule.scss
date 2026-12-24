@@ -1,18 +1,17 @@
 // My Shifts / Weekly Schedule: two halves with a thumb that slides under the one shown (SCRUM-67). The colours and
 // shapes of the week selector beside it (week-selector.scss): a white bar, and the blue of the week chosen.
-$blue: #0b5cab;
-$grey: #f5f4f1;
 
 .view-switch {
   position: relative;
   min-inline-size: 0; // A fieldset, without its default margin and minimum width
+  box-sizing: border-box;
   margin: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   width: min(100%, 24rem);
   padding: 6px;
-  background: #fff;
-  border: 1px solid #d9d7d2;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 999px;
 
   // Desktop: beside the week selector, as wide as its two labels
@@ -27,7 +26,7 @@ $grey: #f5f4f1;
   bottom: 6px;
   left: 6px;
   width: calc(50% - 6px);
-  background: $blue;
+  background: var(--mat-sys-primary);
   border-radius: 999px;
   transition: transform 200ms ease;
 }
@@ -39,29 +38,30 @@ $grey: #f5f4f1;
 .view-switch__option {
   position: relative; // Above the thumb
   height: 60px; // As tall as the week selector's arrows and label
-  padding: 0 1rem;
+  min-width: 0;
+  padding: 0 0.25rem; // On a phone the two halves share the width, and "Weekly Schedule" just fits
+
+  @media (min-width: 64rem) {
+    padding: 0 1rem;
+  }
+
   font: inherit;
   font-size: 16px;
   font-weight: 700;
-  color: #57554f;
+  color: var(--mat-sys-on-surface-variant);
   cursor: pointer;
   background: transparent;
   border: 0;
   border-radius: 999px;
 
   &:hover {
-    background: $grey;
-  }
-
-  &:focus-visible {
-    outline: 2px solid $blue;
-    outline-offset: 2px;
+    background: var(--mat-sys-background);
   }
 }
 
 .view-switch__option--on,
 .view-switch__option--on:hover {
-  color: #fff;
+  color: var(--mat-sys-on-primary);
   background: transparent; // The thumb under it is the blue
 }
 
