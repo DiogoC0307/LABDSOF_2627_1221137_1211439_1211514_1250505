@@ -129,10 +129,29 @@ class AiEvaluationMainTest {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-201-04 --prompt v2 sends prompt v2 and the reports say so; the summary says v2 came after the results of v1")
+	void promptV2() throws IOException {
+		Path dataset = tmp.resolve("hand-made.jsonl");
+		Files.writeString(dataset, "{\"id\":\"H-1\",\"category\":\"adverse\",\"input\":\"só posso sexta\","
+				+ "\"referenceDate\":\"2026-10-26\",\"expected\":{\"periods\":[]}}", StandardCharsets.UTF_8);
+		Path outDir = tmp.resolve("v2-hand-made");
+
+		int code = AiEvaluationMain.run(args("ok-empty", "--dataset", dataset.toString(), "--out", outDir.toString(),
+				"--runs", "1", "--timeout", "30s", "--prompt", "v2"), env(Map.of()), out);
+
+		assertThat(code).isZero();
+		assertThat(Files.readString(tmp.resolve("record.properties"))).contains("The next three conventions prevail");
+		assertThat(Files.readString(outDir.resolve("haiku-results-run1.json"))).contains("prompt v2, run 1 of 1");
+		assertThat(Files.readString(outDir.resolve("haiku-results.md"))).contains("prompt v2",
+				"written after the results of v1").doesNotContain("Prompt v1");
+		assertThat(printed()).contains("ai-eval: prompt v2, run 1 of 1");
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-157-04 an unknown prompt version stops the run before any call")
 	void unknownPrompt() {
-		assertThat(AiEvaluationMain.run(new String[] { "--smoke", "--prompt", "v2" }, env(Map.of()), out)).isEqualTo(2);
-		assertThat(printed()).contains("unknown prompt version v2");
+		assertThat(AiEvaluationMain.run(new String[] { "--smoke", "--prompt", "v3" }, env(Map.of()), out)).isEqualTo(2);
+		assertThat(printed()).contains("unknown prompt version v3");
 	}
 
 	@Test
