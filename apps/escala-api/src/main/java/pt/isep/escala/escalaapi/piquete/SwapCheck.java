@@ -63,14 +63,6 @@ class SwapCheck {
 		return id;
 	}
 
-	UUID getSwapRequestId() {
-		return swapRequestId;
-	}
-
-	UUID getMemberId() {
-		return memberId;
-	}
-
 	Assignment.EvaluationState getEvaluationState() {
 		return evaluationState;
 	}
@@ -85,6 +77,14 @@ class SwapCheck {
 
 	Instant getEvaluatedAt() {
 		return evaluatedAt;
+	}
+
+	UUID getSwapRequestId() {
+		return swapRequestId;
+	}
+
+	UUID getMemberId() {
+		return memberId;
 	}
 
 	boolean isPending() {
