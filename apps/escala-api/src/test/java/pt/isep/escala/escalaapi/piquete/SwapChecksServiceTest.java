@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -119,6 +120,47 @@ class SwapChecksServiceTest {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-187-07 a failed check is asked again with its own id and a new event, and an old answer stays ignored")
+	void aFailedCheckIsAskedAgainWithTheSameId() {
+		Assignment mine = shift(UUID.randomUUID());
+		Assignment theirs = shift(UUID.randomUUID());
+		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		List<SwapCheck> stored = new ArrayList<>();
+		when(checks.findBySwapRequestId(request.getId())).thenAnswer(call -> List.copyOf(stored));
+		when(checks.save(any())).thenAnswer(call -> {
+			stored.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
+		when(swaps.member(any())).thenReturn(member);
+		when(member.getId()).thenReturn(UUID.randomUUID());
+		when(member.getCertifications()).thenReturn(List.of());
+		when(member.getLicences()).thenReturn(List.of());
+		when(member.getServiceType()).thenReturn(ServiceType.PROFESSIONAL);
+		service.request(request, mine, theirs);
+		SwapCheck failed = stored.get(0);
+		when(checks.findById(failed.getId())).thenReturn(Optional.of(failed));
+		service.onEvaluated(failed.getId(), "FAILED", List.of(), "REGRAS_V1", NOW, UUID.randomUUID());
+
+		// The same facts asked again do not retry by themselves
+		service.request(request, mine, theirs);
+		verify(outbox, times(2)).save(any());
+		service.retryFailed(request, mine, theirs);
+		service.retryFailed(request, mine, theirs);
+
+		ArgumentCaptor<OutboxEvent> saved = ArgumentCaptor.forClass(OutboxEvent.class);
+		verify(outbox, times(3)).save(saved.capture());
+		assertThat(saved.getAllValues()).extracting(OutboxEvent::getId).doesNotHaveDuplicates();
+		assertThat(saved.getAllValues().get(2).getPayload()).contains("\"assignmentId\":\"" + failed.getId() + "\"");
+		assertThat(stored).hasSize(2);
+		assertThat(failed.isPending()).isTrue();
+
+		service.onEvaluated(failed.getId(), "FAILED", List.of(), "REGRAS_V1", NOW, UUID.randomUUID());
+		assertThat(failed.isPending()).isTrue();
+		service.onEvaluated(failed.getId(), "ELIGIBLE", List.of(), "REGRAS_V1", NOW.plusSeconds(5), UUID.randomUUID());
+		assertThat(failed.isFreshEligible(NOW)).isTrue();
+	}
+
+	@Test
 	void takingASlotThatRequiresTasAsksTheWorkerForIt() {
 		Assignment mine = shift(UUID.randomUUID());
 		Assignment theirs = shift(UUID.randomUUID());
@@ -174,7 +216,8 @@ class SwapChecksServiceTest {
 
 		verify(swaps, times(1)).applyWhenEligible(swapId);
 		verify(swaps, never()).applyWhenEligible(checkId);
-		assertThat(check.isRefused()).isTrue();
+		assertThat(check.isFailed()).isTrue();
+		assertThat(check.isRefused()).isFalse();
 	}
 
 	private static Assignment shift(UUID memberId) {

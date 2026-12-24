@@ -14,6 +14,12 @@ interface SwapChecks {
 	void request(SwapRequest request, Assignment requesterShift, Assignment colleagueShift);
 
 	/**
+	 * Asks again for each check the worker failed to answer. It keeps its id and the time it failed, so the old answer,
+	 * if it comes again, is still ignored.
+	 */
+	void retryFailed(SwapRequest request, Assignment requesterShift, Assignment colleagueShift);
+
+	/**
 	 * The worker's answer for one side of a swap. True when {@code checkId} is a swap check, including an outdated
 	 * answer that is ignored. False when it is some other evaluation.
 	 */

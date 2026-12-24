@@ -11,7 +11,8 @@ export const SWAP_CHECK_PENDING = 'Check pending. Your shift will update when th
 
 /**
  * Accepts a swap and follows it while the worker checks each member for the shift they would take (SCRUM-187). Emits
- * once: the swap applied, refused with its reason, or still being checked when the worker takes too long.
+ * once: the swap applied, refused with its reason, not checked because the worker failed, or still being checked when
+ * the worker takes too long.
  */
 export function acceptSwap(http: HttpClient, id: string): Observable<SwapView> {
   return http.post<SwapView>(`/api/v1/swaps/${id}/accept`, null).pipe(
@@ -31,7 +32,7 @@ export function acceptSwap(http: HttpClient, id: string): Observable<SwapView> {
 }
 
 export function isBeingChecked(swap: SwapView): boolean {
-  return swap.status === 'PENDING' && !swap.refusal;
+  return swap.status === 'PENDING' && !swap.refusal && !swap.checkFailed;
 }
 
 /** The sentence for a swap that one of the two can't do; null when nothing refuses it. */
@@ -39,10 +40,22 @@ export function swapRefusedText(swap: SwapView): string | null {
   return swap.refusal ? `This swap can't be done. ${swap.refusal}` : null;
 }
 
+/** The sentence for a swap the worker could not check; null when it could. Only the colleague can accept again. */
+export function swapCheckFailedText(swap: SwapView, asker = false): string | null {
+  if (!swap.checkFailed) {
+    return null;
+  }
+  return `We couldn't check this swap. ${asker ? 'Your colleague can try again.' : 'Try again.'}`;
+}
+
 /** What the bell says after Accept, and whether Accept goes away. */
 export function swapAnswer(swap: SwapView): CoverAnswer {
   if (isBeingChecked(swap)) {
     return { note: SWAP_CHECK_PENDING, done: false };
+  }
+  const failed = swapCheckFailedText(swap);
+  if (failed) {
+    return { note: failed, done: false };
   }
   // SCRUM-74: the corps requires the supervisor's approval
   const accepted = swap.status === 'AWAITING_APPROVAL' ? WAITING_FOR_SUPERVISOR : 'Swap done.';

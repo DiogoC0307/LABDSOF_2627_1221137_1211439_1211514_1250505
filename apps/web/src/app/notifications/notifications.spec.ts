@@ -727,6 +727,24 @@ describe('Notifications', () => {
           expect(note()).toBe("This swap can't be done. Unavailable then.");
         });
 
+        it('TC-SCRUM-187-07 stops at once when the check failed, and Accept stays', () => {
+          acceptedAndChecking();
+          read({ ...pending, checkFailed: true });
+
+          expect(note()).toBe("We couldn't check this swap. Try again.");
+          expect(button('Accept').disabled).toBe(false);
+          vi.advanceTimersByTime(5000);
+          http().expectNone('/api/v1/swaps/swap-1');
+
+          accept();
+          expect(note()).toBe('Checking both shifts…');
+          http()
+            .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept')
+            .flush({ ...pending, status: 'ACCEPTED' });
+          fixture.detectChanges();
+          expect(note()).toBe('Swap done.');
+        });
+
         it('says the check is pending when the worker takes too long, and Accept can be used again', () => {
           acceptedAndChecking();
           for (let second = 1; second < 20; second++) {

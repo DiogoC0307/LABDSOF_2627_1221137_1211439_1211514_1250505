@@ -27,8 +27,11 @@ record SwapResponse(
 		UUID requesterSlotId,
 		UUID colleagueSlotId,
 		String week,
-		// Why a member can't take the other's shift, after the colleague accepted (SCRUM-187); null unless refused
+		// Why this swap can't be done, after the colleague accepted (SCRUM-187); null unless refused. The reader's own
+		// reason, or only that the colleague can't
 		String refusal,
+		// The worker could not check one of them, and nothing refuses the swap: the colleague can accept again
+		boolean checkFailed,
 		// Why the supervisor rejected it (SCRUM-74 AC2); null unless REJECTED
 		String rejectionReason) {
 }

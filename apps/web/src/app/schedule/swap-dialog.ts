@@ -10,7 +10,14 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { AuthService } from '../auth/auth.service';
-import { CHECKING_SWAP, SWAP_CHECK_PENDING, acceptSwap, isBeingChecked, swapRefusedText } from './swap-accept';
+import {
+  CHECKING_SWAP,
+  SWAP_CHECK_PENDING,
+  acceptSwap,
+  isBeingChecked,
+  swapCheckFailedText,
+  swapRefusedText,
+} from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
 import { SlotRole } from './piquete';
 
@@ -33,8 +40,10 @@ export interface SwapView {
   requesterSlotId: string;
   colleagueSlotId: string;
   week: string;
-  /** Why one of them can't take the other's shift, after the colleague accepted (SCRUM-187). */
+  /** Why the swap can't be done, after the colleague accepted (SCRUM-187): my own reason, or that the colleague can't. */
   refusal?: string | null;
+  /** The worker could not check one of them; the colleague can accept again. */
+  checkFailed?: boolean;
   /** Why the supervisor rejected it (SCRUM-74 AC2); null unless REJECTED. */
   rejectionReason?: string | null;
 }
@@ -144,7 +153,12 @@ export class SwapDialog {
     if (request.status === 'REJECTED') {
       return `Rejected: ${request.rejectionReason ?? 'no reason given'}`;
     }
-    return this.checkNote() ?? swapRefusedText(request) ?? (this.mine() ? 'Waiting for an answer.' : null);
+    return (
+      this.checkNote() ??
+      swapRefusedText(request) ??
+      swapCheckFailedText(request, this.mine()) ??
+      (this.mine() ? 'Waiting for an answer.' : null)
+    );
   }
 
   protected canDecline(): boolean {

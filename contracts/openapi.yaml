@@ -1396,7 +1396,8 @@ paths:
       summary: One swap request, for either member on it (SCRUM-68)
       description: >
         The member who asked opens it to see Declined and ask someone else. After an accept answered 202, the app reads
-        it until status is ACCEPTED or refusal says why the swap can't be done (SCRUM-187). Anyone else answers 404.
+        it until status is no longer PENDING, refusal says why the swap can't be done, or checkFailed is true
+        (SCRUM-187). Anyone else answers 404.
       operationId: getSwap
       parameters:
         - name: id
@@ -1467,7 +1468,7 @@ paths:
         they take. The worker checks each of them for that shift, never for the one they leave (SCRUM-187): the answer
         is 202 and nothing is applied until both are eligible. Then both members and the supervisor are told
         (SWAP_APPLIED). Accepting again uses the answers there are, unless a member changed since they were asked: then
-        that member is checked again.
+        that member is checked again. A check the worker failed to make is also asked again, and answers 202.
       operationId: acceptSwapRequest
       parameters:
         - name: id
@@ -2483,9 +2484,15 @@ components:
           type: string
           nullable: true
           description: >
-            Why one of them can't take the other's shift, after the colleague accepted (SCRUM-187). The status stays
-            PENDING and the schedules do not change. Null unless refused.
+            Why the swap can't be done, after the colleague accepted (SCRUM-187). Each member reads only the reason of
+            their own check; when only the other one is refused, "Your colleague can't take this shift." (T-08). The
+            status stays PENDING and the schedules do not change. Null unless refused.
           example: Unavailable then.
+        checkFailed:
+          type: boolean
+          description: >
+            True when the worker could not check one of them and nothing refuses the swap (SCRUM-187). It is not checked
+            again by itself: the colleague can accept again.
         rejectionReason:
           type: string
           nullable: true

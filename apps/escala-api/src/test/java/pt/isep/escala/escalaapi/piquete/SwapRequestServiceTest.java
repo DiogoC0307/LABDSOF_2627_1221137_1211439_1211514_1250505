@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -335,7 +336,7 @@ class SwapRequestServiceTest {
 		// Told to either member who opens the request, once the colleague accepted (SCRUM-187 AC1)
 		assertThat(service.get(ME, swapId).refusal()).isNull();
 		pending.markColleagueAccepted(NOW);
-		assertThat(service.get(ME, swapId).refusal()).isEqualTo("Unavailable then.");
+		assertThat(service.get(ME, swapId).refusal()).isEqualTo("Your colleague can't take this shift.");
 		assertThat(service.get(COLLEAGUE, swapId).refusal()).isEqualTo("Unavailable then.");
 
 		bothEligible(pending);
@@ -468,6 +469,68 @@ class SwapRequestServiceTest {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-187-05 each member reads only why they can't take the shift, never the colleague's reason")
+	void aMemberNeverReadsTheColleaguesReason() {
+		SwapRequest swap = agreed();
+		UUID swapId = swap.getId();
+		when(requests.findInvolving(any())).thenReturn(List.of(swap));
+		SwapCheck requesterAway = checkOf(swap, ME, Assignment.INELIGIBLE, "RN06");
+		SwapCheck colleagueWithoutTas = checkOf(swap, COLLEAGUE, Assignment.INELIGIBLE, "RN01");
+		String requesterReason = RuleReasons.text(List.of("RN06"));
+		String colleagueReason = RuleReasons.text(List.of("RN01"));
+		String other = "Your colleague can't take this shift.";
+
+		when(swapChecks.findBySwapRequestId(swapId))
+				.thenReturn(List.of(requesterAway, checkOf(swap, COLLEAGUE, Assignment.ELIGIBLE)));
+		assertRefusal(swap, ME, requesterReason);
+		assertRefusal(swap, COLLEAGUE, other);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class).hasMessage(other);
+
+		when(swapChecks.findBySwapRequestId(swapId))
+				.thenReturn(List.of(checkOf(swap, ME, Assignment.ELIGIBLE), colleagueWithoutTas));
+		assertRefusal(swap, ME, other);
+		assertRefusal(swap, COLLEAGUE, colleagueReason);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
+				.hasMessage(colleagueReason);
+
+		when(swapChecks.findBySwapRequestId(swapId)).thenReturn(List.of(requesterAway, colleagueWithoutTas));
+		assertRefusal(swap, ME, requesterReason);
+		assertRefusal(swap, COLLEAGUE, colleagueReason);
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
+				.hasMessage(colleagueReason);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-07 a check the worker could not make is no refusal: only accepting asks again")
+	void aFailedCheckIsAskedAgainOnAccept() {
+		SwapRequest swap = agreed();
+		UUID swapId = swap.getId();
+		SwapCheck failed = new SwapCheck(UUID.randomUUID(), swapId, COLLEAGUE, mine.getSlotId());
+		failed.failed(NOW);
+		when(swapChecks.findBySwapRequestId(swapId))
+				.thenReturn(List.of(checkOf(swap, ME, Assignment.ELIGIBLE), failed));
+
+		for (UUID reader : List.of(ME, COLLEAGUE)) {
+			assertThat(service.get(reader, swapId).refusal()).isNull();
+			assertThat(service.get(reader, swapId).checkFailed()).isTrue();
+		}
+		service.applyWhenEligible(swapId);
+		verify(evaluations, never()).retryFailed(any(), any(), any());
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusals.SwapAwaiting.class);
+		verify(evaluations).retryFailed(swap, mine, theirs);
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+
+		// The rules refuse the other one: that wins, and nothing is asked again
+		when(swapChecks.findBySwapRequestId(swapId))
+				.thenReturn(List.of(checkOf(swap, ME, Assignment.INELIGIBLE, "RN06"), failed));
+		assertThat(service.get(ME, swapId).refusal()).isEqualTo("Unavailable then.");
+		assertThat(service.get(ME, swapId).checkFailed()).isFalse();
+		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
+				.hasMessage("Your colleague can't take this shift.");
+		verify(evaluations, times(1)).retryFailed(any(), any(), any());
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-187-06 from the minute one of the shifts starts, accepting is refused and nothing is applied")
 	void aShiftThatStartedIsNotSwapped() {
 		Member me = person(ME, ServiceFunction.DRIVER);
@@ -509,6 +572,30 @@ class SwapRequestServiceTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 		assertThat(response.getBody()).containsEntry("message",
 				"This shift starts in less than 2 hours. Use \"I can't come\" instead.");
+	}
+
+	private void assertRefusal(SwapRequest swap, UUID reader, String text) {
+		assertThat(service.get(reader, swap.getId()).refusal()).isEqualTo(text);
+		assertThat(service.involving(reader)).extracting(SwapResponse::refusal).containsExactly(text);
+	}
+
+	/** A swap the colleague already accepted, between two drivers. */
+	private SwapRequest agreed() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		SwapRequest swap = pendingBetween(mine, theirs);
+		swap.markColleagueAccepted(NOW);
+		return swap;
+	}
+
+	private SwapCheck checkOf(SwapRequest swap, UUID memberId, String result, String... rules) {
+		SwapCheck check = new SwapCheck(UUID.randomUUID(), swap.getId(), memberId,
+				memberId.equals(ME) ? theirs.getSlotId() : mine.getSlotId());
+		check.evaluated(result, List.of(rules), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
+		return check;
 	}
 
 	private void holdBoth() {

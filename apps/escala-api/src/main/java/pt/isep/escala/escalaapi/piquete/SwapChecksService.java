@@ -53,17 +53,29 @@ class SwapChecksService implements SwapChecks {
 	@Override
 	@Transactional
 	public void request(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
-		// The colleague takes the requester's shift, and the requester takes the colleague's.
-		Map<UUID, Side> sides = new LinkedHashMap<>();
-		for (Side side : List.of(side(request.getColleagueId(), requesterShift, colleagueShift),
-				side(request.getRequesterId(), colleagueShift, requesterShift))) {
-			sides.put(checkId(request, side), side);
-		}
+		Map<UUID, Side> sides = sides(request, requesterShift, colleagueShift);
 		List<SwapCheck> asked = checks.findBySwapRequestId(request.getId());
 		// Asked with older facts: a late answer finds no check, and is not used
 		checks.deleteAll(asked.stream().filter(check -> !sides.containsKey(check.getId())).toList());
 		asked.forEach(check -> sides.remove(check.getId()));
-		sides.forEach((checkId, side) -> queue(request, checkId, side));
+		sides.forEach((checkId, side) -> {
+			checks.save(new SwapCheck(checkId, request.getId(), side.member().getId(), side.taking().getSlotId()));
+			queue(checkId, side);
+		});
+	}
+
+	@Override
+	@Transactional
+	public void retryFailed(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
+		List<SwapCheck> failed = checks.findBySwapRequestId(request.getId()).stream().filter(SwapCheck::isFailed).toList();
+		if (failed.isEmpty()) {
+			return;
+		}
+		Map<UUID, Side> sides = sides(request, requesterShift, colleagueShift);
+		failed.stream().filter(check -> sides.containsKey(check.getId())).forEach(check -> {
+			check.askedAgain();
+			queue(check.getId(), sides.get(check.getId()));
+		});
 	}
 
 	@Override
@@ -85,6 +97,16 @@ class SwapChecksService implements SwapChecks {
 	/** One member, the shift they would take, and the facts the worker needs to check it. */
 	private record Side(Member member, Assignment taking, SlotRequirements requirements,
 			List<AvaliacaoPedidaFactory.Period> away, List<AvaliacaoPedidaFactory.Period> others) {
+	}
+
+	// The colleague takes the requester's shift, and the requester takes the colleague's
+	private Map<UUID, Side> sides(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
+		Map<UUID, Side> sides = new LinkedHashMap<>();
+		for (Side side : List.of(side(request.getColleagueId(), requesterShift, colleagueShift),
+				side(request.getRequesterId(), colleagueShift, requesterShift))) {
+			sides.put(checkId(request, side), side);
+		}
+		return sides;
 	}
 
 	private Side side(UUID memberId, Assignment taking, Assignment leaving) {
@@ -113,8 +135,7 @@ class SwapChecksService implements SwapChecks {
 		return UUID.nameUUIDFromBytes((request.getId() + facts).getBytes(StandardCharsets.UTF_8));
 	}
 
-	private void queue(SwapRequest request, UUID checkId, Side side) {
-		checks.save(new SwapCheck(checkId, request.getId(), side.member().getId(), side.taking().getSlotId()));
+	private void queue(UUID checkId, Side side) {
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA, payload(eventId, checkId, side),
 				clock.instant()));

@@ -75,7 +75,8 @@ class SwapCheckedMembersIT extends CoverITSupport {
 
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(
 				() -> assertThat(opened(colleague).path("refusal").asString()).isEqualTo("Unavailable then."));
-		assertThat(opened(requester).path("refusal").asString()).isEqualTo("Unavailable then.");
+		// TC-SCRUM-187-05: not why, to the member who asked
+		assertThat(opened(requester).path("refusal").asString()).isEqualTo("Your colleague can't take this shift.");
 		assertThat(opened(colleague).path("status").asString()).isEqualTo("PENDING");
 		accept().andExpect(status().isConflict())
 				.andExpect(jsonPath("$.errors[0].code").value("not_eligible"))
@@ -137,6 +138,48 @@ class SwapCheckedMembersIT extends CoverITSupport {
 		accept().andExpect(status().isAccepted()).andExpect(jsonPath("$.refusal").isEmpty());
 		answer(checks().get(colleague), "ELIGIBLE");
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-05 the colleague is not told why the member who asked can't take their shift")
+	void theColleagueDoesNotReadTheRequestersReason() throws Exception {
+		unavailable(requester, TUESDAY_08, TUESDAY_20);
+		accept().andExpect(status().isAccepted());
+		answer(checks().get(colleague), "ELIGIBLE");
+		answer(checks().get(requester), "INELIGIBLE", "RN06");
+
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(requester).path("refusal").asString()).isEqualTo("Unavailable then."));
+		assertThat(opened(colleague).path("refusal").asString()).isEqualTo("Your colleague can't take this shift.");
+		accept().andExpect(status().isConflict())
+				.andExpect(jsonPath("$.message").value("Your colleague can't take this shift."));
+		assertNothingChanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-07 a check the worker could not make is asked again when the colleague accepts again")
+	void aFailedCheckIsAskedAgain() throws Exception {
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> asked = checks();
+		answer(asked.get(requester), "ELIGIBLE");
+		answer(asked.get(colleague), "FAILED");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(colleague).path("checkFailed").asBoolean()).isTrue());
+		assertThat(opened(requester).path("checkFailed").asBoolean()).isTrue();
+		assertThat(opened(requester).path("refusal").isNull()).isTrue();
+		assertThat(timesAsked(asked.get(colleague))).isEqualTo(1);
+
+		accept().andExpect(status().isAccepted()).andExpect(jsonPath("$.checkFailed").value(false));
+		assertThat(checks()).isEqualTo(asked);
+		assertThat(timesAsked(asked.get(colleague))).isEqualTo(2);
+		assertThat(timesAsked(asked.get(requester))).isEqualTo(1);
+		answer(asked.get(colleague), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+	}
+
+	private int timesAsked(UUID check) {
+		return jdbc.queryForObject("SELECT count(DISTINCT id) FROM outbox_event WHERE routing_key = 'avaliacao.pedida' "
+				+ "AND payload LIKE ?", Integer.class, "%\"assignmentId\":\"" + check + "\"%");
 	}
 
 	private ResultActions accept() throws Exception {

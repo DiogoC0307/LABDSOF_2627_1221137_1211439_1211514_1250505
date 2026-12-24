@@ -206,6 +206,29 @@ describe('SwapDialog', () => {
       http().expectNone('/api/v1/swaps/swap-5');
     });
 
+    it('TC-SCRUM-187-07 stops when the check failed, and the colleague can accept again', async () => {
+      const fixture = await accepted();
+      read({ ...asked, checkFailed: true });
+      fixture.detectChanges();
+      expect(text(fixture)).toContain("We couldn't check this swap. Try again.");
+      expect(acceptButton(fixture).disabled).toBe(false);
+      vi.advanceTimersByTime(5000);
+      http().expectNone('/api/v1/swaps/swap-5');
+
+      acceptButton(fixture).click();
+      http().expectOne({ method: 'POST', url: '/api/v1/swaps/swap-5/accept' }).flush(asked, { status: 202, statusText: 'Accepted' });
+      read({ ...asked, status: 'ACCEPTED' });
+      fixture.detectChanges();
+      expect(text(fixture)).toContain('Done');
+      vi.useRealTimers();
+
+      const asker = await open({ kind: 'request', requestId: 'swap-6' });
+      http().expectOne('/api/v1/swaps/swap-6').flush({ ...swap('PENDING'), checkFailed: true });
+      asker.detectChanges();
+      expect(text(asker)).toContain("We couldn't check this swap. Your colleague can try again.");
+      expect(acceptButton(asker)).toBeNull();
+    });
+
     it('TC-SCRUM-187-01 shows why the swap is refused, to the colleague and to the member who asked', async () => {
       const fixture = await accepted();
       read({ ...asked, refusal: 'Unavailable then.' });
