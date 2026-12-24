@@ -228,6 +228,27 @@ describe('Schedule publication', () => {
       );
     });
 
+    it('says when a member would not rest enough between two shifts (RN07, SCRUM-160)', () => {
+      const [line] = conflictLines(
+        [
+          {
+            type: 'INELIGIBLE',
+            shiftKey: 'p-1',
+            shiftId: 'p-1',
+            dutyDate: '2026-12-02',
+            memberId: 'm-ana',
+            role: 'CREW_CHIEF',
+            rules: ['RN07'],
+          },
+        ],
+        shifts,
+        members,
+      );
+      expect(line.problem).toBe(
+        "Ana Costa (Crew chief) doesn't have enough rest between this shift and another one.",
+      );
+    });
+
     it('TC-SCRUM-169-03 says when a member would go over their weekly hours limit (RN12)', () => {
       const [line] = conflictLines(
         [

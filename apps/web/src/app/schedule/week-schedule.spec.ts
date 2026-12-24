@@ -1010,6 +1010,7 @@ describe('WeekSchedule', () => {
       expect(check.request.body).toEqual({
         startsAt: '2026-12-01T08:00:00Z',
         endsAt: '2026-12-01T20:00:00Z',
+        period: 'DAY',
         role: 'CREW_CHIEF',
         otherShifts: [],
       });
@@ -1033,7 +1034,7 @@ describe('WeekSchedule', () => {
       await addShiftUnchecked(fixture, 1);
       const check = http().expectOne(isCandidateCheck);
       expect(check.request.body.otherShifts).toEqual([
-        { memberId: 'm-rui', startsAt: '2026-11-30T08:00:00Z', endsAt: '2026-11-30T20:00:00Z' },
+        { memberId: 'm-rui', startsAt: '2026-11-30T08:00:00Z', endsAt: '2026-11-30T20:00:00Z', period: 'DAY' },
       ]);
       // The worker refuses Rui for this shift (as it would for one at the same time)
       const answer = workerAnswer(check.request.body as CheckBody);

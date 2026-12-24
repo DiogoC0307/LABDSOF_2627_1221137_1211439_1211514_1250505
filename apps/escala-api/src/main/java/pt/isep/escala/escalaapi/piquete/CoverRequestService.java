@@ -114,7 +114,7 @@ class CoverRequestService {
 				.toList();
 		// A cover of a slot that requires TAS or a licence class asks it of the member too
 		SlotRequirements requirements = slot.requirements();
-		candidates.forEach(member -> check(request, member, requirements));
+		candidates.forEach(member -> check(request, piquete.getPeriod(), member, requirements));
 		if (log.isInfoEnabled()) {
 			log.info("cover request opened id={} slotId={} role={} reason={} candidates={} traceId={}", request.getId(),
 					slot.getId(), slot.getRole(), reason, candidates.size(), TraceId.current());
@@ -126,23 +126,22 @@ class CoverRequestService {
 	}
 
 	/** One AvaliacaoPedida (purpose COVER) for the member, through the outbox, in the same transaction as the offer. */
-	private void check(CoverRequest request, Member member, SlotRequirements requirements) {
+	private void check(CoverRequest request, ShiftPeriod period, Member member, SlotRequirements requirements) {
 		CoverOffer offer = offers.save(new CoverOffer(UUID.randomUUID(), request.getId(), member.getId(), clock.instant()));
 		Instant from = request.getStartsAt().minus(NEARBY);
 		Instant to = request.getEndsAt().plus(NEARBY);
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(member.getId(), from, to).stream()
-				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
+				.map(each -> new AvaliacaoPedidaFactory.Period(each.startsAt(), each.endsAt()))
 				.toList();
-		List<AvaliacaoPedidaFactory.Period> onDuty = assignments
-				.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(member.getId(), Assignment.Status.CONFIRMED,
-						OtherShiftsWindow.to(request.getEndsAt()), OtherShiftsWindow.from(request.getStartsAt()))
-				.stream()
-				.map(other -> new AvaliacaoPedidaFactory.Period(other.getStartsAt(), other.getEndsAt()))
+		List<AvaliacaoPedidaFactory.Shift> onDuty = assignments
+				.confirmedNear(member.getId(), request.getStartsAt(), request.getEndsAt()).stream()
+				.map(ConfirmedShift::shift)
 				.toList();
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE_COVER, offer.getId(), request.getSlotId(),
-						request.getStartsAt(), request.getEndsAt(), requirements, member, away, onDuty),
+						new AvaliacaoPedidaFactory.Shift(request.getStartsAt(), request.getEndsAt(), period),
+						requirements, member, away, onDuty),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE_COVER);
 	}

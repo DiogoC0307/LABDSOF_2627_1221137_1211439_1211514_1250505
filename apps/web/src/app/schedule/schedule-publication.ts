@@ -20,7 +20,7 @@ export interface PublicationConflict {
   dutyDate: string;
   memberId?: string | null;
   role?: SlotRole | null;
-  rules?: string[] | null; // RN01, RN02, RN03, RN05, RN06, RN08, RN12
+  rules?: string[] | null; // RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12
 }
 
 export interface Publication {
@@ -156,6 +156,7 @@ const RULE_PROBLEMS: Record<string, string> = {
   RN03: "doesn't have a valid driving licence of the class this vehicle needs on the day of this shift.",
   RN05: 'is on another shift at the same time.',
   RN06: "said they can't come during this shift.",
+  RN07: "doesn't have enough rest between this shift and another one.",
   RN08: "can't be scheduled, as they are past the active-roster age limit.",
   RN12: 'would go over their weekly hours limit with this shift.',
 };

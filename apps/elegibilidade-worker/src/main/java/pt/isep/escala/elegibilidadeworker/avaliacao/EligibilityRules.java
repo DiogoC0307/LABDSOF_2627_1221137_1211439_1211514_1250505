@@ -25,6 +25,8 @@ import tools.jackson.databind.JsonNode;
  * not overlap it
  * RN06: a member is never scheduled during a period they said they can't come. A period that ends exactly when
  * the shift starts does not overlap it.
+ * RN07: between two shifts of a member there is at least the rest owed after the first of them, whichever of the two is
+ * the slot (SCRUM-160). Shifts at the same time are RN05 only.
  * RN08: a member past the active-roster age limit is not scheduled. Only withinAgeLimit is sent, never the date of
  * birth (ADR 0008), so who keeps it up to date stays with the admin.
  * RN12: in every week the member's hours, the slot's included, stay at or below the weekly limit for professionals 
@@ -34,7 +36,7 @@ final class EligibilityRules {
 
 	// Stored with every evaluation and sent in AvaliacaoConcluida. A rule added, removed or changed needs a new version
 	// in the same pull request (SCRUM-80, contracts/README.md); EngineVersionTest fails when only the rules change
-	static final String ENGINE_VERSION = "REGRAS_V4";
+	static final String ENGINE_VERSION = "REGRAS_V5";
 
 	static final String ELIGIBLE = "ELIGIBLE";
 	static final String INELIGIBLE = "INELIGIBLE";
@@ -44,8 +46,12 @@ final class EligibilityRules {
 	static final String RN03 = "RN03";
 	static final String RN05 = "RN05";
 	static final String RN06 = "RN06";
+	static final String RN07 = "RN07";
 	static final String RN08 = "RN08";
 	static final String RN12 = "RN12";
+
+	private static final String DAY = "DAY";
+	private static final String NIGHT = "NIGHT";
 
 	private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
 
@@ -53,7 +59,7 @@ final class EligibilityRules {
 	}
 
 	// Returns a list of violated rules, empty if none
-	static List<String> violated(JsonNode slot, JsonNode candidate, HourLimits limits) {
+	static List<String> violated(JsonNode slot, JsonNode candidate, HourLimits limits, MinimumRest rest) {
 		Instant start = instant(slot.path("start"), "slot.start");
 		Instant end = instant(slot.path("end"), "slot.end");
 		List<String> codes = new ArrayList<>();
@@ -73,7 +79,8 @@ final class EligibilityRules {
 		}
 
 		// Overlaps with other shifts
-		List<Period> others = periods(candidate.path("otherAssignments"), "candidate.otherAssignments");
+		List<Shift> shifts = shifts(candidate.path("otherAssignments"), "candidate.otherAssignments");
+		List<Period> others = shifts.stream().map(Shift::time).toList();
 		if (others.stream().anyMatch(other -> other.overlaps(start, end))) {
 			codes.add(RN05);
 		}
@@ -81,6 +88,13 @@ final class EligibilityRules {
 		if (periods(candidate.path("unavailabilities"), "candidate.unavailabilities").stream()
 				.anyMatch(away -> away.overlaps(start, end))) {
 			codes.add(RN06);
+		}
+
+		Shift asked = new Shift(new Period(start, end), isDay(slot, "slot.period"));
+		boolean professional = "PROFESSIONAL".equals(candidate.path("serviceType").asString(""));
+		if (shifts.stream().anyMatch(other -> tooSoonAfter(asked, other, rest, professional)
+				|| tooSoonAfter(other, asked, rest, professional))) {
+			codes.add(RN07);
 		}
 
 		if (!candidate.path("withinAgeLimit").asBoolean(false)) {
@@ -138,6 +152,30 @@ final class EligibilityRules {
 		}
 	}
 
+	// RN07: whether the next shift starts after the first one ends, but before the rest owed after it is over
+	private static boolean tooSoonAfter(Shift first, Shift next, MinimumRest rest, boolean professional) {
+		Duration rested = Duration.between(first.time().end(), next.time().start());
+		Duration owed = rest.after(first.time().length(), first.day(), professional);
+		return !rested.isNegative() && rested.compareTo(owed) < 0;
+	}
+
+	private static List<Shift> shifts(JsonNode assignments, String field) {
+		List<Shift> read = new ArrayList<>();
+		for (JsonNode each : assignments) {
+			read.add(new Shift(period(each, field), isDay(each, field + ".period")));
+		}
+		return read;
+	}
+
+	// An older message has no period: not known to be a day shift
+	private static boolean isDay(JsonNode shift, String field) {
+		String period = shift.path("period").asString("");
+		if (!period.isEmpty() && !DAY.equals(period) && !NIGHT.equals(period)) {
+			throw new MalformedEventException(field + " is not DAY or NIGHT");
+		}
+		return DAY.equals(period);
+	}
+
 	private static Duration weeklyLimit(JsonNode candidate, HourLimits limits) {
 		return limits.weeklyHours().of(candidate.path("serviceType").asString(""))
 				.orElseThrow(() -> new MalformedEventException("candidate.serviceType is not PROFESSIONAL or VOLUNTEER"));
@@ -170,9 +208,13 @@ final class EligibilityRules {
 	private static List<Period> periods(JsonNode periods, String field) {
 		List<Period> read = new ArrayList<>();
 		for (JsonNode period : periods) {
-			read.add(new Period(instant(period.path("start"), field + ".start"), instant(period.path("end"), field + ".end")));
+			read.add(period(period, field));
 		}
 		return read;
+	}
+
+	private static Period period(JsonNode period, String field) {
+		return new Period(instant(period.path("start"), field + ".start"), instant(period.path("end"), field + ".end"));
 	}
 
 	private static Instant instant(JsonNode value, String field) {
@@ -183,11 +225,20 @@ final class EligibilityRules {
 		}
 	}
 
+	// A shift and whether it is known to be a day shift
+	private record Shift(Period time, boolean day) {
+	}
+
 	private record Period(Instant start, Instant end) {
 
 		// Touching ends do not overlap: a shift that starts exactly when the other ends is not at the same time
 		boolean overlaps(Instant from, Instant to) {
 			return start.isBefore(to) && from.isBefore(end);
+		}
+
+		// The real time it lasts, whatever the clock shows (ADR 0012)
+		Duration length() {
+			return Duration.between(start, end);
 		}
 
 		// How much of this period falls inside the other one
