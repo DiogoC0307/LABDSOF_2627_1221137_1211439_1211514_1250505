@@ -18,7 +18,7 @@ export type SwapDialogData = { kind: 'ask'; slotId: string } | { kind: 'request'
 
 export interface SwapView {
   id: string;
-  status: 'PENDING' | 'DECLINED' | 'ACCEPTED';
+  status: 'PENDING' | 'DECLINED' | 'ACCEPTED' | 'AWAITING_APPROVAL' | 'REJECTED';
   requesterId: string;
   colleagueId: string;
   requesterName: string;
@@ -32,6 +32,8 @@ export interface SwapView {
   requesterSlotId: string;
   colleagueSlotId: string;
   week: string;
+  /** Why the supervisor rejected it (SCRUM-74 AC2); null unless REJECTED. */
+  rejectionReason?: string | null;
 }
 
 export interface SwapOption {
@@ -128,6 +130,13 @@ export class SwapDialog {
     }
     if (request.status === 'ACCEPTED') {
       return 'Done';
+    }
+    // SCRUM-74: the corps requires the supervisor's approval
+    if (request.status === 'AWAITING_APPROVAL') {
+      return 'Waiting for the supervisor';
+    }
+    if (request.status === 'REJECTED') {
+      return `Rejected: ${request.rejectionReason ?? 'no reason given'}`;
     }
     return this.mine() ? 'Waiting for an answer.' : null;
   }
