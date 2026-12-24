@@ -41,12 +41,18 @@ class CoverAcceptBlockTest {
 	@Mock
 	CoverRequestService covers;
 
+	@Mock
+	pt.isep.escala.escalaapi.settings.CorpsSettingsService settings;
+
+	@Mock
+	pt.isep.escala.escalaapi.notification.Notifications notifications;
+
 	private CoverAcceptService service;
 
 	@BeforeEach
 	void setUp() {
 		service = new CoverAcceptService(requests, offers, slots, assignments, covers, Clock.fixed(NOW, ZoneOffset.UTC),
-				new SimpleMeterRegistry());
+				new SimpleMeterRegistry(), settings, notifications);
 	}
 
 	@Test
@@ -88,7 +94,7 @@ class CoverAcceptBlockTest {
 
 	@Test
 	void theConflictBodyCarriesTheSentence() {
-		var response = new CoverRequestController(service).blocked(new CheckBlocked("Check pending"),
+		var response = new CoverRequestController(service, null).blocked(new CheckBlocked("Check pending"),
 				new MockHttpServletRequest("POST", "/api/v1/cover-requests/x/accept"));
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 		assertThat(response.getBody()).containsEntry("message", "Check pending");
