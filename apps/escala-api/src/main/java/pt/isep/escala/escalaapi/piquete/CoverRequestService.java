@@ -112,9 +112,9 @@ class CoverRequestService {
 				.filter(member -> member.getFunctions().contains(function))
 				.filter(member -> !member.getId().equals(vacated))
 				.toList();
-		// A cover of a slot that requires TAS asks it of the member too
-		String requiredCertification = slot.group().requiredCertification();
-		candidates.forEach(member -> check(request, member, requiredCertification));
+		// A cover of a slot that requires TAS or a licence class asks it of the member too
+		SlotRequirements requirements = slot.requirements();
+		candidates.forEach(member -> check(request, member, requirements));
 		if (log.isInfoEnabled()) {
 			log.info("cover request opened id={} slotId={} role={} reason={} candidates={} traceId={}", request.getId(),
 					slot.getId(), slot.getRole(), reason, candidates.size(), TraceId.current());
@@ -126,7 +126,7 @@ class CoverRequestService {
 	}
 
 	/** One AvaliacaoPedida (purpose COVER) for the member, through the outbox, in the same transaction as the offer. */
-	private void check(CoverRequest request, Member member, String requiredCertification) {
+	private void check(CoverRequest request, Member member, SlotRequirements requirements) {
 		CoverOffer offer = offers.save(new CoverOffer(UUID.randomUUID(), request.getId(), member.getId(), clock.instant()));
 		Instant from = request.getStartsAt().minus(NEARBY);
 		Instant to = request.getEndsAt().plus(NEARBY);
@@ -142,7 +142,7 @@ class CoverRequestService {
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE_COVER, offer.getId(), request.getSlotId(),
-						request.getStartsAt(), request.getEndsAt(), requiredCertification, member, away, onDuty),
+						request.getStartsAt(), request.getEndsAt(), requirements, member, away, onDuty),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE_COVER);
 	}

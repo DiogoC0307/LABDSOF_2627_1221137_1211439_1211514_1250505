@@ -127,6 +127,23 @@
           }
         </div>
 
+        <!-- The licence class the vehicle needs, under the Driver role's name (RN03, SCRUM-161) -->
+        @if (section.role === 'DRIVER') {
+          @if (editable()) {
+            <label class="licence-field" for="driver-licence-class">
+              Licence class
+              <select id="driver-licence-class" #licenceSelect (change)="setLicence(licenceSelect.value)">
+                <option value="" [selected]="section.licence === null">Not required</option>
+                @for (licenceClass of licenceClasses; track licenceClass) {
+                  <option [value]="licenceClass" [selected]="section.licence === licenceClass">{{ licenceClass }}</option>
+                }
+              </select>
+            </label>
+          } @else if (section.licence) {
+            <p class="m-0 text-[16px] text-[#33312D]">Licence class {{ section.licence }}</p>
+          }
+        }
+
         <!-- Some or all of the role's people need a valid TAS -->
         @if (editable()) {
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -321,12 +338,17 @@
       <section class="flex flex-col gap-2" aria-labelledby="cant-come-title">
         <h3 id="cant-come-title" class="m-0 text-[16px] font-bold text-[#33312D]">Can't come during this shift</h3>
         <ul class="m-0 flex list-none flex-col gap-1.5 p-0">
-          @for (name of cantCome(); track name) {
+          @for (person of cantCome(); track person.id) {
             <li class="flex items-center gap-2 text-[16px] text-[#57554F]">
               <svg class="icon shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M10 13l4 4M14 13l-4 4" />
               </svg>
-              {{ name }}
+              <span>
+                {{ person.name }}
+                @if (person.reason) {
+                  <span class="block text-[15px]">{{ person.reason }}</span>
+                }
+              </span>
             </li>
           }
         </ul>

@@ -214,6 +214,7 @@ class WeekPublicationService {
 				piquete = new Piquete(shift.piqueteId(), shift.dutyDate());
 			}
 			piquete.schedule(shift.dutyDate(), shift.period(), shift.startsAt(), shift.endsAt(), shift.slots().size());
+			piquete.requireDriverLicence(shift.driverLicenceClass());
 			Map<UUID, Slot> current = piquete.getSlots().stream().collect(Collectors.toMap(Slot::getId, Function.identity()));
 			Set<UUID> planned = shift.slots().stream().map(PlannedSlot::slotId).collect(Collectors.toSet());
 			current.values().stream().filter(slot -> !planned.contains(slot.getId())).toList().forEach(piquete::removeSlot);
@@ -336,16 +337,16 @@ class WeekPublicationService {
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(member.getId(), from, to).stream()
 				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
 				.toList();
-		String requiredCertification = plan.shifts().stream()
-				.flatMap(shift -> shift.slots().stream())
-				.filter(slot -> slot.slotId().equals(assignment.getSlotId()))
+		SlotRequirements requirements = plan.shifts().stream()
+				.flatMap(shift -> shift.slots().stream()
+						.filter(slot -> slot.slotId().equals(assignment.getSlotId()))
+						.map(slot -> SlotRequirements.of(slot.group(), shift.driverLicenceClass())))
 				.findFirst()
-				.map(slot -> slot.group().requiredCertification())
-				.orElse(null);
+				.orElse(SlotRequirements.NONE);
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE, assignment.getId(), assignment.getSlotId(),
-						assignment.getStartsAt(), assignment.getEndsAt(), requiredCertification, member, away, others),
+						assignment.getStartsAt(), assignment.getEndsAt(), requirements, member, away, others),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE);
 		if (log.isInfoEnabled()) {
@@ -487,7 +488,8 @@ class WeekPublicationService {
 			UUID piqueteId = existing == null ? UUID.randomUUID() : existing.getId();
 			kept.add(piqueteId);
 			planned.add(new PlannedShift(shift.key(), piqueteId, existing == null, shift.dutyDate(), shift.period(),
-					shift.startsAt().toInstant(), shift.endsAt().toInstant(), plannedSlots(shift, existing)));
+					shift.startsAt().toInstant(), shift.endsAt().toInstant(), plannedSlots(shift, existing),
+					shift.driverLicenceClass()));
 		}
 		List<UUID> deleted = changeable.keySet().stream().filter(id -> !kept.contains(id)).toList();
 		return new PublicationPlan(planned, deleted);

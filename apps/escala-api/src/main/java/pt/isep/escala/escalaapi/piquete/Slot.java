@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import pt.isep.escala.escalaapi.member.LicenceClass;
 
 @Entity
 @Table(name = "slot")
@@ -83,6 +84,16 @@ class Slot {
 
 	SlotGroup group() {
 		return new SlotGroup(role, requiresTas);
+	}
+
+	/** The licence class its member needs: the shift's, on a Driver slot (RN03, SCRUM-161); null otherwise. */
+	LicenceClass requiredLicenceClass() {
+		return role == SlotRole.DRIVER && piquete != null ? piquete.getDriverLicenceClass() : null;
+	}
+
+	/** What the worker asks of the slot's member: a TAS (RN02) and a licence class (RN03), each when required. */
+	SlotRequirements requirements() {
+		return new SlotRequirements(group().requiredCertification(), requiredLicenceClass());
 	}
 
 	SlotStatus getStatus() {

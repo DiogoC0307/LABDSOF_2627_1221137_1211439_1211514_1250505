@@ -185,8 +185,11 @@ package "Roster & Slots" #E3F2FD {
         + startsAt: Instant
         + endsAt: Instant
         + minimumCrew: Integer
+        + driverLicenceClass: String
         --
         instants in UTC
+        driverLicenceClass: B, C1, C, C1E or CE,
+        null when no licence is required (RN03)
     }
 
     enum ShiftPeriod {

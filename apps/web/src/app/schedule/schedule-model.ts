@@ -1,4 +1,4 @@
-import { Slot, SlotRole } from './piquete';
+import { LicenceClass, Slot, SlotRole } from './piquete';
 
 export type ShiftChange = 'new' | 'edited' | 'published';
 export type Crew = Record<SlotRole, number>;
@@ -13,6 +13,7 @@ export interface DraftShift {
   assigned: Assigned; // The members assigned to the shift
   tas?: Crew; // How many of each role need a valid TAS
   onTas?: Assigned; // The members of each role that are on the slots that require TAS
+  licence?: LicenceClass | null; // The licence class its drivers need (RN03, SCRUM-161); null or left out: not required
   slots: Slot[];
   change: ShiftChange;
 }
@@ -43,6 +44,11 @@ export function emptyAssigned(): Assigned {
  */
 export function tasOf(shift: DraftShift, role: SlotRole): number {
   return shift.tas?.[role] ?? 0;
+}
+
+/** The licence class the shift's drivers need, only while it has drivers (RN03, SCRUM-161). */
+export function licenceOf(shift: DraftShift): LicenceClass | null {
+  return shift.crew.DRIVER > 0 ? (shift.licence ?? null) : null;
 }
 
 /** 

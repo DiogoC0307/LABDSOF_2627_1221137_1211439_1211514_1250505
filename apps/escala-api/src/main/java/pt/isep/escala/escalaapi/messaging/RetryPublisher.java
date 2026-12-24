@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
  * original can then be acknowledged. If the service stops between the two steps the message is delivered twice,
  * never lost; consumers ignore the duplicate by its eventId (ADR 0009).
  *
- * <p>It has its own connection with publisher confirms: the application's connection, which the outbox uses, is
- * left as it is (publisher confirms for the outbox are SCRUM-155).
+ * <p>It has its own connection, with publisher confirms (SIMPLE) and returns. The application's connection, which the
+ * outbox uses, has correlated publisher confirms (SCRUM-155).
  */
 @Component
 public class RetryPublisher implements DisposableBean {

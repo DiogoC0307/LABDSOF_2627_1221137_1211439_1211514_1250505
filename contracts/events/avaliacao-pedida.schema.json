@@ -36,7 +36,10 @@
         "start": { "type": "string", "format": "date-time" },
         "end": { "type": "string", "format": "date-time" },
         "requiredCertification": { "type": ["string", "null"] },
-        "requiredLicenceClass": { "type": ["string", "null"] }
+        "requiredLicenceClass": {
+          "type": ["string", "null"],
+          "description": "The driving licence class the slot's driver needs (RN03, SCRUM-161), as chosen on the shift's Driver role; null when none is required, and the licence is then not checked."
+        }
       }
     },
     "candidate": {
@@ -60,7 +63,10 @@
           "description": "Whether the member is a professional or a volunteer (SCRUM-159): RN13 and RN14 apply only to volunteers, and RN07 has different values for each."
         },
         "inActiveRoster": { "type": "boolean" },
-        "withinAgeLimit": { "type": "boolean" },
+        "withinAgeLimit": {
+          "type": "boolean",
+          "description": "Whether the member is within the active-roster age limit (RN08), as the admin keeps it; the date of birth is not sent (ADR 0008)."
+        },
         "certifications": {
           "type": "array",
           "items": {
@@ -74,6 +80,19 @@
           }
         },
         "licenceClasses": { "type": "array", "items": { "type": "string" } },
+        "licences": {
+          "type": "array",
+          "description": "The member's driving licences with their expiry dates (RN03, SCRUM-161). Optional, so older messages still validate; when present the worker uses it instead of licenceClasses.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["class", "expiresOn"],
+            "properties": {
+              "class": { "type": "string" },
+              "expiresOn": { "type": "string", "format": "date" }
+            }
+          }
+        },
         "unavailabilities": {
           "type": "array",
           "items": {
