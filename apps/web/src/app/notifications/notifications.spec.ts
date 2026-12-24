@@ -720,6 +720,19 @@ describe('Notifications', () => {
           expect(button('Accept')).toBeUndefined();
         });
 
+        it('TC-SCRUM-74-01 says it waits for the supervisor, never that it is done, when the corps requires approval', () => {
+          acceptedAndChecking();
+          expect(note()).toBe('Checking both shifts…');
+          read({ ...pending, status: 'AWAITING_APPROVAL' });
+
+          expect(note()).toBe('Waiting for the supervisor.');
+          expect(button('Accept')).toBeUndefined();
+          vi.advanceTimersByTime(5000);
+          fixture.detectChanges();
+          http().expectNone('/api/v1/swaps/swap-1');
+          expect(note()).toBe('Waiting for the supervisor.');
+        });
+
         it('TC-SCRUM-187-01 shows why the swap is refused', () => {
           acceptedAndChecking();
           read({ ...pending, refusal: 'Unavailable then.' });
