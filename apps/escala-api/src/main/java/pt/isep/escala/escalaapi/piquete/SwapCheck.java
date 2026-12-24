@@ -67,12 +67,12 @@ class SwapCheck {
 		return swapRequestId;
 	}
 
-	boolean isPending() {
-		return evaluationState == Assignment.EvaluationState.PENDING;
-	}
-
 	UUID getMemberId() {
 		return memberId;
+	}
+
+	boolean isPending() {
+		return evaluationState == Assignment.EvaluationState.PENDING;
 	}
 
 	/** The rules refuse this member. A check that failed says nothing about them (SCRUM-187). */
