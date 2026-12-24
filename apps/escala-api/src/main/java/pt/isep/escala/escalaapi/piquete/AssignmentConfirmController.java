@@ -42,6 +42,8 @@ class AssignmentConfirmController {
 		body.put("error", HttpStatus.CONFLICT.getReasonPhrase());
 		body.put("path", request.getRequestURI());
 		body.put("message", blocked.getMessage());
+		body.put("rules", blocked.rules());
+		body.put("engineVersion", blocked.engineVersion());
 		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
 	}
 }
