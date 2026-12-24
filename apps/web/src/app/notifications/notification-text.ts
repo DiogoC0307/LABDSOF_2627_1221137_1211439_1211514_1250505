@@ -179,9 +179,13 @@ export function decisionAnswer(decision: 'approve' | 'reject', status: number, b
   if (status === 200) {
     return { note: decision === 'approve' ? 'Approved.' : 'Rejected.', done: true };
   }
-  const refusal = (body ?? {}) as { code?: string; message?: string };
+  const refusal = (body ?? {}) as { code?: string; message?: string; errors?: { code?: string }[] };
+  // Still waiting, but it can't be approved: the supervisor can still reject it
   if (status === 409 && refusal.code === 'no_longer_eligible') {
-    return { note: "Can't be approved: the member is no longer free then.", done: true };
+    return { note: "Can't be approved: the member is no longer free then.", done: false, rejectOnly: true };
+  }
+  if (status === 409 && refusal.errors?.[0]?.code === 'not_eligible') {
+    return { note: refusal.message ?? "Can't be approved: the check is no longer valid.", done: false, rejectOnly: true };
   }
   if (status === 409) {
     return { note: refusal.message ?? 'This is no longer waiting for approval.', done: true };
@@ -196,6 +200,8 @@ export function decisionAnswer(decision: 'approve' | 'reject', status: number, b
 export interface CoverAnswer {
   note: string;
   done: boolean;
+  /** SCRUM-74: the supervisor's Approve was refused, but the request still waits, so Reject stays. */
+  rejectOnly?: boolean;
 }
 
 /**
@@ -220,6 +226,9 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
     return { note: 'The shift has already started.', done: true };
   }
   if (status === 409 && refusal.code === 'no_longer_eligible') {
+    if (refusal.reason === 'REJECTED') {
+      return { note: 'The supervisor rejected your answer, so you can no longer take it.', done: true };
+    }
     const why = refusal.reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
     return { note: `You can no longer take it: ${why}.`, done: true };
   }

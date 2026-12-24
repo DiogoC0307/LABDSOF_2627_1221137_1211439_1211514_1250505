@@ -129,7 +129,7 @@ class CoverApprovalServiceTest {
 		Member vacatedSupervisor = person(VACATED, "Ana Silva");
 		when(members.findById(VACATED)).thenReturn(Optional.of(vacatedSupervisor));
 		when(settings.canApprove(vacatedSupervisor)).thenReturn(true);
-		assertThatThrownBy(() -> service.reject(VACATED, id, "No")).isInstanceOf(ResponseStatusException.class)
+		assertThatThrownBy(() -> service.reject(VACATED, id, "No", null)).isInstanceOf(ResponseStatusException.class)
 				.extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
@@ -189,11 +189,11 @@ class CoverApprovalServiceTest {
 		when(offers.findByCoverRequestIdAndMemberId(id, TAKER)).thenReturn(Optional.of(offer));
 		String tooLong = "x".repeat(501);
 
-		assertThatThrownBy(() -> service.reject(BOSS, id, null)).isInstanceOf(InvalidRequestException.class);
-		assertThatThrownBy(() -> service.reject(BOSS, id, tooLong)).isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.reject(BOSS, id, null, null)).isInstanceOf(InvalidRequestException.class);
+		assertThatThrownBy(() -> service.reject(BOSS, id, tooLong, null)).isInstanceOf(InvalidRequestException.class);
 
-		CoverApprovalService.CoverView rejected = service.reject(BOSS, id, " On leave that night. ");
-		CoverApprovalService.CoverView again = service.reject(BOSS, id, "On leave that night.");
+		CoverApprovalService.CoverView rejected = service.reject(BOSS, id, " On leave that night. ", null);
+		CoverApprovalService.CoverView again = service.reject(BOSS, id, "On leave that night.", null);
 
 		assertThat(rejected.status()).isEqualTo("OPEN");
 		assertThat(rejected.rejectionReason()).isEqualTo("On leave that night.");
@@ -204,6 +204,32 @@ class CoverApprovalServiceTest {
 		verify(covers, times(1)).reoffer(request);
 		// A different reason on a request no longer waiting is refused
 		assertRefusedReject(id);
+	}
+
+	@Test
+	@DisplayName("RNF05 a late retry of a rejection does not reject the next member's acceptance")
+	void lateRejectLeavesTheNextMember() {
+		CoverRequest request = stored(awaiting(STARTS));
+		UUID id = request.getId();
+		UUID rejectedBefore = UUID.randomUUID();
+		CoverOffer earlier = new CoverOffer(UUID.randomUUID(), id, rejectedBefore, NOW);
+		earlier.evaluated(CoverOffer.ELIGIBLE, "", "REGRAS_V1", NOW, true);
+		earlier.accept(NOW);
+		earlier.rejected(NOW);
+		when(offers.findByCoverRequestIdAndMemberId(id, rejectedBefore)).thenReturn(Optional.of(earlier));
+		UUID neverAsked = UUID.randomUUID();
+
+		CoverApprovalService.CoverView view = new CoverRequestController(null, service).reject(id,
+				new Rejection("Not this one.", rejectedBefore), new SignedInMember(BOSS, AccessRole.SUPERVISOR));
+
+		assertThat(view.status()).isEqualTo("AWAITING");
+		assertThat(view.awaitingMemberId()).isEqualTo(TAKER);
+		assertThatThrownBy(() -> service.reject(BOSS, id, "Not this one.", neverAsked))
+				.isInstanceOf(CoverAcceptService.Refused.class);
+		verify(covers, never()).reoffer(any());
+		// Naming the member who waits rejects as before
+		when(offers.findByCoverRequestIdAndMemberId(id, TAKER)).thenReturn(Optional.empty());
+		assertThat(service.reject(BOSS, id, "Not this one.", TAKER).status()).isEqualTo("OPEN");
 	}
 
 	@Test
@@ -259,7 +285,7 @@ class CoverApprovalServiceTest {
 	}
 
 	private void assertRefusedReject(UUID id) {
-		assertThatThrownBy(() -> service.reject(BOSS, id, "Another reason")).isInstanceOf(CoverAcceptService.Refused.class);
+		assertThatThrownBy(() -> service.reject(BOSS, id, "Another reason", null)).isInstanceOf(CoverAcceptService.Refused.class);
 	}
 
 	// A request whose member accepted and that waits for the supervisor

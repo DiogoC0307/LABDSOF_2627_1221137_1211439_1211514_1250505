@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -14,8 +16,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * A swap the API will not ask for (SCRUM-68): Spring Boot's JSON error fields, plus {@code message} (the sentence the
  * app shows) and {@code errors: [{field, code}]}. The message is one of the fixed sentences, never a value from the
- * request.
+ * request. It comes before the general database handler (logging/RequestErrorLogging), so that a swap decided
+ * meanwhile answers 409, not 500.
  */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = SwapController.class)
 class SwapRefusals {
 

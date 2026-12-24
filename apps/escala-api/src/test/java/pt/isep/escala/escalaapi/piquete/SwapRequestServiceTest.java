@@ -90,7 +90,8 @@ class SwapRequestServiceTest {
 	void setUp() {
 		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 		service = new SwapRequestService(requests, assignments, members, notifications, swapChecks, evaluations, clock,
-				Duration.ofHours(2), settings);
+				Duration.ofHours(2), settings,
+				org.mockito.Mockito.mock(pt.isep.escala.escalaapi.unavailability.UnavailabilityPeriods.class));
 		http = new SwapController(service);
 		mine = shift(ME, SlotRole.DRIVER, NOW.plus(Duration.ofDays(4)));
 		theirs = shift(COLLEAGUE, SlotRole.DRIVER, NOW.plus(Duration.ofDays(1)));

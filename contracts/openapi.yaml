@@ -2925,9 +2925,9 @@ components:
               enum: [already_filled, closed, no_longer_eligible, awaiting_approval, not_awaiting]
             reason:
               type: string
-              enum: [UNAVAILABLE, ON_DUTY]
+              enum: [UNAVAILABLE, ON_DUTY, REJECTED]
               nullable: true
-              description: Set only with no_longer_eligible
+              description: Set only with no_longer_eligible; REJECTED when the supervisor rejected this member's answer (SCRUM-74)
     CoverAwaiting:
       type: object
       required: [coverRequestId, slotId, piqueteId, role, startsAt, endsAt, acceptedAt, status]
@@ -3010,6 +3010,13 @@ components:
           minLength: 1
           maxLength: 500
           description: Why the supervisor rejects it; both members (swap) or the member who accepted (cover) see it
+        memberId:
+          type: string
+          format: uuid
+          description: >
+            Covers only, optional: the member whose acceptance is rejected (awaitingMemberId of the request the
+            supervisor read). When another member's acceptance waits by then, nothing is rejected: 200 if that
+            member's acceptance was already rejected (a late retry), 409 not_awaiting otherwise.
     CorpsSettings:
       type: object
       required: [approvalRequired]

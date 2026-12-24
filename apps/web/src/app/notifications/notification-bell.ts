@@ -64,6 +64,7 @@ interface Row {
   canConfirm: boolean;
   /** A swap or cover waiting for this supervisor (SCRUM-74): Approve, or Reject with a reason. */
   approval: { kind: 'swap' | 'cover'; id: string } | null;
+  canApprove: boolean;
   canDecide: boolean;
   rejecting: boolean;
   /** Who leaves and who comes in, once read from the swap or the cover request. */
@@ -225,9 +226,11 @@ interface CoverState {
               <p class="approval-who m-0 basis-full text-[15px] leading-[1.4]">{{ item.who }}</p>
             }
             @if (item.canDecide && !item.rejecting) {
-              <button matButton="filled" type="button" class="approve min-h-11" [disabled]="item.accepting" (click)="decide(item, 'approve')">
-                Approve
-              </button>
+              @if (item.canApprove) {
+                <button matButton="filled" type="button" class="approve min-h-11" [disabled]="item.accepting" (click)="decide(item, 'approve')">
+                  Approve
+                </button>
+              }
               <button matButton="outlined" type="button" class="reject min-h-11" [disabled]="item.accepting" (click)="startReject(item)">
                 Reject
               </button>
@@ -282,39 +285,47 @@ export class NotificationBell {
   // Accept on each request to cover, by notification
   private readonly covers = signal<Readonly<Record<string, CoverState>>>({});
 
-  // SCRUM-74: the rows whose Reject is open, the reason typed in each, those sent empty, and who leaves and comes in
+  // SCRUM-74: the rows whose Reject is open, the reason typed in each, those sent empty, and, for each notification
+  // asking for an approval, who leaves and who comes in, and the member whose cover acceptance it is
   private readonly rejecting = signal<ReadonlySet<string>>(new Set());
   protected readonly reasons = signal<Readonly<Record<string, string>>>({});
   private readonly emptyReasons = signal<ReadonlySet<string>>(new Set());
   private readonly names = signal<Readonly<Record<string, string>>>({});
+  private readonly awaitingMembers = new Map<string, string>();
   private readonly asked = new Set<string>();
 
-  // Reads who leaves and who comes in for each approval asked of the supervisor, once, when the list opens
+  // Reads who leaves and who comes in, once for each notification asking for an approval, when the list opens: a
+  // cover rejected and accepted again by another member brings a new notification, read again
   private readonly readNames = effect(() => {
     if (!this.open()) {
       return;
     }
     for (const each of this.notifications.list()) {
       const approval = approvalOf(each);
-      if (!approval || this.asked.has(approval.id)) {
+      if (!approval || this.asked.has(each.id)) {
         continue;
       }
-      this.asked.add(approval.id);
+      this.asked.add(each.id);
       if (approval.kind === 'swap') {
         this.http.get<{ requesterName: string; colleagueName: string }>(`/api/v1/swaps/${approval.id}`).subscribe({
-          next: (swap) => this.setName(approval.id, `${swap.requesterName} and ${swap.colleagueName} exchange these shifts.`),
-          error: () => this.asked.delete(approval.id),
+          next: (swap) => this.setName(each.id, `${swap.requesterName} and ${swap.colleagueName} exchange these shifts.`),
+          error: () => this.asked.delete(each.id),
         });
       } else {
         this.http
-          .get<{ vacatedMemberName: string | null; awaitingMemberName: string | null }>(`/api/v1/cover-requests/${approval.id}`)
+          .get<{
+            vacatedMemberName: string | null;
+            awaitingMemberId: string | null;
+            awaitingMemberName: string | null;
+          }>(`/api/v1/cover-requests/${approval.id}`)
           .subscribe({
             next: (cover) => {
-              if (cover.awaitingMemberName) {
-                this.setName(approval.id, `${cover.vacatedMemberName ?? 'A member'} leaves, ${cover.awaitingMemberName} comes in.`);
+              if (cover.awaitingMemberId && cover.awaitingMemberName) {
+                this.awaitingMembers.set(each.id, cover.awaitingMemberId);
+                this.setName(each.id, `${cover.vacatedMemberName ?? 'A member'} leaves, ${cover.awaitingMemberName} comes in.`);
               }
             },
-            error: () => this.asked.delete(approval.id),
+            error: () => this.asked.delete(each.id),
           });
       }
     }
@@ -368,6 +379,7 @@ export class NotificationBell {
       const answered = confirming ? answeredPresenceNote(each.presenceStatus) : null;
       const approval = approvalOf(each);
       const decided = approval != null && isDecided(each, approval, newestApproval, applied, filled);
+      const canDecide = approval != null && !decided && !state?.answer?.done;
       return {
         id: each.id,
         read: each.read,
@@ -382,9 +394,10 @@ export class NotificationBell {
         slotId: confirming ? each.slotId! : null,
         canConfirm: confirming && answered == null && !state?.answer?.done,
         approval,
-        canDecide: approval != null && !decided && !state?.answer?.done,
+        canDecide,
+        canApprove: canDecide && !state?.answer?.rejectOnly,
         rejecting: rejecting.has(each.id),
-        who: approval ? (names[approval.id] ?? null) : null,
+        who: names[each.id] ?? null,
         note: covered ? 'Already covered.' : (state?.answer?.note ?? answered),
       };
     };
@@ -550,7 +563,9 @@ export class NotificationBell {
       this.notifications.markRead(item.id);
     }
     const path = item.approval.kind === 'swap' ? 'swaps' : 'cover-requests';
-    const body = decision === 'reject' ? { reason } : null;
+    // A cover's rejection names the member it is for, so a late retry cannot reject the next one's acceptance
+    const memberId = item.approval.kind === 'cover' ? this.awaitingMembers.get(item.id) : undefined;
+    const body = decision === 'reject' ? { reason, ...(memberId ? { memberId } : {}) } : null;
     this.http.post(`/api/v1/${path}/${item.approval.id}/${decision}`, body).subscribe({
       next: () => {
         this.cancelReject(item);

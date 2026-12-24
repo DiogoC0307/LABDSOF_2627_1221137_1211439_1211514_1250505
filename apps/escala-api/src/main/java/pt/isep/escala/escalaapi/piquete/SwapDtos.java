@@ -31,8 +31,11 @@ record SwapResponse(
 		String rejectionReason) {
 }
 
-/** The supervisor's reason for rejecting a swap or a cover (SCRUM-74 AC2). Required. */
-record Rejection(String reason) {
+/**
+ * The supervisor's reason for rejecting a swap or a cover (SCRUM-74 AC2), required, and for a cover the member whose
+ * acceptance is rejected, optional.
+ */
+record Rejection(String reason, UUID memberId) {
 }
 
 /** A colleague's published shift the caller may ask to swap, after the function check. */

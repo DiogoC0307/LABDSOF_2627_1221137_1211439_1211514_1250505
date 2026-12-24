@@ -117,10 +117,11 @@ class CoverApprovalService {
 
 	/**
 	 * Rejects the acceptance waiting for the supervisor, with a reason: the member who accepted is told, and the
-	 * request goes back to the other members asked (UC05 3a).
+	 * request goes back to the other members asked (UC05 3a). With {@code memberId}, only that member's acceptance is
+	 * rejected: a late retry after another member accepted does not reject the new one.
 	 */
 	@Transactional
-	CoverView reject(UUID supervisorId, UUID id, String reason) {
+	CoverView reject(UUID supervisorId, UUID id, String reason, UUID memberId) {
 		String text = reason == null ? "" : reason.strip();
 		if (text.isEmpty()) {
 			throw new InvalidRequestException(List.of(new InvalidField("reason", "required")));
@@ -130,18 +131,32 @@ class CoverApprovalService {
 		}
 		CoverRequest request = requests.findById(id).orElseThrow(CoverAcceptService.NotAsked::new);
 		approver(supervisorId, request);
+		if (memberId != null && !memberId.equals(request.getAwaitingMemberId())) {
+			return rejectedBefore(request, memberId);
+		}
 		if (request.isOpen() && supervisorId.equals(request.getDecidedBy()) && text.equals(request.getRejectionReason())) {
 			return view(request);
 		}
-		UUID memberId = request.getAwaitingMemberId();
+		UUID awaiting = request.getAwaitingMemberId();
 		Instant now = clock.instant();
 		if (!request.rejected(supervisorId, text, now)) {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NOT_AWAITING, null);
 		}
-		offers.findByCoverRequestIdAndMemberId(id, memberId).ifPresent(offer -> offer.rejected(now));
-		tell(memberId, NotificationType.COVER_REJECTED, request, text);
+		offers.findByCoverRequestIdAndMemberId(id, awaiting).ifPresent(offer -> offer.rejected(now));
+		tell(awaiting, NotificationType.COVER_REJECTED, request, text);
 		covers.reoffer(request);
 		log.info("cover rejected coverRequestId={} supervisorId={}", request.getId(), supervisorId);
+		return view(request);
+	}
+
+	// The member named is no longer the one waiting: their acceptance was already rejected (200, RNF05), or there is
+	// nothing of theirs to reject (409)
+	private CoverView rejectedBefore(CoverRequest request, UUID memberId) {
+		boolean rejected = offers.findByCoverRequestIdAndMemberId(request.getId(), memberId)
+				.map(offer -> offer.getWithdrawnReason() == CoverOffer.Withdrawal.REJECTED).orElse(false);
+		if (!rejected) {
+			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NOT_AWAITING, null);
+		}
 		return view(request);
 	}
 

@@ -28,6 +28,7 @@ import pt.isep.escala.escalaapi.member.ServiceFunction;
 import pt.isep.escala.escalaapi.notification.NotificationType;
 import pt.isep.escala.escalaapi.notification.Notifications;
 import pt.isep.escala.escalaapi.settings.CorpsSettingsService;
+import pt.isep.escala.escalaapi.unavailability.UnavailabilityPeriods;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
 
@@ -67,11 +68,13 @@ class SwapRequestService {
 	private final Clock clock;
 	private final SwapNotice notice;
 	private final CorpsSettingsService settings;
+	private final UnavailabilityPeriods unavailabilities;
 
-	@SuppressWarnings("java:S107") // The requests, shifts, members, checks, alerts, clock, notice and corps settings
+	@SuppressWarnings("java:S107") // The requests, shifts, members, checks, alerts, clock, notice, settings and periods
 	SwapRequestService(SwapRequestRepository requests, AssignmentRepository assignments, MemberRepository members,
 			Notifications notifications, SwapCheckRepository swapChecks, SwapChecks evaluations, Clock clock,
-			@Value("${escala.swap.minimum-notice:PT2H}") Duration minimumNotice, CorpsSettingsService settings) {
+			@Value("${escala.swap.minimum-notice:PT2H}") Duration minimumNotice, CorpsSettingsService settings,
+			UnavailabilityPeriods unavailabilities) {
 		this.requests = requests;
 		this.assignments = assignments;
 		this.members = members;
@@ -81,6 +84,7 @@ class SwapRequestService {
 		this.clock = clock;
 		this.notice = new SwapNotice(minimumNotice);
 		this.settings = settings;
+		this.unavailabilities = unavailabilities;
 	}
 
 	/** The caller's own requests and the ones a colleague sent them, newest first. */
@@ -217,7 +221,8 @@ class SwapRequestService {
 		Member colleague = active(memberId);
 		requireFunctions(requester, requesterShift, colleague, colleagueShift);
 		String blocked = blocked(requesterShift, colleagueShift);
-		if (blocked != null) {
+		// With approval on, the supervisor decides on a check of each member for the shift they take (SCRUM-74)
+		if (blocked != null || settings.approvalRequired()) {
 			return waitOrRefuse(request, requesterShift, colleagueShift, blocked);
 		}
 		applyOrAwait(request, requesterShift, colleagueShift);
@@ -282,6 +287,11 @@ class SwapRequestService {
 				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
 			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
 		}
+		if (!clock.instant().isBefore(requesterShift.getStartsAt())
+				|| !clock.instant().isBefore(colleagueShift.getStartsAt())) {
+			throw new SwapRefusals.SwapRefusal("id", "already_closed",
+					"This swap can't be approved: one of the shifts has already started.");
+		}
 		requireFunctions(active(request.getRequesterId()), requesterShift, active(request.getColleagueId()),
 				colleagueShift);
 		if (!stillEligible(request, requesterShift, colleagueShift)) {
@@ -338,14 +348,16 @@ class SwapRequestService {
 		}
 	}
 
-	// The check that let the colleague accept still holds: both shifts have a current eligible evaluation, or both swap
-	// checks are eligible and newer than the request (SCRUM-79)
+	// RNF04: both swap checks, one of each member for the shift they take, are eligible and newer than the request, and
+	// neither member declared an unavailability over that shift since. The evaluations the shifts already have are of
+	// the members who leave them, so they don't count here.
 	private boolean stillEligible(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
-		if (blocked(requesterShift, colleagueShift) == null) {
-			return true;
-		}
 		List<SwapCheck> both = swapChecks.findBySwapRequestId(request.getId());
-		return both.size() == 2 && both.stream().allMatch(check -> check.isFreshEligible(request.getCreatedAt()));
+		return both.size() == 2 && both.stream().allMatch(check -> check.isFreshEligible(request.getCreatedAt()))
+				&& unavailabilities.overlapping(request.getRequesterId(), colleagueShift.getStartsAt(),
+						colleagueShift.getEndsAt()).isEmpty()
+				&& unavailabilities.overlapping(request.getColleagueId(), requesterShift.getStartsAt(),
+						requesterShift.getEndsAt()).isEmpty();
 	}
 
 	// A supervisor who may approve (RN11), and not one of the two members. 403 otherwise.
@@ -367,7 +379,7 @@ class SwapRequestService {
 
 	private SwapResponse waitOrRefuse(SwapRequest request, Assignment requesterShift, Assignment colleagueShift,
 			String blocked) {
-		if (!AssignmentBlock.CHECK_PENDING.equals(blocked)) {
+		if (blocked != null && !AssignmentBlock.CHECK_PENDING.equals(blocked)) {
 			String code = AssignmentBlock.OUTDATED.equals(blocked) ? "outdated" : "not_eligible";
 			throw new SwapRefusals.SwapRefusal("id", code, blocked);
 		}

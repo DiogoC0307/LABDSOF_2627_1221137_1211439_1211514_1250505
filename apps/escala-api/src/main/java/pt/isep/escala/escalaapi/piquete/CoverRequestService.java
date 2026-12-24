@@ -177,7 +177,8 @@ class CoverRequestService {
 	}
 
 	/**
-	 * The member's facts changed after they were checked (ADR 0021): their offers for open requests whose shift
+	 * The member's facts changed after they were checked (ADR 0021): their offers for open requests, and for those
+	 * waiting for the supervisor (SCRUM-74), whose shift
 	 * overlaps [from, to), waiting for the check or already made, are withdrawn, so accepting answers 409 with the
 	 * reason. A request left with nobody asked nor being checked alerts the supervisor (SCRUM-72 AC3). Runs in the
 	 * caller's transaction.
@@ -205,12 +206,15 @@ class CoverRequestService {
 	private void withdrawOffers(UUID memberId, Instant from, Instant to, CoverOffer.Withdrawal why) {
 		Instant now = clock.instant();
 		List<CoverOffer> found = offers.findOverlapping(memberId,
-				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED), CoverRequest.Status.OPEN, from, to);
+				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED),
+				List.of(CoverRequest.Status.OPEN, CoverRequest.Status.AWAITING), from, to);
 		for (CoverOffer offer : found) {
 			if (offer.withdraw(why, now)) {
 				log.info("cover offer withdrawn coverRequestId={} offerId={} reason={}", offer.getCoverRequestId(),
 						offer.getId(), why);
-				requests.findById(offer.getCoverRequestId()).ifPresent(this::escalateWhenNobodyIsLeft);
+				// One waiting for the supervisor is escalated only if it is rejected and nobody is left (reoffer)
+				requests.findById(offer.getCoverRequestId()).filter(CoverRequest::isOpen)
+						.ifPresent(this::escalateWhenNobodyIsLeft);
 			}
 		}
 	}

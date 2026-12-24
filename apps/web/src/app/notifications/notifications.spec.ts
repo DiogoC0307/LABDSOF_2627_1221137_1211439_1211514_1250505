@@ -3,7 +3,7 @@ import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { http, signInAs, testProviders } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
-import { groupNotifications, notificationAge, notificationCopy } from './notification-text';
+import { coverAnswer, groupNotifications, notificationAge, notificationCopy } from './notification-text';
 import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
 
 /** The member's notifications: what they say, when they arrived, how they are grouped, and the bell. */
@@ -780,7 +780,7 @@ describe('Notifications', () => {
         openList();
         http()
           .expectOne('/api/v1/cover-requests/c-7')
-          .flush({ vacatedMemberName: 'Ana Silva', awaitingMemberName: 'Rui Costa' });
+          .flush({ vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-rui', awaitingMemberName: 'Rui Costa' });
         fixture.detectChanges();
         expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Approve cover?');
         expect(document.querySelector('.panel .approval-who')?.textContent?.trim()).toBe('Ana Silva leaves, Rui Costa comes in.');
@@ -793,6 +793,57 @@ describe('Notifications', () => {
         fixture.detectChanges();
 
         expect(note()).toBe("Can't be approved: the member is no longer free then.");
+        // The cover still waits: Reject stays, and names the member it is for
+        expect(button('Approve')).toBeUndefined();
+        button('Reject').click();
+        fixture.detectChanges();
+        const reason = document.querySelector<HTMLTextAreaElement>('.panel textarea.reject-reason')!;
+        reason.value = 'Rui is no longer free.';
+        reason.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        document.querySelector<HTMLButtonElement>('.panel button.send-reject')!.click();
+        fixture.detectChanges();
+        const sent = http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-7/reject');
+        expect(sent.request.body).toEqual({ reason: 'Rui is no longer free.', memberId: 'm-rui' });
+        sent.flush({});
+        fixture.detectChanges();
+        expect(note()).toBe('Rejected.');
+      });
+
+      it('keeps Reject when a swap can no longer be approved', () => {
+        answer([swapApproval]);
+        openList();
+        http().expectOne('/api/v1/swaps/swap-7').flush({ requesterName: 'Ana Silva', colleagueName: 'Rui Costa' });
+        fixture.detectChanges();
+
+        button('Approve').click();
+        fixture.detectChanges();
+        http()
+          .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-7/approve')
+          .flush(
+            { message: "This swap can't be approved: its eligibility check is no longer valid.", errors: [{ field: 'id', code: 'not_eligible' }] },
+            { status: 409, statusText: 'Conflict' },
+          );
+        fixture.detectChanges();
+
+        expect(note()).toBe("This swap can't be approved: its eligibility check is no longer valid.");
+        expect(button('Approve')).toBeUndefined();
+        expect(button('Reject')).toBeDefined();
+      });
+
+      it('names the member of each acceptance: after a rejection, the new one shows who accepted next', () => {
+        const next = { ...coverApproval, id: 'n-44', createdAt: '2026-12-01T11:00:00Z' };
+        answer([next, { ...coverApproval, createdAt: '2026-12-01T10:00:00Z' }]);
+        openList();
+        const reads = http().match('/api/v1/cover-requests/c-7');
+        expect(reads.length).toBe(2);
+        reads[0].flush({ vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-marta', awaitingMemberName: 'Marta Reis' });
+        reads[1].flush({ vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-rui', awaitingMemberName: 'Rui Costa' });
+        fixture.detectChanges();
+
+        const who = [...document.querySelectorAll('.panel .approval-who')].map((each) => each.textContent?.trim());
+        expect(who).toEqual(['Ana Silva leaves, Marta Reis comes in.', 'Ana Silva leaves, Rui Costa comes in.']);
+        expect(document.querySelectorAll('.panel button.approve').length).toBe(1);
       });
 
       it('offers no Approve once the swap was applied by another supervisor', () => {
@@ -825,6 +876,14 @@ describe('Notifications', () => {
         fixture.detectChanges();
 
         expect(note()).toBe('Waiting for the supervisor.');
+      });
+
+      it('tells a member whose answer was rejected why Accept no longer works', () => {
+        answer([]);
+        expect(coverAnswer(409, { code: 'no_longer_eligible', reason: 'REJECTED' })).toEqual({
+          note: 'The supervisor rejected your answer, so you can no longer take it.',
+          done: true,
+        });
       });
 
       it('shows the member the rejection and its reason', () => {

@@ -58,7 +58,8 @@ class CoverRequestController {
 	@PostMapping("/{id}/reject")
 	CoverApprovalService.CoverView reject(@PathVariable UUID id, @RequestBody(required = false) Rejection rejection,
 			@AuthenticationPrincipal SignedInMember supervisor) {
-		return approvals.reject(supervisor.memberId(), id, rejection == null ? null : rejection.reason());
+		return rejection == null ? approvals.reject(supervisor.memberId(), id, null, null)
+				: approvals.reject(supervisor.memberId(), id, rejection.reason(), rejection.memberId());
 	}
 
 	// An approval and a rejection sent at once (RNF05): the second finds the request already decided

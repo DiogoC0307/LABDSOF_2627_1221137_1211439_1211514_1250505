@@ -9,11 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -28,6 +34,9 @@ import tools.jackson.databind.JsonNode;
  * only. The setting is put back to off after each test, as the cover tests share this database.
  */
 class SupervisorApprovalIT extends CoverITSupport {
+
+	@Autowired
+	SwapRequestService swaps;
 
 	/** Two weeks ahead, away from the other cover tests' Saturday. */
 	private static final Instant SWAP_A_START = SATURDAY.plusDays(14).atTime(8, 0).atZone(LISBON).toInstant();
@@ -49,10 +58,9 @@ class SupervisorApprovalIT extends CoverITSupport {
 		approval(true);
 		Swap swap = aSwap("Wait");
 
-		MockHttpServletResponse accepted = swapAction(swap.id(), "accept", MockTokens.bearer(swap.colleague(), "MEMBER"), null);
+		acceptedAndChecked(swap);
 
-		assertThat(accepted.getStatus()).isEqualTo(200);
-		assertThat(json(accepted).path("status").asString()).isEqualTo("AWAITING_APPROVAL");
+		assertThat(swapStatus(swap)).isEqualTo("AWAITING_APPROVAL");
 		assertThat(holder(swap.askerSlot())).isEqualTo(swap.asker());
 		assertThat(holder(swap.colleagueSlot())).isEqualTo(swap.colleague());
 		assertThat(swapNotifications(MockTokens.SUPERVISOR_ID, "SUPERVISOR", swap.id()))
@@ -78,7 +86,7 @@ class SupervisorApprovalIT extends CoverITSupport {
 	void rejectedSwapShowsTheReason() throws Exception {
 		approval(true);
 		Swap swap = aSwap("Reject");
-		swapAction(swap.id(), "accept", MockTokens.bearer(swap.colleague(), "MEMBER"), null);
+		acceptedAndChecked(swap);
 
 		assertThat(swapAction(swap.id(), "reject", MockTokens.supervisor(), "{\"reason\":\"  \"}").getStatus())
 				.isEqualTo(400);
@@ -113,6 +121,49 @@ class SupervisorApprovalIT extends CoverITSupport {
 		assertThat(json(accepted).path("status").asString()).isEqualTo("ACCEPTED");
 		assertThat(holder(swap.askerSlot())).isEqualTo(swap.colleague());
 		assertThat(swapNotifications(MockTokens.SUPERVISOR_ID, "SUPERVISOR", swap.id())).containsExactly("SWAP_APPLIED");
+	}
+
+	@Test
+	@DisplayName("RNF04 the colleague declares an unavailability over the shift they would take: approving is refused")
+	void swapNotApprovedOnceAMemberIsUnavailable() throws Exception {
+		approval(true);
+		Swap swap = aSwap("Unavailable");
+		acceptedAndChecked(swap);
+		unavailable(swap.colleague(), SWAP_A_START, SWAP_A_END);
+
+		MockHttpServletResponse approved = swapAction(swap.id(), "approve", MockTokens.supervisor(), null);
+
+		assertThat(approved.getStatus()).isEqualTo(409);
+		assertThat(json(approved).path("errors").path(0).path("code").asString()).isEqualTo("not_eligible");
+		assertThat(holder(swap.askerSlot())).isEqualTo(swap.asker());
+		assertThat(swapStatus(swap)).isEqualTo("AWAITING_APPROVAL");
+		// The supervisor can still reject it
+		assertThat(swapAction(swap.id(), "reject", MockTokens.supervisor(), "{\"reason\":\"Not free then.\"}")
+				.getStatus()).isEqualTo(200);
+	}
+
+	@Test
+	@DisplayName("RNF05 an approval and a rejection of a swap sent at once: one is 200 and the other 409, never 500")
+	void swapDecidedAtOnce() throws Exception {
+		approval(true);
+		Swap swap = aSwap("At Once");
+		acceptedAndChecked(swap);
+		CountDownLatch start = new CountDownLatch(1);
+		ExecutorService two = Executors.newFixedThreadPool(2);
+		try {
+			Future<Integer> approve = two.submit(() -> {
+				start.await();
+				return swapAction(swap.id(), "approve", MockTokens.supervisor(), null).getStatus();
+			});
+			Future<Integer> reject = two.submit(() -> {
+				start.await();
+				return swapAction(swap.id(), "reject", MockTokens.supervisor(), "{\"reason\":\"No.\"}").getStatus();
+			});
+			start.countDown();
+			assertThat(List.of(approve.get(), reject.get())).containsExactlyInAnyOrder(200, 409);
+		} finally {
+			two.shutdownNow();
+		}
 	}
 
 	/** A driver slot whose driver can't come, two other drivers asked, and approval on. */
@@ -196,6 +247,41 @@ class SupervisorApprovalIT extends CoverITSupport {
 	}
 
 	@Test
+	@DisplayName("ADR 0021 a member who became unavailable while another waits is not asked again after a rejection")
+	void unavailableWhileAwaitingIsNotAskedAgain() throws Exception {
+		CoverAsked asked = twoDriversAskedWithApproval("Approval Away", 35);
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.first(), "MEMBER"), null);
+		Instant start = SATURDAY.plusDays(35).atTime(20, 0).atZone(LISBON).toInstant();
+		unavailable(asked.second(), start, start.plus(Duration.ofHours(12)));
+
+		coverAction(asked.coverId(), "reject", MockTokens.supervisor(), "{\"reason\":\"Not this time.\"}");
+
+		assertThat(types(notified(asked.second(), "MEMBER", asked.coverId()))).containsExactly("COVER_REQUESTED");
+		approval(false);
+		MockHttpServletResponse late = coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.second(), "MEMBER"),
+				null);
+		assertThat(late.getStatus()).isEqualTo(409);
+		assertThat(json(late).path("code").asString()).isEqualTo("no_longer_eligible");
+		assertThat(confirmedOn(asked.slot())).isZero();
+	}
+
+	@Test
+	@DisplayName("RNF05 a late retry of a rejection does not reject the next member's acceptance")
+	void lateRejectionLeavesTheNextMember() throws Exception {
+		CoverAsked asked = twoDriversAskedWithApproval("Approval Late", 42);
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.first(), "MEMBER"), null);
+		String reject = "{\"reason\":\"Not this time.\",\"memberId\":\"%s\"}".formatted(asked.first());
+		assertThat(coverAction(asked.coverId(), "reject", MockTokens.supervisor(), reject).getStatus()).isEqualTo(200);
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.second(), "MEMBER"), null);
+
+		MockHttpServletResponse retry = coverAction(asked.coverId(), "reject", MockTokens.supervisor(), reject);
+
+		assertThat(retry.getStatus()).isEqualTo(200);
+		assertThat(coverOf(asked.slot())).containsEntry("status", "AWAITING")
+				.containsEntry("awaiting_member_id", asked.second());
+	}
+
+	@Test
 	@DisplayName("only the admin changes the approval setting; a member cannot approve")
 	void access() throws Exception {
 		mockMvc.perform(put("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor())
@@ -219,7 +305,7 @@ class SupervisorApprovalIT extends CoverITSupport {
 	void approvingRank() throws Exception {
 		approval(true);
 		Swap swap = aSwap("Rank");
-		swapAction(swap.id(), "accept", MockTokens.bearer(swap.colleague(), "MEMBER"), null);
+		acceptedAndChecked(swap);
 		mockMvc.perform(put("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"approvalRequired\":true,\"approvingRank\":\"COMMANDER\"}"))
@@ -249,6 +335,26 @@ class SupervisorApprovalIT extends CoverITSupport {
 				.andExpect(status().isCreated())
 				.andReturn().getResponse().getContentAsString();
 		return new Swap(objectMapper.readTree(response).path("id").asString(), asker, colleague, a.getId(), b.getId());
+	}
+
+	// With approval on, the colleague's acceptance asks for a swap check of each member (202); both come back eligible
+	private void acceptedAndChecked(Swap swap) throws Exception {
+		assertThat(swapAction(swap.id(), "accept", MockTokens.bearer(swap.colleague(), "MEMBER"), null).getStatus())
+				.isEqualTo(202);
+		UUID id = UUID.fromString(swap.id());
+		assertThat(jdbc.update("""
+				UPDATE swap_check
+				SET evaluation_state = 'EVALUATED', result = 'ELIGIBLE', engine_version = 'REGRAS_V1',
+				    evaluated_at = (SELECT created_at FROM swap_request WHERE id = ?) + interval '1 second',
+				    evaluation_event_id = gen_random_uuid()
+				WHERE swap_request_id = ?
+				""", id, id)).isEqualTo(2);
+		swaps.applyWhenEligible(id);
+	}
+
+	private String swapStatus(Swap swap) {
+		return jdbc.queryForObject("SELECT status FROM swap_request WHERE id = ?", String.class,
+				UUID.fromString(swap.id()));
 	}
 
 	private void eligible(Slot slot) {
