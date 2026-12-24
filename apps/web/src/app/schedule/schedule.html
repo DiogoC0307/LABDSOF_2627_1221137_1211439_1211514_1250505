@@ -37,3 +37,11 @@
     </div>
   }
 </app-week-schedule>
+
+<!-- SCRUM-82: the member's own cover balance, below My Shifts; only they see it. Kept while the whole week shows, so
+     it is read once -->
+@if (!auth.isSupervisor()) {
+  <div class="cover-balance-slot" [hidden]="view() !== 'mine'">
+    <app-cover-balance />
+  </div>
+}
