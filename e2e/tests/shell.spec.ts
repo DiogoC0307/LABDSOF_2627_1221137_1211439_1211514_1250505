@@ -176,7 +176,7 @@ test.describe('App shell (SCRUM-183)', () => {
   });
 
   for (const width of PHONES) {
-    test(`TC-SCRUM-183-04 nothing scrolls sideways and no menu entry is cut at ${width} px (SCRUM-163)`, async ({
+    test(`TC-SCRUM-183-04, TC-SCRUM-163-01, TC-SCRUM-163-03 nothing scrolls sideways and no menu entry is cut at ${width} px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 640 });
@@ -200,7 +200,7 @@ test.describe('App shell (SCRUM-183)', () => {
     });
   }
 
-  test('TC-SCRUM-183-05 a select and a text box have the same height, 48 px or more (SCRUM-163)', async ({ page }) => {
+  test('TC-SCRUM-183-05, TC-SCRUM-163-02 a select and a text box have the same height, 48 px or more', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await signIn(page, 'Synthetic Admin');
     await MEMBER_FORM.open(page);
