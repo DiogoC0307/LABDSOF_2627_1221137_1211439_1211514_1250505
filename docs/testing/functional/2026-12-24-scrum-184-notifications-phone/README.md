@@ -32,7 +32,8 @@ The list of notifications says whether a shift was confirmed, but not whether a 
 
 - **Swaps and approvals:** the app reads the swap or the cover when the list opens, with the requests it already used for the swap dialog and for the names of an approval.
 - **Covers:** one is "to answer" until it is read. The API has no "no", so opening it, "Not this time" and "Mark all as read" all move it to "Earlier" the next time the list opens.
-- **Shifts that have started** are under "Earlier".
+- **A shift to confirm** is answered until it ends, as on its card. Then it is under "Earlier" with "The shift has ended." and no answers.
+- **Covers, swaps and approvals** of a shift that has started are under "Earlier", because the API refuses them from then on, and have no answers once it has ended.
 
 ## Not covered here
 

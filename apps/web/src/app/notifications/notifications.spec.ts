@@ -657,6 +657,40 @@ describe('Notifications', () => {
         expect(groupOf('Can you cover a shift?')).toBe('Earlier');
       });
 
+      it.each([
+        ['one that has ended asks nothing', '2026-11-25T00:00:00Z', '2026-11-25T08:00:00Z', 'Earlier', []],
+        ['one still on keeps its answers', '2026-11-25T08:00:00Z', '2026-11-25T20:00:00Z', 'Need your answer', ["I'm coming", "I can't come"]],
+      ])('TC-SCRUM-184-04l: a shift of today to confirm: %s', (_, startsAt, endsAt, group, answers) => {
+        vi.setSystemTime(new Date('2026-11-25T17:00:00Z'));
+        answer([{ ...presence, startsAt, endsAt }]);
+        openList();
+        const row = document.querySelector('[data-notification="presence"]');
+        expect(row?.closest('ul')?.previousElementSibling?.textContent).toBe(group);
+        expect(answersOf('presence')).toEqual(answers);
+        expect(noteOf('presence')).toBe(answers.length > 0 ? '' : 'The shift has ended.');
+      });
+
+      it('TC-SCRUM-184-04m: a cover, a swap and an approval of a shift that has ended have no answers', () => {
+        vi.setSystemTime(new Date('2026-11-25T17:00:00Z'));
+        const ended = { startsAt: '2026-11-25T00:00:00Z', endsAt: '2026-11-25T08:00:00Z' };
+        answer([
+          { ...cover, ...ended },
+          { ...swap, previousStartsAt: ended.startsAt, previousEndsAt: ended.endsAt },
+          notification({ id: 'approval', type: 'COVER_APPROVAL_REQUESTED', coverRequestId: 'c-2', ...ended }),
+        ]);
+        openList();
+        swapNow('PENDING');
+        http()
+          .expectOne({ method: 'GET', url: '/api/v1/cover-requests/c-2' })
+          .flush({ status: 'AWAITING', vacatedMemberName: null, awaitingMemberId: null, awaitingMemberName: null });
+        fixture.detectChanges();
+        for (const id of ['cover', 'swap', 'approval']) {
+          expect(answersOf(id)).toEqual([]);
+          expect(noteOf(id)).toBe('The shift has ended.');
+        }
+        expect(Array.from(document.querySelectorAll('.group-label')).map((each) => each.textContent)).not.toContain('Need your answer');
+      });
+
       it('TC-SCRUM-184-04g: "Mark all as read" leaves first only what still needs an answer', () => {
         answer([cover, presence]);
         openList();

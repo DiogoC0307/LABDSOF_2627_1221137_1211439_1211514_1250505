@@ -34,9 +34,11 @@ import { BackSteps } from '../shared/back-steps';
 import {
   AskedRequest,
   RequestNow,
+  SHIFT_ENDED,
   SWAP_DECLINED,
   answeredNote,
   approvalOf,
+  hasEnded,
   hasStarted,
   isAnswered,
   requestOf,
@@ -223,13 +225,22 @@ export class NotificationBell {
       const answered = confirming ? answeredPresenceNote(each.presenceStatus) : null;
       const approval = approvalOf(each);
       const decided = approval != null && isDecided(each, approval, newestApproval, applied, filled);
-      const canAccept = asked && !covered && !state?.answer?.done;
-      const canAcceptSwap = swap && !applied.has(each.swapRequestId) && !elsewhere && !state?.answer?.done;
-      const canConfirm = confirming && answered == null && !state?.answer?.done;
-      const canDecide = approval != null && !decided && !elsewhere && !state?.answer?.done;
+      const waiting =
+        !state?.answer?.done &&
+        ((asked && !covered) ||
+          (swap && !applied.has(each.swapRequestId) && !elsewhere) ||
+          (confirming && answered == null) ||
+          (approval != null && !decided && !elsewhere));
+      const ended = waiting && hasEnded(each, now);
+      const open = waiting && !ended;
+      const canAccept = open && asked;
+      const canAcceptSwap = open && swap;
+      const canConfirm = open && confirming;
+      const canDecide = open && approval != null;
       // A request to cover is only known to be answered by being read: "Not this time" does no more than that
       const waits = (canAccept && !each.read) || canAcceptSwap || canConfirm || canDecide;
-      const first = (waits && !hasStarted(each, now)) || (kept.has(each.id) && !elsewhere);
+      const inTime = confirming || !hasStarted(each, now);
+      const first = (waits && inTime) || (kept.has(each.id) && !elsewhere && !ended);
       if (first) {
         toAnswer.add(each.id);
       }
@@ -258,7 +269,9 @@ export class NotificationBell {
           ? 'Already covered.'
           : elsewhere
             ? answeredNote(each, request)
-            : (state?.answer?.note ?? answered),
+            : ended
+              ? SHIFT_ENDED
+              : (state?.answer?.note ?? answered),
       });
     }
     const groups = groupNotifications(list, (each) => toAnswer.has(each.id));

@@ -69,7 +69,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
   - "Not this time" on a cover has no endpoint, so it only marks the notification as read and says "You can still say yes until someone else does." A request to cover that was read is under "Earlier" the next time the list opens, still with "Yes, I can".
   - The notification of a shift to confirm has no function, so the list does not write it. Its title stays "Confirm your shift tomorrow at 20:00" (SCRUM-70 AC1), not "Are you coming?".
   - The circles use the initials of `memberName`, which every slot already has for members too (SCRUM-67). When it is null, the place is open.
-- "I can't come" frees the place at once and can't be undone, so ask to confirm first (SCRUM-184 AC7). "I'm coming" can still become "I can't come". A member answers until the shift ends, by the Lisbon clock: one of today that has ended is not under "Need your answer" and has no answers, one still on keeps them.
+- "I can't come" frees the place at once and can't be undone, so ask to confirm first (SCRUM-184 AC7). "I'm coming" can still become "I can't come". A member answers until the shift ends, by the Lisbon clock: one of today that has ended is not under "Need your answer" and has no answers, one still on keeps them. The notifications do the same, and say "The shift has ended."
 - The supervisor can answer for a member (SCRUM-172). Then the buttons say "Mark as coming" and "Mark as can't come", never "I'm coming".
 - "Nothing is saved until you confirm" stays true for the AI proposal, and "Read automatically" stays visible (SCRUM-75 AC1).
 - The fire risk always shows its source with the link to www.ipma.pt, the time of the data, and the notice when it may be out of date (SCRUM-76).

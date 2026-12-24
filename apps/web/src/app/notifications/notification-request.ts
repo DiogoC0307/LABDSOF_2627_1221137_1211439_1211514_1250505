@@ -78,8 +78,20 @@ export function whoIsIn(now: RequestNow): string | null {
     : null;
 }
 
-/** Whether a shift of the notification has already started: it can no longer be answered. */
+export const SHIFT_ENDED = 'The shift has ended.';
+
+/** Whether a shift of the notification has started. A cover or a swap is refused from then on. */
 export function hasStarted(each: AppNotification, now: Date): boolean {
-  const starts = each.type.startsWith('SWAP') ? [each.startsAt, each.previousStartsAt] : [each.startsAt];
-  return starts.some((start) => start != null && Date.parse(start) <= now.getTime());
+  return isBy(now, each, each.startsAt, each.previousStartsAt);
+}
+
+/** Whether a shift of the notification has ended: nothing about it can be answered, as on its card (SCRUM-184). */
+export function hasEnded(each: AppNotification, now: Date): boolean {
+  return isBy(now, each, each.endsAt, each.previousEndsAt);
+}
+
+// A swap has two shifts
+function isBy(now: Date, each: AppNotification, own?: string | null, other?: string | null): boolean {
+  const times = each.type.startsWith('SWAP') ? [own, other] : [own];
+  return times.some((time) => time != null && Date.parse(time) <= now.getTime());
 }
