@@ -1,0 +1,357 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { account, signIn } from './sign-in';
+
+/**
+ * The look and the shell of the app on a phone (SCRUM-183, which closes SCRUM-163): one set of colours, the bars and
+ * the account menu, the icons served by the app, no sideways scroll, and axe on every page. In a browser, because
+ * jsdom has no layout, no fonts and no media queries. Synthetic data only.
+ */
+
+const PHONES = [320, 360] as const;
+const WEB = join(__dirname, '..', '..', 'apps', 'web', 'src');
+
+/**
+ * The names in apps/web/public/icons/material-symbols.woff2, in alphabetical order as Google Fonts wants them. For a
+ * new icon: add its name here, open this address in Chrome with the names separated by commas, and save the woff2 file
+ * the answer points to over the old one:
+ * https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=<names>
+ */
+const SERVED_ICONS = [
+  'approval',
+  'block',
+  'calendar_month',
+  'event_available',
+  'event_busy',
+  'front_hand',
+  'group',
+  'help',
+  'local_fire_department',
+  'notifications',
+  'person_add',
+  'person_off',
+  'person_remove',
+  'schedule',
+  'settings',
+  'swap_horiz',
+  'warning',
+];
+
+/** The app's source files (no tests), by their path under apps/web/src with "/" on every system. */
+function sources(extensions: RegExp): { path: string; text: string }[] {
+  return readdirSync(WEB, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && extensions.test(entry.name) && !entry.name.endsWith('.spec.ts'))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((file) => ({ path: relative(WEB, file).split(sep).join('/'), text: readFileSync(file, 'utf8') }));
+}
+
+interface View {
+  name: string;
+  open: (page: Page) => Promise<void>;
+}
+
+async function openSchedule(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.locator('output.week-status')).not.toBeEmpty();
+}
+
+const SCHEDULE: View = { name: 'Schedule', open: openSchedule };
+const NOTIFICATIONS: View = {
+  name: 'Notifications',
+  open: async (page) => {
+    await openSchedule(page);
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible();
+  },
+};
+const ACCOUNT: View = {
+  name: 'Your account',
+  open: async (page) => {
+    await openSchedule(page);
+    await account(page).click();
+    await expect(page.getByRole('dialog', { name: 'Your account' })).toBeVisible();
+  },
+};
+const UNAVAILABILITY: View = {
+  name: "When I can't",
+  open: async (page) => {
+    await page.goto('/unavailability');
+    await expect(page.getByRole('heading', { name: "When I can't" })).toBeVisible();
+  },
+};
+const MEMBERS: View = {
+  name: 'Members',
+  open: async (page) => {
+    await page.goto('/members');
+    await expect(page.locator('[data-member-id]').first()).toBeVisible();
+  },
+};
+const MEMBER_FORM: View = {
+  name: 'Register member',
+  open: async (page) => {
+    await page.goto('/members/new');
+    await page.getByRole('button', { name: 'Add licence' }).click();
+    await page.getByRole('button', { name: 'Add certification' }).click();
+    await expect(page.getByLabel('Certification 1 expires on')).toBeVisible();
+  },
+};
+
+/** Every page, with someone who can open it: each role has a menu and a Schedule of its own. */
+const VIEWS: { user: string; views: View[] }[] = [
+  { user: 'Synthetic Member', views: [SCHEDULE, NOTIFICATIONS, ACCOUNT, UNAVAILABILITY] },
+  {
+    user: 'Synthetic Supervisor',
+    views: [
+      SCHEDULE,
+      {
+        name: 'Next week, being edited',
+        open: async (page) => {
+          await openSchedule(page);
+          await page.getByRole('button', { name: 'Next week', exact: true }).click();
+          // a week with no shifts can be edited at once; a published one after "Edit schedule"
+          const edit = page.getByRole('button', { name: 'Edit schedule' });
+          const add = page.getByRole('button', { name: /^Add shift on / }).first();
+          await expect(edit.or(add).first()).toBeVisible();
+          if (await edit.isVisible()) {
+            await edit.click();
+          }
+          await expect(add).toBeVisible();
+        },
+      },
+      MEMBERS,
+    ],
+  },
+  { user: 'Synthetic Admin', views: [SCHEDULE, UNAVAILABILITY, MEMBERS, MEMBER_FORM] },
+];
+
+test.describe('App shell (SCRUM-183)', () => {
+  test.use({ actionTimeout: 15_000 });
+
+  test('TC-SCRUM-183-01 the colours are only in styles.scss, not in the pages and components', () => {
+    // Its loading rows still have a colour of their own: PRs #144 and #145 change this file (SCRUM-184 removes it)
+    const later = ['app/notifications/notification-bell.ts'];
+    const colour = /#[0-9a-f]{3,8}\b(?!')|\b(?:rgb|hsl)a?\(/gi;
+    const own = sources(/\.(?:html|css|scss|ts)$/)
+      .filter(({ path }) => path !== 'styles.scss' && path !== 'index.html' && !later.includes(path))
+      .flatMap(({ path, text }) => (text.match(colour) ?? []).map((value) => `${path}: ${value}`));
+    expect(own).toEqual([]);
+  });
+
+  test('TC-SCRUM-183-02 on a phone the bars are 56 and 64 px, and Sign out is in the account menu, by keyboard too', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, 'Synthetic Member');
+    // the bar's own height, without the 1 px line under it
+    expect(await page.locator('header:visible').evaluate((bar) => bar.clientHeight)).toBe(56);
+    expect((await page.locator('nav.tab-bar').boundingBox())?.height).toBe(64);
+    await expect(page.getByText('Sign out')).toHaveCount(0);
+
+    const menu = page.getByRole('dialog', { name: 'Your account' });
+    await account(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toContainText('Synthetic Member');
+    await expect(menu.locator('.account-role')).toHaveText('Member');
+    await expect(menu.getByRole('button', { name: 'Sign out' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(account(page)).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(menu.getByRole('button', { name: 'Sign out' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+  });
+
+  test('TC-SCRUM-183-02 from 768 px there is one bar of 64 px, on one line', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await signIn(page, 'Synthetic Admin');
+    expect(await page.locator('header:visible').evaluate((bar) => bar.clientHeight)).toBe(64);
+    await expect(page.locator('.session:visible')).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(page.locator('.session:visible')).toHaveText('Synthetic Admin');
+  });
+
+  for (const width of PHONES) {
+    test(`TC-SCRUM-183-04 nothing scrolls sideways and no menu entry is cut at ${width} px (SCRUM-163)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      const wider = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+      expect(await wider(), 'Sign in').toBe(0);
+
+      for (const { user, views } of VIEWS) {
+        await signIn(page, user);
+        for (const view of views) {
+          await view.open(page);
+          expect(await wider(), `${view.name}, ${user}`).toBe(0);
+        }
+        expect(await menuEntriesCut(page), `menu entries cut, ${user}`).toEqual([]);
+        // the same with the text at twice the size
+        await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+        expect(await menuEntriesCut(page), `menu entries cut, large text, ${user}`).toEqual([]);
+        await signOut(page);
+      }
+    });
+  }
+
+  test('TC-SCRUM-183-05 a select and a text box have the same height, 48 px or more (SCRUM-163)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, 'Synthetic Admin');
+    await MEMBER_FORM.open(page);
+    const heights = await page
+      .locator('form select, form input:not([type="checkbox"])')
+      .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThan(8);
+    expect(new Set(heights).size, `one height: ${heights.join(', ')}`).toBe(1);
+    expect(heights[0]).toBeGreaterThanOrEqual(48);
+  });
+
+  for (const viewport of [
+    { width: 360, height: 740 },
+    { width: 1280, height: 900 },
+  ]) {
+    test(`TC-SCRUM-183-08 axe finds nothing serious or critical on any page at ${viewport.width} px (RNF10)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+      const found = await axe(page, 'Sign in');
+
+      for (const { user, views } of VIEWS) {
+        await signIn(page, user);
+        for (const view of views) {
+          await view.open(page);
+          found.push(...(await axe(page, `${view.name}, ${user}`)));
+        }
+        await signOut(page);
+      }
+      expect(found).toEqual([]);
+    });
+  }
+
+  test('TC-SCRUM-183-09 every icon the app uses is in the file it serves', async ({ page }) => {
+    const used = new Set<string>();
+    for (const { text } of sources(/\.(?:html|ts)$/)) {
+      for (const [, inList, inTemplate] of text.matchAll(/\bicon: '(\w+)'|<mat-icon[^>]*>\s*(\w+)\s*<\/mat-icon/g)) {
+        used.add(inList ?? inTemplate);
+      }
+    }
+    expect(used.size).toBeGreaterThan(10);
+    expect([...used].filter((name) => !SERVED_ICONS.includes(name))).toEqual([]);
+
+    await page.goto('/');
+    expect(await iconsNotDrawn(page, SERVED_ICONS)).toEqual([]);
+    // the check itself: a name that is not in the file shows as a word
+    expect(await iconsNotDrawn(page, ['ambulance'])).toEqual(['ambulance']);
+  });
+
+  test.describe('with the service worker', () => {
+    test.use({ serviceWorkers: 'allow' });
+
+    test('TC-SCRUM-183-03 after the first visit the app opens offline with its icons, asking no other site (RNF06)', async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      const elsewhere: string[] = [];
+      context.on('request', (request) => {
+        if (new URL(request.url()).origin !== new URL(baseURL!).origin) {
+          elsewhere.push(request.url());
+        }
+      });
+      await page.goto('/');
+      // the service worker starts once the app is stable, within 30 s, and then fetches the app and its icons
+      await expect
+        .poll(
+          () =>
+            page.evaluate(async () => {
+              const app = Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'), (each) =>
+                each instanceof HTMLScriptElement ? each.src : (each as HTMLLinkElement).href,
+              );
+              const files = ['/index.html', '/icons/material-symbols.woff2', ...app];
+              const cached = await Promise.all(files.map((file) => caches.match(file)));
+              return navigator.serviceWorker.controller !== null && cached.every((file) => file !== undefined);
+            }),
+          { message: 'the app and its icons, kept by the service worker', timeout: 45_000 },
+        )
+        .toBe(true);
+
+      await context.setOffline(true);
+      await expect(async () => {
+        await page.reload();
+        await expect(page.getByRole('heading', { name: 'Escala' })).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 15_000 });
+      expect(await iconsNotDrawn(page, SERVED_ICONS)).toEqual([]);
+      expect(elsewhere).toEqual([]);
+    });
+  });
+});
+
+/** The entries of the phone's menu with an icon or a word that is not all inside its part of the bar. */
+async function menuEntriesCut(page: Page): Promise<(string | null)[]> {
+  return page.locator('nav.tab-bar a').evaluateAll((tabs) =>
+    tabs
+      .filter((tab) => {
+        const box = tab.getBoundingClientRect();
+        return Array.from(tab.children).some((part) => {
+          const inner = part.getBoundingClientRect();
+          return (
+            inner.left < box.left ||
+            inner.right > box.right ||
+            inner.bottom > window.innerHeight ||
+            part.scrollWidth > part.clientWidth
+          );
+        });
+      })
+      .map((tab) => tab.textContent),
+  );
+}
+
+async function signOut(page: Page): Promise<void> {
+  await openSchedule(page);
+  await account(page).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+}
+
+/** The names that the icon font shows as a word: an icon is exactly as wide as its font size. */
+async function iconsNotDrawn(page: Page, names: string[]): Promise<string[]> {
+  return page.evaluate(async (icons) => {
+    await document.fonts.load("24px 'Material Symbols Outlined'");
+    return icons.filter((name) => {
+      const icon = document.createElement('span');
+      icon.className = 'material-symbols-outlined';
+      icon.style.position = 'absolute';
+      icon.textContent = name;
+      document.body.append(icon);
+      const { width } = icon.getBoundingClientRect();
+      icon.remove();
+      return width !== 24;
+    });
+  }, names);
+}
+
+/** What axe finds against WCAG 2.1 A and AA that is serious or critical, one line for each element. */
+async function axe(page: Page, where: string): Promise<string[]> {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  return violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .flatMap((violation) => violation.nodes.map((node) => ({ rule: violation.id, html: node.html })))
+    .filter(({ rule, html }) => !waitsForScrum184(rule, html))
+    .map(({ rule, html }) => `${where}: ${rule} ${html.slice(0, 160)}`);
+}
+
+/**
+ * SCRUM-184: the name of a shift card ("Thursday 08:00 to 20:00, 3 of 4 firefighters") does not have the words of the
+ * card as they are written on it (WCAG 2.5.3). The card is made again in SCRUM-184, which removes this exception.
+ */
+function waitsForScrum184(rule: string, html: string): boolean {
+  return rule === 'label-content-name-mismatch' && /^<button[^>]*\bclass="shift-card\b/.test(html);
+}
