@@ -31,6 +31,7 @@ import {
 import { PresenceDecision } from '../schedule/shift-panel';
 import { AppNotification, NotificationService } from './notification.service';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
+import { RosterChanges } from '../schedule/roster-changes';
 import { SwapDialog } from '../schedule/swap-dialog';
 
 // How many notifications show before the list scrolls
@@ -270,6 +271,7 @@ export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
+  private readonly roster = inject(RosterChanges);
   protected readonly positions = BELOW_RIGHT;
   protected readonly skeletons = [0, 1, 2];
   protected readonly open = signal(false);
@@ -582,6 +584,9 @@ export class NotificationBell {
 
   private setCover(id: string, state: CoverState): void {
     this.covers.update((all) => ({ ...all, [id]: state }));
+    if (state.answer?.done) {
+      this.roster.changed.next(); // Taken, or no longer free: the week on screen loads again (SCRUM-176)
+    }
   }
 
   // Everything moves to "Earlier"; focus goes to the title, as the button it was on goes away
