@@ -68,7 +68,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
   - "Expiring" and "TAS ends on 10 January" are SCRUM-81 (Pedro Costa).
   - "Not this time" on a cover has no endpoint, so it only marks the notification as read.
   - The circles use the initials of `memberName`, which every slot already has for members too (SCRUM-67). When it is null, the place is open.
-- "I can't come" frees the place at once and can't be undone, so ask to confirm first (SCRUM-184 AC7). "I'm coming" can still become "I can't come".
+- "I can't come" frees the place at once and can't be undone, so ask to confirm first (SCRUM-184 AC7). "I'm coming" can still become "I can't come". A member answers until the shift ends, by the Lisbon clock: one of today that has ended is not under "Need your answer" and has no answers, one still on keeps them.
 - The supervisor can answer for a member (SCRUM-172). Then the buttons say "Mark as coming" and "Mark as can't come", never "I'm coming".
 - "Nothing is saved until you confirm" stays true for the AI proposal, and "Read automatically" stays visible (SCRUM-75 AC1).
 - The fire risk always shows its source with the link to www.ipma.pt, the time of the data, and the notice when it may be out of date (SCRUM-76).

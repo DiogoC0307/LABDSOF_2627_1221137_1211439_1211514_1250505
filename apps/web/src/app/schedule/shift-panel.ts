@@ -20,6 +20,7 @@ import { MatIcon } from '@angular/material/icon';
 import { AuthService } from '../auth/auth.service';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
 import { PRESENCE_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
+import { nowEveryMinute } from '../shared/now';
 import { PersonCircle } from '../shared/person-circle';
 import { longDay, todayInLisbon } from './iso-week';
 import { PlaceToAnswer, PresenceAnswers, PresenceDecision } from './presence';
@@ -35,6 +36,7 @@ import {
   ShiftPlace,
   candidates,
   endAfter,
+  hasEnded,
   parseTime,
   peopleLabel,
   placesOf,
@@ -127,6 +129,7 @@ export class ShiftPanel {
   private readonly directory = inject(ScheduleDirectory);
   private readonly checks = inject(CandidateChecks);
   protected readonly presence = inject(PresenceAnswers);
+  private readonly now = nowEveryMinute();
   protected readonly directoryError = this.directory.error; // The members could not be loaded
   private readonly injector = inject(Injector);
 
@@ -225,7 +228,8 @@ export class ShiftPanel {
       const slot =
         memberId === null ? undefined : shift.slots.find((each) => each.role === role && each.memberId === memberId);
       const status = slot ? this.presence.statusOf(slot) : null;
-      const mayAnswer = Boolean(slot?.id) && (isSupervisor || mine);
+      // The API takes an answer for a shift that has ended, and asks for someone to cover it
+      const mayAnswer = Boolean(slot?.id) && (isSupervisor || (mine && !hasEnded(shift, this.now())));
       const closed = status === 'CANNOT_COME' || status === 'NO_ANSWER';
       const canSayComing = mayAnswer && status !== 'COMING' && !closed;
       const canSayCannot = mayAnswer && !closed;

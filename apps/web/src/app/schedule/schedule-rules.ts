@@ -267,6 +267,13 @@ export function shiftState(shift: DraftShift, today: string): ShiftState {
   return totalOf(shift.crew) > 0 && missingCount(shift) === 0 ? 'full' : 'short';
 }
 
+/** Whether the shift has ended. Until then its people can still answer for it (SCRUM-184). */
+export function hasEnded(shift: DraftShift, now: Date): boolean {
+  const { date, minutes } = lisbonTime(now.toISOString());
+  const days = Math.round((Date.parse(date) - Date.parse(shift.dutyDate)) / 86_400_000);
+  return days * MINUTES_IN_DAY + minutes >= shift.end;
+}
+
 // The roles a shift needs
 export function rolesOf(crew: Crew): SlotRole[] {
   return SLOT_ROLES.filter((role) => crew[role] > 0);

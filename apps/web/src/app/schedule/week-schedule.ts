@@ -45,12 +45,12 @@ import {
 } from './schedule-publication';
 import { DraftShift, onTasOf } from './schedule-model';
 import {
-  MINUTES_IN_DAY,
   Range,
   assignedCount,
   daySegments,
   freeGaps,
   fromPiquete,
+  hasEnded,
   newShiftRange,
   peopleLabel,
   placesOf,
@@ -60,11 +60,12 @@ import {
   timeLabel,
 } from './schedule-rules';
 import { NewShift, NewShiftData, NewShiftDialog } from './new-shift-dialog';
+import { nowEveryMinute } from '../shared/now';
 import { Sheet } from '../shared/sheet';
 import { DayStrip, StripDay } from './day-strip';
 import { ShiftCard, ShiftCardView } from './shift-card';
 import { ShiftPanel } from './shift-panel';
-import { PlacedSegment, lisbonTime, placeSegments } from './shift-time';
+import { PlacedSegment, placeSegments } from './shift-time';
 import { weekRange } from './week-label';
 import { WeekSelector } from './week-selector';
 
@@ -150,6 +151,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   readonly showWeek = output<void>(); // Shows the weekly schedule
 
   protected readonly today = todayInLisbon();
+  private readonly now = nowEveryMinute();
   protected readonly currentMonday = mondayOf(this.today);
 
   protected readonly monday = signal(this.currentMonday); // The Monday of the week shown
@@ -288,7 +290,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   // In this week the days before today are behind a button, but not last night's shift while it is still on
   private readonly hidden = computed(() =>
     this.weekKind() === 'current'
-      ? this.listed().filter((day) => day.past && !day.starting.some((card) => this.stillOn(card.shift)))
+      ? this.listed().filter((day) => day.past && !day.starting.some((card) => !hasEnded(card.shift, this.now())))
       : [],
   );
   protected readonly listedDays = computed(() => this.listed().filter((day) => !this.hidden().includes(day)));
@@ -729,7 +731,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     const presence = slot ? this.presence.statusOf(slot) : null;
     const state = shiftState(shift, this.today);
     const day = longDay(shift.dutyDate);
-    const open = slot?.id && state !== 'past' && (presence === null || presence === 'UNCONFIRMED');
+    const open = slot?.id && !hasEnded(shift, this.now()) && (presence === null || presence === 'UNCONFIRMED');
 
     return {
       key: `${shift.id}-${placed.from}`,
@@ -767,12 +769,6 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.directory.members().find((member) => member.id === memberId)?.name ??
       ''
     );
-  }
-
-  // Last night's shift, until it ends this morning
-  private stillOn(shift: DraftShift): boolean {
-    const now = lisbonTime(new Date().toISOString());
-    return addDays(shift.dutyDate, 1) === now.date && shift.end - MINUTES_IN_DAY > now.minutes;
   }
 
   // The member's own role on a shift, "Driver" or "Driver with TAS"; none for the supervisor, who edits the week

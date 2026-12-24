@@ -152,6 +152,66 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     });
   });
 
+  describe('a shift is answered until it ends', () => {
+    const answersIn = (root: ParentNode) =>
+      Array.from(root.querySelectorAll('button'))
+        .flatMap((button) => words(button).match(/^(I'm coming|I can't come)/)?.[1] ?? []);
+    const panel = (fixture: ComponentFixture<WeekSchedule>) => page(fixture).querySelector('app-shift-panel')!;
+
+    beforeEach(() => vi.setSystemTime(new Date('2026-11-25T17:00:00Z')));
+
+    it.each(['UNCONFIRMED', 'COMING'])(
+      'TC-SCRUM-184-01a one of today that has ended (%s) asks nothing, on its card and in the shift',
+      (presence) => {
+        const night = shift('p-early', '2026-11-25', [rita, me(presence)], '2026-11-25T00:00:00Z', '2026-11-25T08:00:00Z');
+        const fixture = open('MEMBER', [night]);
+        expect(titles(fixture)).toEqual(['Today']);
+        expect(ids(page(fixture))).toEqual(['p-early']);
+        expect(answersIn(page(fixture))).toEqual([]);
+
+        openShift(fixture);
+        expect(words(panel(fixture))).toContain('00:00 – 08:00');
+        expect(answersIn(panel(fixture))).toEqual([]);
+      },
+    );
+
+    it('TC-SCRUM-184-01b one still on keeps its answers, on its card and in the shift', () => {
+      const fixture = open('MEMBER', [shift('p-now', '2026-11-25', [rita, me('UNCONFIRMED')])]);
+      expect(titles(fixture)).toEqual(['Need your answer']);
+      expect(answersIn(page(fixture))).toEqual(["I'm coming", "I can't come"]);
+
+      openShift(fixture);
+      expect(answersIn(panel(fixture))).toEqual(["I'm coming", "I can't come"]);
+    });
+
+    it("TC-SCRUM-184-01c last night's keeps them until it ends this morning, and an earlier day has none", () => {
+      const night = shift('p-night', '2026-11-24', [me('UNCONFIRMED')], '2026-11-24T20:00:00Z', '2026-11-25T08:00:00Z');
+      vi.setSystemTime(new Date('2026-11-25T07:59:00Z'));
+      const early = open('MEMBER', [night]);
+      expect(titles(early)).toEqual(['Need your answer']);
+      openShift(early);
+      expect(answersIn(panel(early))).toEqual(["I'm coming", "I can't come"]);
+
+      vi.setSystemTime(new Date('2026-11-25T08:00:00Z'));
+      const later = open('MEMBER', [night]);
+      press(later, 'Show Tuesday 24 November');
+      openShift(later);
+      expect(answersIn(page(later))).toEqual([]);
+    });
+
+    it('TC-SCRUM-184-01d the answers go when it ends while the page is open', () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-11-25T19:59:30Z') });
+      const fixture = open('MEMBER', [shift('p-now', '2026-11-25', [rita, me('UNCONFIRMED')])]);
+      openShift(fixture);
+      expect(answersIn(panel(fixture)).length).toBe(2);
+
+      vi.advanceTimersByTime(60_000);
+      fixture.detectChanges();
+      expect(titles(fixture)).toEqual(['Today']);
+      expect(answersIn(page(fixture))).toEqual([]);
+    });
+  });
+
   describe('TC-SCRUM-184-07 "I can\'t come" asks first', () => {
     const friday = shift('p-fri', '2026-11-27', [rita, me('UNCONFIRMED')]);
     const question = () => document.querySelector<HTMLElement>('mat-dialog-container');
