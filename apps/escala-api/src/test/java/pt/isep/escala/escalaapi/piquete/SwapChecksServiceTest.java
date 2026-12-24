@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.RosterStatus;
 import pt.isep.escala.escalaapi.member.ServiceType;
+import pt.isep.escala.escalaapi.limits.HourLimits;
 import pt.isep.escala.escalaapi.metrics.EvaluationMetrics;
 import pt.isep.escala.escalaapi.outbox.OutboxEvent;
 import pt.isep.escala.escalaapi.outbox.OutboxEventRepository;
@@ -36,6 +37,9 @@ import tools.jackson.databind.ObjectMapper;
 class SwapChecksServiceTest {
 
 	private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+
+	private static final HourLimits LIMITS = new HourLimits(new HourLimits.ByServiceType(40, 24),
+			new HourLimits.ByServiceType(10, 8));
 
 	@Mock
 	SwapCheckRepository checks;
@@ -65,8 +69,8 @@ class SwapChecksServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new SwapChecksService(checks, assignments, slots, outbox, new AvaliacaoPedidaFactory(new ObjectMapper()),
-				unavailabilities, metrics, Clock.fixed(NOW, ZoneOffset.UTC), swaps);
+		service = new SwapChecksService(checks, assignments, slots, outbox,
+				new AvaliacaoPedidaFactory(new ObjectMapper(), () -> LIMITS), unavailabilities, metrics, Clock.fixed(NOW, ZoneOffset.UTC), swaps);
 	}
 
 	@Test

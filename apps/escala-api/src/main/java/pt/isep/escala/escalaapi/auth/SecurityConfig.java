@@ -23,6 +23,7 @@ class SecurityConfig {
 	static final String PIQUETES = "/api/v1/piquetes";
 	static final String SLOTS = "/api/v1/slots";
 	static final String MEMBERS = "/api/v1/members";
+	static final String HOUR_LIMITS = "/api/v1/hour-limits";
 	static final String UNAVAILABILITIES = "/api/v1/unavailabilities";
 	static final String UNAVAILABILITY_MESSAGES = "/api/v1/unavailability-messages";
 	static final String RISK_TODAY = "/api/v1/risk/today";
@@ -99,6 +100,9 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*", MEMBERS + "/*/certifications").hasRole(ADMIN)
+						// SCRUM-177: only the admin reads and changes the corps' hour limits, and sees who changed them (ADR 0022)
+						.requestMatchers(HttpMethod.GET, HOUR_LIMITS, HOUR_LIMITS + "/history").hasRole(ADMIN)
+						.requestMatchers(HttpMethod.PUT, HOUR_LIMITS).hasRole(ADMIN)
 						// SCRUM-64: every role declares its own unavailability (09); only one's own periods are
 						// found (checked in UnavailabilityService); a change is DELETE and POST, there is no PUT.
 						// SCRUM-65: only the supervisor reads every member's periods of a week, to build the schedule
