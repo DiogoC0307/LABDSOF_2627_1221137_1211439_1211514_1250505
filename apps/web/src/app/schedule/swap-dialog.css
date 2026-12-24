@@ -1,0 +1,98 @@
+/* The swap dialog (SCRUM-68), in the look of the shift's sheet: colours from styles.scss (SCRUM-184). */
+
+/* The two shifts, in one card */
+.swap-shifts {
+  margin: 0;
+  overflow: hidden;
+  background: var(--mat-sys-background);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+}
+
+.swap-shifts > div {
+  padding: 10px 14px;
+}
+
+.swap-shifts > div + div {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.swap-shifts dt {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.9375rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.swap-shifts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface);
+}
+
+.swap-status {
+  margin-top: 12px;
+  font-weight: 700;
+  color: var(--mat-sys-on-surface);
+}
+
+/* A colleague to ask: the whole row is the button, as tall as its text */
+.swap-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-colleague {
+  box-sizing: border-box;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--app-ink-soft);
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.ask-colleague:hover:not(:disabled) {
+  background: var(--mat-sys-background);
+}
+
+.ask-colleague:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.ask-colleague:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ask-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.ask-name {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--mat-sys-primary);
+}
+
+.error {
+  margin-top: 12px;
+}

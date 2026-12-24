@@ -142,11 +142,16 @@ const APPROVALS: View = {
       }),
     );
     await page.route(`**/api/v1/swaps/${id(2)}`, (route) =>
-      route.fulfill({ json: { requesterName: 'Synthetic Lopes', colleagueName: 'Synthetic Antunes' } }),
+      route.fulfill({ json: { status: 'AWAITING_APPROVAL', requesterName: 'Synthetic Lopes', colleagueName: 'Synthetic Antunes' } }),
     );
     await page.route(`**/api/v1/cover-requests/${id(4)}`, (route) =>
       route.fulfill({
-        json: { vacatedMemberName: 'Synthetic Lopes', awaitingMemberId: id(5), awaitingMemberName: 'Synthetic Antunes' },
+        json: {
+          status: 'AWAITING',
+          vacatedMemberName: 'Synthetic Lopes',
+          awaitingMemberId: id(5),
+          awaitingMemberName: 'Synthetic Antunes',
+        },
       }),
     );
     await openSchedule(page);
@@ -194,11 +199,9 @@ test.describe('App shell (SCRUM-183)', () => {
   test.use({ actionTimeout: 15_000 });
 
   test('TC-SCRUM-183-01 the colours are only in styles.scss, not in the pages and components', () => {
-    // Its loading rows still have a colour of their own: PRs #145 and #150 change this file (SCRUM-184 removes it)
-    const later = ['app/notifications/notification-bell.ts'];
     const colour = /#[0-9a-f]{3,8}\b(?!')|\b(?:rgb|hsl)a?\(/gi;
     const own = sources(/\.(?:html|css|scss|ts)$/)
-      .filter(({ path }) => path !== 'styles.scss' && path !== 'index.html' && !later.includes(path))
+      .filter(({ path }) => path !== 'styles.scss' && path !== 'index.html')
       .flatMap(({ path, text }) => (text.match(colour) ?? []).map((value) => `${path}: ${value}`));
     expect(own).toEqual([]);
   });

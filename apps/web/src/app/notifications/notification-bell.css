@@ -1,5 +1,5 @@
 /*
- * The notifications bell and its dropdown list. Sized for senior members: big text, 44px+ targets, 4.5:1 contrast.
+ * The notifications bell and its list: a dropdown on a computer, the whole screen on a phone. Sized for senior members: big text, 44px+ targets, 4.5:1 contrast.
  * The colours are the tokens of styles.scss.
  */
 :host {
@@ -59,46 +59,73 @@ mat-icon {
   box-shadow: 0 0 0 2px var(--mat-sys-surface);
 }
 
-/*
- * The dropdown: full width less 8px a side on a phone, 420px from md up. It never runs past the bottom of the
- * screen: the navbar's height (56px + 1px border on a phone, 64px + 1px from md up) and 24px are left out.
- */
+/* The dropdown, 420px wide. It never runs past the bottom of the screen: the bar (64px + 1px border) and 24px are left out. */
 .panel {
-  --navbar-height: calc(57px + env(safe-area-inset-top));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: calc(100vw - 16px);
-  max-height: calc(100dvh - var(--navbar-height) - 24px);
+  width: min(420px, calc(100vw - 16px));
+  max-height: calc(100dvh - 65px - 24px);
   overflow: hidden;
   color: var(--ink);
-  background: var(--mat-sys-surface);
+  background: var(--mat-sys-background);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 16px;
   box-shadow: 0 12px 32px var(--app-shadow);
 }
 
-@media (width >= 48rem) {
-  .panel {
-    --navbar-height: 65px;
-    width: 420px;
-  }
+/* On a phone: the whole screen, over the bars */
+.panel--screen {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-height: none;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .panel-header {
   display: flex;
   flex: none;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0 4px;
   align-items: center;
-  justify-content: space-between;
   min-height: 44px;
-  padding: 14px 12px 12px 20px;
-  border-bottom: 1px solid var(--divider);
+  padding: 8px 8px 8px 16px;
+  background: var(--mat-sys-surface);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.panel--screen .panel-header {
+  padding: 4px 4px 4px 8px;
+}
+
+.back {
+  flex: none;
+  --mat-icon-button-state-layer-size: 44px;
+  --mat-icon-button-icon-color: var(--mat-sys-on-surface);
+
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+}
+
+.back mat-icon {
+  font-size: 24px;
+}
+
+.text-action {
+  flex: none;
+  min-height: 44px;
 }
 
 .panel-title {
+  flex: 1;
+  min-width: max-content;
   margin: 0;
-  font-size: 21px;
+  font-size: 1.3125rem;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -114,22 +141,52 @@ mat-icon {
   position: relative;
   flex: 1;
   min-height: 0;
-  padding: 6px 0;
+  padding: 4px 12px 16px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The scrollbar of a phone takes no room */
+.panel--screen .notification-list {
+  scrollbar-gutter: auto;
+  padding-inline: 16px;
 }
 
 .group-label {
   margin: 0;
-  padding: 12px 20px 6px;
-  font-size: 14px;
+  padding: 14px 0 8px;
+  font-size: 1.0625rem;
   font-weight: 700;
-  color: var(--ink-muted);
 }
 
+/* Each group is one card, a line between its notifications */
 .rows {
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+}
+
+/* Its colour goes under the margins of what is in it */
+.rows > li {
+  display: flow-root;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--divider);
+}
+
+.unread {
+  background: var(--app-tint);
+}
+
+/* While it loads there is no title over the card */
+.rows:first-child,
+.sr-only + .rows {
+  margin-top: 12px;
 }
 
 /* One notification: the whole row is the button */
@@ -140,7 +197,7 @@ mat-icon {
   align-items: flex-start;
   width: 100%;
   min-height: 44px;
-  padding: 12px 20px;
+  padding: 12px 14px;
   font: inherit;
   color: inherit;
   text-align: left;
@@ -213,8 +270,9 @@ mat-icon {
 }
 
 .row-title {
-  font-size: 17px;
-  font-weight: 400;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
   line-height: 1.3;
   color: var(--ink);
 }
@@ -224,40 +282,105 @@ mat-icon {
 }
 
 .row-detail {
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.4;
   color: var(--ink-soft);
 }
 
 .row-time {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--ink-muted);
 }
 
-/* Accept on a request to cover, and what came of it, under the row's text (SCRUM-73) */
+/* Under the row's text: who is in it, what came of the answer, then the two answers, side by side while they fit */
+.approval-who,
+.cover-note,
+.cover,
+.reject-form {
+  margin: 0 14px 12px 66px;
+}
+
+.approval-who,
+.cover-note {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+/* Not hidden: a screen reader only hears a change of what is already there */
+.cover-note:empty {
+  margin-bottom: 0;
+}
+
 .cover {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  padding: 0 20px 12px 72px;
+  gap: 8px;
 }
 
-.cover--unread {
-  background: var(--app-tint);
-}
+.cover button {
+  --mat-button-filled-container-height: 44px;
+  --mat-button-outlined-container-height: 44px;
+  --mat-button-filled-horizontal-padding: 12px;
+  --mat-button-outlined-horizontal-padding: 12px;
+  --mat-button-outlined-label-text-color: var(--brand);
+  --mat-button-outlined-outline-color: var(--brand);
 
-.accept,
-.confirm-coming,
-.confirm-cannot-come {
+  flex: 1 1 0;
+  min-width: max-content;
   min-height: 44px;
 }
 
-.cover-note {
-  font-size: 15px;
-  line-height: 1.4;
+.reject-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reject-form .cover {
+  margin: 0;
+}
+
+.reject-label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.reject-reason {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
   color: var(--ink);
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--app-field-shape);
+}
+
+.reject-reason:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.reject-error {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--mat-sys-error);
+}
+
+/* A narrow phone: the answers take the width of the card, so that they stay side by side */
+@media (width < 22.5rem) {
+  .panel-title {
+    font-size: 1.125rem;
+  }
+
+  .cover,
+  .reject-form {
+    margin-left: 14px;
+  }
 }
 
 /* The unread dot, on the right */

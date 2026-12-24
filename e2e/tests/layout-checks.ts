@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 
-/** The controls of the page under 44 px: a checkbox with its label, a Material box with its frame, no link in a sentence. */
-export const small = (page: Page) =>
-  page.locator('main :is(button, a[href], input, select, textarea):visible').evaluateAll((controls) =>
+/** The controls of the page, or of `root`, under 44 px: a checkbox with its label, a Material box with its frame, no link in a sentence. */
+export const small = (page: Page, root = 'main') =>
+  page.locator(`${root} :is(button, a[href], input, select, textarea):visible`).evaluateAll((controls) =>
     controls
       .filter((control) => !control.matches('p a'))
       .map((control) =>
@@ -15,12 +15,12 @@ export const small = (page: Page) =>
   );
 
 /**
- * The parts of the page whose text is wider than their box, or out of the screen. Of a Material button, its label: the
+ * The parts of the page whose text is wider than their box, or out of the screen, in `root`. Of a Material button, its label: the
  * layers it draws its focus and touches on are wider than the button. `onPurpose`: the parts whose content goes past
  * them by design, as a selector.
  */
-export const cut = (page: Page, onPurpose = '') =>
-  page.locator('main *:visible').evaluateAll((parts, wider) =>
+export const cut = (page: Page, onPurpose = '', root = 'main') =>
+  page.locator(`${root} *:visible`).evaluateAll((parts, wider) =>
     parts
       .filter((part) => !wider || !part.matches(wider))
       .filter((part) => {

@@ -1,0 +1,201 @@
+<button
+  matIconButton
+  type="button"
+  class="bell"
+  [class.bell--open]="open()"
+  cdkOverlayOrigin
+  #origin="cdkOverlayOrigin"
+  #bellButton
+  [attr.aria-label]="label()"
+  [attr.aria-expanded]="open()"
+  aria-haspopup="dialog"
+  (click)="toggle()"
+>
+  <mat-icon fontSet="material-symbols-outlined">notifications</mat-icon>
+  @if (notifications.unread() > 0) {
+    <span class="badge" aria-hidden="true">{{ badge() }}</span>
+  }
+</button>
+
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="origin"
+  [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayPositions]="positions()"
+  [cdkConnectedOverlayScrollStrategy]="scrolling()"
+  [cdkConnectedOverlayPush]="true"
+  [cdkConnectedOverlayViewportMargin]="8"
+  [cdkConnectedOverlayHasBackdrop]="true"
+  cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+  [cdkConnectedOverlayDisableClose]="true"
+  (backdropClick)="close()"
+  (detach)="close()"
+  (overlayKeydown)="onKeydown($event)"
+>
+  <section
+    class="panel"
+    [class.panel--screen]="wholeScreen()"
+    #panel
+    role="dialog"
+    aria-label="Notifications"
+    [attr.aria-modal]="wholeScreen() ? 'true' : null"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+  >
+    <header class="panel-header">
+      @if (wholeScreen()) {
+        <button matIconButton type="button" class="back" aria-label="Close notifications" (click)="close()">
+          <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
+        </button>
+      }
+      <h2 class="panel-title" tabindex="-1" cdkFocusInitial #title>Notifications</h2>
+      @if (notifications.unread() > 0) {
+        <button matButton type="button" class="text-action" (click)="markAllRead()">Mark all as read</button>
+      }
+    </header>
+
+    @switch (view()) {
+      @case ('loading') {
+        <div class="notification-list" aria-busy="true">
+          <span class="sr-only">Loading notifications</span>
+          <div class="rows">
+            @for (each of skeletons; track each) {
+              <div class="row row--skeleton motion-safe:animate-pulse" aria-hidden="true">
+                <span class="row-icon bg-divider"></span>
+                <span class="row-text gap-2! pt-0.5">
+                  <span class="block h-[17px] w-3/5 rounded-md bg-divider"></span>
+                  <span class="block h-3.5 w-[85%] rounded-md bg-divider"></span>
+                  <span class="block h-3.5 w-[30%] rounded-md bg-divider"></span>
+                </span>
+              </div>
+            }
+          </div>
+        </div>
+      }
+      @case ('error') {
+        <div class="failed" role="alert">
+          <p>Couldn't load notifications.</p>
+          <button matButton type="button" class="text-action" (click)="notifications.retry()">Try again</button>
+        </div>
+      }
+      @case ('empty') {
+        <div class="empty">
+          <span class="empty-icon" aria-hidden="true">
+            <mat-icon fontSet="material-symbols-outlined">notifications</mat-icon>
+          </span>
+          <p class="empty-title">You're all caught up</p>
+          <p class="empty-text">
+            We'll tell you here when a week's schedule is published or one of your shifts changes.
+          </p>
+        </div>
+      }
+      @default {
+        <div class="notification-list" #list>
+          @if (groups().toAnswer.length > 0) {
+            <h3 class="group-label" id="notifications-to-answer">Need your answer</h3>
+            <ul class="rows" aria-labelledby="notifications-to-answer">
+              @for (item of groups().toAnswer; track item.id) {
+                <ng-container *ngTemplateOutlet="row; context: { $implicit: item }" />
+              }
+            </ul>
+          }
+          @if (groups().earlier.length > 0) {
+            <h3 class="group-label" id="notifications-earlier">Earlier</h3>
+            <ul class="rows" aria-labelledby="notifications-earlier">
+              @for (item of groups().earlier; track item.id) {
+                <ng-container *ngTemplateOutlet="row; context: { $implicit: item }" />
+              }
+            </ul>
+          }
+        </div>
+      }
+    }
+  </section>
+</ng-template>
+
+<ng-template #row let-item>
+  <li [class.unread]="!item.read">
+    <button type="button" class="row" [class.row--unread]="!item.read" [attr.data-notification]="item.id" (click)="openItem(item)">
+      <span class="row-icon" [attr.data-kind]="item.kind" aria-hidden="true">
+        <mat-icon fontSet="material-symbols-outlined">{{ item.icon }}</mat-icon>
+      </span>
+      <span class="row-text">
+        <span class="row-title">{{ item.title }}</span>
+        <span class="row-detail">{{ item.detail }}</span>
+        <span class="row-time">{{ item.age }}</span>
+      </span>
+      @if (!item.read) {
+        <span class="dot" role="img" aria-label="Unread"></span>
+      }
+    </button>
+    @if (item.who) {
+      <p class="approval-who">{{ item.who }}</p>
+    }
+    <!-- What came of the answer: always there, so that a screen reader says it when it changes -->
+    <output class="cover-note">{{ item.note }}</output>
+    @if (item.canAccept || item.canAcceptSwap || item.canConfirm || (item.canDecide && !item.rejecting)) {
+      <div class="cover">
+        @if (item.canAccept) {
+          <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
+            Yes, I can
+          </button>
+          @if (item.canSayNotNow) {
+            <button matButton="outlined" type="button" class="not-now" [disabled]="item.accepting" (click)="notThisTime(item)">
+              Not this time
+            </button>
+          }
+        }
+        @if (item.canAcceptSwap) {
+          <button matButton="filled" type="button" class="accept-swap" [disabled]="item.accepting" (click)="acceptSwap(item)">
+            Accept
+          </button>
+          <button matButton="outlined" type="button" class="decline-swap" [disabled]="item.accepting" (click)="declineSwap(item)">
+            Decline
+          </button>
+        }
+        @if (item.canConfirm) {
+          <button matButton="filled" type="button" class="confirm-coming" [disabled]="item.accepting" (click)="confirm(item, 'COMING')">
+            I'm coming
+          </button>
+          <button matButton="outlined" type="button" class="confirm-cannot-come" [disabled]="item.accepting" (click)="confirm(item, 'CANNOT_COME')">
+            I can't come
+          </button>
+        }
+        @if (item.canDecide) {
+          @if (item.canApprove) {
+            <button matButton="filled" type="button" class="approve" [disabled]="item.accepting" (click)="decide(item, 'approve')">
+              Approve
+            </button>
+          }
+          <button matButton="outlined" type="button" class="reject" [disabled]="item.accepting" (click)="startReject(item)">
+            Reject
+          </button>
+        }
+      </div>
+    }
+    @if (item.canDecide && item.rejecting) {
+      <form class="reject-form" novalidate (submit)="$event.preventDefault(); decide(item, 'reject')">
+        <label class="reject-label" [attr.for]="'reason-' + item.id">Reason (required)</label>
+        <textarea
+          class="reject-reason"
+          [id]="'reason-' + item.id"
+          rows="2"
+          maxlength="500"
+          required
+          aria-required="true"
+          [attr.aria-invalid]="reasonMissing(item.id)"
+          [attr.aria-describedby]="reasonMissing(item.id) ? 'reason-error-' + item.id : null"
+          [value]="reasons()[item.id] ?? ''"
+          (input)="setReason(item.id, $any($event.target).value)"
+        ></textarea>
+        @if (reasonMissing(item.id)) {
+          <p class="reject-error" role="alert" [id]="'reason-error-' + item.id">Write a reason.</p>
+        }
+        <div class="cover">
+          <button matButton="filled" type="submit" class="send-reject" [disabled]="item.accepting">Reject</button>
+          <button matButton="outlined" type="button" class="cancel-reject" (click)="cancelReject(item)">Cancel</button>
+        </div>
+      </form>
+    }
+  </li>
+</ng-template>

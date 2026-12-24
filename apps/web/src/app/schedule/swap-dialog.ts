@@ -19,6 +19,7 @@ import {
   swapRefusedText,
 } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
+import { PersonCircle } from '../shared/person-circle';
 import { SlotRole } from './piquete';
 
 /** Ask to swap one of my published slots, or open a request to see it and decline. */
@@ -91,9 +92,10 @@ export function swapRefusal(error: HttpErrorResponse): string {
  */
 @Component({
   selector: 'app-swap-dialog',
-  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
+  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, PersonCircle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './swap-dialog.html',
+  styleUrl: './swap-dialog.css',
 })
 export class SwapDialog {
   private readonly http = inject(HttpClient);

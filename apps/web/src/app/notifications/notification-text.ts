@@ -1,4 +1,4 @@
-import { addDays, mondayOfIsoWeek, todayInLisbon } from '../schedule/iso-week';
+import { addDays, longDay, mondayOfIsoWeek, todayInLisbon } from '../schedule/iso-week';
 import { ROLE_LABELS } from '../schedule/piquete';
 import { lisbonTime } from '../schedule/shift-time';
 import { weekRange } from '../schedule/week-label';
@@ -115,7 +115,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'SWAP_REQUESTED':
       return {
         title: 'Can you swap shifts?',
-        detail: `Yours: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Theirs: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}.`,
+        detail: `You give: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. You take: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}.`,
       };
     case 'SWAP_DECLINED':
       return {
@@ -196,6 +196,9 @@ export function decisionAnswer(decision: 'approve' | 'reject', status: number, b
   return { note: 'Could not send. Try again.', done: false };
 }
 
+/** Under a request to cover after "Not this time", which only marks it read (SCRUM-184). */
+export const NOT_THIS_TIME = 'You can still say yes until someone else does.';
+
 /** What the member sees under a request to cover, after tapping Accept; done: the request can no longer be taken. */
 export interface CoverAnswer {
   note: string;
@@ -275,19 +278,13 @@ export function notificationAge(createdAt: string, now: Date): string {
   return format.format(utcDate(day)).replace(',', '');
 }
 
-/**
- * Splits the notifications into "New" (unread) and "Earlier" (read), each newest first
- *
- * `keptNew` holds those that stay under "New" although they were read since, so a row the member just opened does
- * not jump to the other group under their pointer.
- */
-export function groupNotifications<T extends Pick<AppNotification, 'id' | 'read' | 'createdAt'>>(
+/** Splits the notifications into those that need an answer and the others, each newest first (SCRUM-184, AC4). */
+export function groupNotifications<T extends Pick<AppNotification, 'createdAt'>>(
   list: readonly T[],
-  keptNew: ReadonlySet<string> = new Set(),
-): { fresh: T[]; earlier: T[] } {
+  needsAnswer: (each: T) => boolean,
+): { toAnswer: T[]; earlier: T[] } {
   const newestFirst = [...list].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  const isNew = (each: T) => !each.read || keptNew.has(each.id);
-  return { fresh: newestFirst.filter(isNew), earlier: newestFirst.filter((each) => !isNew(each)) };
+  return { toAnswer: newestFirst.filter(needsAnswer), earlier: newestFirst.filter((each) => !needsAnswer(each)) };
 }
 
 // "tomorrow at 20:00": the shift's day against the day the question was sent, on the Lisbon calendar
@@ -305,6 +302,12 @@ function whenWords(notification: AppNotification): string {
 export function formatShift(role: string | null | undefined, startsAt?: string | null, endsAt?: string | null): string {
   const label = role && role in ROLE_LABELS ? ROLE_LABELS[role as keyof typeof ROLE_LABELS] : 'Shift';
   return `${label}, ${dayOf(startsAt)}, ${times(startsAt, endsAt)}`;
+}
+
+/** "Saturday 5 December, 20:00 – 24:00": the shift in full, for the question before "I can't come". */
+export function shiftInFull(notification: AppNotification): string {
+  const day = notification.startsAt ? longDay(lisbonTime(notification.startsAt).date) : 'A day of the week';
+  return `${day}, ${times(notification.startsAt, notification.endsAt)}`;
 }
 
 // "Sat 5 Dec, 20:00 – 24:00"
