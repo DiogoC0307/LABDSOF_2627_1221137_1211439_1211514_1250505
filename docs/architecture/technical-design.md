@@ -20,7 +20,7 @@ Escala is a mobile roster for members of one volunteer fire corps: they see thei
 
 ## Technology selection
 
-Why these technologies, not others. Each row is an accepted ADR; 0016 was accepted on 2026-11-22 with the results of SCRUM-38 (two accuracy targets of 06 not met, follow-up SCRUM-157). Same table as **High Level System Architecture**.
+Why these technologies, not others. Each row is an accepted ADR; 0016 was accepted on 2026-11-22 with the results of SCRUM-38 (two accuracy targets of 06 not met; prompt v1 was measured on 2026-12-24 in SCRUM-157, and the product uses v1 by decision of the PO on that day). Same table as **High Level System Architecture**.
 
 | Choice | Why it fits Escala | Rejected | ADR |
 |---|---|---|---|
@@ -124,7 +124,7 @@ The outbox does not use `mandatory`: a message the broker confirms but cannot ro
 - If the worker's database is down, the `FAILED` answer cannot be written either: the slot stays `PENDING` until the DLQ is replayed.
 - A failed evaluation is resolved by replaying the DLQ (operator) until the product offers a retry. What the supervisor sees and whether they can ask for a new check belong to the schedule stories (SCRUM-65, SCRUM-79). Replay steps: **Operations · Deployment and Operations**, "Replay a dead-letter queue".
 
-Exchange `escala.events`. Consumers ignore a result older than the stored one (`outdated`). `ExtracaoPedida` holds free text: purge the DLQ after 7 days (**09 · Security and Privacy Assessment**).
+Exchange `escala.events`. Consumers ignore a result older than the stored one (`outdated`). `ExtracaoPedida` holds free text, so a RabbitMQ policy deletes the messages of `worker.extracao-pedida.dlq` after 7 days (**09 · Security and Privacy Assessment**; `policies` in `infra/rabbitmq/definitions.json`, SCRUM-195). It is a policy because the arguments of a queue that already exists cannot change.
 
 ## External integration — IPMA
 
@@ -180,6 +180,9 @@ Consistency is strong inside each database and eventual between services (visibl
   - Functions are the slot roles (`CREW_CHIEF`, `DRIVER`, `CREW_MEMBER`). There is one certification per type and one licence per class: a renewal replaces the dates, with no history. A driver needs a licence; a certification cannot expire before it was issued.
   - An invalid request answers `400` with `errors: [{field, code}]` and never the values (`ValidationErrorResponse` in the contract); every `400` of the API has this format since SCRUM-88. Tests: TC-SCRUM-77-01, 02 and 05.
   - No qualification rule (RN01, RN02) runs in `escala-api`: the eligibility rules belong to the worker (ADR 0007, SCRUM-65 and SCRUM-79).
+- Hour limits (SCRUM-177, [ADR 0022](../adr/0022-let-the-admin-edit-the-hour-limits-with-an-audit.md)): `GET` and `PUT /api/v1/hour-limits`, `GET /api/v1/hour-limits/history`, `ADMIN` only (`403` for the other roles).
+  - Four whole numbers from 1 to 168: weekly and extra hours, for professionals and for volunteers. An invalid one answers `400` with the field and a code, and nothing is saved. `hour_limits` has one row, created with 40, 24, 10 and 8; `hour_limit_change` keeps each value that changed: old, new, who and when.
+  - Every `AvaliacaoPedida` carries the limits in force as `hourLimits`, an optional field (`schemaVersion` stays 1). The worker checks RN12 with them, or with its own configuration when a request has none, and keeps the four limits it used on its `evaluation` (RF23). Tests: TC-SCRUM-177-02 to 05.
 - Unavailability by form (SCRUM-64): `GET` and `POST /api/v1/unavailabilities`, `GET` and `DELETE /api/v1/unavailabilities/{id}`.
   - Every role declares its own periods; the member comes from the token, never from the body (T-03). A period of another member answers `404`, not `403`, and nothing changes.
   - Dates and times only, never a reason (09). `startsAt` and `endsAt` are ISO 8601 with an offset, stored in UTC (ADR 0012); the end is exclusive. In the PWA, a day without a time runs from 00:00 to 00:00 of the next day in Europe/Lisbon, and periods are shown in Lisbon time.
@@ -224,7 +227,11 @@ Consistency is strong inside each database and eventual between services (visibl
 - Swaps (SCRUM-68, SCRUM-69, D-01): `GET /api/v1/swaps/options?slotId=` lists the colleague shifts a member may ask for, and `POST /api/v1/swaps` asks the colleague (`SWAP_REQUESTED`); the schedule does not change.
   - Each must have the function of the shift they would take (`wrong_function`). A shift that starts within the corps notice (`SWAP_MINIMUM_NOTICE`, 2 h) is refused (`too_soon`): the member uses "I can't come".
   - `GET /api/v1/swaps` and `GET /api/v1/swaps/{id}` answer either member; anyone else gets `404`. `POST /api/v1/swaps/{id}/decline` tells the member who asked (`SWAP_DECLINED`).
-  - `POST /api/v1/swaps/{id}/accept`: when both shifts have a current `ELIGIBLE` evaluation, they exchange holders at once (`200`, `SWAP_APPLIED` to both members and the supervisors; no approval, D-01). Otherwise the answer is `202`: each member is checked (a `swap_check` each, purpose `SWAP`) and the swap is applied when both come back `ELIGIBLE`.
+  - `POST /api/v1/swaps/{id}/accept` answers `202`: the worker checks each member for the shift they would take (a `swap_check` each, purpose `SWAP`), never for the one they leave (SCRUM-187). When both come back `ELIGIBLE` they exchange holders (`SWAP_APPLIED` to both members and the supervisors) or, when the corps requires approval (SCRUM-74), the swap waits for the supervisor. Otherwise both shifts stay, the request stays `PENDING` and `refusal` in `GET /api/v1/swaps/{id}` says why. Each member reads only the reason of their own check; for the other's it says "Your colleague can't take this shift." (T-08).
+  - Once one of the two shifts has started, the swap is no longer applied: accepting and approving answer `409` `already_closed`.
+  - When the worker fails to check one of them, that is not a refusal: `checkFailed` is `true` and the colleague can accept again. Only then is the failed check asked again, with the same ID and a new event; an answer from before the failure is ignored.
+  - The ID of a `swap_check` is made from the facts sent to the worker (the shift, and the member's unavailability, other shifts, certifications, licences and roster status). When one of them changed since, the check is dropped and asked again, before the swap is applied or when the colleague accepts again; a late answer to the dropped one is ignored.
+  - The PWA reads the request every second for up to 20 s after the `202` and shows "Swap done.", the reason, or "We couldn't check this swap. Try again."; after that, "Check pending. Your shift will update when the check completes." Tests: TC-SCRUM-187-01 to 07.
 - Notifications (SCRUM-66, RF20): `GET /api/v1/notifications` lists the signed-in member's own, newest first (at most 50); `POST /api/v1/notifications/{id}/read` and `POST /api/v1/notifications/read` mark one or all as read. In the app only; the PWA writes each text from the notification's type and context (14 types, on the domain model).
 - Fire risk (SCRUM-76, ADR 0010, ADR 0013): `GET /api/v1/risk/today`, `SUPERVISOR` only, answers today's RCM for DICO 1312 from the `daily_risk` read model (`RiscoAtualizado`), its age, and `assumedHigher` when the value is at least 3 h old or the last poll was unusable. Display only.
 - Errors (SCRUM-88): every error answers Spring Boot's JSON body (`timestamp`, `status`, `error`, `path`), and every `400` adds `errors: [{field, code}]`, never the rejected values. Always JSON, whatever the `Accept` header: `validation/JsonErrorController` replaces the Whitelabel page (`server.error.whitelabel.enabled=false`), and a `401`, `403` or `404` goes through `/error` so it has the same body.

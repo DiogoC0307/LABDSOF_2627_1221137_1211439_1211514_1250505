@@ -89,7 +89,7 @@ class AiEvaluationMainTest {
 		Path outDir = tmp.resolve("out");
 
 		int code = AiEvaluationMain.run(args("ok-empty", "--dataset", dataset.toString(), "--out", outDir.toString(),
-				"--runs", "3", "--timeout", "30s", "--dataset-commit", "abc1234"), env(Map.of()), out);
+				"--runs", "3", "--timeout", "30s", "--prompt", "v0", "--dataset-commit", "abc1234"), env(Map.of()), out);
 
 		assertThat(code).isZero();
 		for (int run = 1; run <= 3; run++) {
@@ -98,7 +98,8 @@ class AiEvaluationMainTest {
 		}
 		String summary = Files.readString(outDir.resolve("haiku-results.md"));
 		assertThat(summary).contains("Run 1 is the headline", "| Run 1 | Run 2 | Run 3 |", "abc1234",
-				"Periods exactly right (normal)", "No valid structured output", "Slower than 10 s", "timeout 30 s");
+				"Periods exactly right (normal)", "No valid structured output", "Slower than 10 s", "timeout 30 s",
+				"prompt v0", "hand-made.jsonl").doesNotContain("Prompt v1");
 		// progress shows case ids and outcomes, never the message text
 		assertThat(printed()).contains("H-1", "H-2").doesNotContain("posso sexta").doesNotContain(TOKEN);
 		try (Stream<Path> files = Files.list(outDir)) {
@@ -106,6 +107,32 @@ class AiEvaluationMainTest {
 				assertThat(Files.readString(file)).as(file.getFileName().toString()).doesNotContain(TOKEN);
 			}
 		}
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-157-04 without --prompt the run sends prompt v1, the product's, and the reports say so; the summary says v1 came after the results of v0")
+	void promptOfTheProduct() throws IOException {
+		Path dataset = tmp.resolve("hand-made.jsonl");
+		Files.writeString(dataset, "{\"id\":\"H-1\",\"category\":\"adverse\",\"input\":\"só posso sexta\","
+				+ "\"referenceDate\":\"2026-10-26\",\"expected\":{\"periods\":[]}}", StandardCharsets.UTF_8);
+		Path outDir = tmp.resolve("v1-hand-made");
+
+		int code = AiEvaluationMain.run(args("ok-empty", "--dataset", dataset.toString(), "--out", outDir.toString(),
+				"--runs", "1", "--timeout", "30s"), env(Map.of()), out);
+
+		assertThat(code).isZero();
+		assertThat(Files.readString(tmp.resolve("record.properties"))).contains("proximos N fins de semana");
+		assertThat(Files.readString(outDir.resolve("haiku-results-run1.json"))).contains("prompt v1, run 1 of 1");
+		assertThat(Files.readString(outDir.resolve("haiku-results.md"))).contains("prompt v1",
+				"written after the results of v0");
+		assertThat(printed()).contains("ai-eval: prompt v1, run 1 of 1");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-157-04 an unknown prompt version stops the run before any call")
+	void unknownPrompt() {
+		assertThat(AiEvaluationMain.run(new String[] { "--smoke", "--prompt", "v2" }, env(Map.of()), out)).isEqualTo(2);
+		assertThat(printed()).contains("unknown prompt version v2");
 	}
 
 	@Test

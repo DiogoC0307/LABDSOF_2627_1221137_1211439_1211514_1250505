@@ -110,8 +110,8 @@ Compose and the Kubernetes ConfigMaps (`infra/k8s/<env>/<service>/configmap.yaml
 | `SPRING_RABBITMQ_DYNAMIC` | `false`: the service does not declare exchanges or queues; they come from `infra/rabbitmq/definitions.json` | `false` | — |
 | `OTEL_*`, `LOGGING_PATTERN_LEVEL` | OpenTelemetry agent settings and the `[trace_id,span_id]` log pattern | see `compose.yaml` | see the ConfigMaps |
 | `ESCALA_UNAVAILABILITY_RETENTION_DAYS`, `ESCALA_UNAVAILABILITY_RETENTION_CRON` | `escala-api` only: unavailability periods are deleted this many days after they end, by a job at this cron time, in UTC (09; SCRUM-64) | not set: `30`, `0 30 3 * * *` | not set: the same defaults |
-| `MAX_WEEKLY_HOURS_PROFESSIONAL`, `MAX_WEEKLY_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most hours a professional or a volunteer may have in an ISO week in Lisbon, the new shift included; above it the assignment is refused with RN12 (ADR 0014; SCRUM-169) | `40`, `24` | not set: the same defaults |
-| `MAX_EXTRA_HOURS_PROFESSIONAL`, `MAX_EXTRA_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most extra hours of a professional or a volunteer. Read but not used by any rule yet: what counts as an extra hour waits on the corps (SCRUM-84) | `10`, `8` | not set: the same defaults |
+| `MAX_WEEKLY_HOURS_PROFESSIONAL`, `MAX_WEEKLY_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most hours a professional or a volunteer may have in an ISO week in Lisbon, the new shift included; above it the assignment is refused with RN12 (SCRUM-169). The admin sets the limits in `escala-api` and they come with each check; these values are used only for a check that arrives without them (ADR 0022; SCRUM-177) | `40`, `24` | not set: the same defaults |
+| `MAX_EXTRA_HOURS_PROFESSIONAL`, `MAX_EXTRA_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most extra hours of a professional or a volunteer. Used, as the weekly ones, only for a check that arrives without limits (ADR 0022; SCRUM-177); no rule uses the extra limits yet (SCRUM-84, SCRUM-86) | `10`, `8` | not set: the same defaults |
 | `ESCALA_UNAVAILABILITY_MESSAGES_PER_HOUR`, `ESCALA_UNAVAILABILITY_MESSAGES_TEXT_HOURS`, `ESCALA_UNAVAILABILITY_MESSAGES_EXPIRY_CRON` | `escala-api` only: free-text messages a member may send in any hour (09 T-11), and the hours after which the free text of a message that was not confirmed is deleted, by a job at this cron time, in UTC (RNF09; SCRUM-75) | not set: `10`, `24`, `0 */10 * * * *` | not set: the same defaults |
 
 The database schema is created and changed by the Flyway migrations of each service (`src/main/resources/db/migration`), which run when the service starts; Hibernate only checks that the entities match it (`spring.jpa.hibernate.ddl-auto=validate`, ADR 0019). Each service touches only its own database. Operational rules such as crew composition (RN04), minimum rest (RN07) and risk-based composition (RN10) are configuration (ADR 0014) [TODO: path of the file that holds them; it does not exist yet, Diogo Costa].
@@ -312,6 +312,16 @@ curl -s -u "${RABBITMQ_USER:-escala}" -H 'content-type: application/json' -X POS
 ```
 
 `curl` asks for the password. Each message shows its headers: `escala-retry-count` (3 after the retries, absent for a malformed message) and `x-death` (the queue and the reason, `rejected`). The `eventId` and `traceId` of each message are in the `WARN` lines of the service that rejected it (Grafana, Loki; or `docker compose logs`).
+
+**Free text is deleted after 7 days (SCRUM-195).** The messages of `worker.extracao-pedida.dlq` hold what a member wrote, so the policy `free-text-dlq-7-days` in `infra/rabbitmq/definitions.json` gives each one 7 days and then the broker deletes it. After that it cannot be replayed; the member already had the form as the answer. A message that is replayed and fails again starts a new 7 days. The other DLQs hold no free text of a member and have no limit.
+
+- **When it starts to apply:** the broker imports the file each time it starts. In Compose: `docker compose restart rabbitmq`. In the clusters the pod restarts by itself when the ConfigMap changes, because the checksum in `infra/k8s/<env>/shared/rabbitmq.yaml` changes with it; queued messages survive the restart (SCRUM-155).
+- **Once per environment, when the policy arrives:** RabbitMQ gives the 7 days to a message when it enters the queue. The ones already there never expire, and they also hold back the newer ones behind them. Check the count, and if it is not 0, purge that queue (or replay it, see below):
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues name messages policy | grep extracao-pedida.dlq
+docker compose exec rabbitmq rabbitmqctl purge_queue worker.extracao-pedida.dlq
+```
 
 **Replay** once the cause is fixed (the database is back, the bug is deployed), with the shovel plugin, which moves the messages that are in the DLQ back to their queue and then deletes itself:
 

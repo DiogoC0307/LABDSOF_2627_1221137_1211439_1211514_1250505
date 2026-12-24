@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -9,6 +10,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import pt.isep.escala.escalaapi.limits.CurrentHourLimits;
+import pt.isep.escala.escalaapi.limits.HourLimits;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.RosterStatus;
 import pt.isep.escala.escalaapi.member.ServiceType;
@@ -28,13 +31,17 @@ class AvaliacaoPedidaFactory {
 
 	static final UUID SKELETON_MEMBER_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
 
+	private static final String CANDIDATE = "candidate";
+
 	record Period(Instant start, Instant end) {
 	}
 
 	private final ObjectMapper objectMapper;
+	private final CurrentHourLimits hourLimits;
 
-	AvaliacaoPedidaFactory(ObjectMapper objectMapper) {
+	AvaliacaoPedidaFactory(ObjectMapper objectMapper, CurrentHourLimits hourLimits) {
 		this.objectMapper = objectMapper;
+		this.hourLimits = hourLimits;
 	}
 
 	/**
@@ -46,7 +53,7 @@ class AvaliacaoPedidaFactory {
 		Instant start = dutyDate.atStartOfDay(ZoneOffset.UTC).toInstant();
 		Instant end = dutyDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end, SlotRequirements.NONE);
-		ObjectNode candidate = root.putObject("candidate");
+		ObjectNode candidate = root.putObject(CANDIDATE);
 		candidate.put("memberId", SKELETON_MEMBER_ID.toString());
 		candidate.put("serviceType", ServiceType.VOLUNTEER.name());
 		candidate.put("inActiveRoster", true);
@@ -73,7 +80,7 @@ class AvaliacaoPedidaFactory {
 	String payload(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
 			SlotRequirements requirements, Member member, List<Period> unavailabilities, List<Period> otherAssignments) {
 		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end, requirements);
-		ObjectNode candidate = root.putObject("candidate");
+		ObjectNode candidate = root.putObject(CANDIDATE);
 		candidate.put("memberId", member.getId().toString());
 		candidate.put("serviceType", member.getServiceType().name());
 		candidate.put("inActiveRoster", member.isActive() && member.getRosterStatus() == RosterStatus.ACTIVE_ROSTER);
@@ -92,6 +99,16 @@ class AvaliacaoPedidaFactory {
 		periods(candidate.putArray("unavailabilities"), unavailabilities);
 		periods(candidate.putArray("otherAssignments"), otherAssignments);
 		return objectMapper.writeValueAsString(root);
+	}
+
+	/** What the rules read in a payload: its slot and candidate, the same text whatever the order of each list. */
+	String facts(String payload) {
+		JsonNode root = objectMapper.readTree(payload);
+		return root.path("slot") + root.path(CANDIDATE).properties().stream()
+				.map(fact -> fact.getKey() + "=" + (fact.getValue().isArray()
+						? fact.getValue().valueStream().map(JsonNode::toString).sorted().toList()
+						: fact.getValue()))
+				.toList().toString();
 	}
 
 	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
@@ -119,7 +136,16 @@ class AvaliacaoPedidaFactory {
 		} else {
 			slotNode.put("requiredLicenceClass", requirements.licenceClass().name());
 		}
+		// The limits in force when the check is asked (RN12, SCRUM-177)
+		HourLimits limits = hourLimits.current();
+		ObjectNode limitsNode = root.putObject("hourLimits");
+		byServiceType(limitsNode.putObject("weeklyHours"), limits.weeklyHours());
+		byServiceType(limitsNode.putObject("extraHours"), limits.extraHours());
 		return root;
+	}
+
+	private static void byServiceType(ObjectNode into, HourLimits.ByServiceType hours) {
+		into.put("professional", hours.professional()).put("volunteer", hours.volunteer());
 	}
 
 	private static void periods(ArrayNode into, List<Period> periods) {
