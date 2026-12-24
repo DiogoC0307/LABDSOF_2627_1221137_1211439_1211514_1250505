@@ -16,7 +16,7 @@ Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 >
 > Production runs release [`v0.5.0`](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), which is behind `main`; it gets everything listed here with the final release of Sprint 3, planned for 2 January 2027.
 >
-> **Planned, not on `main` yet:** the supervisor's approval of swaps and covers, optional per corps (SCRUM-74), and the station chief's view.
+> **Planned, not on `main` yet:** the station chief's view.
 >
 > **Simulated or off:** the sign-in is simulated, with no password (ADR 0006), and all data is synthetic. The AI that reads free text is on in dev and qa and off in production and in Docker Compose, where the form is used (ADR 0011).
 
