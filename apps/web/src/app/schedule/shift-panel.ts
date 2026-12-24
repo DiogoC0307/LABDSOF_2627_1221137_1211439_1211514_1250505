@@ -37,6 +37,7 @@ import {
   candidates,
   endAfter,
   hasEnded,
+  hasStarted,
   parseTime,
   peopleLabel,
   placesOf,
@@ -229,7 +230,7 @@ export class ShiftPanel {
         memberId === null ? undefined : shift.slots.find((each) => each.role === role && each.memberId === memberId);
       const status = slot ? this.presence.statusOf(slot) : null;
       // The API takes an answer for a shift that has ended, and asks for someone to cover it
-      const mayAnswer = Boolean(slot?.id) && (isSupervisor || (mine && !hasEnded(shift, this.now())));
+      const mayAnswer = Boolean(slot?.id) && (isSupervisor || mine) && !hasEnded(shift, this.now());
       const closed = status === 'CANNOT_COME' || status === 'NO_ANSWER';
       const canSayComing = mayAnswer && status !== 'COMING' && !closed;
       const canSayCannot = mayAnswer && !closed;
@@ -243,7 +244,7 @@ export class ShiftPanel {
         place: slot ? { slotId: slot.id, shift: `${this.day()}, ${this.time()}`, member: mine ? null : name } : null,
         canSayComing,
         canSayCannot,
-        canAskSwap: mine && !this.editable() && Boolean(slot?.id) && shift.dutyDate >= todayInLisbon(),
+        canAskSwap: mine && !this.editable() && Boolean(slot?.id) && !hasStarted(shift, this.now()),
         hasActions: memberId !== null && (this.editable() || (isSupervisor && !mine && canSayCannot)),
       };
     });

@@ -154,23 +154,35 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
     });
   });
 
-  test('TC-SCRUM-184-04 at 10:00, a shift of today that ended at 08:00 asks nothing, and one still on keeps its answers', async ({
+  test('TC-SCRUM-184-04 at 10:00, whether to come is asked until the shift ends, and a cover or a swap only until it starts', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     const toConfirm = { type: 'SHIFT_CONFIRMATION_REQUESTED', createdAt: '2026-12-23T08:00:00Z', read: false };
+    const started = {
+      role: 'DRIVER',
+      startsAt: '2026-12-24T08:00:00Z',
+      endsAt: '2026-12-24T20:00:00Z',
+      previousStartsAt: '2026-12-26T08:00:00Z',
+      previousEndsAt: '2026-12-26T20:00:00Z',
+      createdAt: '2026-12-23T07:00:00Z',
+      read: false,
+    };
     await openWithNotifications(page, 'Synthetic Member', [
       { ...toConfirm, id: 'ended', slotId: 'early-0', startsAt: '2026-12-24T00:00:00Z', endsAt: '2026-12-24T08:00:00Z' },
       { ...toConfirm, id: 'on', slotId: 'thu-2', startsAt: '2026-12-24T08:00:00Z', endsAt: '2026-12-24T20:00:00Z' },
+      { ...started, id: 'cover', type: 'COVER_REQUESTED', coverRequestId: 'cover-1' },
+      { ...started, id: 'swap', type: 'SWAP_REQUESTED', swapRequestId: 'swap-1', counterpartRole: 'DRIVER' },
     ]);
     await bell(page).click();
-    const ended = item(page, 'The shift has ended.');
-    await expect(ended).toHaveCount(1);
-    await expect(ended.getByRole('button', { name: /I'm coming|I can't come/ })).toHaveCount(0);
+    for (const note of ['The shift has ended.', 'The shift has started.', 'One of these shifts has started.']) {
+      await expect(item(page, note)).toHaveCount(1);
+      await expect(item(page, note).locator('.cover button')).toHaveCount(0);
+    }
     await expect(list(page).getByRole('button', { name: "I'm coming" })).toHaveCount(1);
     await expect(list(page).locator('.group-label')).toHaveText(['Need your answer', 'Earlier']);
-    await fits(page, PANEL, 'A shift that has ended');
-    expect(await axe(page, 'A shift that has ended')).toEqual([]);
+    await fits(page, PANEL, 'Shifts that have started or ended');
+    expect(await axe(page, 'Shifts that have started or ended')).toEqual([]);
   });
 
   test('TC-SCRUM-184-06 a swap is asked for, and accepted, in the dialog as before', async ({ page }) => {

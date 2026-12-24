@@ -1,4 +1,4 @@
-import { SWAP_CHECK_PENDING, swapRefusedText } from '../schedule/swap-accept';
+import { SWAP_CHECK_PENDING, SWAP_STARTED, swapRefusedText } from '../schedule/swap-accept';
 import type { SwapView } from '../schedule/swap-dialog';
 import { WAITING_FOR_SUPERVISOR } from './notification-text';
 import { AppNotification, NotificationType } from './notification.service';
@@ -78,20 +78,18 @@ export function whoIsIn(now: RequestNow): string | null {
     : null;
 }
 
-export const SHIFT_ENDED = 'The shift has ended.';
-
-/** Whether a shift of the notification has started. A cover or a swap is refused from then on. */
-export function hasStarted(each: AppNotification, now: Date): boolean {
-  return isBy(now, each, each.startsAt, each.previousStartsAt);
-}
-
-/** Whether a shift of the notification has ended: nothing about it can be answered, as on its card (SCRUM-184). */
-export function hasEnded(each: AppNotification, now: Date): boolean {
-  return isBy(now, each, each.endsAt, each.previousEndsAt);
-}
-
-// A swap has two shifts
-function isBy(now: Date, each: AppNotification, own?: string | null, other?: string | null): boolean {
-  const times = each.type.startsWith('SWAP') ? [own, other] : [own];
-  return times.some((time) => time != null && Date.parse(time) <= now.getTime());
+/**
+ * Why a notification can no longer be answered, or null while it can (SCRUM-184). Whether the member comes is answered
+ * until the shift ends, as on its card. A cover, a swap or an approval closes when the shift starts, as in the API; for
+ * a swap, the first of its two shifts.
+ */
+export function tooLate(each: AppNotification, now: Date): string | null {
+  const passed = (time?: string | null) => time != null && Date.parse(time) <= now.getTime();
+  if (each.type === 'SHIFT_CONFIRMATION_REQUESTED') {
+    return passed(each.endsAt) ? 'The shift has ended.' : null;
+  }
+  if (each.type.startsWith('SWAP')) {
+    return passed(each.startsAt) || passed(each.previousStartsAt) ? SWAP_STARTED : null;
+  }
+  return passed(each.startsAt) ? 'The shift has started.' : null;
 }

@@ -6,12 +6,18 @@ import { http, signInAs, testProviders } from '../testing/test-support';
 import { SwapDialog, SwapDialogData, swapRefusal } from './swap-dialog';
 
 const ME = '00000000-0000-4000-8000-000000000001';
+const NOW = new Date('2026-11-25T10:00:00Z');
 
 /** The swap dialog (SCRUM-68, SCRUM-69): who can be asked, a refusal, a decline, and an accept. */
 describe('SwapDialog', () => {
   let configured = false;
 
+  // Before every shift here; only the date, so what waits still waits
+  const beforeTheShifts = () => vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  beforeEach(beforeTheShifts);
+
   afterEach(() => {
+    vi.useRealTimers();
     if (configured) {
       http()
         .match((req) => req.method === 'GET' || req.method === 'POST')
@@ -128,6 +134,19 @@ describe('SwapDialog', () => {
     expect(text(missing)).toContain('Could not open this swap.');
   });
 
+  it.each([
+    ['before the first of the two shifts starts', '2026-12-01T07:59:00Z', true],
+    ['not once it has started', '2026-12-01T08:00:00Z', false],
+  ])('TC-SCRUM-184-06a the colleague can answer %s', async (_, now, offered) => {
+    vi.setSystemTime(new Date(now));
+    const fixture = await open({ kind: 'request', requestId: 'swap-2' });
+    http().expectOne('/api/v1/swaps/swap-2').flush({ ...swap('PENDING'), id: 'swap-2', requesterId: 'other', colleagueId: ME });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.accept-swap') !== null).toBe(offered);
+    expect(fixture.nativeElement.querySelector('.decline-swap') !== null).toBe(offered);
+    expect(text(fixture).includes('One of these shifts has started.')).toBe(!offered);
+  });
+
   it('shows Done when the colleague accepts, and the no-driver sentence when it cannot be done', async () => {
     const accepted = await open({ kind: 'request', requestId: 'swap-3' });
     http().expectOne('/api/v1/swaps/swap-3').flush({
@@ -173,7 +192,7 @@ describe('SwapDialog', () => {
       const fixture = await open({ kind: 'request', requestId: 'swap-5' });
       http().expectOne('/api/v1/swaps/swap-5').flush(asked);
       fixture.detectChanges();
-      vi.useFakeTimers();
+      vi.useFakeTimers({ now: NOW });
       acceptButton(fixture).click();
       http().expectOne({ method: 'POST', url: '/api/v1/swaps/swap-5/accept' }).flush(asked, { status: 202, statusText: 'Accepted' });
       fixture.detectChanges();
@@ -220,7 +239,7 @@ describe('SwapDialog', () => {
       read({ ...asked, status: 'ACCEPTED' });
       fixture.detectChanges();
       expect(text(fixture)).toContain('Done');
-      vi.useRealTimers();
+      beforeTheShifts();
 
       const asker = await open({ kind: 'request', requestId: 'swap-6' });
       http().expectOne('/api/v1/swaps/swap-6').flush({ ...swap('PENDING'), checkFailed: true });
@@ -234,7 +253,7 @@ describe('SwapDialog', () => {
       read({ ...asked, refusal: 'Unavailable then.' });
       fixture.detectChanges();
       expect(text(fixture)).toContain("This swap can't be done. Unavailable then.");
-      vi.useRealTimers();
+      beforeTheShifts();
 
       const asker = await open({ kind: 'request', requestId: 'swap-6' });
       http().expectOne('/api/v1/swaps/swap-6').flush({ ...swap('PENDING'), refusal: 'Unavailable then.' });

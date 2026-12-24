@@ -16,7 +16,7 @@
 | 3 | TC-SCRUM-184-04 | "Decline" on a swap, then load the page again | "You declined this swap.", under "Earlier", with no answers | Pass. **Before**, a swap already declined asked again after the page was loaded |
 | 4 | TC-SCRUM-184-04 | The supervisor rejects a swap with no reason, then with one, and approves a cover | They come first; nothing is sent without a reason | Pass ([05](05-list-supervisor-before-after-360.png)) |
 | 5 | TC-SCRUM-184-04 | On a phone: Back with the list open; with the question over it; after closing it with the arrow or Escape | The whole screen; Back closes what is on top and stays on the page, and leaves no step behind | Pass (30 of 30 runs) |
-| 6 | TC-SCRUM-184-04 | At 10:00, a shift of today to confirm that ended at 08:00, and one that started at 08:00 | The first is under "Earlier" with "The shift has ended." and no answers; the second is first, with its two | Pass ([10](10-shift-ended-320.png)). **It failed before**, on the shift's card and here |
+| 6 | TC-SCRUM-184-04 | At 10:00, a shift of today to confirm that ended at 08:00, and one that started at 08:00; a cover and a swap of a shift that started at 08:00 | Only the one still on is first, with its two answers. The others are under "Earlier" with no answers, and say "The shift has ended.", "The shift has started." or "One of these shifts has started." | Pass ([10](10-shift-ended-320.png)). **It failed before**, on the shift's card and here |
 | 7 | TC-SCRUM-184-05 | 320 px, text at 100% and 200% | Nothing cut, every control 44 px or more | Pass ([02](02-list-member-before-after-320.png), [08](08-swap-before-after-320.png)). **Before**, the names of the colleagues to ask were written one over the other |
 | 8 | TC-SCRUM-184-06 | Ask for a swap from the shift; accept one in its dialog | As before, in the new look; the list says "Swap done." too | Pass ([06](06-swap-request-before-after-360.png), [07](07-swap-ask-before-after-360.png), [09](09-swap-before-after-1280.png)) |
 | 9 | TC-SCRUM-184-07 | "I can't come" in the list, "Keep my shift", and again | The same question as on the shift; nothing is sent, not even "read", until it is confirmed; "I'm coming" is one tap | Pass ([04](04-question-and-answers-360.png)). **Before**, one tap gave the place up |
@@ -34,7 +34,8 @@ The list of notifications says whether a shift was confirmed, but not whether a 
 - **Swaps and approvals:** the app reads the swap or the cover when the list opens, with the requests it already used for the swap dialog and for the names of an approval.
 - **Covers:** one is "to answer" until it is read. The API has no "no", so opening it, "Not this time" and "Mark all as read" all move it to "Earlier" the next time the list opens.
 - **A shift to confirm** is answered until it ends, as on its card. Then it is under "Earlier" with "The shift has ended." and no answers.
-- **Covers, swaps and approvals** of a shift that has started are under "Earlier", because the API refuses them from then on, and have no answers once it has ended.
+- **Covers, swaps and approvals** are answered until the shift starts, because the API closes them then; for a swap, the first of its two shifts. The swap dialog, which the list opens, does the same.
+- **In the shift**, "Ask to swap" goes when it starts, and the supervisor's "Mark as coming" and "Mark as can't come" when it ends.
 
 ## Not covered here
 

@@ -650,13 +650,6 @@ describe('Notifications', () => {
         expect(groupOf('Swap with Rui Costa?')).toBe('Earlier');
       });
 
-      it('TC-SCRUM-184-04f: one whose shift has started does not come first', () => {
-        const started = { startsAt: '2026-11-25T08:00:00Z', endsAt: '2026-11-25T20:00:00Z' };
-        answer([{ ...cover, ...started }]);
-        openList();
-        expect(groupOf('Can you cover a shift?')).toBe('Earlier');
-      });
-
       it.each([
         ['one that has ended asks nothing', '2026-11-25T00:00:00Z', '2026-11-25T08:00:00Z', 'Earlier', []],
         ['one still on keeps its answers', '2026-11-25T08:00:00Z', '2026-11-25T20:00:00Z', 'Need your answer', ["I'm coming", "I can't come"]],
@@ -670,25 +663,39 @@ describe('Notifications', () => {
         expect(noteOf('presence')).toBe(answers.length > 0 ? '' : 'The shift has ended.');
       });
 
-      it('TC-SCRUM-184-04m: a cover, a swap and an approval of a shift that has ended have no answers', () => {
+      it.each([
+        ['in a minute: they can be answered', '2026-11-25T17:01:00Z', true],
+        ['now: they have no answers', '2026-11-25T17:00:00Z', false],
+      ])('TC-SCRUM-184-04m: a cover, a swap and the approvals of a shift that starts %s', (_, startsAt, open) => {
         vi.setSystemTime(new Date('2026-11-25T17:00:00Z'));
-        const ended = { startsAt: '2026-11-25T00:00:00Z', endsAt: '2026-11-25T08:00:00Z' };
+        const soon = { startsAt, endsAt: '2026-11-25T23:00:00Z' };
+        const theirs = { previousStartsAt: startsAt, previousEndsAt: soon.endsAt };
         answer([
-          { ...cover, ...ended },
-          { ...swap, previousStartsAt: ended.startsAt, previousEndsAt: ended.endsAt },
-          notification({ id: 'approval', type: 'COVER_APPROVAL_REQUESTED', coverRequestId: 'c-2', ...ended }),
+          { ...cover, ...soon },
+          { ...swap, ...theirs }, // The first of the two shifts counts, whoever has it
+          { ...swap, id: 'swap-mine', swapRequestId: 'swap-9', ...other, previousStartsAt: '2026-12-01T08:00:00Z', ...soon },
+          notification({ id: 'approve-cover', type: 'COVER_APPROVAL_REQUESTED', coverRequestId: 'c-2', ...soon }),
+          notification({ id: 'approve-swap', type: 'SWAP_APPROVAL_REQUESTED', swapRequestId: 'swap-2', ...shift, ...theirs }),
         ]);
         openList();
         swapNow('PENDING');
-        http()
-          .expectOne({ method: 'GET', url: '/api/v1/cover-requests/c-2' })
-          .flush({ status: 'AWAITING', vacatedMemberName: null, awaitingMemberId: null, awaitingMemberName: null });
-        fixture.detectChanges();
-        for (const id of ['cover', 'swap', 'approval']) {
-          expect(answersOf(id)).toEqual([]);
-          expect(noteOf(id)).toBe('The shift has ended.');
+        for (const [url, status] of [['swaps/swap-9', 'PENDING'], ['swaps/swap-2', 'AWAITING_APPROVAL'], ['cover-requests/c-2', 'AWAITING']]) {
+          http().expectOne({ method: 'GET', url: `/api/v1/${url}` }).flush({ status });
         }
-        expect(Array.from(document.querySelectorAll('.group-label')).map((each) => each.textContent)).not.toContain('Need your answer');
+        fixture.detectChanges();
+        const groupLabel = (id: string) =>
+          document.querySelector(`[data-notification="${id}"]`)?.closest('ul')?.previousElementSibling?.textContent;
+        for (const [id, note] of [
+          ['cover', 'The shift has started.'],
+          ['swap', 'One of these shifts has started.'],
+          ['swap-mine', 'One of these shifts has started.'],
+          ['approve-cover', 'The shift has started.'],
+          ['approve-swap', 'One of these shifts has started.'],
+        ]) {
+          expect(answersOf(id).length, id).toBe(open ? 2 : 0);
+          expect(groupLabel(id), id).toBe(open ? 'Need your answer' : 'Earlier');
+          expect(noteOf(id) ?? '', id).toBe(open ? '' : note);
+        }
       });
 
       it('TC-SCRUM-184-04g: "Mark all as read" leaves first only what still needs an answer', () => {

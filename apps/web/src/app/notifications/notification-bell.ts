@@ -34,14 +34,12 @@ import { BackSteps } from '../shared/back-steps';
 import {
   AskedRequest,
   RequestNow,
-  SHIFT_ENDED,
   SWAP_DECLINED,
   answeredNote,
   approvalOf,
-  hasEnded,
-  hasStarted,
   isAnswered,
   requestOf,
+  tooLate,
   whoIsIn,
 } from './notification-request';
 import {
@@ -231,16 +229,15 @@ export class NotificationBell {
           (swap && !applied.has(each.swapRequestId) && !elsewhere) ||
           (confirming && answered == null) ||
           (approval != null && !decided && !elsewhere));
-      const ended = waiting && hasEnded(each, now);
-      const open = waiting && !ended;
+      const late = waiting ? tooLate(each, now) : null;
+      const open = waiting && late === null;
       const canAccept = open && asked;
       const canAcceptSwap = open && swap;
       const canConfirm = open && confirming;
       const canDecide = open && approval != null;
       // A request to cover is only known to be answered by being read: "Not this time" does no more than that
       const waits = (canAccept && !each.read) || canAcceptSwap || canConfirm || canDecide;
-      const inTime = confirming || !hasStarted(each, now);
-      const first = (waits && inTime) || (kept.has(each.id) && !elsewhere && !ended);
+      const first = waits || (kept.has(each.id) && !elsewhere && late === null);
       if (first) {
         toAnswer.add(each.id);
       }
@@ -269,9 +266,7 @@ export class NotificationBell {
           ? 'Already covered.'
           : elsewhere
             ? answeredNote(each, request)
-            : ended
-              ? SHIFT_ENDED
-              : (state?.answer?.note ?? answered),
+            : (late ?? state?.answer?.note ?? answered),
       });
     }
     const groups = groupNotifications(list, (each) => toAnswer.has(each.id));

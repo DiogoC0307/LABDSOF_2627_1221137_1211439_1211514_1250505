@@ -267,11 +267,21 @@ export function shiftState(shift: DraftShift, today: string): ShiftState {
   return totalOf(shift.crew) > 0 && missingCount(shift) === 0 ? 'full' : 'short';
 }
 
-/** Whether the shift has ended. Until then its people can still answer for it (SCRUM-184). */
+/** Whether the shift has started. From then on it can't be swapped (SCRUM-184). */
+export function hasStarted(shift: DraftShift, now: Date): boolean {
+  return minutesInto(shift.dutyDate, now) >= shift.start;
+}
+
+/** Whether the shift has ended. Until then its people can still be said to come or not (SCRUM-184). */
 export function hasEnded(shift: DraftShift, now: Date): boolean {
+  return minutesInto(shift.dutyDate, now) >= shift.end;
+}
+
+// Minutes from the midnight of the day until now, on the Lisbon clock, as a shift's start and end are kept
+function minutesInto(day: string, now: Date): number {
   const { date, minutes } = lisbonTime(now.toISOString());
-  const days = Math.round((Date.parse(date) - Date.parse(shift.dutyDate)) / 86_400_000);
-  return days * MINUTES_IN_DAY + minutes >= shift.end;
+  const days = Math.round((Date.parse(date) - Date.parse(day)) / 86_400_000);
+  return days * MINUTES_IN_DAY + minutes;
 }
 
 // The roles a shift needs
