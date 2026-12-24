@@ -313,6 +313,16 @@ curl -s -u "${RABBITMQ_USER:-escala}" -H 'content-type: application/json' -X POS
 
 `curl` asks for the password. Each message shows its headers: `escala-retry-count` (3 after the retries, absent for a malformed message) and `x-death` (the queue and the reason, `rejected`). The `eventId` and `traceId` of each message are in the `WARN` lines of the service that rejected it (Grafana, Loki; or `docker compose logs`).
 
+**Free text is deleted after 7 days (SCRUM-195).** The messages of `worker.extracao-pedida.dlq` hold what a member wrote, so the policy `free-text-dlq-7-days` in `infra/rabbitmq/definitions.json` gives each one 7 days and then the broker deletes it. After that it cannot be replayed; the member already had the form as the answer. A message that is replayed and fails again starts a new 7 days. The other DLQs hold no free text of a member and have no limit.
+
+- **When it starts to apply:** the broker imports the file each time it starts. In Compose: `docker compose restart rabbitmq`. In the clusters the pod restarts by itself when the ConfigMap changes, because the checksum in `infra/k8s/<env>/shared/rabbitmq.yaml` changes with it; queued messages survive the restart (SCRUM-155).
+- **Once per environment, when the policy arrives:** RabbitMQ gives the 7 days to a message when it enters the queue. The ones already there never expire, and they also hold back the newer ones behind them. Check the count, and if it is not 0, purge that queue (or replay it, see below):
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues name messages policy | grep extracao-pedida.dlq
+docker compose exec rabbitmq rabbitmqctl purge_queue worker.extracao-pedida.dlq
+```
+
 **Replay** once the cause is fixed (the database is back, the bug is deployed), with the shovel plugin, which moves the messages that are in the DLQ back to their queue and then deletes itself:
 
 ```bash
