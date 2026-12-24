@@ -367,10 +367,7 @@ export class NotificationBell {
       const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
       const answered = confirming ? answeredPresenceNote(each.presenceStatus) : null;
       const approval = approvalOf(each);
-      const decided =
-        approval != null &&
-        (newestApproval.get(approval.id)?.id !== each.id ||
-          (approval.kind === 'swap' ? applied.has(approval.id) : filled.has(approval.id)));
+      const decided = approval != null && isDecided(each, approval, newestApproval, applied, filled);
       return {
         id: each.id,
         read: each.read,
@@ -578,6 +575,18 @@ export class NotificationBell {
     this.newWhenOpened.set(new Set());
     this.notifications.markAllRead();
   }
+}
+
+// An approval can no longer be decided once a newer one was asked for the same request, or the request was applied
+function isDecided(
+  each: AppNotification,
+  approval: { kind: 'swap' | 'cover'; id: string },
+  newestApproval: Map<string, AppNotification>,
+  applied: Set<string | null | undefined>,
+  filled: Set<string | null | undefined>,
+): boolean {
+  const done = approval.kind === 'swap' ? applied : filled;
+  return newestApproval.get(approval.id)?.id !== each.id || done.has(approval.id);
 }
 
 // The swap or cover a SWAP_APPROVAL_REQUESTED or COVER_APPROVAL_REQUESTED asks the supervisor to decide (SCRUM-74)
