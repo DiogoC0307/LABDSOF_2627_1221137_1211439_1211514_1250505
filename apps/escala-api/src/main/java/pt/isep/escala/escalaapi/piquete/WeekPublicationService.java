@@ -292,7 +292,8 @@ class WeekPublicationService {
 				.collect(Collectors.toMap(PlannedShift::piqueteId, Function.identity()));
 		List<PublicationConflict> conflicts = new ArrayList<>();
 		plan.shifts().stream().filter(PlannedShift::empty).forEach(shift -> conflicts.add(new PublicationConflict(
-				PublicationConflict.Type.EMPTY_SHIFT, shift.key(), shift.piqueteId(), shift.dutyDate(), null, null, null)));
+				PublicationConflict.Type.EMPTY_SHIFT, shift.key(), shift.piqueteId(), shift.dutyDate(), null, null, null,
+				null)));
 		checked.stream()
 				.filter(Assignment::isRefused)
 				.sorted(Comparator.comparing(Assignment::getStartsAt))
@@ -302,7 +303,8 @@ class WeekPublicationService {
 					conflicts.add(new PublicationConflict(
 							failed ? PublicationConflict.Type.NOT_CHECKED : PublicationConflict.Type.INELIGIBLE,
 							shift.key(), shift.piqueteId(), shift.dutyDate(), assignment.getMemberId(), assignment.getRole(),
-							failed ? List.of() : assignment.getViolatedRules()));
+							failed ? List.of() : assignment.getViolatedRules(),
+							failed ? null : assignment.getEngineVersion()));
 				});
 		return conflicts;
 	}
