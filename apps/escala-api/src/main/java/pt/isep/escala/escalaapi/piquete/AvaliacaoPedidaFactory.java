@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -30,6 +31,8 @@ class AvaliacaoPedidaFactory {
 
 	static final UUID SKELETON_MEMBER_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
 
+	private static final String CANDIDATE = "candidate";
+
 	record Period(Instant start, Instant end) {
 	}
 
@@ -50,7 +53,7 @@ class AvaliacaoPedidaFactory {
 		Instant start = dutyDate.atStartOfDay(ZoneOffset.UTC).toInstant();
 		Instant end = dutyDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end, SlotRequirements.NONE);
-		ObjectNode candidate = root.putObject("candidate");
+		ObjectNode candidate = root.putObject(CANDIDATE);
 		candidate.put("memberId", SKELETON_MEMBER_ID.toString());
 		candidate.put("serviceType", ServiceType.VOLUNTEER.name());
 		candidate.put("inActiveRoster", true);
@@ -77,7 +80,7 @@ class AvaliacaoPedidaFactory {
 	String payload(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
 			SlotRequirements requirements, Member member, List<Period> unavailabilities, List<Period> otherAssignments) {
 		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end, requirements);
-		ObjectNode candidate = root.putObject("candidate");
+		ObjectNode candidate = root.putObject(CANDIDATE);
 		candidate.put("memberId", member.getId().toString());
 		candidate.put("serviceType", member.getServiceType().name());
 		candidate.put("inActiveRoster", member.isActive() && member.getRosterStatus() == RosterStatus.ACTIVE_ROSTER);
@@ -96,6 +99,16 @@ class AvaliacaoPedidaFactory {
 		periods(candidate.putArray("unavailabilities"), unavailabilities);
 		periods(candidate.putArray("otherAssignments"), otherAssignments);
 		return objectMapper.writeValueAsString(root);
+	}
+
+	/** What the rules read in a payload: its slot and candidate, the same text whatever the order of each list. */
+	String facts(String payload) {
+		JsonNode root = objectMapper.readTree(payload);
+		return root.path("slot") + root.path(CANDIDATE).properties().stream()
+				.map(fact -> fact.getKey() + "=" + (fact.getValue().isArray()
+						? fact.getValue().valueStream().map(JsonNode::toString).sorted().toList()
+						: fact.getValue()))
+				.toList().toString();
 	}
 
 	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
