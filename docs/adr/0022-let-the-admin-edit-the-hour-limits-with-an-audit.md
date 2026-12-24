@@ -50,7 +50,7 @@ ADR 0014 still holds for every other operational rule.
   - `escala-api` gets a new table and a Flyway migration (ADR 0019) for the limits and their history.
   - `AvaliacaoPedida` changes. Its schema forbids unknown fields (`additionalProperties: false`), so the schema, the producer and the consumer change in the same pull request, with contract tests. ADR 0008 says a schema change needs a `schemaVersion` and dual-read during rollout, but here `schemaVersion` stays 1. We follow the precedent of the two earlier contract changes to `AvaliacaoPedida` that stayed at `schemaVersion` 1: SCRUM-171 added the purpose `CANDIDATE` and SCRUM-159 added `serviceType`, each with the schema, the producer and the consumer in the same pull request. The worker's fallback to its environment variables plays the part of the dual-read: an event without limits is still evaluated.
   - A limit set too high weakens RN12. The bounds and the audit limit that risk, but they do not prevent it.
-  - The Members page gets an "Hour limits" panel for admins, which must meet WCAG 2.1 AA (RNF10).
+  - The admin's Settings page (SCRUM-74) gets an "Hour limits" section, which must meet WCAG 2.1 AA (RNF10).
   - Sending the limits with each check must not make the check slower than 5 s at the 95th percentile (RNF01).
 - **Trade-offs:** we let the admin change a safety limit without a release, in exchange for keeping every change and bounding the values. The audit answers the objection in ADR 0014: no change can be made without a trace of who made it and when.
 
