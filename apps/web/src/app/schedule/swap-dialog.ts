@@ -10,6 +10,7 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { AuthService } from '../auth/auth.service';
+import { CHECKING_SWAP, SWAP_CHECK_PENDING, acceptSwap, isBeingChecked, swapRefusedText } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
 import { SlotRole } from './piquete';
 
@@ -32,6 +33,8 @@ export interface SwapView {
   requesterSlotId: string;
   colleagueSlotId: string;
   week: string;
+  /** Why one of them can't take the other's shift, after the colleague accepted (SCRUM-187). */
+  refusal?: string | null;
 }
 
 export interface SwapOption {
@@ -72,7 +75,8 @@ export function swapRefusal(error: HttpErrorResponse): string {
 
 /**
  * Ask a colleague to swap a published shift, or open that request (SCRUM-68). Angular Material dialog.
- * The colleague accepts here and the two published shifts exchange holders (SCRUM-69).
+ * The colleague accepts here and, once both are checked, the two published shifts exchange holders (SCRUM-69,
+ * SCRUM-187).
  */
 @Component({
   selector: 'app-swap-dialog',
@@ -92,6 +96,8 @@ export class SwapDialog {
   protected readonly request = signal<SwapView | null>(null);
   protected readonly asking = signal(false);
   protected readonly asked = signal(false);
+  // What the colleague who accepted reads while the swap is checked
+  private readonly checkNote = signal<string | null>(null);
   private slotId: string | null = this.data.kind === 'ask' ? this.data.slotId : null;
 
   constructor() {
@@ -129,7 +135,7 @@ export class SwapDialog {
     if (request.status === 'ACCEPTED') {
       return 'Done';
     }
-    return this.mine() ? 'Waiting for an answer.' : null;
+    return this.checkNote() ?? swapRefusedText(request) ?? (this.mine() ? 'Waiting for an answer.' : null);
   }
 
   protected canDecline(): boolean {
@@ -175,13 +181,16 @@ export class SwapDialog {
     }
     this.error.set(null);
     this.asking.set(true);
-    this.http.post<SwapView>(`/api/v1/swaps/${request.id}/accept`, null).subscribe({
+    this.checkNote.set(CHECKING_SWAP);
+    acceptSwap(this.http, request.id).subscribe({
       next: (updated) => {
         this.asking.set(false);
+        this.checkNote.set(isBeingChecked(updated) ? SWAP_CHECK_PENDING : null);
         this.request.set(updated);
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
+        this.checkNote.set(null);
         this.error.set(swapRefusal(error));
       },
     });

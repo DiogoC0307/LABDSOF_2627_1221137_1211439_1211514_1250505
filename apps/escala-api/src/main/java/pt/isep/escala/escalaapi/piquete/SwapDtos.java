@@ -26,7 +26,9 @@ record SwapResponse(
 		Instant colleagueEndsAt,
 		UUID requesterSlotId,
 		UUID colleagueSlotId,
-		String week) {
+		String week,
+		// Why a member can't take the other's shift, after the colleague accepted (SCRUM-187); null unless refused
+		String refusal) {
 }
 
 /** A colleague's published shift the caller may ask to swap, after the function check. */

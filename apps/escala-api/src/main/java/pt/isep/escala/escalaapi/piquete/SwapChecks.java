@@ -7,6 +7,10 @@ import java.util.UUID;
 /** Queues the two eligibility checks of a swap and records the worker's answers (SCRUM-79). */
 interface SwapChecks {
 
+	/**
+	 * Asks the worker about each member for the shift they would take. A check already asked with the same facts is
+	 * kept; one asked before the member or the shift changed is dropped and asked again (SCRUM-187).
+	 */
 	void request(SwapRequest request, Assignment requesterShift, Assignment colleagueShift);
 
 	/**

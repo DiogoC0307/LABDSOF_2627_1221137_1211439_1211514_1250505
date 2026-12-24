@@ -2,6 +2,7 @@ package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -67,14 +69,18 @@ class SwapChecksServiceTest {
 	}
 
 	@Test
-	void queuesTwoSwapChecksAndIgnoresASecondRequest() {
+	void queuesTwoSwapChecksAndAsksAgainOnlyForTheMemberWhoChanged() {
 		UUID requester = UUID.randomUUID();
 		UUID colleague = UUID.randomUUID();
 		Assignment mine = shift(requester);
 		Assignment theirs = shift(colleague);
 		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
-		when(checks.existsBySwapRequestId(request.getId())).thenReturn(false, true);
-		when(checks.save(any())).thenAnswer(call -> call.getArgument(0));
+		List<SwapCheck> stored = new ArrayList<>();
+		when(checks.findBySwapRequestId(request.getId())).thenAnswer(call -> List.copyOf(stored));
+		when(checks.save(any())).thenAnswer(call -> {
+			stored.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
 		when(outbox.save(any())).thenAnswer(call -> call.getArgument(0));
 		when(swaps.member(any())).thenReturn(member);
 		when(member.getId()).thenReturn(requester);
@@ -84,7 +90,9 @@ class SwapChecksServiceTest {
 		when(member.getCertifications()).thenReturn(List.of());
 		when(member.getLicences()).thenReturn(List.of());
 		when(member.getServiceType()).thenReturn(ServiceType.PROFESSIONAL);
-		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of());
+		UnavailabilityPeriods.Period first = new UnavailabilityPeriods.Period(NOW, NOW.plusSeconds(60));
+		UnavailabilityPeriods.Period second = new UnavailabilityPeriods.Period(NOW.plusSeconds(90), NOW.plusSeconds(120));
+		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of(first, second));
 		when(assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(any(), any(), any(), any()))
 				.thenReturn(List.of());
 
@@ -95,6 +103,19 @@ class SwapChecksServiceTest {
 		verify(outbox, times(2)).save(saved.capture());
 		assertThat(saved.getAllValues()).allSatisfy(event -> assertThat(event.getPayload()).contains("\"purpose\":\"SWAP\""));
 		verify(checks, times(2)).save(any());
+
+		// The same periods in another order are the same facts
+		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of(second, first));
+		service.request(request, mine, theirs);
+		verify(outbox, times(2)).save(any());
+
+		// TC-SCRUM-187-03: the colleague changed. Their check is replaced and the requester's is kept
+		SwapCheck ofColleague = stored.get(0);
+		when(unavailabilities.overlapping(eq(colleague), any(), any())).thenReturn(List.of(first));
+		service.request(request, mine, theirs);
+		verify(outbox, times(3)).save(any());
+		verify(checks).deleteAll(List.of(ofColleague));
+		assertThat(stored.get(2).getId()).isNotEqualTo(ofColleague.getId());
 	}
 
 	@Test

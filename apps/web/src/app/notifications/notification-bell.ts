@@ -29,6 +29,7 @@ import { PresenceDecision } from '../schedule/shift-panel';
 import { AppNotification, NotificationService } from './notification.service';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { SwapDialog } from '../schedule/swap-dialog';
+import { CHECKING_SWAP, SWAP_CHECK_PENDING, acceptSwap, isBeingChecked, swapRefusedText } from '../schedule/swap-accept';
 
 // How many notifications show before the list scrolls
 const ROWS_SHOWN = 4;
@@ -374,12 +375,18 @@ export class NotificationBell {
     if (!item.swapRequestId || item.accepting) {
       return;
     }
-    this.setCover(item.id, { accepting: true, answer: null });
+    this.setCover(item.id, { accepting: true, answer: { note: CHECKING_SWAP, done: false } });
     if (!item.read) {
       this.notifications.markRead(item.id);
     }
-    this.http.post(`/api/v1/swaps/${item.swapRequestId}/accept`, null).subscribe({
-      next: () => this.setCover(item.id, { accepting: false, answer: { note: 'Swap done.', done: true } }),
+    acceptSwap(this.http, item.swapRequestId).subscribe({
+      next: (swap) =>
+        this.setCover(item.id, {
+          accepting: false,
+          answer: isBeingChecked(swap)
+            ? { note: SWAP_CHECK_PENDING, done: false }
+            : { note: swapRefusedText(swap) ?? 'Swap done.', done: true },
+        }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,

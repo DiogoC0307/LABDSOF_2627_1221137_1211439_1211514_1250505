@@ -172,13 +172,14 @@ class SwapRequestService {
 	}
 
 	/**
-	 * The colleague accepts. When both shifts have a current eligible evaluation, they exchange holders, both members
-	 * are told, and so is every supervisor. An ineligible or outdated evaluation refuses the swap. While a check is
-	 * pending, the acceptance is kept, a swap check is sent to the eligibility worker for each member, and
-	 * {@link SwapRefusals.SwapAwaiting} answers 202; {@link #applyWhenEligible} applies it later.
+	 * The colleague accepts. Each member is checked for the shift they would take, never for the one they leave
+	 * (SCRUM-187): the acceptance is kept, a swap check is sent to the eligibility worker for each member, and
+	 * {@link SwapRefusals.SwapAwaiting} answers 202; {@link #applyWhenEligible} applies it later. Accepting again uses
+	 * the answers there are, if nothing changed since they were asked: a refused one answers 409 with the reason.
 	 */
 	@Transactional(noRollbackFor = SwapRefusals.SwapAwaiting.class)
 	SwapResponse accept(UUID memberId, UUID id) {
+		requests.lock(id);
 		SwapRequest request = requests.findById(id).orElseThrow(SwapRequestService::notFound);
 		if (!memberId.equals(request.getColleagueId())) {
 			throw notFound();
@@ -199,27 +200,17 @@ class SwapRequestService {
 		Member requester = active(request.getRequesterId());
 		Member colleague = active(memberId);
 		requireFunctions(requester, requesterShift, colleague, colleagueShift);
-		String blocked = blocked(requesterShift, colleagueShift);
-		if (blocked != null) {
-			return waitOrRefuse(request, requesterShift, colleagueShift, blocked);
-		}
-		exchange(request, requesterShift, colleagueShift);
-		log.info("swap applied id={} requesterId={} colleagueId={}", request.getId(), requester.getId(), memberId);
-		return view(request, roster());
+		return waitOrRefuse(request, requesterShift, colleagueShift);
 	}
 
 	/**
-	 * Both swap checks are now eligible. Apply the exchange the colleague already agreed to. Nothing happens when the
-	 * answer is still missing, refused, or older than the request.
+	 * A swap check was answered. When both are eligible, apply the exchange the colleague already agreed to. Nothing
+	 * happens while an answer is missing or refused. A member who changed since they were checked is checked again.
 	 */
 	@Transactional
 	void applyWhenEligible(UUID swapId) {
 		SwapRequest request = requests.findById(swapId).orElse(null);
 		if (request == null || request.getAcceptedAt() == null || !request.isPending()) {
-			return;
-		}
-		List<SwapCheck> both = swapChecks.findBySwapRequestId(swapId);
-		if (both.size() != 2 || both.stream().anyMatch(check -> !check.isFreshEligible(request.getCreatedAt()))) {
 			return;
 		}
 		Assignment requesterShift = assignments.findById(request.getRequesterAssignmentId()).orElse(null);
@@ -231,48 +222,49 @@ class SwapRequestService {
 				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
 			return;
 		}
-		exchange(request, requesterShift, colleagueShift);
-		log.info("swap applied after evaluation id={}", request.getId());
+		Member requester = members.findByIdAndActiveTrue(request.getRequesterId()).orElse(null);
+		Member colleague = members.findByIdAndActiveTrue(request.getColleagueId()).orElse(null);
+		if (requester == null || !canSwap(requester, requesterShift, colleague, colleagueShift)) {
+			return;
+		}
+		evaluations.request(request, requesterShift, colleagueShift);
+		if (bothEligible(request)) {
+			exchange(request, requesterShift, colleagueShift);
+		}
+	}
+
+	/** Holds the swap before one of its checks changes, in the order an accept takes them. */
+	void hold(UUID swapId) {
+		requests.lock(swapId);
 	}
 
 	Member member(UUID memberId) {
 		return active(memberId);
 	}
 
-	private SwapResponse waitOrRefuse(SwapRequest request, Assignment requesterShift, Assignment colleagueShift,
-			String blocked) {
-		if (!AssignmentBlock.CHECK_PENDING.equals(blocked)) {
-			String code = AssignmentBlock.OUTDATED.equals(blocked) ? "outdated" : "not_eligible";
-			throw new SwapRefusals.SwapRefusal("id", code, blocked);
+	private SwapResponse waitOrRefuse(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
+		evaluations.request(request, requesterShift, colleagueShift);
+		String refusal = refusal(request.getId());
+		if (refusal != null) {
+			throw new SwapRefusals.SwapRefusal("id", "not_eligible", refusal);
 		}
-		List<SwapCheck> existing = swapChecks.findBySwapRequestId(request.getId());
-		if (existing.stream().anyMatch(SwapCheck::isRefused)) {
-			String message = existing.stream().filter(SwapCheck::isRefused).map(SwapCheck::refusal).findFirst()
-					.orElse(AssignmentBlock.CHECK_PENDING);
-			throw new SwapRefusals.SwapRefusal("id", "not_eligible", message);
-		}
-		if (existing.size() == 2 && existing.stream().allMatch(check -> check.isFreshEligible(request.getCreatedAt()))) {
+		if (bothEligible(request)) {
 			exchange(request, requesterShift, colleagueShift);
 			return view(request, roster());
 		}
 		request.markColleagueAccepted(clock.instant());
-		evaluations.request(request, requesterShift, colleagueShift);
 		throw new SwapRefusals.SwapAwaiting(view(request, roster()));
 	}
 
-	private static String blocked(Assignment requesterShift, Assignment colleagueShift) {
-		String requester = AssignmentBlock.refusal(requesterShift);
-		String colleague = AssignmentBlock.refusal(colleagueShift);
-		if (requester == null && colleague == null) {
-			return null;
-		}
-		if (requester != null && !AssignmentBlock.CHECK_PENDING.equals(requester)) {
-			return requester;
-		}
-		if (colleague != null && !AssignmentBlock.CHECK_PENDING.equals(colleague)) {
-			return colleague;
-		}
-		return AssignmentBlock.CHECK_PENDING;
+	private boolean bothEligible(SwapRequest request) {
+		List<SwapCheck> both = swapChecks.findBySwapRequestId(request.getId());
+		return both.size() == 2 && both.stream().allMatch(check -> check.isFreshEligible(request.getCreatedAt()));
+	}
+
+	// Why one of the two can't take the other's shift, or null
+	private String refusal(UUID swapId) {
+		return swapChecks.findBySwapRequestId(swapId).stream().filter(SwapCheck::isRefused).map(SwapCheck::refusal)
+				.findFirst().orElse(null);
 	}
 
 	private void exchange(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
@@ -283,6 +275,8 @@ class SwapRequestService {
 		colleagueShift.noteChange(now);
 		request.accept(now);
 		tellApplied(request);
+		log.info("swap applied id={} requesterId={} colleagueId={}", request.getId(), request.getRequesterId(),
+				request.getColleagueId());
 	}
 
 	private void requireFunctions(Member requester, Assignment requesterShift, Member colleague,
@@ -371,7 +365,8 @@ class SwapRequestService {
 				name(roster, request.getRequesterId()), name(roster, request.getColleagueId()),
 				request.getRequesterRole(), request.getRequesterStartsAt(), request.getRequesterEndsAt(),
 				request.getColleagueRole(), request.getColleagueStartsAt(), request.getColleagueEndsAt(),
-				request.getRequesterSlotId(), request.getColleagueSlotId(), request.getWeek());
+				request.getRequesterSlotId(), request.getColleagueSlotId(), request.getWeek(),
+				request.isPending() && request.getAcceptedAt() != null ? refusal(request.getId()) : null);
 	}
 
 	private static SwapOption option(Assignment assignment, Member member) {
