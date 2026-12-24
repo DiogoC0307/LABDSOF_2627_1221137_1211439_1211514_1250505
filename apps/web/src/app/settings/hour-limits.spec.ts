@@ -184,7 +184,7 @@ describe('Hour limits', () => {
     fixture.detectChanges();
     expect(
       Array.from(page.querySelectorAll('#hour-limits-history li span'), (line) => line.textContent),
-    ).toEqual(['Volunteers, per week: 24 h to 30 h', 'Synthetic Admin, 23 December 2026, 10:05']);
+    ).toEqual(['Volunteers, per week: 24\u00a0h to 30\u00a0h', 'Synthetic Admin, 23 December 2026, 10:05']);
   });
 
   it('says when the history could not be loaded', () => {

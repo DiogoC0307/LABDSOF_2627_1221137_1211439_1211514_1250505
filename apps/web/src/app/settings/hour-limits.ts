@@ -205,7 +205,7 @@ export class HourLimits implements OnInit {
           changes.map((change) => {
             const at = new Date(change.changedAt);
             return {
-              text: `${LIMIT_LABELS[change.limit]}: ${change.oldValue} h to ${change.newValue} h`,
+              text: `${LIMIT_LABELS[change.limit]}: ${change.oldValue}\u00a0h to ${change.newValue}\u00a0h`,
               when: `${change.changedBy}, ${DAY.format(at)}, ${CLOCK.format(at)}`,
             };
           }),
