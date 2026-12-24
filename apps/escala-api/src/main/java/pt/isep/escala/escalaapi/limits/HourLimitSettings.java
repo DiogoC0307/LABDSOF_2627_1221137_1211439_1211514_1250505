@@ -7,7 +7,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** The one row with the corps' limits, and who changed them last. V27 creates it, so it always exists. */
+/** The one row with the corps' limits, and who changed them last. V28 creates it, so it always exists. */
 @Entity
 @Table(name = "hour_limits")
 class HourLimitSettings {
