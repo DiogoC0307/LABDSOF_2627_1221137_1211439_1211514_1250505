@@ -562,7 +562,7 @@ label {
 
 /* A white card, and a list of rows in one (SCRUM-185) */
 .card,
-.rows {
+.card-rows {
   background: var(--mat-sys-surface);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 16px;
@@ -572,7 +572,7 @@ label {
   padding: 1rem;
 }
 
-.rows {
+.card-rows {
   margin: 0 0 1rem;
   padding: 0;
   list-style: none;
@@ -583,7 +583,7 @@ label {
 }
 
 /* A line of help under a field */
-.hint {
+.field-help {
   margin: 0;
   font-size: 0.875rem;
   color: var(--mat-sys-on-surface-variant);

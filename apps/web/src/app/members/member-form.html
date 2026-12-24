@@ -96,7 +96,7 @@
         [attr.aria-invalid]="text('contact') ? true : null"
       />
     </label>
-    <p id="contact-help" class="hint">Seen only by the admin and the member.</p>
+    <p id="contact-help" class="field-help">Seen only by the admin and the member.</p>
     <app-field-error field="contact" [text]="text('contact')" />
   </div>
   <label>
@@ -181,7 +181,7 @@
             }
           </select>
           <!-- Its whole name: a phone's select has no room for it -->
-          <p class="hint">{{ typeName(certification.type) }}</p>
+          <p class="field-help">{{ typeName(certification.type) }}</p>
           <app-field-error [field]="'certifications[' + i + '].type'" [text]="text('certifications[' + i + '].type')" />
         </div>
         <div class="field">

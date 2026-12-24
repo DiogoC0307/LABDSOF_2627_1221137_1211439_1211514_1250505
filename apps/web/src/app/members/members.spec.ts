@@ -482,7 +482,7 @@ describe('Members', () => {
   }
 
   function names(fixture: ComponentFixture<App>): string[] {
-    return [...page(fixture).querySelectorAll('.rows strong')].map((name) => name.textContent!);
+    return [...page(fixture).querySelectorAll('.card-rows strong')].map((name) => name.textContent!);
   }
 
   it('TC-SCRUM-185-03 every code of a member is in words, in the list and in the form', async () => {
@@ -544,7 +544,7 @@ describe('Members', () => {
     setValue(search, 'antunes');
     fixture.detectChanges();
     expect(names(fixture)).toEqual([]);
-    expect(page(fixture).querySelector('.rows')?.textContent).toContain('No members match.');
+    expect(page(fixture).querySelector('.card-rows')?.textContent).toContain('No members match.');
 
     setValue(search, '');
     button('All 3').click();

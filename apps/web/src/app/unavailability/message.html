@@ -71,7 +71,7 @@
                 </div>
               }
             </div>
-            <p class="hint">The times are for every day. Leave them empty for whole days. Lisbon time.</p>
+            <p class="field-help">The times are for every day. Leave them empty for whole days. Lisbon time.</p>
             <fieldset class="weekdays" [attr.aria-describedby]="'error-' + path(i, 'weekdays')">
               <legend>Only on (every day if none)</legend>
               @for (day of weekdays; track day.code) {
@@ -103,7 +103,7 @@
         </button>
         <button type="button" class="secondary discard flex-auto px-3" (click)="discard()">Write again</button>
       </div>
-      <p class="hint">Nothing is saved until you say yes.</p>
+      <p class="field-help">Nothing is saved until you say yes.</p>
     </div>
   }
 </section>

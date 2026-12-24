@@ -38,7 +38,7 @@
     {{ narrowed() ? shown().length + ' of ' + members.length + ' members' : '' }}
   </output>
 
-  <ul class="rows">
+  <ul class="card-rows">
     @for (member of shown(); track member.id) {
       <li [attr.data-member-id]="member.id">
         <button

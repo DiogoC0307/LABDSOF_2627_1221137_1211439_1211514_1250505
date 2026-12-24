@@ -53,7 +53,7 @@
         <input type="time" name="endTime" [(ngModel)]="endTime" aria-describedby="whole-day" />
       </label>
     </div>
-    <p id="whole-day" class="hint">Leave the times empty for whole days. Lisbon time.</p>
+    <p id="whole-day" class="field-help">Leave the times empty for whole days. Lisbon time.</p>
     @if (formError()) {
       <p class="error m-0!" role="alert">{{ formError() }}</p>
     }
@@ -65,7 +65,7 @@
 @if (loadError()) {
   <p class="error" role="alert">{{ loadError() }}</p>
 }
-<ul class="rows periods">
+<ul class="card-rows periods">
   @for (period of saved(); track period.id) {
     <li [attr.data-id]="period.id" class="flex items-center gap-2 py-1.5 pr-1 pl-4">
       <span class="flex min-w-0 flex-1 flex-col">
