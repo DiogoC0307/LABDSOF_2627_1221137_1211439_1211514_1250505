@@ -3,8 +3,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, last, of, switchMap, takeWhile, timeout, timer } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { addDays } from './iso-week';
-import { SLOT_ROLES, SlotRole } from './piquete';
-import { DraftShift } from './schedule-model';
+import { LicenceClass, SLOT_ROLES, SlotRole } from './piquete';
+import { DraftShift, licenceOf } from './schedule-model';
 import { MINUTES_IN_DAY, timeLabel } from './schedule-rules';
 import { lisbonInstant } from './shift-time';
 
@@ -14,7 +14,8 @@ import { lisbonInstant } from './shift-time';
 
 export type CandidateResult = 'PENDING' | 'ELIGIBLE' | 'INELIGIBLE' | 'NOT_CHECKED';
 
-// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN05, RN06, RN12)
+// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN03, RN05, RN06, RN08,
+// RN12)
 export interface CandidateAnswer {
   memberId: string;
   result: CandidateResult;
@@ -38,6 +39,7 @@ export interface CandidateCheckRequest {
   endsAt: string;
   role: SlotRole;
   requiresTas?: boolean;
+  licenceClass?: LicenceClass;
   otherShifts: { memberId: string; startsAt: string; endsAt: string }[];
 }
 
@@ -63,7 +65,8 @@ export function shiftInstants(shift: DraftShift): { startsAt: string; endsAt: st
  * The question for a role on the shift: its times, and every member on the week's other shifts with that shift's
  * times. 
  * 
- * For the role's slots that require TAS it is asked apart, with requiresTas.
+ * For the role's slots that require TAS it is asked apart, with requiresTas. For the Driver role of a shift that needs
+ * a licence class, it is asked with licenceClass (SCRUM-161).
  */
 export function candidateQuestion(
   shift: DraftShift,
@@ -78,9 +81,14 @@ export function candidateQuestion(
       return SLOT_ROLES.flatMap((each) => other.assigned[each].map((memberId) => ({ memberId, ...times })));
     })
     .sort((a, b) => `${a.memberId}${a.startsAt}`.localeCompare(`${b.memberId}${b.startsAt}`));
-  const body: CandidateCheckRequest = requiresTas
-    ? { ...shiftInstants(shift), role, requiresTas, otherShifts }
-    : { ...shiftInstants(shift), role, otherShifts };
+  const licenceClass = role === 'DRIVER' ? licenceOf(shift) : null;
+  const body: CandidateCheckRequest = {
+    ...shiftInstants(shift),
+    role,
+    ...(requiresTas ? { requiresTas } : {}),
+    ...(licenceClass ? { licenceClass } : {}),
+    otherShifts,
+  };
   return { key: JSON.stringify(body), body };
 }
 

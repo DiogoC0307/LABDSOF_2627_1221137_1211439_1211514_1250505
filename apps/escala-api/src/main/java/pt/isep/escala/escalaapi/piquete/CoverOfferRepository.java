@@ -14,9 +14,10 @@ interface CoverOfferRepository extends JpaRepository<CoverOffer, UUID> {
 
 	Optional<CoverOffer> findByCoverRequestIdAndMemberId(UUID coverRequestId, UUID memberId);
 
-	/** The member's offers in these states for open requests whose shift overlaps [from, to). */
+	/** The member's offers in these states for requests in those states whose shift overlaps [from, to). */
 	@Query("select o from CoverOffer o where o.memberId = :member and o.status in :statuses and o.coverRequestId in "
-			+ "(select r.id from CoverRequest r where r.status = :open and r.startsAt < :to and r.endsAt > :from)")
+			+ "(select r.id from CoverRequest r where r.status in :requestStatuses and r.startsAt < :to and r.endsAt > :from)")
 	List<CoverOffer> findOverlapping(@Param("member") UUID memberId, @Param("statuses") List<CoverOffer.Status> statuses,
-			@Param("open") CoverRequest.Status open, @Param("from") Instant from, @Param("to") Instant to);
+			@Param("requestStatuses") List<CoverRequest.Status> requestStatuses, @Param("from") Instant from,
+			@Param("to") Instant to);
 }

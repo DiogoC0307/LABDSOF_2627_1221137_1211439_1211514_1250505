@@ -29,7 +29,9 @@ class CoverOffer {
 	/** Why an offer stopped being valid after the member was asked (ADR 0021). */
 	enum Withdrawal {
 		UNAVAILABLE,
-		ON_DUTY
+		ON_DUTY,
+		/** The supervisor rejected the member's acceptance (SCRUM-74 AC4). */
+		REJECTED
 	}
 
 	enum EvaluationState {
@@ -205,6 +207,17 @@ class CoverOffer {
 		}
 		this.status = Status.NOT_OFFERED;
 		this.withdrawnReason = why;
+		this.withdrawnAt = at;
+		return true;
+	}
+
+	/** The supervisor rejected this member's acceptance (SCRUM-74 AC4): the member is no longer asked. */
+	boolean rejected(Instant at) {
+		if (status != Status.ACCEPTED) {
+			return false;
+		}
+		this.status = Status.NOT_OFFERED;
+		this.withdrawnReason = Withdrawal.REJECTED;
 		this.withdrawnAt = at;
 		return true;
 	}

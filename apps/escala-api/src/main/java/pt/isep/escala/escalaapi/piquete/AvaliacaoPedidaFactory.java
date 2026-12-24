@@ -39,13 +39,13 @@ class AvaliacaoPedidaFactory {
 
 	/**
 	 * The walking skeleton's check of a new slot (SCRUM-45): the whole duty day, for a placeholder member with no other
-	 * shift nor unavailability. It has no certification either, so the slot's TAS is not asked of it (RN02 checks
-	 * real members, SCRUM-168).
+	 * shift nor unavailability. It has no certification nor licence either, so the slot's TAS and licence class are
+	 * not asked of it (RN02 and RN03 check real members, SCRUM-168, SCRUM-161).
 	 */
 	String payload(Slot slot, LocalDate dutyDate, UUID eventId) {
 		Instant start = dutyDate.atStartOfDay(ZoneOffset.UTC).toInstant();
 		Instant end = dutyDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end, null);
+		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end, SlotRequirements.NONE);
 		ObjectNode candidate = root.putObject("candidate");
 		candidate.put("memberId", SKELETON_MEMBER_ID.toString());
 		candidate.put("serviceType", ServiceType.VOLUNTEER.name());
@@ -67,12 +67,12 @@ class AvaliacaoPedidaFactory {
 	 *
 	 * @param assignmentId what the answer is matched by: the candidate check, or the assignment
 	 * @param slotId the slot, or the check request while the shift is only a draft
-	 * @param requiredCertification TAS when the slot requires it (SCRUM-168), or null
+	 * @param requirements the TAS (SCRUM-168) and the licence class (SCRUM-161) the slot requires, each or null
 	 */
 	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
 	String payload(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
-			String requiredCertification, Member member, List<Period> unavailabilities, List<Period> otherAssignments) {
-		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end, requiredCertification);
+			SlotRequirements requirements, Member member, List<Period> unavailabilities, List<Period> otherAssignments) {
+		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end, requirements);
 		ObjectNode candidate = root.putObject("candidate");
 		candidate.put("memberId", member.getId().toString());
 		candidate.put("serviceType", member.getServiceType().name());
@@ -82,8 +82,13 @@ class AvaliacaoPedidaFactory {
 		member.getCertifications().forEach(held -> certifications.addObject()
 				.put("type", held.getType().getCode())
 				.put("expiresOn", held.getExpiresOn().toString()));
-		ArrayNode licences = candidate.putArray("licenceClasses");
-		member.getLicences().forEach(licence -> licences.add(licence.getLicenceClass().name()));
+		ArrayNode licenceClasses = candidate.putArray("licenceClasses");
+		member.getLicences().forEach(licence -> licenceClasses.add(licence.getLicenceClass().name()));
+		// With their expiry dates, so RN03 doesn't count an expired licence (SCRUM-161)
+		ArrayNode licences = candidate.putArray("licences");
+		member.getLicences().forEach(licence -> licences.addObject()
+				.put("class", licence.getLicenceClass().name())
+				.put("expiresOn", licence.getExpiresOn().toString()));
 		periods(candidate.putArray("unavailabilities"), unavailabilities);
 		periods(candidate.putArray("otherAssignments"), otherAssignments);
 		return objectMapper.writeValueAsString(root);
@@ -91,7 +96,7 @@ class AvaliacaoPedidaFactory {
 
 	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
 	private ObjectNode header(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
-			String requiredCertification) {
+			SlotRequirements requirements) {
 		ObjectNode root = objectMapper.createObjectNode();
 		root.put("eventId", eventId.toString());
 		root.put("type", "AvaliacaoPedida");
@@ -104,12 +109,16 @@ class AvaliacaoPedidaFactory {
 		slotNode.put("slotId", slotId.toString());
 		slotNode.put("start", start.toString());
 		slotNode.put("end", end.toString());
-		if (requiredCertification == null) {
+		if (requirements.certification() == null) {
 			slotNode.putNull("requiredCertification");
 		} else {
-			slotNode.put("requiredCertification", requiredCertification);
+			slotNode.put("requiredCertification", requirements.certification());
 		}
-		slotNode.putNull("requiredLicenceClass");
+		if (requirements.licenceClass() == null) {
+			slotNode.putNull("requiredLicenceClass");
+		} else {
+			slotNode.put("requiredLicenceClass", requirements.licenceClass().name());
+		}
 		return root;
 	}
 

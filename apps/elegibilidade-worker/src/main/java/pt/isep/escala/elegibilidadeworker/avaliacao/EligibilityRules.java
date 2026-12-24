@@ -18,25 +18,32 @@ import tools.jackson.databind.JsonNode;
  * RN01: only a member on the active roster can be scheduled.
  * RN02: on a slot that requires a certification (TAS), the member holds it until at least the day the slot starts.
  * Having none counts as expired. A slot that requires none never checks certifications.
+ * RN03: on a slot that requires a driving licence class, the member holds a licence of that very class until at least
+ * the day the slot starts, as RN02. No class is inferred from another (decided 2026-11-23, SCRUM-161): the admin
+ * records C as well as CE. A slot that requires none never checks licences.
  * RN05: a member is never on two shifts at the same time. A shift that starts exactly when the other ends does
  * not overlap it
  * RN06: a member is never scheduled during a period they said they can't come. A period that ends exactly when
  * the shift starts does not overlap it.
+ * RN08: a member past the active-roster age limit is not scheduled. Only withinAgeLimit is sent, never the date of
+ * birth (ADR 0008), so who keeps it up to date stays with the admin.
  * RN12: in every week the member's hours, the slot's included, stay at or below the weekly limit for professionals 
  * or for volunteers
  */
 final class EligibilityRules {
 
 	// Stored with every evaluation and sent in AvaliacaoConcluida (a change to a rule requires a new rule version)
-	static final String ENGINE_VERSION = "REGRAS_V3";
+	static final String ENGINE_VERSION = "REGRAS_V4";
 
 	static final String ELIGIBLE = "ELIGIBLE";
 	static final String INELIGIBLE = "INELIGIBLE";
 
 	static final String RN01 = "RN01";
 	static final String RN02 = "RN02";
+	static final String RN03 = "RN03";
 	static final String RN05 = "RN05";
 	static final String RN06 = "RN06";
+	static final String RN08 = "RN08";
 	static final String RN12 = "RN12";
 
 	private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
@@ -55,8 +62,13 @@ final class EligibilityRules {
 		}
 
 		String required = slot.path("requiredCertification").asString("");
-		if (!required.isEmpty() && !holdsOnTheDay(candidate.path("certifications"), required, start)) {
+		if (!required.isEmpty() && !holdsOnTheDay(candidate.path("certifications"), "type", required, start)) {
 			codes.add(RN02);
+		}
+
+		String licenceClass = slot.path("requiredLicenceClass").asString("");
+		if (!licenceClass.isEmpty() && !holdsLicence(candidate, licenceClass, start)) {
+			codes.add(RN03);
 		}
 
 		// Overlaps with other shifts
@@ -70,6 +82,10 @@ final class EligibilityRules {
 			codes.add(RN06);
 		}
 
+		if (!candidate.path("withinAgeLimit").asBoolean(false)) {
+			codes.add(RN08);
+		}
+
 		if (overWeeklyLimit(new Period(start, end), others, weeklyLimit(candidate, limits))) {
 			codes.add(RN12);
 		}
@@ -81,17 +97,32 @@ final class EligibilityRules {
 		return violated.isEmpty() ? ELIGIBLE : INELIGIBLE;
 	}
 
-	// Whether the member holds the certification on the day the slot starts in Lisbon (decided 2026-11-23, SCRUM-42):
-	// it counts until the end of its expiry day, so a night slot that starts on that day is still covered
 	/**
-	 * Wether the member holds the certification on the day the slot starts
-	 * 
-	 * Counts until the end of the its expiry day, so a night slot that starts on that day is still covered
+	 * Whether the member holds the certification or licence, named in the given field, on the day the slot starts in
+	 * Lisbon (decided 2026-11-23, SCRUM-42). It counts until the end of its expiry day, so a night slot that starts on
+	 * that day is still covered.
 	 */
-	private static boolean holdsOnTheDay(JsonNode certifications, String type, Instant start) {
+	private static boolean holdsOnTheDay(JsonNode held, String field, String wanted, Instant start) {
 		LocalDate slotDay = LocalDate.ofInstant(start, LISBON);
-		for (JsonNode held : certifications) {
-			if (type.equals(held.path("type").asString("")) && !expiresOn(held).isBefore(slotDay)) {
+		for (JsonNode each : held) {
+			if (wanted.equals(each.path(field).asString("")) && !expiresOn(each).isBefore(slotDay)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * RN03: with licences (and their expiry dates) the licence must be valid on the day the slot starts; an older
+	 * message has only licenceClasses, with no dates, and then the class alone is checked.
+	 */
+	private static boolean holdsLicence(JsonNode candidate, String licenceClass, Instant start) {
+		JsonNode licences = candidate.path("licences");
+		if (licences.isArray()) {
+			return holdsOnTheDay(licences, "class", licenceClass, start);
+		}
+		for (JsonNode held : candidate.path("licenceClasses")) {
+			if (licenceClass.equals(held.asString(""))) {
 				return true;
 			}
 		}
@@ -102,7 +133,7 @@ final class EligibilityRules {
 		try {
 			return LocalDate.parse(held.path("expiresOn").asString(""));
 		} catch (DateTimeParseException e) {
-			throw new MalformedEventException("candidate.certifications.expiresOn is not a date");
+			throw new MalformedEventException("candidate expiresOn is not a date");
 		}
 	}
 
