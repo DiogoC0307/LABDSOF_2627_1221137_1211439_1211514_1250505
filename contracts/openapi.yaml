@@ -582,6 +582,68 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/members/{id}/cover-balance:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [members]
+      summary: The signed-in member's own cover balance, last 12 months (SCRUM-82, RF44)
+      description: >
+        How many covers the member gave (they filled a request) and received (a request for their slot was filled by
+        someone else), counted from the same day and time 12 months ago on the Lisbon calendar. Swaps never count.
+        Only for the member themself: any other id answers 404, the supervisor and the admin included (AC2). No
+        comparison with other members is offered.
+      operationId: getCoverBalance
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: The balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverBalance"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [members]
+      summary: Hide or show the member's own cover balance card (SCRUM-82 AC3)
+      description: >
+        Kept on the server, so the card stays hidden on every device until shown again. The counting goes on while it
+        is hidden. Any other id answers 404.
+      operationId: changeCoverBalance
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hidden]
+              properties:
+                hidden:
+                  type: boolean
+      responses:
+        "200":
+          description: Changed; the balance as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverBalance"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/certification-types:
     get:
       tags: [members]
@@ -3141,6 +3203,27 @@ components:
             Covers only, optional: the member whose acceptance is rejected (awaitingMemberId of the request the
             supervisor read). When another member's acceptance waits by then, nothing is rejected: 200 if that
             member's acceptance was already rejected (a late retry), 409 not_awaiting otherwise.
+    CoverBalance:
+      type: object
+      required: [given, received, hidden, since]
+      properties:
+        given:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Covers the member gave in the 12 months
+        received:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Covers the member received in the 12 months
+        hidden:
+          type: boolean
+          description: The member hid the card
+        since:
+          type: string
+          format: date-time
+          description: The start of the 12 months counted
     CorpsSettings:
       type: object
       required: [approvalRequired]
