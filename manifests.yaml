@@ -66,6 +66,18 @@ data:
           "name": "/"
         }
       ],
+      "policies": [
+        {
+          "name": "free-text-dlq-7-days",
+          "vhost": "/",
+          "pattern": "^worker\\.extracao-pedida\\.dlq$",
+          "apply-to": "queues",
+          "definition": {
+            "message-ttl": 604800000
+          },
+          "priority": 0
+        }
+      ],
       "exchanges": [
         {
           "name": "escala.events",
@@ -809,7 +821,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:f01b0dd34285e499f4767d2c239f92934c52592f
+        image: ghcr.io/diogoc0307/elegibilidade-worker:09007bacd31d7ac38945f3e2f27d94b8c550641b
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -884,7 +896,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:f01b0dd34285e499f4767d2c239f92934c52592f
+        image: ghcr.io/diogoc0307/escala-api:09007bacd31d7ac38945f3e2f27d94b8c550641b
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -930,7 +942,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:f01b0dd34285e499f4767d2c239f92934c52592f
+      - image: ghcr.io/diogoc0307/escala-web:09007bacd31d7ac38945f3e2f27d94b8c550641b
         name: web
         ports:
         - containerPort: 80
@@ -1084,6 +1096,8 @@ spec:
   serviceName: rabbitmq
   template:
     metadata:
+      annotations:
+        checksum/rabbitmq-config: 096029afe104ac96f5f061911a77e97470f9a0768952c4c9cfa41d6b0003b57c
       labels:
         app: rabbitmq
     spec:
