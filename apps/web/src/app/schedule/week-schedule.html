@@ -4,7 +4,7 @@
     class="flex flex-col items-center gap-3 px-4 py-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:px-6"
   >
     <!-- Week selector, with Shifts/Weekly Schedule slider on its right -->
-    <div class="flex flex-col items-center gap-3 lg:flex-row lg:items-center">
+    <div class="flex w-full flex-col items-center gap-3 lg:w-auto lg:flex-row">
       <app-week-selector
         [monday]="monday()"
         [currentMonday]="currentMonday"
@@ -107,8 +107,8 @@
 
   <!-- My Shifts on a week the member is on -->
   @if (noneMine() && !wide()) {
-    <div class="none-mine mx-4 mb-3 flex flex-col items-start gap-2 rounded-2xl border border-[#D9D7D2] bg-white p-4 lg:mx-6">
-      <p class="m-0 text-[17px] font-semibold text-[#1C1B19]">You have no shifts this week.</p>
+    <div class="none-mine mx-4 mb-3 flex flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-4 lg:mx-6">
+      <p class="m-0 text-[17px] font-semibold text-ink">You have no shifts this week.</p>
       <button mat-stroked-button type="button" class="btn-outline-primary" (click)="showWeek.emit()">
         See the weekly schedule
       </button>
@@ -121,18 +121,18 @@
       <!-- Desktop: week grid -->
       @if (wide()) {
         <div
-          class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#D9D7D2] bg-white"
+          class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface"
         >
           <!-- Grid header (day names and their "+" Add shift buttons) -->
           <div
-            class="grid-columns min-h-[52px] shrink-0 border-b border-[#D9D7D2]"
+            class="grid-columns min-h-[52px] shrink-0 border-b border-line"
             role="presentation"
           >
             <span></span>
             @for (day of days(); track day.date) {
               <!-- In a narrow column, the "+" goes under the day name -->
               <div
-                class="flex flex-wrap items-center justify-center gap-1 border-l border-[#ECEBE7] px-1 py-1"
+                class="flex flex-wrap items-center justify-center gap-1 border-l border-divider px-1 py-1"
               >
                 <span
                   class="day-header rounded-full px-3 py-1 text-[16px] font-bold"
@@ -204,7 +204,7 @@
                     [attr.aria-label]="slot.label"
                     (click)="addShift(slot)"
                   >
-                    <span class="block text-[15px] font-bold">+ Add shift</span>
+                    <span class="block text-[15px] font-bold">+ Add shift</span>&ngsp;
                     <span class="block text-[13px]">{{ slot.range }}</span>
                   </button>
                 }
@@ -216,23 +216,23 @@
         <!-- Phone: today first -->
         @if (todayShown(); as today) {
           <section class="mb-5 flex flex-col gap-2" aria-labelledby="today-heading">
-            <h2 id="today-heading" class="m-0 text-[20px] font-bold text-[#1C1B19]">Today</h2>
-            <div class="today-card rounded-2xl border-2 border-[#0B5CAB] bg-white p-3">
+            <h2 id="today-heading" class="m-0 text-[20px] font-bold text-ink">Today</h2>
+            <div class="today-card rounded-2xl border-2 border-primary bg-surface p-3">
               <div class="mb-2 flex items-center justify-between gap-2">
-                <p class="m-0 text-[16px] font-semibold text-[#33312D]">{{ today.title }}</p>
+                <p class="m-0 text-[16px] font-semibold text-ink-soft">{{ today.title }}</p>
                 <ng-container *ngTemplateOutlet="dayAdd; context: { $implicit: today }" />
               </div>
               <ng-container *ngTemplateOutlet="dayEntries; context: { $implicit: today }" />
             </div>
           </section>
-          <h2 class="m-0 mb-2 text-[20px] font-bold text-[#1C1B19]">This week</h2>
+          <h2 class="m-0 mb-2 text-[20px] font-bold text-ink">This week</h2>
         }
 
         <!-- Phone: one card per day, with its shifts and free times in order -->
         <ol class="day-list m-0 flex list-none flex-col gap-3 p-0" aria-label="Days of the week">
           @for (day of listedDays(); track day.date) {
             <li
-              class="day-list-item rounded-2xl border border-[#D9D7D2] bg-white p-3"
+              class="day-list-item rounded-2xl border border-line bg-surface p-3"
               [class.day-list-item--past]="day.past"
               [attr.aria-label]="day.title"
             >
@@ -246,7 +246,7 @@
                   >{{ day.title }}</span
                   >
                   @if (day.today) {
-                    <span class="text-[14px] font-semibold text-[#0B5CAB]">Today</span>
+                    <span class="text-[14px] font-semibold text-primary">Today</span>
                   }
                 </h3>
                 <ng-container *ngTemplateOutlet="dayAdd; context: { $implicit: day }" />
@@ -317,12 +317,12 @@
           [attr.aria-label]="slot.label"
           (click)="addShift(slot)"
         >
-          <span class="text-[15px] font-bold">+ Add shift</span>
+          <span class="text-[15px] font-bold">+ Add shift</span>&ngsp;
           <span class="text-[14px]">{{ slot.range }}</span>
         </button>
       }
     } @empty {
-      <p class="m-0 text-[15px] text-[#57554F]">No shifts</p>
+      <p class="m-0 text-[15px] text-ink-muted">No shifts</p>
     }
   </div>
 </ng-template>
@@ -344,13 +344,13 @@
 <!-- Shift card content (times, people and tags), the same in the grid and on a phone -->
 <ng-template #cardBody let-card>
   <!-- Times on one line, or broken after the dash in a narrow column -->
-  <span class="block text-[15px] font-bold text-[#1C1B19]"
+  <span class="block text-[15px] font-bold text-ink"
   ><span class="whitespace-nowrap">{{ card.from }} –</span>&ngsp;<span
     class="whitespace-nowrap"
   >{{ card.to }}</span
   ></span
   >
-  <span class="block text-[14px] text-[#33312D]">{{ card.people }}</span>
+  <span class="block text-[14px] text-ink-soft">{{ card.people }}</span>
   <span class="mt-1 flex flex-wrap gap-1">
     <span
       class="tag"

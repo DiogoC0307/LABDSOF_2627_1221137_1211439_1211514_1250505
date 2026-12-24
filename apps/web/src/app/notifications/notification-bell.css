@@ -1,6 +1,6 @@
 /*
  * The notifications bell and its dropdown list. Sized for senior members: big text, 44px+ targets, 4.5:1 contrast.
- * "Primary" is the app's brand blue (--color-brand in tailwind.css).
+ * The colours are the tokens of styles.scss.
  */
 :host {
   display: inline-flex;
@@ -9,11 +9,11 @@
 /* The panel lives in the CDK overlay, outside :host, so it needs the colours too */
 :host,
 .panel {
-  --brand: var(--color-brand, #0b5cab);
-  --ink: #1c1b19;
-  --ink-soft: #33312d;
-  --ink-muted: #57554f;
-  --divider: #ecebe7;
+  --brand: var(--mat-sys-primary);
+  --ink: var(--mat-sys-on-surface);
+  --ink-soft: var(--app-ink-soft);
+  --ink-muted: var(--mat-sys-on-surface-variant);
+  --divider: var(--app-divider);
 }
 
 /* The bell: 48x48, 12px corners, a light blue background while its list is open */
@@ -23,7 +23,7 @@
   --mat-icon-button-state-layer-size: 48px;
   --mat-icon-button-container-shape: 12px;
   --mat-icon-button-icon-size: 26px;
-  --mat-icon-button-icon-color: #1c1b19;
+  --mat-icon-button-icon-color: var(--mat-sys-on-surface);
 }
 
 /* Every icon here is as wide and tall as its font size */
@@ -37,13 +37,7 @@ mat-icon {
 }
 
 .bell--open {
-  background: #eef5fc;
-}
-
-.bell:focus-visible,
-.text-action:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
+  background: var(--app-tint);
 }
 
 /* How many are unread: red, white number, white ring */
@@ -58,19 +52,19 @@ mat-icon {
   font-size: 13px;
   font-weight: 700;
   line-height: 22px;
-  color: #fff;
+  color: var(--mat-sys-on-primary);
   text-align: center;
-  background: #b3261e;
+  background: var(--mat-sys-error);
   border-radius: 999px;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--mat-sys-surface);
 }
 
 /*
  * The dropdown: full width less 8px a side on a phone, 420px from md up. It never runs past the bottom of the
- * screen: the navbar's height (68px + 1px border on a phone, 72px + 1px from md up) and 24px are left out.
+ * screen: the navbar's height (56px + 1px border on a phone, 64px + 1px from md up) and 24px are left out.
  */
 .panel {
-  --navbar-height: calc(69px + env(safe-area-inset-top));
+  --navbar-height: calc(57px + env(safe-area-inset-top));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -78,15 +72,15 @@ mat-icon {
   max-height: calc(100dvh - var(--navbar-height) - 24px);
   overflow: hidden;
   color: var(--ink);
-  background: #fff;
-  border: 1px solid #d9d7d2;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 16px;
-  box-shadow: 0 12px 32px rgb(28 27 25 / 16%);
+  box-shadow: 0 12px 32px var(--app-shadow);
 }
 
 @media (width >= 48rem) {
   .panel {
-    --navbar-height: 73px;
+    --navbar-height: 65px;
     width: 420px;
   }
 }
@@ -111,17 +105,6 @@ mat-icon {
 
 .panel-title:focus {
   outline: none;
-}
-
-/* "Mark all as read" and "Try again": blue text buttons, 16px bold, 44px tall */
-.text-action {
-  --mat-button-text-container-height: 44px;
-  --mat-button-text-label-text-color: var(--brand);
-  --mat-button-text-label-text-size: 16px;
-  --mat-button-text-label-text-weight: 700;
-  --mat-button-text-state-layer-color: var(--brand);
-  font-size: 16px;
-  font-weight: 700;
 }
 
 /* The scrollbar's room is kept from the start, so rows measured before it shows do not wrap again after */
@@ -157,26 +140,24 @@ mat-icon {
   align-items: flex-start;
   width: 100%;
   min-height: 44px;
-  margin: 0;
   padding: 12px 20px;
   font: inherit;
   color: inherit;
   text-align: left;
-  cursor: pointer;
-  background: #fff;
-  border: 0;
+  background: var(--mat-sys-surface);
+  border-radius: 0;
 }
 
 .row:hover {
-  background: #f6f5f2;
+  background: var(--mat-sys-background);
 }
 
 .row--unread {
-  background: #f3f8fd;
+  background: var(--app-tint);
 }
 
 .row--unread:hover {
-  background: #e6f0fa;
+  background: var(--app-tint-hover);
 }
 
 .row:focus-visible {
@@ -200,27 +181,27 @@ mat-icon {
 
 .row-icon[data-kind='published'] {
   color: var(--brand);
-  background: #eef5fc;
+  background: var(--app-tint);
 }
 
 .row-icon[data-kind='changed'] {
-  color: #6e4300;
-  background: #fff0d1;
+  color: var(--app-warn);
+  background: var(--app-warn-tint);
 }
 
 .row-icon[data-kind='assigned'] {
-  color: #1d5b2a;
-  background: #e3f4e6;
+  color: var(--app-ok);
+  background: var(--app-ok-tint);
 }
 
 .row-icon[data-kind='removed'] {
-  color: #57554f;
-  background: #f1f0ec;
+  color: var(--mat-sys-on-surface-variant);
+  background: var(--app-past-card);
 }
 
 .row-icon[data-kind='cancelled'] {
-  color: #8c1d18;
-  background: #fce8e6;
+  color: var(--mat-sys-error);
+  background: var(--app-error-tint);
 }
 
 .row-text {
@@ -264,7 +245,7 @@ mat-icon {
 }
 
 .cover--unread {
-  background: #f3f8fd;
+  background: var(--app-tint);
 }
 
 .accept,
@@ -293,7 +274,7 @@ mat-icon {
 .row--skeleton,
 .row--skeleton:hover {
   cursor: default;
-  background: #fff;
+  background: var(--mat-sys-surface);
 }
 
 /* The list failed to load, or there are no notifications at all */
@@ -321,7 +302,7 @@ mat-icon {
   width: 64px;
   height: 64px;
   color: var(--brand);
-  background: #eef5fc;
+  background: var(--app-tint);
   border-radius: 50%;
 }
 
