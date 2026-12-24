@@ -687,6 +687,78 @@ describe('Notifications', () => {
         expect(note()).toBe("This swap can't be done: the Saturday piquete would have no driver.");
       });
 
+      describe('while both members are checked (SCRUM-187)', () => {
+        const pending = { id: 'swap-1', status: 'PENDING', refusal: null };
+
+        function acceptedAndChecking(): void {
+          answer([{ ...asked, read: true }]);
+          openList();
+          accept();
+          http()
+            .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept')
+            .flush(pending, { status: 202, statusText: 'Accepted' });
+          fixture.detectChanges();
+        }
+
+        function read(swap: object | null, status = 200): void {
+          vi.advanceTimersByTime(1000);
+          http().expectOne('/api/v1/swaps/swap-1').flush(swap, { status, statusText: String(status) });
+          fixture.detectChanges();
+        }
+
+        it('TC-SCRUM-187-02 says the swap is done only once it is applied, also after a read that failed', () => {
+          acceptedAndChecking();
+          expect(note()).toBe('Checking both shifts…');
+          expect(button('Accept').disabled).toBe(true);
+
+          read(null, 503);
+          read(pending);
+          expect(note()).toBe('Checking both shifts…');
+          read({ ...pending, status: 'ACCEPTED' });
+
+          expect(note()).toBe('Swap done.');
+          expect(button('Accept')).toBeUndefined();
+        });
+
+        it('TC-SCRUM-187-01 shows why the swap is refused', () => {
+          acceptedAndChecking();
+          read({ ...pending, refusal: 'Unavailable then.' });
+
+          expect(note()).toBe("This swap can't be done. Unavailable then.");
+        });
+
+        it('TC-SCRUM-187-07 stops at once when the check failed, and Accept stays', () => {
+          acceptedAndChecking();
+          read({ ...pending, checkFailed: true });
+
+          expect(note()).toBe("We couldn't check this swap. Try again.");
+          expect(button('Accept').disabled).toBe(false);
+          vi.advanceTimersByTime(5000);
+          http().expectNone('/api/v1/swaps/swap-1');
+
+          accept();
+          expect(note()).toBe('Checking both shifts…');
+          http()
+            .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept')
+            .flush({ ...pending, status: 'ACCEPTED' });
+          fixture.detectChanges();
+          expect(note()).toBe('Swap done.');
+        });
+
+        it('says the check is pending when the worker takes too long, and Accept can be used again', () => {
+          acceptedAndChecking();
+          for (let second = 1; second < 20; second++) {
+            read(pending);
+          }
+          vi.advanceTimersByTime(1000);
+          http().match('/api/v1/swaps/swap-1');
+          fixture.detectChanges();
+
+          expect(note()).toBe('Check pending. Your shift will update when the check completes.');
+          expect(button('Accept').disabled).toBe(false);
+        });
+      });
+
       it('says the swap cannot be done when the answer has no sentence', () => {
         answer([{ ...asked, id: 'n-31', read: true }]);
         openList();
