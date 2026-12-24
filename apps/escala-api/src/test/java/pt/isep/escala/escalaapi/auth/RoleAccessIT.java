@@ -3,6 +3,7 @@ package pt.isep.escala.escalaapi.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +24,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -86,6 +89,43 @@ class RoleAccessIT {
 				.andExpect(status().isForbidden());
 
 		assertThat(rowCounts()).isEqualTo(before);
+	}
+
+	@ParameterizedTest(name = "{0} {1}")
+	@CsvSource({
+			"POST, /api/v1/swaps/{id}/reject",
+			"POST, /api/v1/cover-requests/{id}/approve",
+			"POST, /api/v1/cover-requests/{id}/reject",
+			"GET, /api/v1/cover-requests/{id}",
+			"POST, /api/v1/assignments/{id}/confirm"})
+	@DisplayName("TC-SCRUM-195-01 the supervisor's decisions answer 403 to a member and to the admin, and nothing changes")
+	void supervisorOnlyEndpointsRefuseTheOtherRoles(String method, String path) throws Exception {
+		Map<String, Long> before = rowCounts();
+		String unknown = path.replace("{id}", UUID.randomUUID().toString());
+
+		for (String token : List.of(MockTokens.member(), MockTokens.admin())) {
+			mockMvc.perform(request(HttpMethod.valueOf(method), unknown).header(HttpHeaders.AUTHORIZATION, token)
+							.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\"}"))
+					.andExpect(status().isForbidden());
+		}
+		// the supervisor passes the role check: for them the unknown ID is only not found
+		mockMvc.perform(request(HttpMethod.valueOf(method), unknown).header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor())
+						.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\"}"))
+				.andExpect(status().isNotFound());
+
+		assertThat(rowCounts()).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-195-01 GET /api/v1/corps-settings answers 403 to a member and 200 to the supervisor and the admin")
+	void memberCannotReadTheCorpsSettings() throws Exception {
+		mockMvc.perform(get("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, MockTokens.member()))
+				.andExpect(status().isForbidden());
+
+		for (String token : List.of(MockTokens.supervisor(), MockTokens.admin())) {
+			mockMvc.perform(get("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, token))
+					.andExpect(status().isOk());
+		}
 	}
 
 	@Test
