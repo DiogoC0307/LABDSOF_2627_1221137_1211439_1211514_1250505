@@ -93,6 +93,9 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, MEMBERS, "/api/v1/certification-types").hasAnyRole(SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.GET, MEMBERS + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, MEMBERS).hasRole(ADMIN)
+						// SCRUM-82: every role reads and hides only its own cover balance (checked in CoverBalanceService)
+						.requestMatchers(HttpMethod.GET, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*", MEMBERS + "/*/certifications").hasRole(ADMIN)
 						// SCRUM-64: every role declares its own unavailability (09); only one's own periods are
 						// found (checked in UnavailabilityService); a change is DELETE and POST, there is no PUT.
