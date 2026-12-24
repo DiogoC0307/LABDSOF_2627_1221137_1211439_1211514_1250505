@@ -23,6 +23,8 @@
     [cdkConnectedOverlayViewportMargin]="8"
     cdkConnectedOverlayHasBackdrop
     cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+    [cdkConnectedOverlayDisableClose]="true"
+    (overlayKeydown)="onKeydown($event)"
     (backdropClick)="open.set(false)"
     (detach)="open.set(false)"
   >

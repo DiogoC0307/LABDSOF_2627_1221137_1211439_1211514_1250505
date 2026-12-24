@@ -47,6 +47,17 @@ export class AccountMenu {
     return role ? ACCESS_ROLE_LABELS[role] : '';
   });
 
+  /**
+   * Escape is handled here, not by the overlay, which would leave the page before `open` is read again: a menu opened
+   * at once after it would count as open and not show.
+   */
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.open.set(false);
+    }
+  }
+
   protected choose(action: 'install' | 'signOut'): void {
     this.open.set(false);
     this[action].emit();
