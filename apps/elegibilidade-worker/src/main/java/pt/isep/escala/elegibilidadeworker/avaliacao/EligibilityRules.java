@@ -32,7 +32,8 @@ import tools.jackson.databind.JsonNode;
  */
 final class EligibilityRules {
 
-	// Stored with every evaluation and sent in AvaliacaoConcluida (a change to a rule requires a new rule version)
+	// Stored with every evaluation and sent in AvaliacaoConcluida. A rule added, removed or changed needs a new version
+	// in the same pull request (SCRUM-80, contracts/README.md); EngineVersionTest fails when only the rules change
 	static final String ENGINE_VERSION = "REGRAS_V4";
 
 	static final String ELIGIBLE = "ELIGIBLE";
