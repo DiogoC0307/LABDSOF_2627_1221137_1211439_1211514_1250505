@@ -1,0 +1,48 @@
+/* The circle, 40px in a button of 48px, with the user's name on a desktop */
+.account-button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 4px;
+  font-weight: 400;
+  color: var(--mat-sys-on-surface);
+  background: transparent;
+}
+
+.account-button:hover,
+.account-button[aria-expanded='true'] {
+  background: var(--app-tint);
+}
+
+@media (width >= 64rem) {
+  .account-button {
+    padding-right: 14px;
+  }
+}
+
+.account-panel {
+  box-sizing: border-box;
+  width: min(100vw - 16px, 280px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  color: var(--mat-sys-on-surface);
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px var(--app-shadow);
+}
+
+.account-action {
+  padding: 0 12px;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface);
+  text-align: left;
+  background: transparent;
+  border-radius: var(--app-field-shape);
+}
+
+.account-action:hover {
+  background: var(--mat-sys-background);
+}

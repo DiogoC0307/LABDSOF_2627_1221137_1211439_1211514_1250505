@@ -24,6 +24,7 @@ import { Observable, Subscription, forkJoin, map, of } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES } from './piquete';
+import { RosterChanges } from './roster-changes';
 import { formatLisbon, formatLisbonClock } from '../unavailability/lisbon-time';
 import {
   ConflictsData,
@@ -156,6 +157,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private readonly directory = inject(ScheduleDirectory);
   private readonly publisher = inject(SchedulePublisher);
   private request?: Subscription;
+
+  // A cover or a swap accepted outside this page (SCRUM-176)
+  private readonly rosterChanged = inject(RosterChanges).changed.subscribe(() => this.reloadFromServer());
 
   private readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
 
@@ -406,6 +410,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.media?.removeEventListener('change', this.onMediaChange);
     this.request?.unsubscribe();
+    this.rosterChanged.unsubscribe();
   }
 
   // Shows another week, chosen in the week selector
@@ -419,7 +424,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // Refresh the week from the server after changes occur (Ex: a presence was confirmed)
   protected reloadFromServer(): void {
-    this.load('refresh');
+    this.load();
   }
 
   // Edit schedule and Stop editing, for this week
@@ -654,7 +659,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       top: (from / 1440) * 100,
       height: ((to - from) / 1440) * 100,
       range: rangeLabel(from, to),
-      label: `Add shift on ${longDay(date).split(' ')[0]}, ${rangeWords(from, to)}`,
+      label: `Add shift ${rangeLabel(from, to)} on ${longDay(date).split(' ')[0]}`,
     };
   }
 
@@ -673,11 +678,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
   /**
    * Loads the API from the server
    *
-   * Open: with the supervisor's draft saved on the server over it, the first time the week is shown
-   * Refresh: the published week again, keeping the supervisor's edits
+   * Open: with the supervisor's draft saved on the server over it, the first time the week is shown; after that, the
+   * published week again, keeping the supervisor's edits
    * Published: the week as members now see it, with no draft left
    */
-  private load(mode: 'open' | 'refresh' | 'published' = 'open'): void {
+  private load(mode: 'open' | 'published' = 'open'): void {
     const monday = this.monday();
     const week = isoWeek(monday);
     const piquetes = this.http.get<Piquete[]>('/api/v1/piquetes', {
@@ -702,7 +707,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
           this.loadedWeek.set(monday);
           if (mode === 'published') {
             this.drafts.replace(monday, toDraft(list));
-          } else if (mode === 'refresh') {
+          } else if (this.drafts.week(monday)) {
             this.drafts.refresh(monday, toDraft(list));
           } else {
             this.drafts.load(monday, toDraft(list), draft);

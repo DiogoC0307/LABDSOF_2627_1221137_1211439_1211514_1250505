@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from './app';
 import {
@@ -114,7 +114,8 @@ describe('App', () => {
     fixture.detectChanges();
     expect(localStorage.getItem('escala.lastPiquetes')).not.toBeNull();
 
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.sign-out')!.click();
+    openAccountMenu(fixture);
+    document.querySelector<HTMLButtonElement>('.sign-out')!.click();
     fixture.detectChanges();
     http().expectOne('/api/v1/auth/mock-users').flush(users);
     fixture.detectChanges();
@@ -155,14 +156,23 @@ describe('App', () => {
     window.dispatchEvent(prompt);
     fixture.detectChanges();
 
-    const install = (fixture.nativeElement as HTMLElement).querySelector('.install');
+    openAccountMenu(fixture);
+    const install = document.querySelector('.install');
     expect(install?.textContent).toContain('Install Escala');
     (install as HTMLButtonElement).click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('.install')).toBeNull();
+    openAccountMenu(fixture);
+    expect(document.querySelector('.sign-out')).not.toBeNull();
+    expect(document.querySelector('.install')).toBeNull();
   });
 });
+
+/** "Sign out" and "Install Escala" are in the menu of the user's circle, in the overlay container (SCRUM-183). */
+function openAccountMenu(fixture: ComponentFixture<App>): void {
+  (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.account-button')!.click();
+  fixture.detectChanges();
+}
 
 /**
  * GETs the shell can still have open when a test ends: today's roster (refreshed on a timer), today's risk, and a

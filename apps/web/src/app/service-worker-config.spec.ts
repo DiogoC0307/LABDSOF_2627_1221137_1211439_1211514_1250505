@@ -6,16 +6,20 @@ interface NavigationUrl {
   regex: string;
 }
 
-/** ngsw.json as `ng build` writes it: the same Generator, with an empty dist (the asset hashes do not matter here). */
-async function navigationUrls(): Promise<NavigationUrl[]> {
-  const emptyDist = {
-    list: async () => [],
+interface Manifest {
+  navigationUrls: NavigationUrl[];
+  assetGroups: { name: string; installMode: string; urls: string[]; patterns: string[] }[];
+}
+
+/** ngsw.json as `ng build` writes it: the same Generator, with an empty dist or these files (the asset hashes do not matter here). */
+async function manifest(files: string[] = []): Promise<Manifest> {
+  const dist = {
+    list: async () => files,
     read: async () => '',
     hash: async () => '',
     write: async () => undefined,
   };
-  const manifest = (await new Generator(emptyDist, '/').process(config as Config)) as { navigationUrls: NavigationUrl[] };
-  return manifest.navigationUrls;
+  return (await new Generator(dist, '/').process(config as Config)) as unknown as Manifest;
 }
 
 /** The test of ngsw-worker.js (isNavigationRequest): any include pattern and no exclude pattern. */
@@ -31,7 +35,7 @@ function servesTheApp(urls: NavigationUrl[], path: string): boolean {
  */
 describe('Service worker navigation URLs', () => {
   it('TC-SCRUM-162-01: API URLs go to the network; app routes still get index.html, offline too', async () => {
-    const urls = await navigationUrls();
+    const { navigationUrls: urls } = await manifest();
 
     for (const path of [
       '/api/actuator/health',
@@ -60,5 +64,17 @@ describe('Service worker navigation URLs', () => {
     for (const path of ['/main-ABC123.js', '/manifest.webmanifest', '/icons/icon-192x192.png', '/__debug', '/a__b/c']) {
       expect(servesTheApp(urls, path), path).toBe(false);
     }
+  });
+});
+
+/** The icons are part of the app: fetched with it on the first visit, and never from another site (SCRUM-183). */
+describe('Service worker assets', () => {
+  it('TC-SCRUM-183-03a: the icons are fetched with the app, and nothing comes from Google Fonts', async () => {
+    const icons = '/icons/material-symbols.woff2';
+    const { assetGroups } = await manifest(['/index.html', icons]);
+
+    const group = assetGroups.find((each) => each.urls.includes(icons));
+    expect(group?.installMode).toBe('prefetch');
+    expect(assetGroups.flatMap((each) => each.patterns)).toEqual([]);
   });
 });

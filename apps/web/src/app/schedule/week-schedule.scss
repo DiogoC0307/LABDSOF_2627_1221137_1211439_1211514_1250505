@@ -1,5 +1,4 @@
 // Schedule page styles (layout and spacing are Tailwind classes in the template)
-$blue: #0b5cab;
 
 // Page takes the whole screen width, centred on it (margins, not a transform, so the phone's drawer stays fixed)
 .week {
@@ -16,45 +15,40 @@ $blue: #0b5cab;
   margin: 0;
   padding: 6px 14px;
   line-height: 1.25;
-  color: #33312d;
-  background: #fff;
-  border: 1px solid #d9d7d2;
+  color: var(--app-ink-soft);
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
 }
 
 .week-status--green {
-  color: #1d5b2a;
-  background: #e3f4e6;
-  border-color: #a8d8b1;
+  color: var(--app-ok);
+  background: var(--app-ok-tint);
+  border-color: var(--app-ok-line);
 }
 
 .week-status--amber {
-  color: #6e4300;
-  background: #fff0d1;
-  border-color: #f0cf85;
+  color: var(--app-warn);
+  background: var(--app-warn-tint);
+  border-color: var(--app-warn-line);
 }
 
 .status-dot {
   flex-shrink: 0;
   width: 10px;
   height: 10px;
-  background: #75726b;
+  background: var(--mat-sys-on-surface-variant);
   border-radius: 50%;
 }
 
 .status-dot--green {
-  background: #2e7d3e;
+  background: var(--app-ok-dot);
 }
 
 .status-dot--amber {
-  background: #c77700;
+  background: var(--app-warn-dot);
 }
 
 // Week grid
-.week-grid:focus-visible {
-  outline: 2px solid $blue;
-  outline-offset: 2px;
-}
-
 // Hour column, then Monday to Sunday
 .grid-columns {
   display: grid;
@@ -68,17 +62,13 @@ $blue: #0b5cab;
 }
 
 // Day name in the grid's header and in the phone's list
-.day-header {
-  color: #1c1b19;
-}
-
 .day-header--today {
-  color: #fff;
-  background: $blue;
+  color: var(--mat-sys-on-primary);
+  background: var(--mat-sys-primary);
 }
 
 .day-header--past {
-  color: #75726b;
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .hour-label {
@@ -87,18 +77,18 @@ $blue: #0b5cab;
   padding-top: 2px;
   font-size: 13px;
   line-height: 1;
-  color: #57554f;
+  color: var(--mat-sys-on-surface-variant);
   font-variant-numeric: tabular-nums;
 }
 
 // Day column, without hour lines
 .day-column {
   position: relative;
-  border-left: 1px solid #ecebe7;
+  border-left: 1px solid var(--app-divider);
 }
 
 .day-column--past {
-  background-color: #f7f6f3;
+  background-color: var(--app-past);
 }
 
 // Shift card, one button that selects the shift. The left line shows its state and the tag says it in words
@@ -111,48 +101,39 @@ $blue: #0b5cab;
   overflow: hidden;
   font: inherit;
   text-align: left;
-  color: #1c1b19;
-  background: #eef5fc;
-  border: 1px solid #a9c6e8;
-  border-left: 6px solid #f2c94c;
+  color: var(--mat-sys-on-surface);
+  background: var(--app-tint);
+  border: 1px solid var(--app-tint-line);
+  border-left: 6px solid var(--app-warn-stripe);
   border-radius: 8px;
   cursor: pointer;
 
   &:hover {
-    background: #e2eefa;
-  }
-
-  &:focus-visible {
-    outline: 2px solid $blue;
-    outline-offset: 2px;
+    background: var(--app-tint-hover);
   }
 }
 
 .shift-card--full {
-  border-left-color: #7cc68a;
-}
-
-.shift-card--short {
-  border-left-color: #f2c94c;
+  border-left-color: var(--app-ok-stripe);
 }
 
 .shift-card--past {
-  background: #efeeea;
-  border-color: #d9d7d2;
-  border-left-color: #c4c1ba;
+  background: var(--app-past-card);
+  border-color: var(--mat-sys-outline-variant);
+  border-left-color: var(--app-past-stripe);
 
   &:hover {
-    background: #e7e5e0;
+    background: var(--app-past-card-hover);
   }
 }
 
 // Selected shift card
 .shift-card--selected,
 .shift-card--selected:hover {
-  background: #d6e7fa;
-  border-top: 2px solid $blue;
-  border-right: 2px solid $blue;
-  border-bottom: 2px solid $blue;
+  background: var(--mat-sys-primary-container);
+  border-top: 2px solid var(--mat-sys-primary);
+  border-right: 2px solid var(--mat-sys-primary);
+  border-bottom: 2px solid var(--mat-sys-primary);
 }
 
 // Shift card tags ("Full", "Needs 2 more", "New", "Edited")
@@ -166,25 +147,25 @@ $blue: #0b5cab;
 }
 
 .tag--full {
-  color: #1d5b2a;
-  background: #e3f4e6;
+  color: var(--app-ok);
+  background: var(--app-ok-tint);
 }
 
 .tag--short {
-  color: #6e4300;
-  background: #fff0d1;
+  color: var(--app-warn);
+  background: var(--app-warn-tint);
 }
 
 .tag--change {
-  color: $blue;
-  background: #fff;
-  border: 1px solid $blue;
+  color: var(--mat-sys-primary);
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-primary);
 }
 
 // The member's own shift role labelled on the shift card
 .tag--mine {
-  color: #fff;
-  background: #5a3cb4;
+  color: var(--mat-sys-on-primary);
+  background: var(--app-you);
 }
 
 // Phone: a shift is a full-width row of its day
@@ -195,7 +176,7 @@ $blue: #0b5cab;
 }
 
 .day-list-item--past {
-  background: #f7f6f3;
+  background: var(--app-past);
 }
 
 // Add shift slot, in a free time of 2 hours or more
@@ -213,19 +194,14 @@ $blue: #0b5cab;
   overflow: hidden;
   font: inherit;
   text-align: center;
-  color: $blue;
-  background: rgb(255 255 255 / 70%);
-  border: 2px dashed #9db7d6;
+  color: var(--mat-sys-primary);
+  background: color-mix(in srgb, var(--mat-sys-surface) 70%, transparent);
+  border: 2px dashed var(--app-tint-line);
   border-radius: 10px;
   cursor: pointer;
 
   &:hover {
-    background: #eef5fc;
-  }
-
-  &:focus-visible {
-    outline: 2px solid $blue;
-    outline-offset: 2px;
+    background: var(--app-tint);
   }
 }
 
@@ -246,18 +222,13 @@ $blue: #0b5cab;
   align-items: center;
   justify-content: center;
   font: inherit;
-  color: $blue;
-  background: #fff;
-  border: 1px solid #9db7d6;
+  color: var(--mat-sys-primary);
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--app-tint-line);
   cursor: pointer;
 
   &:hover {
-    background: #eef5fc;
-  }
-
-  &:focus-visible {
-    outline: 2px solid $blue;
-    outline-offset: 2px;
+    background: var(--app-tint);
   }
 }
 
@@ -284,7 +255,7 @@ $blue: #0b5cab;
   font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
-  border-radius: 10px;
+  border-radius: var(--app-button-shape);
 }
 
 // Phone: shift side panel as a drawer from the right, over a dimmed page
@@ -292,7 +263,7 @@ $blue: #0b5cab;
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgb(28 27 25 / 40%);
+  background: var(--app-backdrop);
 }
 
 .shift-aside--drawer {
