@@ -75,10 +75,16 @@ describe('Navbar', () => {
     expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't"]);
   });
 
-  it.each(['SUPERVISOR', 'ADMIN'])('"%s" also sees Members, in both layouts', async (role) => {
-    await render(role);
+  it('"SUPERVISOR" also sees Members, in both layouts', async () => {
+    await render('SUPERVISOR');
     expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Members']);
     expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Members']);
+  });
+
+  it('"ADMIN" also sees Members and Settings (SCRUM-74), in both layouts', async () => {
+    await render('ADMIN');
+    expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Members', 'Settings']);
+    expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Members', 'Settings']);
   });
 
   it('every page has its icon next to a visible label', async () => {
@@ -87,7 +93,7 @@ describe('Navbar', () => {
       const icons = Array.from(nav.querySelectorAll('a mat-icon'), (icon) =>
         icon.textContent!.trim(),
       );
-      expect(icons).toEqual(['calendar_month', 'event_busy', 'group']);
+      expect(icons).toEqual(['calendar_month', 'event_busy', 'group', 'settings']);
       nav.querySelectorAll('mat-icon').forEach((icon) => {
         expect(icon.classList).toContain('material-symbols-outlined');
         expect(icon.getAttribute('aria-hidden')).toBe('true');

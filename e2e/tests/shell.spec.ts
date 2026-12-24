@@ -101,6 +101,64 @@ const MEMBER_FORM: View = {
     await expect(page.getByLabel('Certification 1 expires on')).toBeVisible();
   },
 };
+/** As the admin reads them, then with the approval on, which shows one more field; nothing is saved. */
+const SETTINGS: View[] = [
+  {
+    name: 'Settings',
+    open: async (page) => {
+      await page.goto('/settings');
+      await expect(page.getByRole('switch')).toBeVisible();
+    },
+  },
+  {
+    name: 'Settings, with approval',
+    open: async (page) => {
+      await page.goto('/settings');
+      await page.getByRole('switch').check();
+      await expect(page.getByLabel('Who may approve')).toBeVisible();
+    },
+  },
+];
+/** A swap and a cover to approve (SCRUM-74), made up here: one as it arrives, one with Reject open and no reason. */
+const APPROVALS: View = {
+  name: 'Notifications to approve',
+  open: async (page) => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000074${n}`;
+    const asked = {
+      week: '2031-W01',
+      startsAt: '2031-01-04T08:00:00Z',
+      endsAt: '2031-01-04T20:00:00Z',
+      role: 'DRIVER',
+      createdAt: '2026-01-01T10:00:00Z',
+      read: false,
+    };
+    await page.route('**/api/v1/notifications', (route) =>
+      route.fulfill({
+        json: [
+          { ...asked, id: id(1), type: 'SWAP_APPROVAL_REQUESTED', swapRequestId: id(2), counterpartRole: 'DRIVER' },
+          { ...asked, id: id(3), type: 'COVER_APPROVAL_REQUESTED', coverRequestId: id(4) },
+        ],
+      }),
+    );
+    await page.route(`**/api/v1/swaps/${id(2)}`, (route) =>
+      route.fulfill({ json: { requesterName: 'Synthetic Lopes', colleagueName: 'Synthetic Antunes' } }),
+    );
+    await page.route(`**/api/v1/cover-requests/${id(4)}`, (route) =>
+      route.fulfill({
+        json: { vacatedMemberName: 'Synthetic Lopes', awaitingMemberId: id(5), awaitingMemberName: 'Synthetic Antunes' },
+      }),
+    );
+    await openSchedule(page);
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    const list = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(list.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(2);
+    await expect(list.getByText('Synthetic Lopes leaves, Synthetic Antunes comes in.')).toBeVisible();
+    await list.getByRole('button', { name: 'Reject', exact: true }).last().click();
+    await list.locator('.send-reject').click();
+    await expect(list.getByText('Write a reason.')).toBeVisible();
+    await page.unrouteAll();
+  },
+};
 
 /** Every page, with someone who can open it: each role has a menu and a Schedule of its own. */
 const VIEWS: { user: string; views: View[] }[] = [
@@ -125,16 +183,17 @@ const VIEWS: { user: string; views: View[] }[] = [
         },
       },
       MEMBERS,
+      APPROVALS,
     ],
   },
-  { user: 'Synthetic Admin', views: [SCHEDULE, UNAVAILABILITY, MEMBERS, MEMBER_FORM] },
+  { user: 'Synthetic Admin', views: [SCHEDULE, UNAVAILABILITY, MEMBERS, MEMBER_FORM, ...SETTINGS] },
 ];
 
 test.describe('App shell (SCRUM-183)', () => {
   test.use({ actionTimeout: 15_000 });
 
   test('TC-SCRUM-183-01 the colours are only in styles.scss, not in the pages and components', () => {
-    // Its loading rows still have a colour of their own: PRs #144 and #145 change this file (SCRUM-184 removes it)
+    // Its loading rows still have a colour of their own: PRs #145 and #150 change this file (SCRUM-184 removes it)
     const later = ['app/notifications/notification-bell.ts'];
     const colour = /#[0-9a-f]{3,8}\b(?!')|\b(?:rgb|hsl)a?\(/gi;
     const own = sources(/\.(?:html|css|scss|ts)$/)
@@ -195,6 +254,7 @@ test.describe('App shell (SCRUM-183)', () => {
           await view.open(page);
           expect(await wider(), `${view.name}, ${user}`).toBe(0);
         }
+        await expect(page.locator('nav.tab-bar a')).toHaveCount({ 'Synthetic Member': 2, 'Synthetic Supervisor': 3 }[user] ?? 4);
         expect(await menuEntriesCut(page), `menu entries cut, ${user}`).toEqual([]);
         // the same with the text at twice the size
         await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));

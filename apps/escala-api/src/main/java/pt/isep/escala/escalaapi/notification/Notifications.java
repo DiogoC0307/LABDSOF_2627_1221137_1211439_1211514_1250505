@@ -100,6 +100,26 @@ public class Notifications {
 				colleagueStartsAt, colleagueEndsAt, swapRequestId, requesterRole, colleagueRole));
 	}
 
+	/**
+	 * A swap waiting for the supervisor, or rejected by them (SCRUM-74): both shifts as on the other swap notifications,
+	 * and the rejection's reason in {@code note}.
+	 */
+	@SuppressWarnings("java:S107")
+	public void swapDecision(UUID memberId, NotificationType type, String week, UUID piqueteId,
+			Instant requesterStartsAt, Instant requesterEndsAt, Instant colleagueStartsAt, Instant colleagueEndsAt,
+			UUID swapRequestId, String requesterRole, String colleagueRole, String note) {
+		save(swap(memberId, type, week, piqueteId, requesterStartsAt, requesterEndsAt, colleagueStartsAt,
+				colleagueEndsAt, swapRequestId, requesterRole, colleagueRole).withNote(note));
+	}
+
+	/** A cover waiting for the supervisor, approved or rejected by them (SCRUM-74), with the rejection's reason. */
+	@SuppressWarnings("java:S107")
+	public void coverDecision(UUID memberId, NotificationType type, String week, UUID piqueteId, Instant startsAt,
+			Instant endsAt, UUID coverRequestId, String role, String note) {
+		save(new Notification(memberId, type, week, piqueteId, startsAt, endsAt, null, null, null, clock.instant())
+				.aboutCover(coverRequestId, role, null).withNote(note));
+	}
+
 	@SuppressWarnings("java:S107")
 	private Notification swap(UUID memberId, NotificationType type, String week, UUID piqueteId, Instant startsAt,
 			Instant endsAt, Instant colleagueStartsAt, Instant colleagueEndsAt, UUID swapRequestId, String role,
@@ -183,6 +203,6 @@ public class Notifications {
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
 				notification.getCoverRequestId(), notification.getRole(), notification.getReason(),
 				notification.getSlotId(), answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
-				notification.getCreatedAt(), notification.getReadAt() != null);
+				notification.getNote(), notification.getCreatedAt(), notification.getReadAt() != null);
 	}
 }

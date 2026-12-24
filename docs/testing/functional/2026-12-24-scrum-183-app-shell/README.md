@@ -21,6 +21,7 @@
 | 9 | TC-SCRUM-183-03 | First visit, then offline and reload | The app opens with its icons and asked no other site | Pass (automated) |
 | 10 | TC-SCRUM-183-08 | axe on every page at 360 and 1280 px | Nothing serious or critical | Pass, with one exception written in the test: the name of the shift cards, which SCRUM-184 makes again |
 | 11 | TC-SCRUM-163-04 | A week whose checks do not finish in a minute, at 360 and 1280 px (answers made up in the browser, nothing saved) | The note "Still checking the members on this week…" starts and ends where the week does | Pass: at 1280 px the note went from the left edge of the page (0 px) to 24 px, as the week ([10](10-note-1280.png)) |
+| 12 | TC-SCRUM-183-04, 08 | After joining `main` with SCRUM-74 (`71271c8`): the admin's bar with four entries at 320 and 360 px, Settings with and without the approval, and a swap and a cover to approve in the notifications | Nothing cut, no sideways scroll, nothing serious or critical in axe | Pass: 80 and 90 px for each entry, every name on one line, also uncut with the text at 200% ([11](11-settings-four-tabs.png)) |
 
 The automated part is in [`e2e/tests/shell.spec.ts`](../../../../e2e/tests/shell.spec.ts).
 
