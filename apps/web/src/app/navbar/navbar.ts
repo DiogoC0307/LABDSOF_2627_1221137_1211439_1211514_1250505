@@ -16,6 +16,7 @@ const LINKS: readonly NavLink[] = [
   { path: '/', label: 'Schedule', icon: 'calendar_month' },
   { path: '/unavailability', label: "When I can't", icon: 'event_busy' },
   { path: '/members', label: 'Members', icon: 'group', roles: ['SUPERVISOR', 'ADMIN'] },
+  { path: '/settings', label: 'Settings', icon: 'settings', roles: ['ADMIN'] },
 ];
 
 @Component({
