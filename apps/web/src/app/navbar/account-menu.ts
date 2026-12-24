@@ -1,0 +1,54 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { AuthService } from '../auth/auth.service';
+import { ACCESS_ROLE_LABELS } from '../shared/labels';
+import { PersonCircle } from '../shared/person-circle';
+
+// Under the circle, its right edge on the circle's
+const BELOW_RIGHT: ConnectedPosition[] = [
+  { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
+];
+
+/**
+ * The user's circle in the navbar and what opens from it (SCRUM-183): their name and role, "Install Escala" when the
+ * browser offers it, and "Sign out". On a desktop the name is beside the circle too.
+ *
+ * It opens as a dialog, like the notifications: the focus stays in it, Escape or a click outside closes it, and the
+ * focus goes back to the circle.
+ */
+@Component({
+  selector: 'app-account-menu',
+  imports: [CdkConnectedOverlay, CdkOverlayOrigin, CdkTrapFocus, PersonCircle],
+  templateUrl: './account-menu.html',
+  styleUrl: './account-menu.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'flex' },
+})
+export class AccountMenu {
+  protected readonly session = inject(AuthService).session;
+  protected readonly positions = BELOW_RIGHT;
+  protected readonly open = signal(false);
+
+  readonly canInstall = input(false);
+  readonly install = output<void>();
+  readonly signOut = output<void>();
+
+  protected readonly role = computed(() => {
+    const role = this.session()?.role;
+    return role ? ACCESS_ROLE_LABELS[role] : '';
+  });
+
+  protected choose(action: 'install' | 'signOut'): void {
+    this.open.set(false);
+    this[action].emit();
+  }
+}

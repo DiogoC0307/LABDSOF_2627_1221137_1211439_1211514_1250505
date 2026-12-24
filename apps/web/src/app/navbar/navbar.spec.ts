@@ -1,19 +1,15 @@
-import { HarnessLoader } from '@angular/cdk/testing';
-import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatButtonHarness } from '@angular/material/button/testing';
 import { Router } from '@angular/router';
 import { signInAs, testProviders } from '../testing/test-support';
 import { Navbar } from './navbar';
 
 /**
- * The navbar (SCRUM-167): pages by role with an icon and a label, the current page, the user's name and Sign out,
- * Install, in the phone layout (top bar and bottom tab bar) and the layout from 768px. jsdom applies no media
+ * The navbar (SCRUM-167): pages by role with an icon and a label, the current page, and the user's account with Sign
+ * out and Install (SCRUM-183), in the phone layout (top bar and bottom tab bar) and the layout from 768px. jsdom applies no media
  * queries, so both layouts are in the page here; which one shows is checked through their classes.
  */
 describe('Navbar', () => {
   let fixture: ComponentFixture<Navbar>;
-  let loader: HarnessLoader;
 
   async function render(role: string, url = '/') {
     localStorage.clear();
@@ -26,7 +22,6 @@ describe('Navbar', () => {
     
     fixture = TestBed.createComponent(Navbar);
     await navigate(url);
-    loader = TestbedHarnessEnvironment.loader(fixture);
   }
 
   /** RouterLinkActive sets isActive in a microtask after the navigation, so the page renders twice. */
@@ -111,38 +106,68 @@ describe('Navbar', () => {
     expect(page().querySelectorAll('a[aria-current]')).toHaveLength(2);
   });
 
-  it("from 768px, shows the user's name just before Sign out, at the right end of the bar", async () => {
+  it("TC-SCRUM-183-02a: the account is at the right end of both bars, with the user's name and role", async () => {
     await render('ADMIN');
-    const end = page().querySelector('header.md\\:block .toolbar-end')!;
-    expect(end.parentElement?.lastElementChild).toBe(end);
-    const last = end.lastElementChild!;
-    expect(last.querySelector('button')?.textContent?.trim()).toBe('Sign out');
-    expect(last.previousElementSibling?.classList).toContain('session');
-    expect(last.previousElementSibling?.textContent?.trim()).toBe('Synthetic Admin');
+    const ends = page().querySelectorAll('header > div > div:last-child');
+    expect(ends).toHaveLength(2);
+    ends.forEach((end) => {
+      expect(Array.from(end.children, (each) => each.localName)).toEqual(['app-notification-bell', 'app-account-menu']);
+      const button = end.querySelector('.account-button')!;
+      expect(button.getAttribute('aria-label')).toBe('Your account: Synthetic Admin, Admin');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(button.querySelector('app-person-circle')?.getAttribute('data-initials')).toBe('SA');
+      // The name shows only from 1024px, where the bar has room for it
+      expect(button.querySelector('.session')?.textContent).toBe('Synthetic Admin');
+      expect(button.querySelector('.session')?.classList).toContain('hidden');
+      expect(button.querySelector('.session')?.classList).toContain('lg:block');
+    });
+    expect(page().textContent).not.toContain('Sign out');
   });
 
-  it('emits signOut from the Sign out button of either layout', async () => {
-    await render('MEMBER');
+  /** Opens the account menu of the phone bar or of the one from 768px; it shows in the overlay container. */
+  function openAccount(bar: 'phone' | 'desktop'): HTMLElement {
+    page().querySelectorAll<HTMLButtonElement>('.account-button')[bar === 'phone' ? 0 : 1].click();
+    fixture.detectChanges();
+    return document.querySelector<HTMLElement>('[role="dialog"][aria-label="Your account"]')!;
+  }
+
+  it.each(['phone', 'desktop'] as const)('TC-SCRUM-183-02b: Sign out is in the account menu (%s)', async (bar) => {
+    await render('SUPERVISOR');
     let signedOut = 0;
     fixture.componentInstance.signOut.subscribe(() => signedOut++);
-    const buttons = page().querySelectorAll<HTMLButtonElement>('button.sign-out');
-    expect(Array.from(buttons, label)).toEqual(['Sign out', 'Sign out']);
-    buttons.forEach((button) => button.click());
-    expect(signedOut).toBe(2);
+    const menu = openAccount(bar);
+    expect(menu.querySelector('.account-name')?.textContent?.trim()).toBe('Synthetic Supervisor');
+    expect(menu.querySelector('.account-role')?.textContent).toBe('Supervisor');
+    expect(Array.from(menu.querySelectorAll('button'), label)).toEqual(['Sign out']);
+
+    menu.querySelector<HTMLButtonElement>('.sign-out')!.click();
+    fixture.detectChanges();
+    expect(signedOut).toBe(1);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('offers Install in both layouts only when the browser allows it', async () => {
-    await render('MEMBER');
-    expect(page().querySelectorAll('.install')).toHaveLength(0);
+  it.each(['phone', 'desktop'] as const)(
+    'TC-SCRUM-183-02c: the account menu offers Install only when the browser allows it (%s)',
+    async (bar) => {
+      await render('MEMBER');
+      let installs = 0;
+      fixture.componentInstance.install.subscribe(() => installs++);
+      fixture.componentRef.setInput('canInstall', true);
+      fixture.detectChanges();
 
-    fixture.componentRef.setInput('canInstall', true);
+      const menu = openAccount(bar);
+      expect(Array.from(menu.querySelectorAll('button'), label)).toEqual(['Install Escala', 'Sign out']);
+      menu.querySelector<HTMLButtonElement>('.install')!.click();
+      expect(installs).toBe(1);
+    },
+  );
+
+  it('TC-SCRUM-183-02d: Escape closes the account menu', async () => {
+    await render('MEMBER');
+    openAccount('phone');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
     fixture.detectChanges();
-    let installs = 0;
-    fixture.componentInstance.install.subscribe(() => installs++);
-    const phone = page().querySelector<HTMLButtonElement>('header.md\\:hidden .install')!;
-    expect(label(phone)).toBe('Install Escala');
-    phone.click();
-    await (await loader.getHarness(MatButtonHarness.with({ text: 'Install Escala' }))).click();
-    expect(installs).toBe(2);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(page().querySelector('.account-button')?.getAttribute('aria-expanded')).toBe('false');
   });
 });

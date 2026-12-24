@@ -1,0 +1,57 @@
+@if (session(); as user) {
+  <button
+    type="button"
+    class="account-button"
+    cdkOverlayOrigin
+    #origin="cdkOverlayOrigin"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="open()"
+    [attr.aria-label]="'Your account: ' + user.fullName + ', ' + role()"
+    (click)="open.set(!open())"
+  >
+    <app-person-circle [name]="user.fullName" />
+    <!-- Only where the bar has room for it -->
+    <span class="session hidden max-w-44 truncate lg:block">{{ user.fullName }}</span>
+  </button>
+
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="origin"
+    [cdkConnectedOverlayOpen]="open()"
+    [cdkConnectedOverlayPositions]="positions"
+    [cdkConnectedOverlayPush]="true"
+    [cdkConnectedOverlayViewportMargin]="8"
+    cdkConnectedOverlayHasBackdrop
+    cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+    (backdropClick)="open.set(false)"
+    (detach)="open.set(false)"
+  >
+    <section
+      class="account-panel"
+      role="dialog"
+      aria-label="Your account"
+      cdkTrapFocus
+      cdkTrapFocusAutoCapture
+    >
+      <div class="flex items-center gap-3 border-b border-divider px-4 py-3">
+        <app-person-circle [name]="user.fullName" />
+        <div class="min-w-0">
+          <p class="account-name m-0 text-[1.0625rem] font-bold wrap-break-word">
+            {{ user.fullName }}
+          </p>
+          <p class="account-role m-0 text-[0.9375rem] text-ink-muted">{{ role() }}</p>
+        </div>
+      </div>
+      <div class="flex flex-col p-2">
+        @if (canInstall()) {
+          <button type="button" class="account-action install" (click)="choose('install')">
+            Install Escala
+          </button>
+        }
+        <button type="button" class="account-action sign-out" (click)="choose('signOut')">
+          Sign out
+        </button>
+      </div>
+    </section>
+  </ng-template>
+}
