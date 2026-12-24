@@ -59,7 +59,7 @@ One monorepo, one folder per deployable component. `tools/` is still empty, and 
 │   └── ipma-sim/               IPMA fixtures (SCRUM-43); simulator container still planned
 ├── infra/
 │   ├── compose/                nginx.conf of the web container in Compose
-│   ├── rabbitmq/               setup.sh (users, permissions) and definitions.json (exchanges, queues)
+│   ├── rabbitmq/               setup.sh (users, permissions) and definitions.json (exchanges, queues, policies)
 │   ├── observability/          Tempo and Grafana settings for the Compose profile `observability`
 │   ├── k8s/                    Kustomize manifests: dev, qa, prod and observability
 │   ├── argocd/                 Argo CD applications and ingress

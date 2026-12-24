@@ -124,7 +124,7 @@ The outbox does not use `mandatory`: a message the broker confirms but cannot ro
 - If the worker's database is down, the `FAILED` answer cannot be written either: the slot stays `PENDING` until the DLQ is replayed.
 - A failed evaluation is resolved by replaying the DLQ (operator) until the product offers a retry. What the supervisor sees and whether they can ask for a new check belong to the schedule stories (SCRUM-65, SCRUM-79). Replay steps: **Operations · Deployment and Operations**, "Replay a dead-letter queue".
 
-Exchange `escala.events`. Consumers ignore a result older than the stored one (`outdated`). `ExtracaoPedida` holds free text: purge the DLQ after 7 days (**09 · Security and Privacy Assessment**).
+Exchange `escala.events`. Consumers ignore a result older than the stored one (`outdated`). `ExtracaoPedida` holds free text, so a RabbitMQ policy deletes the messages of `worker.extracao-pedida.dlq` after 7 days (**09 · Security and Privacy Assessment**; `policies` in `infra/rabbitmq/definitions.json`, SCRUM-195). It is a policy because the arguments of a queue that already exists cannot change.
 
 ## External integration — IPMA
 
