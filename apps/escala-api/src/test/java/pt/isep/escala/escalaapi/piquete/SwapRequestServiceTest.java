@@ -544,7 +544,7 @@ class SwapRequestServiceTest {
 			UUID swapId = swap.getId();
 			assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
 					.hasMessage("This swap can't be done: one of the shifts has already started.")
-					.hasFieldOrPropertyWithValue("code", "already_started");
+					.hasFieldOrPropertyWithValue("code", "already_closed");
 			swap.markColleagueAccepted(NOW.minusSeconds(60));
 			lenient().when(swapChecks.findBySwapRequestId(swapId)).thenReturn(eligibleChecks(swap));
 			service.applyWhenEligible(swapId);

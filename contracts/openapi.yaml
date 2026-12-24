@@ -1931,8 +1931,8 @@ components:
         A swap the API will not ask for (SCRUM-68). Spring Boot's error fields, message (the sentence the app shows)
         and errors with a code: too_soon (the shift starts in less than the corps notice; use "I can't come"),
         wrong_function (one of them does not have the function of the shift they would take), already_asked,
-        not_a_colleague, not_eligible (a rule refuses one of them for the shift they would take), already_started (one of the
-        shifts has started, so it is no longer swapped), or already_closed.
+        not_a_colleague, not_eligible (a rule refuses one of them for the shift they would take),
+        or already_closed (also once one of the two shifts has started).
       content:
         application/json:
           schema:
@@ -1953,7 +1953,7 @@ components:
                           type: string
                         code:
                           type: string
-                          enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed, already_started, no_driver, not_eligible, outdated]
+                          enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed, no_driver, not_eligible, outdated]
   parameters:
     TraceId:
       name: X-Trace-Id

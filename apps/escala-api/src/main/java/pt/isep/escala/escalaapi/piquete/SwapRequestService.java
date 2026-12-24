@@ -55,7 +55,6 @@ class SwapRequestService {
 
 	private static final String REQUESTER_SLOT = "requesterSlotId";
 	private static final String COLLEAGUE_SLOT = "colleagueSlotId";
-	private static final String ALREADY_STARTED = "already_started";
 	private static final String COLLEAGUE_REFUSED = "Your colleague can't take this shift.";
 
 	// The longest reason a supervisor may give for a rejection (SCRUM-74)
@@ -222,7 +221,7 @@ class SwapRequestService {
 			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
 		}
 		if (started(requesterShift, colleagueShift)) {
-			throw new SwapRefusals.SwapRefusal("id", ALREADY_STARTED,
+			throw new SwapRefusals.SwapRefusal("id", "already_closed",
 					"This swap can't be done: one of the shifts has already started.");
 		}
 		Member requester = active(request.getRequesterId());
@@ -298,7 +297,7 @@ class SwapRequestService {
 			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
 		}
 		if (started(requesterShift, colleagueShift)) {
-			throw new SwapRefusals.SwapRefusal("id", ALREADY_STARTED,
+			throw new SwapRefusals.SwapRefusal("id", "already_closed",
 					"This swap can't be approved: one of the shifts has already started.");
 		}
 		requireFunctions(active(request.getRequesterId()), requesterShift, active(request.getColleagueId()),

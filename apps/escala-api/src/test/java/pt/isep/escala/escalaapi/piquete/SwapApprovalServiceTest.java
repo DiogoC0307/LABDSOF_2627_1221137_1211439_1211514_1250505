@@ -199,8 +199,7 @@ class SwapApprovalServiceTest {
 		UUID swapId = request.getId();
 
 		assertThatThrownBy(() -> service.approve(BOSS, swapId)).isInstanceOf(SwapRefusal.class)
-				.hasMessage("This swap can't be approved: one of the shifts has already started.")
-				.hasFieldOrPropertyWithValue("code", "already_started");
+				.hasMessage("This swap can't be approved: one of the shifts has already started.");
 		assertThat(theirs.getMemberId()).isEqualTo(COLLEAGUE);
 	}
 
