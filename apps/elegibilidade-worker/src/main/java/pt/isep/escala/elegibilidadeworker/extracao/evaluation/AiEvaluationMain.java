@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code PropertiesLauncher}.
  *
  * <p>Options: {@code --dataset <file>} {@code --out <folder>} {@code --runs <n>} (default 3) {@code --timeout <60s>}
- * {@code --prompt v0|v1|v2} (default v1, the product's) {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
+ * {@code --prompt v0|v1|v2} (default v2, the product's) {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
  * before the real run).
  *
  * <p>It refuses to run unless {@code AI_ENABLED=true} and {@code CLAUDE_CODE_OAUTH_TOKEN} are set and

@@ -8,7 +8,7 @@
 - **Runs:** 3 of each set, one case at a time, timeout 60 s per call (the product uses 7 s; the evaluator's own text below still says 10 s, the value before 2026-12-01). **Run 1 is the headline**, as in the earlier reports; runs 2 and 3 show how much the model varies.
 - **Latency:** time of one extract call: it starts the CLI as a new process and waits for the hosted model over the network (request to proposal).
 - **Memory of the container:** peak **188 MiB** of a 640 MiB limit (cgroup v2, whole run), in the v1 runs on the 52 cases and the v2 runs on the 60; 184 and 182 MiB in the other two sets.
-- **The product stays on prompt v1** (PO, 2026-12-24). The targets of 06 do not change.
+- **The product uses prompt v2:** decided by the PO on 2026-12-24, after these results (ADR 0016). When the runs were made it used v1. The targets of 06 do not change.
 
 ## The two prompts against the targets of 06
 
