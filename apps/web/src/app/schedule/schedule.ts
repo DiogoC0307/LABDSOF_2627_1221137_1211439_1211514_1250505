@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { WeekSchedule } from './week-schedule';
+import { CoverBalance } from '../cover-balance/cover-balance';
 import { AuthService } from '../auth/auth.service';
 import { formatLisbonClock } from '../unavailability/lisbon-time';
 
@@ -39,7 +40,7 @@ const RISK_LABELS: Record<number, string> = {
  */
 @Component({
   selector: 'app-schedule',
-  imports: [WeekSchedule],
+  imports: [WeekSchedule, CoverBalance],
   templateUrl: './schedule.html',
   styleUrl: './schedule.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
