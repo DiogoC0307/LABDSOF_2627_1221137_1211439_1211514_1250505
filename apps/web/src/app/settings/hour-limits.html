@@ -56,7 +56,7 @@
         History
       </button>
     </div>
-    <div id="hour-limits-history" [hidden]="!historyOpen()">
+    <div id="hour-limits-history" class="mt-2" [hidden]="!historyOpen()">
       @if (historyFailed()) {
         <p class="m-0 text-[15px] text-error" role="alert">Could not load the history.</p>
       } @else if (history(); as changes) {
