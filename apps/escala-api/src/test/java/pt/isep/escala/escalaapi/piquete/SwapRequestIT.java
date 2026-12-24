@@ -92,6 +92,9 @@ class SwapRequestIT {
 	@Autowired
 	AssignmentRepository assignments;
 
+	@Autowired
+	SwapChecks swapChecks;
+
 	@Test
 	@DisplayName("TC-SCRUM-68-01 member A asks member B to swap Saturday and Tuesday, and B is told about both shifts")
 	void askNotifiesTheColleagueWithBothShifts() throws Exception {
@@ -121,14 +124,16 @@ class SwapRequestIT {
 	@DisplayName("TC-SCRUM-69-01 the colleague accepts and the two published shifts exchange holders")
 	void acceptSwapsThePublishedShifts() throws Exception {
 		Pair pair = drivers();
-		eligible(slots.findById(pair.saturdaySlot()).orElseThrow());
-		eligible(slots.findById(pair.tuesdaySlot()).orElseThrow());
 		String swapId = ask(pair.asker(), pair.saturdaySlot(), pair.tuesdaySlot());
 
 		mockMvc.perform(post("/api/v1/swaps/" + swapId + "/accept")
 						.header(HttpHeaders.AUTHORIZATION, token(pair.colleague())))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.status").value("ACCEPTED"));
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.status").value("PENDING"));
+		// The worker finds each of them eligible for the shift they take (SCRUM-187)
+		jdbc.queryForList("SELECT id FROM swap_check WHERE swap_request_id = ?", UUID.class, UUID.fromString(swapId))
+				.forEach(check -> swapChecks.onEvaluated(check, "ELIGIBLE", List.of(), "REGRAS_V4", Instant.now(),
+						UUID.randomUUID()));
 
 		assertThat(holder(pair.saturdaySlot())).isEqualTo(pair.colleague());
 		assertThat(holder(pair.tuesdaySlot())).isEqualTo(pair.asker());
@@ -152,7 +157,9 @@ class SwapRequestIT {
 		assertThat(holder(pair.saturdaySlot())).isEqualTo(pair.asker());
 		assertThat(holder(pair.tuesdaySlot())).isEqualTo(pair.colleague());
 		assertThat(jdbc.queryForObject(
-				"SELECT count(*) FROM outbox_event WHERE payload LIKE '%\"purpose\":\"SWAP\"%'", Long.class))
+				"SELECT count(*) FROM outbox_event o JOIN swap_check c ON o.payload LIKE '%' || c.id || '%' "
+						+ "WHERE c.swap_request_id = ? AND o.payload LIKE '%\"purpose\":\"SWAP\"%'", Long.class,
+				UUID.fromString(swapId)))
 				.isEqualTo(2L);
 	}
 
@@ -292,15 +299,6 @@ class SwapRequestIT {
 				slot.getRole(), slot.getShiftStartsAt(), slot.getShiftStartsAt().plus(Duration.ofHours(12)), Instant.now());
 		assignment.confirm(Instant.now());
 		assignments.save(assignment);
-	}
-
-	private void eligible(Slot slot) {
-		jdbc.update("""
-				UPDATE assignment
-				SET evaluation_state = 'EVALUATED', result = 'ELIGIBLE', engine_version = 'REGRAS_V1',
-				    evaluated_at = changed_at + interval '1 second', evaluation_event_id = ?
-				WHERE slot_id = ? AND status = 'CONFIRMED'
-				""", UUID.randomUUID(), slot.getId());
 	}
 
 	private UUID holder(UUID slotId) {
