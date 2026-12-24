@@ -12,6 +12,7 @@ Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 > - Members say when they cannot serve, in a form or in their own words. When Escala reads the dates from their text, nothing is saved until they confirm.
 > - The supervisor builds the week and publishes it. Each assignment is checked by the eligibility engine of `elegibilidade-worker` (see [Eligibility rules](#eligibility-rules)).
 > - Members see their shifts on the phone, confirm that they are coming, ask to swap a shift and accept a swap. When someone cannot come, Escala asks the colleagues who are free and qualified to cover, and the first one who accepts gets the place.
+> - A corps can require the supervisor's approval. An accepted swap or cover then waits until the supervisor approves it, or rejects it with a reason.
 > - Members and supervisors get notifications in the app, and the supervisor sees the fire risk of the day (IPMA).
 >
 > Production runs release [`v0.5.0`](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), which is behind `main`; it gets everything listed here with the final release of Sprint 3, planned for 2 January 2027.
