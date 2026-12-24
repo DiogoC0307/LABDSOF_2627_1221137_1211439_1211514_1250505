@@ -400,7 +400,7 @@ async function stillChecking(page: Page): Promise<void> {
   await dialog.getByRole('button', { name: 'Crew member', exact: true }).click();
   await dialog.getByRole('button', { name: 'Create shift' }).click();
   await page.getByRole('button', { name: 'Close shift details' }).click(); // over the page on a phone
-  await page.getByRole('button', { name: 'Publish schedule' }).click();
+  await page.getByRole('button', { name: /^Publish( schedule)?$/ }).click(); // "Publish" on a phone
   await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
   await page.clock.fastForward(61_000);

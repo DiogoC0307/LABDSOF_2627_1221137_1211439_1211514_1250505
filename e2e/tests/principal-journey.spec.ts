@@ -20,7 +20,7 @@ const MEMBER = `E2E Member ${RUN}`;
 const COLLEAGUE = `E2E Colleague ${RUN}`;
 const ROLE = 'Crew member';
 /** The member's own shift in the week: the PWA says which role they have on it (SCRUM-67). */
-const MY_SHIFT = new RegExp(`^Saturday .*, 1 of 1 firefighter, you are ${ROLE}$`);
+const MY_SHIFT = new RegExp(`^Saturday .* You · ${ROLE} 1 of 1 firefighter`);
 
 /** The worker evaluates in seconds; the PWA itself gives up following a publication after 60 s. */
 const WORKER_ANSWER = 60_000;
@@ -149,7 +149,7 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
         await expect(assign).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: WORKER_ANSWER });
       await assign.click();
-      await expect(panel.getByRole('button', { name: `Remove ${MEMBER} as ${ROLE}` })).toBeVisible();
+      await expect(panel.getByRole('list', { name: 'On this shift' }).getByText(MEMBER)).toBeVisible();
     });
 
     await test.step('publish; the worker checks the assignment and the week becomes Published', async () => {
@@ -213,10 +213,12 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
     await expect(panel.getByText(saturday.long, { exact: true })).toBeVisible();
     // the member's own row: only the member on it (or a supervisor) is offered the presence answers. The name is not
     // checked: the PWA loads the members' names for supervisors only
-    const crew = panel.getByRole('region', { name: ROLE });
-    await expect(crew.getByRole('heading', { name: ROLE, exact: true })).toBeVisible();
-    await expect(crew.getByRole('button', { name: "I'm coming" })).toBeVisible();
-    await expect(crew.getByRole('button', { name: "I can't come" })).toBeVisible();
+    const place = panel.getByRole('list', { name: 'On this shift' }).getByRole('listitem');
+    await expect(place).toHaveCount(1);
+    await expect(place).toContainText(ROLE);
+    await expect(place).toContainText('Not answered');
+    await expect(panel.getByRole('button', { name: "I'm coming" })).toBeVisible();
+    await expect(panel.getByRole('button', { name: "I can't come" })).toBeVisible();
   });
 
   test("TC-SCRUM-100-04 the member says they can't come; the slot is open again (SCRUM-70, SCRUM-71)", async ({
@@ -229,17 +231,20 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
     await expect(page.locator('output.week-status')).toHaveText('Published');
     await page.getByRole('button', { name: MY_SHIFT }).click();
 
-    const crew = page.getByRole('region', { name: 'Shift details' }).getByRole('region', { name: ROLE });
+    const panel = page.getByRole('region', { name: 'Shift details' });
+    await panel.getByRole('button', { name: "I can't come" }).click();
+    // it asks first: the place opens at once (SCRUM-184)
+    const question = page.getByRole('alertdialog', { name: "Tell them you can't come?" });
     const answered = page.waitForResponse(
       (response) => response.request().method() === 'POST' && /\/api\/v1\/slots\/[^/]+\/presence$/.test(response.url()),
     );
-    await crew.getByRole('button', { name: "I can't come" }).click();
+    await question.getByRole('button', { name: "I can't come" }).click();
     const response = await answered;
     expect(response.status()).toBe(202);
     expect(await response.json()).toMatchObject({ presenceStatus: 'CANNOT_COME', slotStatus: 'OPEN', slotFreed: true });
 
-    await expect(crew.getByText('Nobody yet.')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Saturday .*, 0 of 1 firefighter$/ })).toBeVisible();
+    await expect(panel.getByText('Nobody yet')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Saturday .* 0 of 1 firefighter/ })).toBeVisible();
   });
 
   test('TC-SCRUM-100-05 a free and qualified colleague is asked to cover and accepts (SCRUM-72, SCRUM-73)', async ({
@@ -268,11 +273,12 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
   test('TC-SCRUM-100-06 the shift shows the colleague instead of the member (SCRUM-73)', async ({ page }) => {
     await signIn(page, 'Synthetic Supervisor');
     await showWeek(page, ahead);
-    await page.getByRole('button', { name: /^Saturday .*, 1 of 1 firefighter$/ }).click();
+    await page.getByRole('button', { name: /^Saturday .* 1 of 1 firefighter/ }).click();
 
-    const crew = page.getByRole('region', { name: 'Shift details' }).getByRole('region', { name: ROLE });
-    await expect(crew.getByRole('button', { name: `Remove ${COLLEAGUE} as ${ROLE}` })).toBeVisible();
-    await expect(crew.getByRole('button', { name: `Remove ${MEMBER} as ${ROLE}` })).toHaveCount(0);
+    const crew = page.getByRole('region', { name: 'Shift details' }).getByRole('list', { name: 'On this shift' });
+    await expect(crew.getByRole('listitem')).toHaveCount(1);
+    await expect(crew.getByText(COLLEAGUE)).toBeVisible();
+    await expect(crew.getByText(MEMBER)).toHaveCount(0);
   });
 });
 

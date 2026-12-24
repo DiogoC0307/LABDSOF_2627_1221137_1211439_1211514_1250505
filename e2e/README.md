@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -7,7 +7,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-100-01 | The supervisor takes the first week from next week with no shifts and adds a Saturday shift for a crew member. They assign the member that "who can come" offers (checked by `elegibilidade-worker`) and publish. The week becomes *Published* | Runs |
 | TC-SCRUM-100-02 | The member is told "Schedule published", "You are on 1 shift" | Runs |
 | TC-SCRUM-100-03 | The member opens the published week and their Saturday shift: it is in the column of the right Saturday (worked out in Lisbon time by the test), and the panel shows that day and the role *Crew member*, with the member's own "I'm coming" and "I can't come". The member's name is not checked, since the PWA loads the names for supervisors only | Runs |
-| TC-SCRUM-100-04 | The member opens their shift and taps "I can't come": the answer is `202`, the slot is open again, and the shift shows 0 of 1 | Runs |
+| TC-SCRUM-100-04 | The member opens their shift, taps "I can't come" and confirms: the answer is `202`, the slot is open again, and the shift shows 0 of 1 | Runs |
 | TC-SCRUM-100-05 | The colleague of this run, free and qualified (checked by `elegibilidade-worker`), is asked "Can you cover a shift?" and taps Accept: "You are covering this shift." | Runs |
 | TC-SCRUM-100-06 | The supervisor opens the shift: the colleague is on it, the member is not | Runs |
 
@@ -35,6 +35,19 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-185-05 | At 320 px, a name of 120 letters and a member with everything: nothing cut, no sideways scroll |
 | TC-SCRUM-185-06 | axe finds nothing serious or critical in any state of the three pages, at 360 and 1280 px |
 
+`tests/schedule-phone.spec.ts` and `tests/schedule-offline.spec.ts` check the Schedule and the shift (SCRUM-184) on a made-up week, `tests/made-up-week.ts`. The notifications (TC-SCRUM-184-04) come with the second part of the story:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-184-01 | At 360 x 740 px, the shift not answered, its crew and its two answers are on the first screen; one tap says "I'm coming" |
+| TC-SCRUM-184-02 | An open place has its words and a dashed border, on the card and in the shift |
+| TC-SCRUM-184-03 | The seven days under the week go to their shifts; "Publish" stays on the screen |
+| TC-SCRUM-184-05 | At 320 px, no shifts and seven open places; at 360 px, text at 200%: nothing cut |
+| TC-SCRUM-184-06 | From 360 to 1440 px, the list and the hour grid show the same shifts, crew and labels |
+| TC-SCRUM-184-07 | "I can't come" names the shift and sends nothing until it is confirmed |
+| TC-SCRUM-184-08 | With the service worker and no network: "You are offline", when the week was loaded, and no week left after "Sign out" |
+| TC-SCRUM-184-09 | Keyboard only, and axe in every state, at 360 and 1280 px |
+
 ## Run it locally
 
 ```bash
@@ -53,5 +66,5 @@ npx playwright show-report                   # the HTML report; the trace of a f
 - **Isolated data:** each run registers its own member and colleague, `E2E Member <GITHUB_RUN_ID>` and `E2E Colleague <GITHUB_RUN_ID>` (`local-<time>` outside CI), and publishes the first week from next week that has no shifts and no draft saved on the server (SCRUM-170). On a new database this is next week. A run stopped halfway, or a second run on the same database, therefore does not reuse the first run's data. The colleague is new, so the only request to cover they get is this run's.
 - **Under 5 minutes:** `globalTimeout` is 5 minutes. On Compose the run takes about 35 s with the worker up: 9 s for the journey, the rest for the look of the app.
 - **In CI:** the `e2e` job of `build.yml` runs `npx playwright test` with no `continue-on-error`, so a failed test fails the job and the Build. The HTML report, with the trace and a screenshot of a failed test, is uploaded as the artefact `e2e-report` on every run (`if: always()`); when the job fails, the Compose logs too (`e2e-compose-logs`).
-- **No retries**, and the service worker is blocked, so the PWA's cache never serves an app from an earlier stack. Only TC-SCRUM-183-03 allows it, in a browser context of its own.
+- **No retries**, and the service worker is blocked, so the PWA's cache never serves an app from an earlier stack. Only TC-SCRUM-183-03 and TC-SCRUM-184-08 allow it, each in a browser context of its own.
 - **It fails when the worker is down:** with `elegibilidade-worker` stopped, "who can come" never offers the member, and TC-SCRUM-100-01 fails after 60 s; the report keeps the trace and a screenshot ("Couldn't check who can come."). With the worker stopped after the member says they can't come, nobody is checked for the cover, the colleague is never asked, and TC-SCRUM-100-05 fails after 60 s.
