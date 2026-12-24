@@ -68,7 +68,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
   - "Expiring" and "TAS ends on 10 January" are SCRUM-81 (Pedro Costa).
   - "Not this time" on a cover has no endpoint, so it only marks the notification as read.
   - The circles use the initials of `memberName`, which every slot already has for members too (SCRUM-67). When it is null, the place is open.
-- "I can't come" frees the place at once and can't be undone, so ask to confirm first. "I'm coming" can still become "I can't come".
+- "I can't come" frees the place at once and can't be undone, so ask to confirm first (SCRUM-184 AC7). "I'm coming" can still become "I can't come".
 - The supervisor can answer for a member (SCRUM-172). Then the buttons say "Mark as coming" and "Mark as can't come", never "I'm coming".
 - "Nothing is saved until you confirm" stays true for the AI proposal, and "Read automatically" stays visible (SCRUM-75 AC1).
 - The fire risk always shows its source with the link to www.ipma.pt, the time of the data, and the notice when it may be out of date (SCRUM-76).
@@ -80,9 +80,9 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 
 | Measure | Before | After SCRUM-183 | Target | Story that reaches it |
 |---|---|---|---|---|
-| Where the first shift starts, member | 393 px | 381 px | under 240 px | SCRUM-184 |
-| Where the first shift starts, supervisor | 537 px | 525 px | under 320 px | SCRUM-184 |
-| Taps to say "I'm coming" from opening the app | 2 (shift, button) | 2 | 1 | SCRUM-184 |
+| Where the first shift starts, member | 393 px | 381 px | under 240 px | SCRUM-184: 238 px |
+| Where the first shift starts, supervisor | 537 px | 525 px | under 320 px | SCRUM-184: 388 px, and 284 px without the notice (421 px before it) |
+| Taps to say "I'm coming" from opening the app | 2 (shift, button) | 2 | 1 | SCRUM-184: 1 |
 | Members with 12 people, admin | 3.4 screens | 3.4 screens | under 2 screens | SCRUM-185: 1.7 screens |
 | Height of the selects in the member form | 19 px | 48 px | 48 px | SCRUM-183 |
 | Controls under 44 px in the member form | 5 | 0 | 0 | SCRUM-183 |
