@@ -45,5 +45,5 @@ The dataset is synthetic and small. It was written by four students with AI assi
 
 The conventions marked SCRUM-157 were written at the same time as the 20 new cases and before any run. The cases that use them show whether the model follows the convention, not whether it generalises: `V-03` (next month), `V-07`, `V-09` and `V-10` (the next N weeks or months), `V-08` (the next N weekends) and `V-16` (until an hour). The report of the runs shows these six cases apart from the other 14.
 
-The 52 cases were written by the same AI family that is measured, knowing what v1 got wrong. `W-25`, `W-31`, `W-32`, `W-33`, `W-42` and `W-44` use the new rules marked SCRUM-201, so they show whether the model follows the rule, not whether it generalises. The report of the runs shows them apart.
+The 52 cases were written by the same AI family that is measured, knowing what v1 got wrong. `W-22`, `W-23`, `W-25`, `W-31`, `W-32`, `W-33`, `W-42`, `W-43` and `W-44` use the new rules marked SCRUM-201, so they show whether the model follows the rule, not whether it generalises. The report of the runs shows these nine cases apart from the other 43. The three rules were proposed in the same chat that wrote the cases, so the author of the cases knew the rules, though not the wording of v2.
  
