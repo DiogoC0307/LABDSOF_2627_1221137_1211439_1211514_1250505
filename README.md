@@ -4,7 +4,21 @@
 
 Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 
-> **Status.** Sprint 1 (22 September to 1 November 2026): discovery, design and walking skeleton. The walking skeleton runs end to end (pull requests #36, #40 and #41): `POST /api/v1/piquetes` creates a slot in state `PENDING`, `escala-api` publishes `AvaliacaoPedida` through its outbox, `elegibilidade-worker` answers `AvaliacaoConcluida` (for now it always answers that the member is eligible) and the slot becomes `ELIGIBLE`. It runs with Docker Compose on your machine and is deployed on Kubernetes in dev, qa and prod (release `v0.3.0`).
+> **Status (24 December 2026).** Sprint 1 (discovery, design and walking skeleton) and Sprint 2 (the first usable product) are delivered. Sprint 3 is running and ends on 2 January 2027. Production runs release [`v0.5.0`](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0) (6 December 2026). dev gets the latest `main` at the next manual **Sync** in Argo CD.
+>
+> **What works on `main`:**
+>
+> - The admin registers members with their functions, driving licences and certifications.
+> - Members say when they cannot serve, in a form or in their own words. When Escala reads the dates from their text, nothing is saved until they confirm.
+> - The supervisor builds the week and publishes it. Each assignment is checked by the eligibility engine of `elegibilidade-worker` (see [Eligibility rules](#eligibility-rules)).
+> - Members see their shifts on the phone, confirm that they are coming, ask to swap a shift and accept a swap. When someone cannot come, Escala asks the colleagues who are free and qualified to cover, and the first one who accepts gets the place.
+> - Members and supervisors get notifications in the app, and the supervisor sees the fire risk of the day (IPMA).
+>
+> **On `main` but not in production yet** (merged after `v0.5.0`): swapping shifts, the *My Shifts* view, and the eligibility rules RN02, RN03, RN08 and RN12.
+>
+> **Not on `main` yet:** the supervisor's approval of swaps and covers, optional per corps (SCRUM-74).
+>
+> **Simulated or off:** the sign-in is simulated, with no password (ADR 0006), and all data is synthetic. The AI that reads free text is on in dev and qa and off in production and in Docker Compose, where the form is used (ADR 0011).
 
 ## The problem
 
@@ -30,7 +44,7 @@ The user journeys, personas and the rest of the product documentation are in the
 
 ## Architecture
 
-The three components exist and run together in the walking skeleton (see the status above). The table shows what each one is for; so far the worker only answers evaluations, always with *eligible*.
+The web client talks only to `escala-api`. The two backend services talk only through RabbitMQ events: `escala-api` asks for an evaluation or an extraction, and `elegibilidade-worker` answers.
 
 ![Escala high-level system architecture](docs/architecture/high_level_system_architecture.png)
 
@@ -44,19 +58,36 @@ The three components exist and run together in the walking skeleton (see the sta
 
 The two backend services are deployed independently. The full design is in [docs/architecture/technical-design.md](docs/architecture/technical-design.md) and the decisions behind it are in [docs/adr/](docs/adr/README.md).
 
+### Eligibility rules
+
+Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V4`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs `REGRAS_V1`, with RN01, RN05 and RN06 only.
+
+| Rule | A member can take a shift only when they |
+|---|---|
+| RN01 | are on the active roster |
+| RN02 | hold the certification the shift requires (TAS), valid on the day it starts |
+| RN03 | hold the driving licence class the shift requires, valid on the day it starts |
+| RN05 | are not on another shift at the same time |
+| RN06 | did not say that they cannot serve then |
+| RN08 | are within the age limit of the active roster |
+| RN12 | stay within the weekly hours of a professional or of a volunteer |
+
+The other rules, and what is tested for each one, are in the [test strategy](docs/testing/test-strategy.md).
+
 ## Repository layout
 
-One monorepo, one folder per deployable component. `tools/` is still empty, and each sub-folder marked *(planned)* is created by the first pull request that needs it.
+One monorepo, one folder per deployable component.
 
 ```
 .
 ├── apps/
-│   ├── escala-api/             Spring Boot 4 (Java 21, Maven), port 8080   (walking skeleton)
-│   ├── elegibilidade-worker/   Spring Boot 4 (Java 21, Maven), port 8081   (walking skeleton)
-│   └── web/                    Angular 22 PWA, port 4200 (8000 in Compose) (walking skeleton)
+│   ├── escala-api/             Spring Boot 4 (Java 21, Maven), port 8080
+│   ├── elegibilidade-worker/   Spring Boot 4 (Java 21, Maven), port 8081
+│   └── web/                    Angular 22 PWA, port 4200 (8000 in Compose)
 ├── contracts/                  openapi.yaml and events/ (JSON Schema of the envelope and the five events)
 ├── tools/
-│   └── ipma-sim/               IPMA fixtures (SCRUM-43); simulator container still planned
+│   └── ipma-sim/               simulator of the IPMA API, with its fixtures (Compose profile `evaluation`)
+├── e2e/                        Playwright test of the principal journey
 ├── infra/
 │   ├── compose/                nginx.conf of the web container in Compose
 │   ├── rabbitmq/               setup.sh (users, permissions) and definitions.json (exchanges, queues)
@@ -66,7 +97,7 @@ One monorepo, one folder per deployable component. `tools/` is still empty, and 
 │   ├── cluster/                cluster-wide settings (certificate issuer)
 │   └── scripts/                seal-secrets, db-access, rabbitmq-ui (.sh and .ps1); seal-claude-token (.sh)
 ├── compose.yaml                one command to run everything locally
-├── docs/                       ADRs, technical design, test strategy, operations, security, reports
+├── docs/                       ADRs, technical design, test strategy, AI evaluation, operations, security, releases, reports, deliveries
 ├── .github/                    CODEOWNERS, pull request template, workflows
 └── README.md
 ```
@@ -94,6 +125,16 @@ The first build takes several minutes (Maven and npm downloads); later runs use 
 | RabbitMQ (AMQP, for the services) | `localhost:5672` | same as above |
 
 These are throwaway local values. To change them or the ports, copy `.env.example` to `.env` and edit it (`.env` is git-ignored). RabbitMQ creates its users, exchanges and queues right after it starts, from `infra/rabbitmq/setup.sh` and `infra/rabbitmq/definitions.json`; each backend service connects with its own RabbitMQ user (see [Security, backups and observability](#security-backups-and-observability)). The databases and RabbitMQ are published on `127.0.0.1` only, so they are not reachable from other machines.
+
+Open http://localhost:8000 and pick one of the synthetic users; there is no password. The AI is off unless `AI_ENABLED=true` is set, and the fire risk comes from the real IPMA API. To use the IPMA simulator instead, so that the result does not depend on the network (in PowerShell, set `$env:IPMA_BASE_URL = "http://ipma-sim:8090"` first and run only the `docker compose` part):
+
+```bash
+IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build
+```
+
+The simulator answers with the file saved from IPMA on 21 November 2026, so the app shows that risk with its age and the warning that it may be out of date.
+
+Other useful commands:
 
 ```bash
 docker compose up --build -d            # start in the background
@@ -124,16 +165,18 @@ npm run test:ci          # unit tests (Vitest) with coverage in coverage/web
 npm start                # dev server on :4200
 ```
 
-The continuous integration pipeline is [.github/workflows/build.yml](.github/workflows/build.yml): it builds, tests and analyses the three components with SonarQube on every pull request and push to `main`. Its `security` job also scans the history for secrets (gitleaks), checks the dependencies (`npm audit`, OSV-Scanner) and writes a CycloneDX SBOM; it does not fail the build yet. Its stages are described in [.github/workflows/README.md](.github/workflows/README.md). Test types, tools and the test-case convention are in [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
+The end-to-end test of the principal journey runs against a running stack; how to run it is in [e2e/README.md](e2e/README.md).
+
+The continuous integration pipeline is [.github/workflows/build.yml](.github/workflows/build.yml): it builds, tests and analyses the three components with SonarQube on every pull request and push to `main`. It also lints the API contract and runs the end-to-end test. Its `security` job scans the history for secrets (gitleaks), checks the dependencies (`npm audit`, OSV-Scanner) and writes a CycloneDX SBOM; it does not fail the build yet. Its stages are described in [.github/workflows/README.md](.github/workflows/README.md). Test types, tools and the test-case convention are in [docs/testing/test-strategy.md](docs/testing/test-strategy.md).
 
 ## Environments and deployment
 
 Escala runs in three environments on one Kubernetes cluster (k3s on a single VM). Each environment is its own namespace with its own databases, RabbitMQ and secrets; nothing is shared between them.
 
-| Environment | Namespace | URL | Deployed when | Image tag | Gate |
+| Environment | Namespace | URL | Manifests published when | Image tag | Gate |
 |---|---|---|---|---|---|
-| dev  | `escala-dev`  | https://escala-dev.duckdns.org  | every merge to `main` | commit SHA | none |
-| qa   | `escala-qa`   | https://escala-qa.duckdns.org   | every push to a `release/X.Y.Z` branch | `X.Y.Z-rc.<run>` | none |
+| dev  | `escala-dev`  | https://escala-dev.duckdns.org  | every merge to `main` | commit SHA | a manual **Sync** in Argo CD |
+| qa   | `escala-qa`   | https://escala-qa.duckdns.org   | every push to a `release/X.Y.Z` branch | `X.Y.Z-rc.<run>` | a manual **Sync** in Argo CD |
 | prod | `escala-prod` | https://escala-prod.duckdns.org | a GitHub Release `vX.Y.Z` is published | `X.Y.Z` | approval of the GitHub Environment `production` (if enabled) and a manual **Sync** in Argo CD |
 
 The API is reachable under `/api/` of each URL, for example `https://escala-dev.duckdns.org/api/actuator/health`. The worker is internal and has no public URL. Each environment has one PostgreSQL per service (`escala-api` and `elegibilidade-worker`) and one RabbitMQ.
@@ -154,16 +197,16 @@ flowchart LR
 
 1. **Build.** GitHub Actions builds one image per component, each from the Dockerfile in its own `apps/` folder, and pushes it to GitHub Container Registry (`ghcr.io/diogoc0307/...`).
 2. **Publish the manifests.** The pipeline takes the environment's folder `infra/k8s/<env>`, sets the new image tag, renders the final manifests and pushes them to the branch `deploy/<env>`. `git log deploy/prod` is the history of everything ever deployed to production.
-3. **Apply.** Argo CD, running in the cluster, watches the `deploy/<env>` branch and applies it. The pipeline never holds cluster credentials. dev and qa sync automatically (and revert manual `kubectl` edits); prod waits for a click on **Sync** in Argo CD.
+3. **Apply.** Argo CD, running in the cluster, watches the `deploy/<env>` branch and applies it. The pipeline never holds cluster credentials. A person clicks **Sync** in Argo CD, one environment at a time: prod never syncs by itself, and automatic sync has been off in dev and qa since 29 November 2026 (see [Deployment and Operations](docs/operations/deployment-and-operations.md)).
 
 The workflows are in `.github/workflows`: `build-images.yml` (build and push), `deploy.yml` (render and publish), and `deploy-dev.yml`, `deploy-qa.yml`, `deploy-prod.yml` (the triggers). The Kubernetes files are in `infra/k8s/<env>/`, with one folder per service (`escala-api`, `elegibilidade-worker`, `web`) and a `shared` folder (namespace, RabbitMQ).
 
 ### Releasing (git flow)
 
-`main` is the integration branch and deploys to dev. Releases are cut from it.
+`main` is the integration branch and its manifests go to dev. Releases are cut from it.
 
-1. **Cut a release (qa).** `git checkout main && git pull && git checkout -b release/1.2.0 && git push -u origin release/1.2.0`. qa deploys automatically; test there.
-2. **Fix what qa finds.** Branch from `release/1.2.0` and open a pull request into `release/1.2.0`; each merge redeploys qa. Fixes only, no new features.
+1. **Cut a release (qa).** `git checkout main && git pull && git checkout -b release/1.2.0 && git push -u origin release/1.2.0`. The pipeline publishes the manifests of qa; click **Sync** on `escala-qa` in Argo CD and test there.
+2. **Fix what qa finds.** Branch from `release/1.2.0` and open a pull request into `release/1.2.0`; each merge publishes a new candidate, which needs a **Sync** too. Fixes only, no new features.
 3. **Release (prod).** On GitHub, Releases, Draft a new release: tag `v1.2.0`, target `release/1.2.0` (the last commit qa tested), Publish. The pipeline checks that the tag is on `release/1.2.0`, retags the exact images qa tested (nothing is rebuilt) and publishes `deploy/prod`. Approve the `production` environment if asked, then click **Sync** on `escala-prod` in Argo CD.
 4. **Finish.** Open a pull request `release/1.2.0` into `main` so the fixes made during qa are not lost, then delete the release branch.
 5. **Hotfix on prod.** Branch `release/1.2.1` from the tag `v1.2.0`, fix, let qa test it, publish `v1.2.1` and merge it back into `main`.
@@ -171,7 +214,7 @@ The workflows are in `.github/workflows`: `build-images.yml` (build and push), `
    ```bash
    gh workflow run rollback.yml -f environment=prod -f tag=0.3.0
    ```
-   It verifies the images exist in GHCR and publishes that tag's rendered manifests to `deploy/prod` (for `qa` and `dev`, Argo CD auto-syncs; for `prod`, click **Sync** in Argo CD). Kubernetes keeps no old ReplicaSets (`revisionHistoryLimit: 0` on every Deployment), so `kubectl rollout undo` is not available. A rollback was rehearsed on qa on 2026-11-01 and took a little over a minute. Details in [Rollback](docs/operations/deployment-and-operations.md#rollback).
+   It verifies the images exist in GHCR and publishes that tag's rendered manifests to `deploy/prod` (then click **Sync** on that environment in Argo CD). Kubernetes keeps no old ReplicaSets (`revisionHistoryLimit: 0` on every Deployment), so `kubectl rollout undo` is not available. A rollback was rehearsed on qa on 2026-11-01 and took a little over a minute. Details in [Rollback](docs/operations/deployment-and-operations.md#rollback).
 
 ## Security, backups and observability
 
@@ -239,7 +282,7 @@ kubectl -n escala-prod cp pg-escala-api-0:/backups/<file>.dump ./escala-prod.dum
 kubectl -n escala-prod exec pg-escala-api-0 -- pg_restore -U escala -d escala --clean --if-exists --no-owner /backups/<file>.dump
 ```
 
-The backups are on the same VM disk as the databases. They protect against mistakes and data corruption, not against losing the VM: copy the prod dumps off the VM regularly with the `kubectl cp` command above. This is not done yet: no copy exists outside the cluster (SCRUM-91). RabbitMQ is not backed up (messages are transient; what must not be lost is in the databases, see the outbox in ADR 0009).
+The backups are on the same VM disk as the databases. They protect against mistakes and data corruption, not against losing the VM: copy the prod dumps off the VM regularly with the `kubectl cp` command above. This is not done yet: no copy exists outside the cluster (SCRUM-91). RabbitMQ is not backed up. On `main` its queues are on a volume, so they survive a restart of the pod (SCRUM-155); in `v0.5.0` they do not. What must not be lost is in the databases (see the outbox in ADR 0009).
 
 ### Container logs
 
@@ -280,7 +323,7 @@ flowchart LR
   ```
   Then Explore, Tempo, Search by service name (`escala-api` or `elegibilidade-worker`). Kubernetes health probes call `/actuator/health` every few seconds, so hide that noise with the TraceQL query `{ name !~ ".*actuator.*" }`. Environments are told apart by the resource attribute `deployment.environment`.
 - **Files:** `infra/k8s/observability/` (one folder per component: `tempo`, `loki`, `alloy`, `prometheus`, `grafana`), deployed by the Argo CD application `escala-observability`, which follows `main`. Traces are kept 7 days (`block_retention` in `tempo/configmap.yaml`).
-- **One-time setup:** create the DuckDNS name `escala-grafana` (same IP as the others), run `infra/scripts/seal-secrets observability`, merge, then `kubectl apply -f infra/argocd/apps.yaml`.
+- **One-time setup:** create the DuckDNS name `escala-grafana` (same IP as the others), run `infra/scripts/seal-secrets observability`, merge, then `kubectl apply -f infra/argocd/apps.yaml`. That file still has automatic sync on for dev and qa, so applying it again turns it back on.
 - **Metrics:** one Prometheus for the three environments scrapes `/actuator/prometheus` of `escala-api` and `elegibilidade-worker` straight from their pods every 30 s (pod discovery in the `escala-*` namespaces, so the deployments need no annotation) and keeps 7 days, at most 2GB. The web proxy forwards only `/api/actuator/health`, so no other Actuator endpoint is reachable through the ingress (SCRUM-97).
 - **Cost:** the five components add about 1.75 Gi of memory limits to the VM (Prometheus: 384Mi, request 128Mi). Check `kubectl top nodes`; if the VM runs short, scale the dev or qa environment down first.
 
@@ -303,6 +346,9 @@ Then open http://localhost:3000 (user `admin`, password `admin_local`), Explore,
 | [docs/adr/](docs/adr/README.md)                                                                             | Architecture decision records and their index                                              |
 | [docs/testing/test-strategy.md](docs/testing/test-strategy.md)                                              | Test strategy                                                                              |
 | [docs/operations/deployment-and-operations.md](docs/operations/deployment-and-operations.md)                | Deployment and operations                                                                  |
+| [docs/ai/](docs/ai/) | Evaluation of the AI that reads free text, next to the rule-based baseline |
+| [docs/security/](docs/security/README.md) | Threat model and data flow diagrams |
+| [docs/releases/](docs/releases/) | Release notes |
 | [docs/reports/](docs/reports/)                                                                              | Sprint reports                                                                             |
 | [docs/deliveries/](docs/deliveries/README.md)                                                               | What was delivered on Moodle at the end of each sprint                                     |
 | [Confluence space](https://isep-team-apn94608.atlassian.net/wiki/spaces/L) (team access)                    | Problem, research, vision, personas, user journeys, requirements, backlog and sprint pages |
