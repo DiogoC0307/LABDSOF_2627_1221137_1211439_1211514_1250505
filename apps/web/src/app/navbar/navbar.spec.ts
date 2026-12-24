@@ -176,4 +176,12 @@ describe('Navbar', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(page().querySelector('.account-button')?.getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('TC-SCRUM-183-02e: opened again right after Escape, before the page is drawn, the account menu shows', async () => {
+    await render('MEMBER');
+    openAccount('phone');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+    expect(openAccount('phone')).not.toBeNull();
+    expect(page().querySelector('.account-button')?.getAttribute('aria-expanded')).toBe('true');
+  });
 });
