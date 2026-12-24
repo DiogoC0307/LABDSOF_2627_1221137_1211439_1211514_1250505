@@ -21,7 +21,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-183-04 | At 320 and 360 px no page scrolls sideways and no menu entry is cut, also with the text at 200% (TC-SCRUM-163-01, 03). The admin has four entries, with Settings |
 | TC-SCRUM-183-05 | Selects and text boxes of the member form have the same height, 48 px or more (TC-SCRUM-163-02) |
 | TC-SCRUM-163-04 | The note of a week still being checked starts and ends where the week does, at 360 and 1280 px |
-| TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. One exception, the name of the shift cards, waits for SCRUM-184 |
+| TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. |
 | TC-SCRUM-183-09 | Every icon the app uses is in the icon file it serves. The list of icons and how to add one are at the top of the file |
 
 `tests/phone-pages.spec.ts` checks "When I can't", Members and the member form (SCRUM-185). What these pages ask the API is answered by the test, so it needs no data, runs with AI on and off, and saves nothing:
@@ -35,7 +35,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-185-05 | At 320 px, a name of 120 letters and a member with everything: nothing cut, no sideways scroll |
 | TC-SCRUM-185-06 | axe finds nothing serious or critical in any state of the three pages, at 360 and 1280 px |
 
-`tests/schedule-phone.spec.ts` and `tests/schedule-offline.spec.ts` check the Schedule and the shift (SCRUM-184) on a made-up week, `tests/made-up-week.ts`. The notifications (TC-SCRUM-184-04) come with the second part of the story:
+`tests/schedule-phone.spec.ts` and `tests/schedule-offline.spec.ts` check the Schedule and the shift (SCRUM-184) on a made-up week, `tests/made-up-week.ts`:
 
 | Test | What it checks |
 |---|---|
@@ -47,6 +47,16 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-184-07 | "I can't come" names the shift and sends nothing until it is confirmed |
 | TC-SCRUM-184-08 | With the service worker and no network: "You are offline", when the week was loaded, and no week left after "Sign out" |
 | TC-SCRUM-184-09 | Keyboard only, and axe in every state, at 360 and 1280 px |
+
+`tests/notifications-phone.spec.ts` checks the notifications and the swap dialog (SCRUM-184) on made-up notifications, `tests/made-up-notifications.ts`:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-184-04 | Those that need an answer come first, each with its two answers side by side, for a member and for the supervisor; on a phone the list is the whole screen, and Back closes it and stays on the page |
+| TC-SCRUM-184-05 | At 320 px, with the text at 100% and 200%, nothing of the list, the question and the swap is cut |
+| TC-SCRUM-184-06 | A swap is asked for and accepted in its dialog, and the list says it too |
+| TC-SCRUM-184-07 | "I can't come" in the list asks the same question as on the shift |
+| TC-SCRUM-184-09 | Keyboard only, the list opened again right after Escape, and axe in every state, at 360 and 1280 px |
 
 ## Run it locally
 

@@ -66,7 +66,8 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 
 - Use only data the web client already gets. If something in a picture is not in the API, leave it out and say so. Known cases:
   - "Expiring" and "TAS ends on 10 January" are SCRUM-81 (Pedro Costa).
-  - "Not this time" on a cover has no endpoint, so it only marks the notification as read.
+  - "Not this time" on a cover has no endpoint, so it only marks the notification as read and says "You can still say yes until someone else does." A request to cover that was read is under "Earlier" the next time the list opens, still with "Yes, I can".
+  - The notification of a shift to confirm has no function, so the list does not write it. Its title stays "Confirm your shift tomorrow at 20:00" (SCRUM-70 AC1), not "Are you coming?".
   - The circles use the initials of `memberName`, which every slot already has for members too (SCRUM-67). When it is null, the place is open.
 - "I can't come" frees the place at once and can't be undone, so ask to confirm first (SCRUM-184 AC7). "I'm coming" can still become "I can't come".
 - The supervisor can answer for a member (SCRUM-172). Then the buttons say "Mark as coming" and "Mark as can't come", never "I'm coming".

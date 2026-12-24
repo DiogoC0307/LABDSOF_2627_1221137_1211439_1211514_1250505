@@ -118,7 +118,7 @@ interface CoverState {
   selector: 'app-notification-bell',
   imports: [CdkConnectedOverlay, CdkOverlayOrigin, CdkTrapFocus, MatButton, MatIconButton, MatIcon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './notification-bell.css',
+  styleUrls: ['./notification-bell.css', './notification-list.css'],
   templateUrl: './notification-bell.html',
 })
 export class NotificationBell {
