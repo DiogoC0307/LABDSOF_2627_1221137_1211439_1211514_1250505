@@ -13,11 +13,11 @@
 |---|---|---|---|
 | Where the first shift starts, member | 381 px | 238 px | under 240 px |
 | Where the first shift starts, supervisor | 421 px | 284 px | under 320 px |
-| The same, with the notice of an out-of-date fire risk | 525 px | 388 px | (none) |
+| The same, with the notice of an out-of-date fire risk | 525 px | 388 px | under 320 px: not reached, accepted |
 | Taps to say "I'm coming" from opening the app | 2 | 1 | 1 |
 | Taps to say "I can't come" | 2, with no question | 2, the second confirms | |
 
-The notice of an out-of-date fire risk is shown whole, by decision of the Product Owner, so on those days the supervisor's first shift starts lower. At 320 px it starts at 238 px (member) and 304 px (supervisor).
+The notice of an out-of-date fire risk is shown whole, by decision of the Product Owner, who accepted the 388 px of those days on 2026-12-24. At 320 px it starts at 238 px (member) and 304 px (supervisor).
 
 ## Steps and results
 

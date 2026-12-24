@@ -81,7 +81,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 | Measure | Before | After SCRUM-183 | Target | Story that reaches it |
 |---|---|---|---|---|
 | Where the first shift starts, member | 393 px | 381 px | under 240 px | SCRUM-184: 238 px |
-| Where the first shift starts, supervisor | 537 px | 525 px | under 320 px | SCRUM-184: 388 px, and 284 px without the notice (421 px before it) |
+| Where the first shift starts, supervisor | 537 px | 525 px | under 320 px | SCRUM-184: 284 px without the notice (421 px before it). With the notice 388 px, accepted by the Product Owner on 2026-12-24 so that the notice stays whole |
 | Taps to say "I'm coming" from opening the app | 2 (shift, button) | 2 | 1 | SCRUM-184: 1 |
 | Members with 12 people, admin | 3.4 screens | 3.4 screens | under 2 screens | SCRUM-185: 1.7 screens |
 | Height of the selects in the member form | 19 px | 48 px | 48 px | SCRUM-183 |
