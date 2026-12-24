@@ -59,9 +59,9 @@ describe('Corps settings', () => {
   it('shows the switch off by default, labelled, and turns approval on with an approving rank', async () => {
     render();
     expect(toggle().getAttribute('aria-checked')).toBe('false');
-    expect(page.querySelector(`#${toggle().getAttribute('aria-labelledby')}`)?.textContent?.trim()).toBe(
-      'Supervisor approves swaps and covers',
-    );
+    expect(
+      page.querySelector(`#${toggle().getAttribute('aria-labelledby')}`)?.textContent?.trim(),
+    ).toBe('Supervisor approves swaps and covers');
     expect(page.querySelector('#approval-hint')?.textContent).toContain(
       'Off: changes apply at once',
     );
