@@ -78,3 +78,4 @@ One row per ADR, in number order. The Date is the day the decision was taken; ea
 | [0019](0019-version-the-database-schema-with-flyway-migrations.md) | Version the database schema with Flyway migrations | Accepted | 2026-11-09 | — |
 | [0020](0020-use-angular-material-cdk-and-tailwindcss.md) | Use Angular Material + CDK and TailwindCSS in the web client | Accepted | 2026-11-24 | — |
 | [0021](0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md) | Accept a cover at once, and withdraw offers when the member's facts change | Accepted | 2026-11-28 | — |
+| [0022](0022-let-the-admin-edit-the-hour-limits-with-an-audit.md) | Let the admin edit the hour limits with an audit | Proposed | 2026-12-15 | Supersedes 0014 in part (the four hour limits only) |
