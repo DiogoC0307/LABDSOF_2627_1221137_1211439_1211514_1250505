@@ -2,6 +2,7 @@ package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -10,10 +11,12 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -71,14 +74,18 @@ class SwapChecksServiceTest {
 	}
 
 	@Test
-	void queuesTwoSwapChecksAndIgnoresASecondRequest() {
+	void queuesTwoSwapChecksAndAsksAgainOnlyForTheMemberWhoChanged() {
 		UUID requester = UUID.randomUUID();
 		UUID colleague = UUID.randomUUID();
 		Assignment mine = shift(requester);
 		Assignment theirs = shift(colleague);
 		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
-		when(checks.existsBySwapRequestId(request.getId())).thenReturn(false, true);
-		when(checks.save(any())).thenAnswer(call -> call.getArgument(0));
+		List<SwapCheck> stored = new ArrayList<>();
+		when(checks.findBySwapRequestId(request.getId())).thenAnswer(call -> List.copyOf(stored));
+		when(checks.save(any())).thenAnswer(call -> {
+			stored.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
 		when(outbox.save(any())).thenAnswer(call -> call.getArgument(0));
 		when(swaps.member(any())).thenReturn(member);
 		when(member.getId()).thenReturn(requester);
@@ -88,7 +95,9 @@ class SwapChecksServiceTest {
 		when(member.getCertifications()).thenReturn(List.of());
 		when(member.getLicences()).thenReturn(List.of());
 		when(member.getServiceType()).thenReturn(ServiceType.PROFESSIONAL);
-		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of());
+		UnavailabilityPeriods.Period first = new UnavailabilityPeriods.Period(NOW, NOW.plusSeconds(60));
+		UnavailabilityPeriods.Period second = new UnavailabilityPeriods.Period(NOW.plusSeconds(90), NOW.plusSeconds(120));
+		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of(first, second));
 		when(assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(any(), any(), any(), any()))
 				.thenReturn(List.of());
 
@@ -99,6 +108,60 @@ class SwapChecksServiceTest {
 		verify(outbox, times(2)).save(saved.capture());
 		assertThat(saved.getAllValues()).allSatisfy(event -> assertThat(event.getPayload()).contains("\"purpose\":\"SWAP\""));
 		verify(checks, times(2)).save(any());
+
+		// The same periods in another order are the same facts
+		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of(second, first));
+		service.request(request, mine, theirs);
+		verify(outbox, times(2)).save(any());
+
+		// TC-SCRUM-187-03: the colleague changed. Their check is replaced and the requester's is kept
+		SwapCheck ofColleague = stored.get(0);
+		when(unavailabilities.overlapping(eq(colleague), any(), any())).thenReturn(List.of(first));
+		service.request(request, mine, theirs);
+		verify(outbox, times(3)).save(any());
+		verify(checks).deleteAll(List.of(ofColleague));
+		assertThat(stored.get(2).getId()).isNotEqualTo(ofColleague.getId());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-187-07 a failed check is asked again with its own id and a new event, and an old answer stays ignored")
+	void aFailedCheckIsAskedAgainWithTheSameId() {
+		Assignment mine = shift(UUID.randomUUID());
+		Assignment theirs = shift(UUID.randomUUID());
+		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		List<SwapCheck> stored = new ArrayList<>();
+		when(checks.findBySwapRequestId(request.getId())).thenAnswer(call -> List.copyOf(stored));
+		when(checks.save(any())).thenAnswer(call -> {
+			stored.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
+		when(swaps.member(any())).thenReturn(member);
+		when(member.getId()).thenReturn(UUID.randomUUID());
+		when(member.getCertifications()).thenReturn(List.of());
+		when(member.getLicences()).thenReturn(List.of());
+		when(member.getServiceType()).thenReturn(ServiceType.PROFESSIONAL);
+		service.request(request, mine, theirs);
+		SwapCheck failed = stored.get(0);
+		when(checks.findById(failed.getId())).thenReturn(Optional.of(failed));
+		service.onEvaluated(failed.getId(), "FAILED", List.of(), "REGRAS_V1", NOW, UUID.randomUUID());
+
+		// The same facts asked again do not retry by themselves
+		service.request(request, mine, theirs);
+		verify(outbox, times(2)).save(any());
+		service.retryFailed(request, mine, theirs);
+		service.retryFailed(request, mine, theirs);
+
+		ArgumentCaptor<OutboxEvent> saved = ArgumentCaptor.forClass(OutboxEvent.class);
+		verify(outbox, times(3)).save(saved.capture());
+		assertThat(saved.getAllValues()).extracting(OutboxEvent::getId).doesNotHaveDuplicates();
+		assertThat(saved.getAllValues().get(2).getPayload()).contains("\"assignmentId\":\"" + failed.getId() + "\"");
+		assertThat(stored).hasSize(2);
+		assertThat(failed.isPending()).isTrue();
+
+		service.onEvaluated(failed.getId(), "FAILED", List.of(), "REGRAS_V1", NOW, UUID.randomUUID());
+		assertThat(failed.isPending()).isTrue();
+		service.onEvaluated(failed.getId(), "ELIGIBLE", List.of(), "REGRAS_V1", NOW.plusSeconds(5), UUID.randomUUID());
+		assertThat(failed.isFreshEligible(NOW)).isTrue();
 	}
 
 	@Test
@@ -157,7 +220,8 @@ class SwapChecksServiceTest {
 
 		verify(swaps, times(1)).applyWhenEligible(swapId);
 		verify(swaps, never()).applyWhenEligible(checkId);
-		assertThat(check.isRefused()).isTrue();
+		assertThat(check.isFailed()).isTrue();
+		assertThat(check.isRefused()).isFalse();
 	}
 
 	private static Assignment shift(UUID memberId) {
