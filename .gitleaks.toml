@@ -23,5 +23,35 @@ regexes = ['''-Dsonar\.projectKey=''']
 description = "Sealed Secrets manifests (encrypted values)"
 paths = ['''infra/k8s/.*sealed-secret[^/]*\.yaml$''']
 
+# 3. BrokerRestartKeepsMessagesIT publishes to a test queue with the routing key "test.scrum-155.durable": a name,
+#    not a key (1 finding). Only that line of that file.
+[[allowlists]]
+description = "Routing key of a test queue"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''apps/escala-api/src/test/java/.*/BrokerRestartKeepsMessagesIT\.java$''']
+regexTarget = "line"
+regexes = ['''ROUTING_KEY = "test\.scrum-155\.durable"''']
+
+# 4. FakeClaudeSupport gives the fake CLI of the tests an invented token, so they can check that it reaches no log and no
+#    report (1 finding). It opens nothing. Only that value in that file.
+[[allowlists]]
+description = "Invented token of the fake Claude CLI in the tests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''apps/elegibilidade-worker/src/test/java/.*/FakeClaudeSupport\.java$''']
+regexTarget = "line"
+regexes = ['''TOKEN = "tok-SEGREDO-de-teste-0123456789"''']
+
+# 5. The runbook's curl to the RabbitMQ management API names the user by its variable and lets curl ask for the
+#    password (1 finding). Only "-u" with that variable and nothing after it, so a password written there is still reported.
+[[allowlists]]
+description = "curl with the RabbitMQ user variable and no password in the runbook"
+targetRules = ["curl-auth-user"]
+condition = "AND"
+paths = ['''docs/operations/deployment-and-operations\.md$''']
+regexTarget = "line"
+regexes = ['''curl -s -u "\$\{RABBITMQ_USER:-escala\}" ''']
+
 # Not exempted on purpose: manifests.yaml. That file exists only on the generated deploy/* branches, so the CI job
 # does not scan them (it scans only the history of the checked-out commit, see the gitleaks step in build.yml).
