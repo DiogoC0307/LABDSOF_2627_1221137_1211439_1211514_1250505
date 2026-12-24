@@ -1,0 +1,66 @@
+<header class="top">
+  <h1>Settings</h1>
+</header>
+
+<form class="settings" novalidate (submit)="$event.preventDefault(); save()">
+  @if (settings(); as current) {
+    <section class="rounded-2xl border border-line bg-surface p-4" aria-labelledby="approval-title">
+      <div class="flex items-start justify-between gap-3">
+        <h2 id="approval-title" class="m-0 text-[18px] font-bold text-ink">
+          Supervisor approves swaps and covers
+        </h2>
+        <mat-slide-toggle
+          class="shrink-0"
+          name="approvalRequired"
+          hideIcon
+          aria-labelledby="approval-title"
+          aria-describedby="approval-hint"
+          [checked]="current.approvalRequired"
+          (change)="setApproval($event.checked)"
+        />
+      </div>
+      <p id="approval-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
+        @if (current.approvalRequired) {
+          On: nothing changes until a supervisor approves.
+        } @else {
+          Off: changes apply at once and the supervisor is told.
+        }
+      </p>
+
+      @if (current.approvalRequired) {
+        <div class="field mt-4">
+          <label for="approvingRank">Who may approve</label>
+          <select
+            id="approvingRank"
+            name="approvingRank"
+            (change)="setRank($any($event.target).value)"
+          >
+            <option value="" [selected]="current.approvingRank === null">Any supervisor</option>
+            @for (rank of ranks; track rank) {
+              <option [value]="rank" [selected]="current.approvingRank === rank">
+                Supervisors ranked {{ rank }} or above
+              </option>
+            }
+          </select>
+        </div>
+      }
+
+      <p class="changed m-0 mt-3 text-[15px] text-ink-muted">{{ changed() }}</p>
+    </section>
+  }
+
+  <app-hour-limits #limits (edited)="saved.set(false)" (loadFailed)="error.set(loadError)" />
+
+  @if (error()) {
+    <p class="error m-0" role="alert">{{ error() }}</p>
+  }
+  <button
+    matButton="filled"
+    type="submit"
+    class="save"
+    [disabled]="saving() || (!settings() && !limits.loaded())"
+  >
+    Save changes
+  </button>
+  <output>{{ saved() ? 'Saved.' : '' }}</output>
+</form>

@@ -24,6 +24,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. One exception, the name of the shift cards, waits for SCRUM-184 |
 | TC-SCRUM-183-09 | Every icon the app uses is in the icon file it serves. The list of icons and how to add one are at the top of the file |
 
+`tests/settings.spec.ts` checks the hour limits on the admin's Settings page (SCRUM-177), on a phone and with the keyboard only. It puts the value there was back at the end; the two changes stay in the history:
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-177-01, 05 | The admin changes a limit, sees "Saved." and who changed it, finds it in the history, and it is still there after a reload |
+| TC-SCRUM-177-03 | 169 is refused under its field, which keeps the keyboard, and is not saved |
+
 ## Run it locally
 
 ```bash
