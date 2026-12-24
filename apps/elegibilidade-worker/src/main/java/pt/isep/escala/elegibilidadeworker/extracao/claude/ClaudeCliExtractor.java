@@ -82,17 +82,17 @@ public final class ClaudeCliExtractor implements UnavailabilityExtractor {
 
 	/**
 	 * {@code command} is how the CLI is started (normally {@code ["claude"]}); {@code model} is the CLI's model alias;
-	 * {@code timeout} is 7 s in the product (ADR 0016) and longer when it is measured; {@code prompt} is v0 in the
-	 * product and chosen by the evaluation run (SCRUM-157).
+	 * {@code timeout} is 7 s in the product (ADR 0016) and longer when it is measured; {@code prompt} is
+	 * {@link PromptVersion#PRODUCT} in the product and chosen by the evaluation run (SCRUM-157).
 	 */
 	public record Settings(List<String> command, String model, Duration timeout, DayParts dayParts,
 			PromptVersion prompt) {
 
 		public static final Duration PRODUCT_TIMEOUT = Duration.ofSeconds(7);
 
-		/** The product's prompt, v0. */
+		/** With the product's prompt. */
 		public Settings(List<String> command, String model, Duration timeout, DayParts dayParts) {
-			this(command, model, timeout, dayParts, PromptVersion.V0);
+			this(command, model, timeout, dayParts, PromptVersion.PRODUCT);
 		}
 
 		public Settings {

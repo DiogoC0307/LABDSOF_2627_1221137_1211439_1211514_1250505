@@ -89,7 +89,7 @@ class AiEvaluationMainTest {
 		Path outDir = tmp.resolve("out");
 
 		int code = AiEvaluationMain.run(args("ok-empty", "--dataset", dataset.toString(), "--out", outDir.toString(),
-				"--runs", "3", "--timeout", "30s", "--dataset-commit", "abc1234"), env(Map.of()), out);
+				"--runs", "3", "--timeout", "30s", "--prompt", "v0", "--dataset-commit", "abc1234"), env(Map.of()), out);
 
 		assertThat(code).isZero();
 		for (int run = 1; run <= 3; run++) {
@@ -110,15 +110,15 @@ class AiEvaluationMainTest {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-157-04 --prompt v1 sends prompt v1 and the reports say so; the summary says v1 came after the results of v0")
-	void promptV1() throws IOException {
+	@DisplayName("TC-SCRUM-157-04 without --prompt the run sends prompt v1, the product's, and the reports say so; the summary says v1 came after the results of v0")
+	void promptOfTheProduct() throws IOException {
 		Path dataset = tmp.resolve("hand-made.jsonl");
 		Files.writeString(dataset, "{\"id\":\"H-1\",\"category\":\"adverse\",\"input\":\"só posso sexta\","
 				+ "\"referenceDate\":\"2026-10-26\",\"expected\":{\"periods\":[]}}", StandardCharsets.UTF_8);
 		Path outDir = tmp.resolve("v1-hand-made");
 
 		int code = AiEvaluationMain.run(args("ok-empty", "--dataset", dataset.toString(), "--out", outDir.toString(),
-				"--runs", "1", "--timeout", "30s", "--prompt", "v1"), env(Map.of()), out);
+				"--runs", "1", "--timeout", "30s"), env(Map.of()), out);
 
 		assertThat(code).isZero();
 		assertThat(Files.readString(tmp.resolve("record.properties"))).contains("proximos N fins de semana");

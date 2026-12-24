@@ -86,7 +86,7 @@ Measured on 2026-12-24 by the PO, with the results in [`docs/ai/haiku-results-20
 - **What v1 does not fix:** an evening with an open end ("depois das 18h") comes back ending at 00:00 instead of 23:59, and "qualquer dia menos domingo" gives no period.
 - **No extra cost, and no latency difference that can be put down to the prompt.** The p95 went over 4 s in two runs of v0 and one of v1, all on the 20 cases; no call took longer than 10 s.
 - **The targets do not change.**
-- **The product stays on prompt v0.** Moving it to v1 is a decision of the PO, still to be taken; it would be its own pull request.
+- **The product uses prompt v1: decided by the PO on 2026-12-24**, with these results. In every run on both datasets v1 has fewer failures than v0, a night on one day no longer marks the following night as unavailable, and cost and latency are the same. The two targets above stay not met, and `D-06` ("a partir das 18h") is worse with v1 in these runs. Every proposal is still confirmed or corrected by the member before it counts.
 
 ## Related
 

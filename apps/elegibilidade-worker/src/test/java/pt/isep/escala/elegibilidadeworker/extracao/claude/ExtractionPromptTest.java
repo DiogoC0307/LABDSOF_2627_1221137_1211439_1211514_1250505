@@ -69,13 +69,13 @@ class ExtractionPromptTest {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-157-01 only v0 and v1 exist, and the product uses v0")
+	@DisplayName("TC-SCRUM-157-01 only v0 and v1 exist, and the product uses v1 (PO, 2026-12-24)")
 	void versions() {
 		assertThat(PromptVersion.of("v0")).isEqualTo(PromptVersion.V0);
 		assertThat(PromptVersion.of("v1")).isEqualTo(PromptVersion.V1);
 		assertThatThrownBy(() -> PromptVersion.of("v2")).isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("use v0 or v1");
-		assertThat(ClaudeCliExtractor.Settings.defaults().prompt()).isEqualTo(PromptVersion.V0);
+		assertThat(ClaudeCliExtractor.Settings.defaults().prompt()).isEqualTo(PromptVersion.V1);
 	}
 
 	private static List<String> messages(String file) throws IOException {

@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code PropertiesLauncher}.
  *
  * <p>Options: {@code --dataset <file>} {@code --out <folder>} {@code --runs <n>} (default 3) {@code --timeout <60s>}
- * {@code --prompt v0|v1} (default v0, the product's) {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
+ * {@code --prompt v0|v1} (default v1, the product's) {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
  * before the real run).
  *
  * <p>It refuses to run unless {@code AI_ENABLED=true} and {@code CLAUDE_CODE_OAUTH_TOKEN} are set and
@@ -218,7 +218,7 @@ public final class AiEvaluationMain {
 			Path out = Path.of("target", "ai-eval");
 			int runs = 3;
 			Duration timeout = MEASUREMENT_TIMEOUT;
-			PromptVersion prompt = PromptVersion.V0;
+			PromptVersion prompt = PromptVersion.PRODUCT;
 			String commit = null;
 			List<String> command = new ArrayList<>();
 			boolean smoke = false;

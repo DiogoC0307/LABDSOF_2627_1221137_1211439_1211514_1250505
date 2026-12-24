@@ -5,11 +5,14 @@ import java.util.Locale;
 /** The versions of the prompt of {@link ClaudeCliExtractor}. The text of each one is frozen (see its hash test). */
 public enum PromptVersion {
 
-	/** The prompt measured in SCRUM-38 and used by the product. */
+	/** The prompt measured in SCRUM-38, used by the product until 2026-12-24. */
 	V0,
 
 	/** v0 plus the night convention and the ones marked SCRUM-157 in the README of the datasets, written after the results of v0. */
 	V1;
+
+	/** The prompt of the product: v1 since 2026-12-24, decided by the PO on the results of SCRUM-157 (ADR 0016). */
+	public static final PromptVersion PRODUCT = V1;
 
 	public static PromptVersion of(String label) {
 		for (PromptVersion version : values()) {
