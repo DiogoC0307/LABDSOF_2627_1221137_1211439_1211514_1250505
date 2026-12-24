@@ -197,7 +197,7 @@ Each service connects with its own RabbitMQ user and can only touch its own queu
 - **Configuration file:** [`infra/rabbitmq/setup.sh`](infra/rabbitmq/setup.sh) holds the users and their permissions (`configure`, `write`, `read` patterns). It runs inside the broker right after it starts and is safe to run again. The queues and exchanges are in [`infra/rabbitmq/definitions.json`](infra/rabbitmq/definitions.json). In the cluster both files are embedded in `infra/k8s/<env>/shared/rabbitmq-config.yaml` and loaded by `shared/rabbitmq.yaml`; with Docker Compose `compose.yaml` mounts them. Keep the copies in the three `rabbitmq-config.yaml` files equal to the originals when you change either file.
 - **Passwords** are random and different per environment: `rabbitmq-escala-api` and `rabbitmq-elegibilidade-worker` (one encrypted file in each service's folder, `sealed-secret-rabbitmq.yaml`) and `rabbitmq-credentials` for the admin (`shared/sealed-secret.yaml`).
 - **Limit of the model:** permissions are by exchange and queue name, not by routing key, so both services can publish to the three exchanges. A service cannot read or create the other service's queues.
-- **Check it:** `kubectl -n escala-dev exec deploy/rabbitmq -- rabbitmqctl list_permissions -p /` shows what each user may do.
+- **Check it:** `kubectl -n escala-dev exec rabbitmq-0 -- rabbitmqctl list_permissions -p /` shows what each user may do.
 
 ### Where the passwords are stored
 

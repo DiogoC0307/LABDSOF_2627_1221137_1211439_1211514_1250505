@@ -223,6 +223,14 @@ A rollback redeploys a previous version; it does not undo database changes. That
 
 The nightly database backups ([README](../../README.md#database-backups)) stay on the VM's disk: they are not copied outside the cluster yet (SCRUM-91), so they do not survive the loss of the VM.
 
+### Broker volume (SCRUM-155)
+
+- **What:** in dev, qa and prod `rabbitmq` is a StatefulSet (`infra/k8s/*/shared/rabbitmq.yaml`) with a 512Mi `ReadWriteOnce` volume, `data-rabbitmq-0`, mounted at `/var/lib/rabbitmq` (the default storage class, local-path on k3s, like the PostgreSQL volumes). The pod is always `rabbitmq-0`, so its hostname, and the folder `mnesia/rabbit@rabbitmq-0` where RabbitMQ keeps its queues, stay the same across restarts. Queues are durable and the outbox sends persistent messages, so an `AvaliacaoPedida` not yet consumed is still there after a restart and is delivered when the worker runs.
+- **Size:** the queues are normally empty or a few messages of under 1 KB; 512Mi leaves room for a long worker outage and for the DLQs without weighing on the VM's disk (SCRUM-174). RabbitMQ blocks publishers when free disk drops under its limit (50 MB by default); the outbox then keeps the rows in PostgreSQL and the relay sends them later.
+- **No backup:** the volume is not in the nightly backups, on purpose. Messages are transient: every event starts as an `outbox_event` row in PostgreSQL, which is backed up, and is marked published only once the broker has confirmed it. Restoring an old copy of the broker would replay events that were already handled (harmless, by `eventId`, but useless). If the volume is lost, queues and users are recreated from the definitions at start-up; an event lost with it can be sent again by setting `published_at = null` on its row (the consumer ignores it if it was already applied).
+- **First sync (Deployment → StatefulSet):** Argo CD deletes the old Deployment pod, which had no volume, and creates `rabbitmq-0` with an empty one, so any message still queued at that moment is lost once. Sync when the queues are empty (`kubectl -n <namespace> exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages` before; `rabbitmq-0` after), one environment at a time. Then `kubectl -n <namespace> get pvc data-rabbitmq-0` shows `Bound`.
+- **Check it:** with the worker scaled to 0, create a piquete, `kubectl -n <namespace> delete pod rabbitmq-0`, wait for it to be Ready, scale the worker back: the slot becomes `ELIGIBLE` (TC-SCRUM-155-01).
+
 - **prod:** in Argo CD open `escala-prod`, History and rollback, and pick the previous revision. Old images stay in the registry. Kubernetes keeps no old ReplicaSets (`revisionHistoryLimit: 0` on every Deployment), so `kubectl rollout undo` is not available.
 - **dev:** `git revert` the merge commit in a new pull request; the merge to `main` redeploys dev.
 - **qa:** push the revert or the fix to the `release/X.Y.Z` branch; qa redeploys. Argo CD can also roll qa back, but `escala-qa` has auto-sync with `selfHeal` (`infra/argocd/apps.yaml`; `escala-prod` has none), so turn them off first and on again afterwards.
@@ -326,7 +334,7 @@ In the UI: Queues, the `.dlq` queue, "Move messages", destination the queue with
 **Limitations.**
 
 - The worker's database down: the worker cannot write the `FAILED` answer, so the slot stays `PENDING` (not `EVALUATION_FAILED`) until the DLQ is replayed.
-- In dev, qa and prod the broker has no persistent volume: a restart of its pod loses the messages in every queue, the DLQs included (SCRUM-155, with publisher confirms for the outbox).
+- In dev, qa and prod the broker keeps its messages across a restart of its pod (SCRUM-155): `rabbitmq` is a StatefulSet with a volume, see [Broker volume](#broker-volume-scrum-155). Before SCRUM-155 a restart lost every queued message, the DLQs included.
 - A listener that stops (SCRUM-88): on `elegibilidade-worker` readiness answers `503`, the pod leaves the Service, and `kubectl get pods` shows it not Ready. On `escala-api` the pod stays Ready and keeps serving; only `/actuator/health` answers `503`, so the stopped listener shows there and not in the pod status.
 - In Compose, before SCRUM-95 the broker's data folder was named after the container ID, so a recreated container started empty. The container now has `hostname: rabbitmq`; the old folders `rabbit@<container ID>` stay in the volume and can be deleted (see [Run locally](#run-locally)).
 
@@ -381,7 +389,7 @@ docker compose exec rabbitmq rabbitmqctl list_queues -q name messages consumers 
 
 **4. Show it.**
 
-- **Queues:** the `messages` column of `worker.avaliacao-pedida` and `worker.extracao-pedida` grows, with 0 consumers (`rabbitmqctl list_queues` as in step 1; in the cluster: `kubectl -n escala-dev exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages consumers`).
+- **Queues:** the `messages` column of `worker.avaliacao-pedida` and `worker.extracao-pedida` grows, with 0 consumers (`rabbitmqctl list_queues` as in step 1; in the cluster: `kubectl -n escala-dev exec rabbitmq-0 -- rabbitmqctl list_queues -q name messages consumers`).
 - **Dashboard:** *Escala - operations*, panel **Checks waiting for the worker** (`escala_checks_waiting{purpose}`). It grows by purpose.
   - It counts the requests that still wait for an answer, retries included, in the `escala-api` database. It is **not** the size of the queues.
   - `escala-api` has no permission on the `worker.*` queues, on purpose (least privilege).
@@ -446,4 +454,4 @@ The three environments and the observability stack share one k3s node. What keep
 - **Trace sampling** `parentbased_traceidratio`: 0.25 in dev and qa, 0.1 in prod (`OTEL_TRACES_SAMPLER_ARG`). Probes from three environments no longer fill Tempo. The `trace_id` in the logs is still there. Raise it while debugging.
 - **Tempo:** `GOMEMLIMIT` must stay below the container limit (400MiB under 512Mi), and retention is 3 days.
 - **RabbitMQ:** one Erlang scheduler without busy-waiting, and a readiness probe every 30 s (each run starts an Erlang VM).
-- **Start the environments one at a time** (dev, then qa, then prod) after a VM restart, and wait for `kubectl get pods -A` to settle. Argo CD autosync and self-heal have been off since 2026-11-29: syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. Even with self-heal on, a `kubectl scale` of `escala-api`, `elegibilidade-worker` or `web` would not be reverted, because their Deployments do not set `replicas` in Git (their HPAs do). The `rabbitmq` Deployment and the PostgreSQL StatefulSets do set `replicas: 1`, so self-heal would revert a scale of those. `infra/argocd/apps.yaml` still has `automated` for `escala-dev`; see the note for Diogo Costa in [Runbook — degraded modes](#runbook--degraded-modes).
+- **Start the environments one at a time** (dev, then qa, then prod) after a VM restart, and wait for `kubectl get pods -A` to settle. Argo CD autosync and self-heal have been off since 2026-11-29: syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. Even with self-heal on, a `kubectl scale` of `escala-api`, `elegibilidade-worker` or `web` would not be reverted, because their Deployments do not set `replicas` in Git (their HPAs do). The `rabbitmq` and PostgreSQL StatefulSets do set `replicas: 1`, so self-heal would revert a scale of those. `infra/argocd/apps.yaml` still has `automated` for `escala-dev`; see the note for Diogo Costa in [Runbook — degraded modes](#runbook--degraded-modes).
