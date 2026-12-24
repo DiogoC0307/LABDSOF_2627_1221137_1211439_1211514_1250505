@@ -14,6 +14,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import pt.isep.escala.escalaapi.messaging.EventFields;
+import pt.isep.escala.escalaapi.messaging.MalformedEventException;
 import pt.isep.escala.escalaapi.metrics.EvaluationMetrics;
 import pt.isep.escala.escalaapi.outbox.ProcessedEvent;
 import pt.isep.escala.escalaapi.outbox.ProcessedEventRepository;
@@ -64,7 +65,7 @@ class AvaliacaoConcluidaListener {
 			String result = body.path("result").asText();
 			Instant occurredAt = Instant.parse(body.path("occurredAt").asText());
 			List<String> rules = violatedRules(body);
-			String engineVersion = body.path("engineVersion").asString("");
+			String engineVersion = engineVersion(body);
 			// A swap check is not a slot. An answer older than the one stored is ignored (SCRUM-79).
 			boolean applied = swapChecks.onEvaluated(assignmentId, result, rules, engineVersion, occurredAt, eventId)
 					|| slots.findByAssignmentId(assignmentId).map(slot -> {
@@ -92,6 +93,15 @@ class AvaliacaoConcluidaListener {
 		return candidateChecks.onEvaluated(assignmentId, result, violatedRules, engineVersion)
 				|| publications.onEvaluated(assignmentId, result, violatedRules, engineVersion, occurredAt, eventId)
 				|| covers.onEvaluated(assignmentId, result, violatedRules, engineVersion);
+	}
+
+	/** Nothing is stored nor confirmed from an answer that does not say which rules gave it (SCRUM-80, RNF04). */
+	private static String engineVersion(JsonNode body) {
+		JsonNode version = body.path("engineVersion");
+		if (!version.isString() || version.asString().isBlank()) {
+			throw new MalformedEventException("engineVersion is missing");
+		}
+		return version.asString();
 	}
 
 	// List of codes of the rules that were violated. Empty when ELIGIBLE.
