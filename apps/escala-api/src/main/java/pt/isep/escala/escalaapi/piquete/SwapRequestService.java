@@ -55,6 +55,7 @@ class SwapRequestService {
 
 	private static final String REQUESTER_SLOT = "requesterSlotId";
 	private static final String COLLEAGUE_SLOT = "colleagueSlotId";
+	private static final String ALREADY_STARTED = "already_started";
 
 	// The longest reason a supervisor may give for a rejection (SCRUM-74)
 	static final int MAX_REASON = 500;
@@ -218,6 +219,10 @@ class SwapRequestService {
 				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
 			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
 		}
+		if (started(requesterShift, colleagueShift)) {
+			throw new SwapRefusals.SwapRefusal("id", ALREADY_STARTED,
+					"This swap can't be done: one of the shifts has already started.");
+		}
 		Member requester = active(request.getRequesterId());
 		Member colleague = active(memberId);
 		requireFunctions(requester, requesterShift, colleague, colleagueShift);
@@ -226,7 +231,8 @@ class SwapRequestService {
 
 	/**
 	 * A swap check was answered. When both are eligible, apply the exchange the colleague already agreed to. Nothing
-	 * happens while an answer is missing or refused. A member who changed since they were checked is checked again.
+	 * happens while an answer is missing or refused, or once one of the shifts has started. A member who changed since
+	 * they were checked is checked again.
 	 */
 	@Transactional
 	void applyWhenEligible(UUID swapId) {
@@ -240,7 +246,8 @@ class SwapRequestService {
 				|| requesterShift.getStatus() != Assignment.Status.CONFIRMED
 				|| colleagueShift.getStatus() != Assignment.Status.CONFIRMED
 				|| !request.getRequesterId().equals(requesterShift.getMemberId())
-				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
+				|| !request.getColleagueId().equals(colleagueShift.getMemberId())
+				|| started(requesterShift, colleagueShift)) {
 			return;
 		}
 		Member requester = members.findByIdAndActiveTrue(request.getRequesterId()).orElse(null);
@@ -288,9 +295,8 @@ class SwapRequestService {
 				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
 			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
 		}
-		if (!clock.instant().isBefore(requesterShift.getStartsAt())
-				|| !clock.instant().isBefore(colleagueShift.getStartsAt())) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed",
+		if (started(requesterShift, colleagueShift)) {
+			throw new SwapRefusals.SwapRefusal("id", ALREADY_STARTED,
 					"This swap can't be approved: one of the shifts has already started.");
 		}
 		requireFunctions(active(request.getRequesterId()), requesterShift, active(request.getColleagueId()),
@@ -463,6 +469,12 @@ class SwapRequestService {
 		return assignments.findBySlotIdAndStatus(slotId, Assignment.Status.CONFIRMED).stream()
 				.max(Comparator.comparing(Assignment::getStartsAt))
 				.orElseThrow(SwapRequestService::notFound);
+	}
+
+	// From the minute it starts, a shift is served by who holds it: it is no longer swapped
+	private boolean started(Assignment requesterShift, Assignment colleagueShift) {
+		Instant now = clock.instant();
+		return !now.isBefore(requesterShift.getStartsAt()) || !now.isBefore(colleagueShift.getStartsAt());
 	}
 
 	private void tooSoon(Assignment mine) {

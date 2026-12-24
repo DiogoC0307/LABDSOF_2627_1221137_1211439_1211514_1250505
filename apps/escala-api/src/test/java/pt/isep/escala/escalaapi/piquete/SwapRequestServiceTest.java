@@ -468,6 +468,38 @@ class SwapRequestServiceTest {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-187-06 from the minute one of the shifts starts, accepting is refused and nothing is applied")
+	void aShiftThatStartedIsNotSwapped() {
+		Member me = person(ME, ServiceFunction.DRIVER);
+		Member colleague = person(COLLEAGUE, ServiceFunction.DRIVER);
+		lenient().when(members.findByIdAndActiveTrue(ME)).thenReturn(Optional.of(me));
+		lenient().when(members.findByIdAndActiveTrue(COLLEAGUE)).thenReturn(Optional.of(colleague));
+		when(members.findByActiveTrue()).thenReturn(List.of(me, colleague));
+		Assignment startsNow = shift(ME, SlotRole.DRIVER, NOW);
+		Assignment theirsStartsNow = shift(COLLEAGUE, SlotRole.DRIVER, NOW);
+		for (SwapRequest swap : List.of(pendingBetween(startsNow, theirs), pendingBetween(mine, theirsStartsNow))) {
+			UUID swapId = swap.getId();
+			assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
+					.hasMessage("This swap can't be done: one of the shifts has already started.")
+					.hasFieldOrPropertyWithValue("code", "already_started");
+			swap.markColleagueAccepted(NOW.minusSeconds(60));
+			lenient().when(swapChecks.findBySwapRequestId(swapId)).thenReturn(eligibleChecks(swap));
+			service.applyWhenEligible(swapId);
+			assertThat(swap.getStatus()).isEqualTo(SwapRequest.Status.PENDING);
+		}
+		assertThat(startsNow.getMemberId()).isEqualTo(ME);
+		assertThat(theirsStartsNow.getMemberId()).isEqualTo(COLLEAGUE);
+
+		// One second before both start, it is still swapped
+		SwapRequest inTime = pendingBetween(shift(ME, SlotRole.DRIVER, NOW.plusSeconds(1)),
+				shift(COLLEAGUE, SlotRole.DRIVER, NOW.plusSeconds(1)));
+		inTime.markColleagueAccepted(NOW);
+		bothEligible(inTime);
+		service.applyWhenEligible(inTime.getId());
+		assertThat(inTime.getStatus()).isEqualTo(SwapRequest.Status.ACCEPTED);
+	}
+
+	@Test
 	@DisplayName("a refusal is the JSON error the app shows, with the code")
 	void refusalBody() {
 		var response = new SwapRefusals().refused(
@@ -512,11 +544,15 @@ class SwapRequestServiceTest {
 
 	// Each member may take the other's shift
 	private void bothEligible(SwapRequest request) {
+		when(swapChecks.findBySwapRequestId(request.getId())).thenReturn(eligibleChecks(request));
+	}
+
+	private List<SwapCheck> eligibleChecks(SwapRequest request) {
 		SwapCheck requesterSide = new SwapCheck(UUID.randomUUID(), request.getId(), ME, theirs.getSlotId());
 		SwapCheck colleagueSide = new SwapCheck(UUID.randomUUID(), request.getId(), COLLEAGUE, mine.getSlotId());
 		requesterSide.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
 		colleagueSide.evaluated(Assignment.ELIGIBLE, List.of(), "REGRAS_V1", NOW.plusSeconds(1), UUID.randomUUID());
-		when(swapChecks.findBySwapRequestId(request.getId())).thenReturn(List.of(requesterSide, colleagueSide));
+		return List.of(requesterSide, colleagueSide);
 	}
 
 	private static Member person(UUID id, ServiceFunction... functions) {
