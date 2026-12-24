@@ -4,7 +4,7 @@
 
 Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 
-> **Status (24 December 2026).** Sprint 1 (discovery, design and walking skeleton) and Sprint 2 (the first usable product) are delivered. Sprint 3 is running and ends on 2 January 2027. Production runs release [`v0.5.0`](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0) (6 December 2026). dev gets the latest `main` at the next manual **Sync** in Argo CD.
+> **Status (24 December 2026).** Sprint 1 (discovery, design and walking skeleton) and Sprint 2 (the first usable product) are delivered. Sprint 3 is running and ends on 2 January 2027. dev gets the latest `main` at the next manual **Sync** in Argo CD.
 >
 > **What works on `main`:**
 >
@@ -14,9 +14,9 @@ Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 > - Members see their shifts on the phone, confirm that they are coming, ask to swap a shift and accept a swap. When someone cannot come, Escala asks the colleagues who are free and qualified to cover, and the first one who accepts gets the place.
 > - Members and supervisors get notifications in the app, and the supervisor sees the fire risk of the day (IPMA).
 >
-> **On `main` but not in production yet** (merged after `v0.5.0`): swapping shifts, the *My Shifts* view, and the eligibility rules RN02, RN03, RN08 and RN12.
+> Production runs release [`v0.5.0`](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), which is behind `main`; it gets everything listed here with the final release of Sprint 3, planned for 2 January 2027.
 >
-> **Not on `main` yet:** the supervisor's approval of swaps and covers, optional per corps (SCRUM-74).
+> **Planned, not on `main` yet:** the supervisor's approval of swaps and covers, optional per corps (SCRUM-74), and the station chief's view.
 >
 > **Simulated or off:** the sign-in is simulated, with no password (ADR 0006), and all data is synthetic. The AI that reads free text is on in dev and qa and off in production and in Docker Compose, where the form is used (ADR 0011).
 
@@ -34,7 +34,7 @@ The station's weekly schedule is built in Excel, printed and posted at the stati
 |---|---|
 | Members of the corps | See their shifts on the phone; say when they cannot serve, in their own words (AI reads the text and the member confirms it; a form is always available); swap shifts with each other; confirm their presence. When someone cannot come, only colleagues who are free and qualified are asked to cover |
 | Supervisor | Build and publish the schedule; is informed of every swap and every cover; approving swaps is optional, per corps |
-| Station chief | See who is on shift and who is available, to plan training sessions |
+| Station chief | *Planned, not built yet:* see who is on shift and who is available, to plan training sessions |
 
 Out of scope: dispatch and call-outs, and statutory hours. Shift extensions (a Should) and an on-shift board (a Could) are planned for later, not for the first version.
 
@@ -60,7 +60,7 @@ The two backend services are deployed independently. The full design is in [docs
 
 ### Eligibility rules
 
-Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V4`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs `REGRAS_V1`, with RN01, RN05 and RN06 only.
+Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V4`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs an earlier version, `REGRAS_V1`.
 
 | Rule | A member can take a shift only when they |
 |---|---|
