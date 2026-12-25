@@ -1,6 +1,18 @@
-import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { MatSlideToggle } from '@angular/material/slide-toggle';
+import { firstValueFrom } from 'rxjs';
 import { RANKS } from '../members/member.service';
+import { HourLimits, changedText } from './hour-limits';
 
 /** The corps' settings as GET and PUT /api/v1/corps-settings carry them (SCRUM-74). */
 export interface CorpsSettingsView {
@@ -11,68 +23,37 @@ export interface CorpsSettingsView {
 }
 
 /**
- * The admin's settings of the corps (SCRUM-74): whether swaps and covers need the supervisor's approval, off by default
- * (the supervisor is then only informed, D-01), and, as RN11 allows, the lowest rank of a supervisor who may approve.
+ * The admin's settings of the corps: whether swaps and covers need the supervisor's approval, off by default (the
+ * supervisor is then only informed, D-01), and, as RN11 allows, the lowest rank of a supervisor who may approve
+ * (SCRUM-74); and the hour limits (SCRUM-177). One button saves what changed.
  */
 @Component({
   selector: 'app-corps-settings',
+  imports: [HourLimits, MatButton, MatSlideToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <header class="top">
-      <h1>Settings</h1>
-    </header>
-
-    @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
-    }
-
-    @if (settings(); as current) {
-      <form class="settings" (submit)="$event.preventDefault(); save()">
-        <label class="approval">
-          <input
-            type="checkbox"
-            role="switch"
-            name="approvalRequired"
-            aria-describedby="approval-hint"
-            [checked]="current.approvalRequired"
-            [attr.aria-checked]="current.approvalRequired"
-            (change)="setApproval($any($event.target).checked)"
-          />
-          Swaps and covers need the supervisor's approval
-        </label>
-        <p class="hint" id="approval-hint">Off: swaps and covers are applied at once and the supervisor is only informed.</p>
-
-        @if (current.approvalRequired) {
-          <label for="approvingRank">Who may approve</label>
-          <select id="approvingRank" name="approvingRank" (change)="setRank($any($event.target).value)">
-            <option value="" [selected]="current.approvingRank === null">Any supervisor</option>
-            @for (rank of ranks; track rank) {
-              <option [value]="rank" [selected]="current.approvingRank === rank">Supervisors ranked {{ rank }} or above</option>
-            }
-          </select>
-        }
-
-        <button type="submit" class="save" [disabled]="saving()">Save</button>
-        @if (saved()) {
-          <p class="saved" role="status">Saved.</p>
-        }
-      </form>
-    }
-  `,
+  templateUrl: './corps-settings.html',
 })
 export class CorpsSettings implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly hourLimits = viewChild.required(HourLimits);
 
   protected readonly ranks = RANKS;
+  protected readonly loadError = 'Could not load the settings.';
   protected readonly settings = signal<CorpsSettingsView | null>(null);
+  /** The settings as the API has them, to send them only when they changed. */
+  private readonly stored = signal<CorpsSettingsView | null>(null);
+  protected readonly changed = computed(() => changedText(this.stored()?.updatedAt));
   protected readonly error = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
 
   ngOnInit(): void {
     this.http.get<CorpsSettingsView>('/api/v1/corps-settings').subscribe({
-      next: (settings) => this.settings.set(settings),
-      error: () => this.error.set('Could not load the settings.'),
+      next: (settings) => {
+        this.settings.set(settings);
+        this.stored.set(settings);
+      },
+      error: () => this.error.set(this.loadError),
     });
   }
 
@@ -84,28 +65,69 @@ export class CorpsSettings implements OnInit {
   protected setRank(rank: string): void {
     this.saved.set(false);
     this.settings.update(
-      (current) => current && { ...current, approvingRank: rank === '' ? null : (rank as CorpsSettingsView['approvingRank']) },
+      (current) =>
+        current && {
+          ...current,
+          approvingRank: rank === '' ? null : (rank as CorpsSettingsView['approvingRank']),
+        },
     );
   }
 
-  protected save(): void {
-    const current = this.settings();
-    if (!current || this.saving()) {
+  /** The hour limits first: when one is refused, nothing is saved. */
+  protected async save(): Promise<void> {
+    if (this.saving()) {
+      return;
+    }
+    this.saved.set(false);
+    this.error.set(null);
+    const limits = this.hourLimits();
+    if (!limits.isValid()) {
       return;
     }
     this.saving.set(true);
-    this.error.set(null);
-    const body = { approvalRequired: current.approvalRequired, approvingRank: current.approvingRank };
-    this.http.put<CorpsSettingsView>('/api/v1/corps-settings', body).subscribe({
-      next: (settings) => {
-        this.settings.set(settings);
-        this.saving.set(false);
-        this.saved.set(true);
-      },
-      error: () => {
-        this.saving.set(false);
-        this.error.set('Could not save the settings. Try again.');
-      },
-    });
+    const limitsChanged = limits.isChanged();
+    let limitsSaved = false;
+    try {
+      if (limitsChanged) {
+        await firstValueFrom(limits.save());
+        limitsSaved = true;
+      }
+      await this.saveApproval();
+      this.saved.set(true);
+    } catch (error_) {
+      // A limit the API refused is said under its own field
+      const underItsField =
+        limitsChanged &&
+        !limitsSaved &&
+        error_ instanceof HttpErrorResponse &&
+        error_.status === 400;
+      if (!underItsField) {
+        this.error.set(
+          limitsSaved
+            ? 'The hour limits were saved, but the approval setting was not. Try again.'
+            : 'Could not save the settings. Try again.',
+        );
+      }
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private async saveApproval(): Promise<void> {
+    const [current, stored] = [this.settings(), this.stored()];
+    if (
+      !current ||
+      (current.approvalRequired === stored?.approvalRequired &&
+        current.approvingRank === stored.approvingRank)
+    ) {
+      return;
+    }
+    const body = {
+      approvalRequired: current.approvalRequired,
+      approvingRank: current.approvingRank,
+    };
+    this.stored.set(
+      await firstValueFrom(this.http.put<CorpsSettingsView>('/api/v1/corps-settings', body)),
+    );
   }
 }
