@@ -21,6 +21,9 @@ class HourLimitsTest {
 
 	private static final ObjectMapper JSON = new ObjectMapper();
 
+	private static final MinimumRest REST = new MinimumRest(Duration.ofHours(11), Duration.ofHours(24),
+			Duration.ofHours(48), Duration.ofHours(72));
+
 	@Test
 	@DisplayName("TC-SCRUM-169-01 the limits are read from escala.eligibility.*, a plain number being hours")
 	void readFromConfiguration() {
@@ -44,11 +47,11 @@ class HourLimitsTest {
 				 "otherAssignments":[{"start":"2026-11-30T06:00:00Z","end":"2026-11-30T14:00:00Z"},
 				                     {"start":"2026-12-02T06:00:00Z","end":"2026-12-02T14:00:00Z"}]}
 				""");
-		assertThat(EligibilityRules.violated(slot, volunteer, bind(properties()))).isEmpty();
+		assertThat(EligibilityRules.violated(slot, volunteer, bind(properties()), REST)).isEmpty();
 
 		Map<String, String> tighter = properties();
 		tighter.put("escala.eligibility.weekly-hours.volunteer", "20");
-		assertThat(EligibilityRules.violated(slot, volunteer, bind(tighter))).containsExactly("RN12");
+		assertThat(EligibilityRules.violated(slot, volunteer, bind(tighter), REST)).containsExactly("RN12");
 	}
 
 	@Test

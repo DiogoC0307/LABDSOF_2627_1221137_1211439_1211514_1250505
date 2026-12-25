@@ -61,7 +61,7 @@ The two backend services are deployed independently. The full design is in [docs
 
 ### Eligibility rules
 
-Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V4`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs an earlier version, `REGRAS_V1`.
+Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V5`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs an earlier version, `REGRAS_V1`.
 
 | Rule | A member can take a shift only when they |
 |---|---|
@@ -70,6 +70,7 @@ Whether a member can take a shift is decided by fixed rules, never by AI (ADR 00
 | RN03 | hold the driving licence class the shift requires, valid on the day it starts |
 | RN05 | are not on another shift at the same time |
 | RN06 | did not say that they cannot serve then |
+| RN07 | have enough rest between it and their other shifts: 11 h, and more after the long shifts of a professional |
 | RN08 | are within the age limit of the active roster |
 | RN12 | stay within the weekly hours of a professional or of a volunteer |
 

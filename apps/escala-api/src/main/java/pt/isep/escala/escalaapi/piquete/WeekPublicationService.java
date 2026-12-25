@@ -325,30 +325,33 @@ class WeekPublicationService {
 		Member member = members.findById(assignment.getMemberId()).orElseThrow();
 		Instant from = assignment.getStartsAt().minus(NEARBY);
 		Instant to = assignment.getEndsAt().plus(NEARBY);
-		List<AvaliacaoPedidaFactory.Period> others = new ArrayList<>();
+		List<AvaliacaoPedidaFactory.Shift> others = new ArrayList<>();
 		plan.shifts().stream()
 				.filter(shift -> !shift.piqueteId().equals(assignment.getPiqueteId()))
 				.filter(shift -> shift.slots().stream().anyMatch(slot -> assignment.getMemberId().equals(slot.memberId())))
-				.forEach(shift -> others.add(new AvaliacaoPedidaFactory.Period(shift.startsAt(), shift.endsAt())));
-		assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(assignment.getMemberId(),
-				Assignment.Status.CONFIRMED, OtherShiftsWindow.to(assignment.getEndsAt()),
-				OtherShiftsWindow.from(assignment.getStartsAt())).stream()
-				.filter(confirmed -> !managed.contains(confirmed.getPiqueteId()))
-				.forEach(confirmed -> others.add(
-						new AvaliacaoPedidaFactory.Period(confirmed.getStartsAt(), confirmed.getEndsAt())));
+				.forEach(shift -> others.add(
+						new AvaliacaoPedidaFactory.Shift(shift.startsAt(), shift.endsAt(), shift.period())));
+		assignments.confirmedNear(assignment.getMemberId(), assignment.getStartsAt(), assignment.getEndsAt()).stream()
+				.filter(confirmed -> !managed.contains(confirmed.piqueteId()))
+				.forEach(confirmed -> others.add(confirmed.shift()));
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(member.getId(), from, to).stream()
 				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
 				.toList();
-		SlotRequirements requirements = plan.shifts().stream()
-				.flatMap(shift -> shift.slots().stream()
-						.filter(slot -> slot.slotId().equals(assignment.getSlotId()))
-						.map(slot -> SlotRequirements.of(slot.group(), shift.driverLicenceClass())))
+		PlannedShift planned = plan.shifts().stream()
+				.filter(shift -> shift.piqueteId().equals(assignment.getPiqueteId()))
+				.findFirst()
+				.orElseThrow();
+		SlotRequirements requirements = planned.slots().stream()
+				.filter(slot -> slot.slotId().equals(assignment.getSlotId()))
+				.map(slot -> SlotRequirements.of(slot.group(), planned.driverLicenceClass()))
 				.findFirst()
 				.orElse(SlotRequirements.NONE);
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE, assignment.getId(), assignment.getSlotId(),
-						assignment.getStartsAt(), assignment.getEndsAt(), requirements, member, away, others),
+						new AvaliacaoPedidaFactory.Shift(assignment.getStartsAt(), assignment.getEndsAt(),
+								planned.period()),
+						requirements, member, away, others),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE);
 		if (log.isInfoEnabled()) {
