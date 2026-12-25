@@ -20,9 +20,10 @@
 </header>
 
 <!-- Tab bar for phones, at the bottom of the screen; a label that does not fit goes on two
-     lines and the bar grows. 5vw keeps the longest word inside a quarter of the screen when the text is enlarged -->
+     lines and the bar grows. 20vw shared by the tabs keeps the longest word inside its tab when the text is enlarged -->
 <nav
   aria-label="Main"
+  [style.--tabs]="links().length"
   class="tab-bar fixed inset-x-0 bottom-0 z-20 box-border grid min-h-[calc(var(--app-tab-bar-height)+env(safe-area-inset-bottom))] auto-cols-fr grid-flow-col border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
 >
   <!-- Icon and name for each navigation link -->
@@ -41,7 +42,7 @@
         <mat-icon fontSet="material-symbols-outlined">{{ link.icon }}</mat-icon>
       </span>
       <span
-        class="text-center text-[min(0.8125rem,5vw)] leading-tight font-medium group-aria-[current=page]:font-bold"
+        class="text-center text-[min(0.8125rem,20vw/var(--tabs))] leading-tight font-medium group-aria-[current=page]:font-bold"
         >{{ link.label }}</span
       >
     </a>

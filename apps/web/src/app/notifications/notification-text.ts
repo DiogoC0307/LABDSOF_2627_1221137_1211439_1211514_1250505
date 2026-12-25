@@ -54,6 +54,11 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   COVER_APPROVAL_REQUESTED: { icon: 'approval', kind: 'changed' },
   COVER_APPROVED: { icon: 'event_available', kind: 'assigned' },
   COVER_REJECTED: { icon: 'block', kind: 'removed' },
+  EXTRA_HOURS_REQUESTED: { icon: 'approval', kind: 'changed' },
+  EXTRA_HOURS_CONTESTED: { icon: 'approval', kind: 'changed' },
+  EXTRA_HOURS_APPROVED: { icon: 'event_available', kind: 'assigned' },
+  EXTRA_HOURS_REJECTED: { icon: 'block', kind: 'removed' },
+  EXTRA_HOURS_REJECTED_AGAIN: { icon: 'block', kind: 'removed' },
 };
 
 /**
@@ -145,6 +150,22 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       return {
         title: 'Cover rejected',
         detail: `${slotWords(notification)}. Rejected: ${notification.note ?? 'no reason given'}`,
+      };
+    case 'EXTRA_HOURS_REQUESTED':
+      return { title: 'Extra hours to approve', detail: `${shiftWords(notification)}. Open to decide.` };
+    case 'EXTRA_HOURS_CONTESTED':
+      return { title: 'Extra hours contested', detail: `${shiftWords(notification)}. Open to decide again.` };
+    case 'EXTRA_HOURS_APPROVED':
+      return { title: 'Extra hours approved', detail: shiftWords(notification) };
+    case 'EXTRA_HOURS_REJECTED':
+      return {
+        title: 'Extra hours rejected',
+        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. Open to contest it.`,
+      };
+    case 'EXTRA_HOURS_REJECTED_AGAIN':
+      return {
+        title: 'Extra hours rejected again',
+        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. This is final in Escala.`,
       };
   }
 }

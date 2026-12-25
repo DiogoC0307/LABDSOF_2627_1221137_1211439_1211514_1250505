@@ -35,6 +35,7 @@ class SecurityConfig {
 	static final String ASSIGNMENTS = "/api/v1/assignments";
 	static final String CORPS_SETTINGS = "/api/v1/corps-settings";
 	static final String COVER_REQUESTS = "/api/v1/cover-requests";
+	static final String EXTRA_HOURS = "/api/v1/extra-hours";
 
 	private static final String MEMBER = "MEMBER";
 	private static final String SUPERVISOR = "SUPERVISOR";
@@ -127,6 +128,13 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*").hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, CORPS_SETTINGS).hasAnyRole(SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, CORPS_SETTINGS).hasRole(ADMIN)
+						// SCRUM-84: any role registers and contests its own extra hours, if a professional (checked in
+						// ExtraHoursService); only a supervisor decides, never their own (checked in ExtraHoursDecisionService)
+						.requestMatchers(HttpMethod.GET, EXTRA_HOURS + "/reviews").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.POST, EXTRA_HOURS + "/*/approve", EXTRA_HOURS + "/*/reject").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.GET, EXTRA_HOURS).hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
+						.requestMatchers(HttpMethod.POST, EXTRA_HOURS, EXTRA_HOURS + "/*/end", EXTRA_HOURS + "/*/contest")
+								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						// SCRUM-79: only the supervisor confirms an assignment, and only with a current eligible evaluation.
 						.requestMatchers(HttpMethod.POST, ASSIGNMENTS + "/*/confirm").hasRole(SUPERVISOR)
 						// SCRUM-76: today's fire risk is information for the supervisor. It does not change the schedule.

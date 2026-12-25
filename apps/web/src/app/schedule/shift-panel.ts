@@ -40,6 +40,7 @@ import {
   tasError,
   timeLabel,
 } from './schedule-rules';
+import { RegisterExtension } from '../extra-hours/register-extension';
 import { TimeField, WHOLE_HOURS, endHours, endLabel } from './time-field';
 
 // Number of candidates to show before the "Show all" button appears
@@ -137,7 +138,7 @@ function groupsOf(shift: DraftShift, role: SlotRole): { requiresTas: boolean; re
  */
 @Component({
   selector: 'app-shift-panel',
-  imports: [MatButton, MatIconButton, TimeField],
+  imports: [MatButton, MatIconButton, TimeField, RegisterExtension],
   templateUrl: './shift-panel.html',
   styleUrl: './shift-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

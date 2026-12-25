@@ -24,7 +24,12 @@ export type NotificationType =
   | 'SWAP_REJECTED'
   | 'COVER_APPROVAL_REQUESTED'
   | 'COVER_APPROVED'
-  | 'COVER_REJECTED';
+  | 'COVER_REJECTED'
+  | 'EXTRA_HOURS_REQUESTED'
+  | 'EXTRA_HOURS_CONTESTED'
+  | 'EXTRA_HOURS_APPROVED'
+  | 'EXTRA_HOURS_REJECTED'
+  | 'EXTRA_HOURS_REJECTED_AGAIN';
 
 /** Why a slot opened (SCRUM-71): its member can't come, or did not confirm in time. */
 export type SlotOpening = 'CANNOT_COME' | 'NO_ANSWER';
@@ -52,7 +57,9 @@ export interface AppNotification {
   swapRequestId?: string | null;
   /** The function of the other shift on a swap notification. */
   counterpartRole?: SlotRole | null;
-  /** The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74). */
+  /** The extra hours this notification is about (SCRUM-84); left out on every other type. */
+  extraHoursId?: string | null;
+  /** The supervisor's reason on a rejection: a swap or a cover (SCRUM-74), or extra hours (SCRUM-84). */
   note?: string | null;
   createdAt: string;
   read: boolean;

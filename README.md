@@ -33,11 +33,11 @@ The station's weekly schedule is built in Excel, printed and posted at the stati
 
 | User group | Main features |
 |---|---|
-| Members of the corps | See their shifts on the phone; say when they cannot serve, in their own words (AI reads the text and the member confirms it; a form is always available); swap shifts with each other; confirm their presence. When someone cannot come, only colleagues who are free and qualified are asked to cover |
-| Supervisor | Build and publish the schedule; is informed of every swap and every cover; approving swaps is optional, per corps |
+| Members of the corps | See their shifts on the phone; say when they cannot serve, in their own words (AI reads the text and the member confirms it; a form is always available); swap shifts with each other; confirm their presence. A professional also registers a shift extension or an off-hours call-out, after it happened. When someone cannot come, only colleagues who are free and qualified are asked to cover |
+| Supervisor | Build and publish the schedule; is informed of every swap and every cover; approving swaps is optional, per corps; approves or rejects the extra hours of professionals |
 | Station chief | *Planned, not built yet:* see who is on shift and who is available, to plan training sessions |
 
-Out of scope: dispatch and call-outs, and statutory hours. Shift extensions (a Should) and an on-shift board (a Could) are planned for later, not for the first version.
+Out of scope: dispatch (who is called to an emergency) and statutory hours. An on-shift board (a Could) is planned for later, not for the first version.
 
 Escala complements the station's existing dispatch app and does not integrate with it: it shows who is on shift, never who was dispatched.
 

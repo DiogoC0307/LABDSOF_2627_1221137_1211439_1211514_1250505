@@ -33,5 +33,15 @@ public enum NotificationType {
 	/** To the member who accepted: the supervisor approved, the slot is theirs (SCRUM-74 AC4). */
 	COVER_APPROVED,
 	/** To the member who accepted: the supervisor rejected, with the reason (SCRUM-74 AC4). */
-	COVER_REJECTED
+	COVER_REJECTED,
+	/** To the supervisors except the member themself: extra hours wait for a decision (SCRUM-84 AC1, AC7). */
+	EXTRA_HOURS_REQUESTED,
+	/** To the same supervisors: the member contested the first rejection (SCRUM-84 AC3). */
+	EXTRA_HOURS_CONTESTED,
+	/** To the member: their extra hours were approved (SCRUM-84 AC2). */
+	EXTRA_HOURS_APPROVED,
+	/** To the member: rejected, with the reason; they can contest once (SCRUM-84 AC3). */
+	EXTRA_HOURS_REJECTED,
+	/** To the member: the contested request was rejected again, with the reason; it is final (SCRUM-84 AC4). */
+	EXTRA_HOURS_REJECTED_AGAIN
 }
