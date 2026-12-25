@@ -4,8 +4,10 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,12 +33,15 @@ import tools.jackson.databind.JsonNode;
  * birth (ADR 0008), so who keeps it up to date stays with the admin.
  * RN12: in every week the member's hours, the slot's included, stay at or below the weekly limit for professionals 
  * or for volunteers
+ * RN13: a volunteer is not on night shifts on two nights in a row, whichever of the two is the slot (SCRUM-179). Two
+ * shifts on the same night are RN05 or RN07.
+ * RN14: a volunteer's shift is shorter than the limit (SCRUM-179). Only the slot is checked, not their other shifts.
  */
 final class EligibilityRules {
 
 	// Stored with every evaluation and sent in AvaliacaoConcluida. A rule added, removed or changed needs a new version
 	// in the same pull request (SCRUM-80, contracts/README.md); EngineVersionTest fails when only the rules change
-	static final String ENGINE_VERSION = "REGRAS_V5";
+	static final String ENGINE_VERSION = "REGRAS_V6";
 
 	static final String ELIGIBLE = "ELIGIBLE";
 	static final String INELIGIBLE = "INELIGIBLE";
@@ -49,17 +54,22 @@ final class EligibilityRules {
 	static final String RN07 = "RN07";
 	static final String RN08 = "RN08";
 	static final String RN12 = "RN12";
+	static final String RN13 = "RN13";
+	static final String RN14 = "RN14";
 
 	private static final String DAY = "DAY";
 	private static final String NIGHT = "NIGHT";
 
 	private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
 
+	// A night shift that starts before this hour in Lisbon belongs to the night before
+	private static final int NIGHT_ENDS_AT = 8;
+
 	private EligibilityRules() {
 	}
 
 	// Returns a list of violated rules, empty if none
-	static List<String> violated(JsonNode slot, JsonNode candidate, HourLimits limits, MinimumRest rest) {
+	static List<String> violated(JsonNode slot, JsonNode candidate, RuleLimits limits) {
 		Instant start = instant(slot.path("start"), "slot.start");
 		Instant end = instant(slot.path("end"), "slot.end");
 		List<String> codes = new ArrayList<>();
@@ -90,10 +100,11 @@ final class EligibilityRules {
 			codes.add(RN06);
 		}
 
-		Shift asked = new Shift(new Period(start, end), isDay(slot, "slot.period"));
-		boolean professional = "PROFESSIONAL".equals(candidate.path("serviceType").asString(""));
-		if (shifts.stream().anyMatch(other -> tooSoonAfter(asked, other, rest, professional)
-				|| tooSoonAfter(other, asked, rest, professional))) {
+		Shift asked = new Shift(new Period(start, end), dayOrNight(slot, "slot.period"));
+		String serviceType = candidate.path("serviceType").asString("");
+		boolean professional = "PROFESSIONAL".equals(serviceType);
+		if (shifts.stream().anyMatch(other -> tooSoonAfter(asked, other, limits.rest(), professional)
+				|| tooSoonAfter(other, asked, limits.rest(), professional))) {
 			codes.add(RN07);
 		}
 
@@ -101,8 +112,17 @@ final class EligibilityRules {
 			codes.add(RN08);
 		}
 
-		if (overWeeklyLimit(new Period(start, end), others, weeklyLimit(candidate, limits))) {
+		if (overWeeklyLimit(asked.time(), others, weeklyLimit(candidate, limits.hours()))) {
 			codes.add(RN12);
+		}
+
+		boolean volunteer = "VOLUNTEER".equals(serviceType);
+		if (volunteer && shifts.stream().anyMatch(asked::isTheNightBeforeOrAfter)) {
+			codes.add(RN13);
+		}
+
+		if (volunteer && !limits.volunteerShift().allows(asked.time().length())) {
+			codes.add(RN14);
 		}
 
 		return codes;
@@ -162,18 +182,18 @@ final class EligibilityRules {
 	private static List<Shift> shifts(JsonNode assignments, String field) {
 		List<Shift> read = new ArrayList<>();
 		for (JsonNode each : assignments) {
-			read.add(new Shift(period(each, field), isDay(each, field + ".period")));
+			read.add(new Shift(period(each, field), dayOrNight(each, field + ".period")));
 		}
 		return read;
 	}
 
-	// An older message has no period: not known to be a day shift
-	private static boolean isDay(JsonNode shift, String field) {
+	// DAY, NIGHT, or empty: an older message has no period
+	private static String dayOrNight(JsonNode shift, String field) {
 		String period = shift.path("period").asString("");
 		if (!period.isEmpty() && !DAY.equals(period) && !NIGHT.equals(period)) {
 			throw new MalformedEventException(field + " is not DAY or NIGHT");
 		}
-		return DAY.equals(period);
+		return period;
 	}
 
 	private static Duration weeklyLimit(JsonNode candidate, HourLimits limits) {
@@ -225,8 +245,26 @@ final class EligibilityRules {
 		}
 	}
 
-	// A shift and whether it is known to be a day shift
-	private record Shift(Period time, boolean day) {
+	// A shift and its period: DAY, NIGHT, or empty when it is not known
+	private record Shift(Period time, String period) {
+
+		boolean day() {
+			return DAY.equals(period);
+		}
+
+		boolean night() {
+			return NIGHT.equals(period);
+		}
+
+		// RN13: whether both are known to be night shifts, on two nights in a row
+		boolean isTheNightBeforeOrAfter(Shift other) {
+			return night() && other.night() && Math.abs(ChronoUnit.DAYS.between(nightOf(), other.nightOf())) == 1;
+		}
+
+		// The date in Lisbon of the evening its night begins
+		private LocalDate nightOf() {
+			return LocalDateTime.ofInstant(time.start(), LISBON).minusHours(NIGHT_ENDS_AT).toLocalDate();
+		}
 	}
 
 	private record Period(Instant start, Instant end) {

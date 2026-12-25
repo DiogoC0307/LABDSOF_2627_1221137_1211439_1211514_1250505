@@ -152,6 +152,8 @@ services:
       MIN_REST_AFTER_DAY_SHIFT: ${MIN_REST_AFTER_DAY_SHIFT:-24}
       MIN_REST_AFTER_NIGHT_SHIFT: ${MIN_REST_AFTER_NIGHT_SHIFT:-48}
       MIN_REST_AFTER_FULL_DAY_SHIFT: ${MIN_REST_AFTER_FULL_DAY_SHIFT:-72}
+      # SCRUM-179/ADR 0014: a volunteer's shift must be shorter than this, in hours (RN14)
+      VOLUNTEER_SHIFT_LIMIT: ${VOLUNTEER_SHIFT_LIMIT:-12}
     ports: ["${ELEGIBILIDADE_WORKER_PORT:-8081}:8081"]
     depends_on:
       pg-elegibilidade-worker: { condition: service_healthy }
