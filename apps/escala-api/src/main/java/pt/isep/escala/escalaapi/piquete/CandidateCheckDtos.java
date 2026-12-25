@@ -7,19 +7,11 @@ import pt.isep.escala.escalaapi.member.LicenceClass;
 
 /**
  * Who can take a role on a shift the supervisor is building with requiresTas on one of its slots that require TAS, and
- * licenceClass when its Driver role needs a driving licence of that class (SCRUM-161)
+ * licenceClass when its Driver role needs a driving licence of that class (SCRUM-161). The shift's period decides the rest
+ * owed after it (RN07, SCRUM-160)
  */
 record CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role,
-		List<OtherShift> otherShifts, Boolean requiresTas, LicenceClass licenceClass) {
-
-	CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role, List<OtherShift> otherShifts) {
-		this(startsAt, endsAt, role, otherShifts, null, null);
-	}
-
-	CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, SlotRole role, List<OtherShift> otherShifts,
-			Boolean requiresTas) {
-		this(startsAt, endsAt, role, otherShifts, requiresTas, null);
-	}
+		List<OtherShift> otherShifts, Boolean requiresTas, LicenceClass licenceClass, ShiftPeriod period) {
 
 	SlotRequirements requirements() {
 		return SlotRequirements.of(SlotGroup.of(role, requiresTas), licenceClass);
@@ -27,7 +19,7 @@ record CandidateCheckRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, Slo
 }
 
 // A member on another shift of the week, in the supervisor's draft.
-record OtherShift(UUID memberId, OffsetDateTime startsAt, OffsetDateTime endsAt) {
+record OtherShift(UUID memberId, OffsetDateTime startsAt, OffsetDateTime endsAt, ShiftPeriod period) {
 }
 
 record CandidateCheckResponse(UUID id, CandidateCheckResponse.Status status, List<CandidateResult> candidates) {
