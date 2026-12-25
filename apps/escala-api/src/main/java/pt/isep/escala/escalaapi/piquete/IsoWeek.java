@@ -48,6 +48,11 @@ public record IsoWeek(LocalDate monday) {
 		return new IsoWeek(date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
 	}
 
+	/** The week as the API writes it, which {@link #parse} reads: {@code 2026-W48}. */
+	public String label() {
+		return "%d-W%02d".formatted(monday.get(IsoFields.WEEK_BASED_YEAR), monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
+	}
+
 	public LocalDate sunday() {
 		return monday.plusDays(6);
 	}

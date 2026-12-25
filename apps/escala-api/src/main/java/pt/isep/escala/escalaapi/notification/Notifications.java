@@ -120,6 +120,13 @@ public class Notifications {
 				.aboutCover(coverRequestId, role, null).withNote(note));
 	}
 
+	/** Extra hours to decide, or decided (SCRUM-84): the extra time, and the reason of a rejection. */
+	public void extraHours(UUID memberId, NotificationType type, String week, Instant startsAt, Instant endsAt,
+			UUID extraHoursId, String note) {
+		save(new Notification(memberId, type, week, null, startsAt, endsAt, null, null, null, clock.instant())
+				.aboutExtraHours(extraHoursId).withNote(note));
+	}
+
 	@SuppressWarnings("java:S107")
 	private Notification swap(UUID memberId, NotificationType type, String week, UUID piqueteId, Instant startsAt,
 			Instant endsAt, Instant colleagueStartsAt, Instant colleagueEndsAt, UUID swapRequestId, String role,
@@ -203,6 +210,7 @@ public class Notifications {
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
 				notification.getCoverRequestId(), notification.getRole(), notification.getReason(),
 				notification.getSlotId(), answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
-				notification.getNote(), notification.getCreatedAt(), notification.getReadAt() != null);
+				notification.getExtraHoursId(), notification.getNote(), notification.getCreatedAt(),
+				notification.getReadAt() != null);
 	}
 }

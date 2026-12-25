@@ -225,6 +225,9 @@
                       Ask to swap
                     </button>
                   }
+                  @if (person.me && person.slotId) {
+                    <app-register-extension [shift]="shift()" [slotId]="person.slotId" />
+                  }
                   @if (person.canSayComing) {
                     <button
                       mat-stroked-button

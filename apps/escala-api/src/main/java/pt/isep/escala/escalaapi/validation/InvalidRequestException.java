@@ -19,6 +19,13 @@ public class InvalidRequestException extends RuntimeException {
 		this.errors = List.copyOf(errors);
 	}
 
+	/** Refuses the request when any field was found invalid. */
+	public static void throwIfAny(List<InvalidField> errors) {
+		if (!errors.isEmpty()) {
+			throw new InvalidRequestException(errors);
+		}
+	}
+
 	public List<InvalidField> errors() {
 		return errors;
 	}

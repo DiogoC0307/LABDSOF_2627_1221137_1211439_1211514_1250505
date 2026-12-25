@@ -160,6 +160,87 @@ const APPROVALS: View = {
   },
 };
 
+const openExtraHours = async (page: Page) => {
+  await page.goto('/extra-hours');
+  await expect(page.getByRole('heading', { name: 'Extra hours', exact: true })).toBeVisible();
+};
+
+/** The longest list a professional can have: every state, with the form to contest open. */
+const EXTRA_HOURS: View = {
+  name: 'Extra hours',
+  open: async (page) => {
+    const request = {
+      kind: 'CALL_OUT',
+      shiftStartsAt: null,
+      startsAt: '2031-01-04T20:00:00Z',
+      endsAt: '2031-01-05T02:30:00Z',
+      reason: 'Synthetic reason, long enough to take more than one line on a phone',
+      rejectionReason: 'Synthetic rejection',
+      contestComment: null,
+      finalRejectionReason: null,
+      decidedAt: null,
+    };
+    await page.route('**/api/v1/extra-hours', (route) =>
+      route.fulfill({
+        json: ['IN_PROGRESS', 'WAITING', 'APPROVED', 'REJECTED', 'CONTESTED', 'REJECTED_AGAIN'].map((status, n) => ({
+          ...request,
+          id: `00000000-0000-4000-8000-00000000084${n}`,
+          status,
+          endsAt: status === 'IN_PROGRESS' ? null : request.endsAt,
+        })),
+      }),
+    );
+    await openExtraHours(page);
+    await page.getByRole('button', { name: 'Contest', exact: true }).click();
+    await page.getByRole('button', { name: 'Contest', exact: true }).click();
+    await expect(page.getByText('Write a comment.')).toBeVisible();
+    await page.unrouteAll();
+  },
+};
+
+const REGISTER_CALL_OUT: View = {
+  name: 'Register call-out',
+  open: async (page) => {
+    await openExtraHours(page);
+    await page.getByRole('button', { name: 'Register call-out' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Register call-out' });
+    await dialog.getByRole('button', { name: 'Register', exact: true }).click();
+    await expect(dialog.getByText('Write a reason.')).toBeVisible();
+  },
+};
+
+const EXTRA_HOURS_TO_DECIDE: View = {
+  name: 'Extra hours to decide',
+  open: async (page) => {
+    const review = {
+      memberName: 'Synthetic Lopes',
+      version: 2,
+      request: {
+        id: '00000000-0000-4000-8000-000000000850',
+        kind: 'EXTENSION',
+        status: 'CONTESTED',
+        shiftStartsAt: '2031-01-04T08:00:00Z',
+        startsAt: '2031-01-04T20:00:00Z',
+        endsAt: '2031-01-05T02:30:00Z',
+        reason: 'Synthetic reason',
+        rejectionReason: 'Synthetic rejection',
+        contestComment: 'Synthetic comment',
+        finalRejectionReason: null,
+        decidedAt: null,
+      },
+      weeks: [{ week: '2031-W01', approvedMinutes: 300, requestMinutes: 390, limitHours: 10, overLimit: true }],
+    };
+    await page.route('**/api/v1/extra-hours/reviews', (route) =>
+      route.fulfill({ json: { toDecide: [review], decided: [review] } }),
+    );
+    await openExtraHours(page);
+    await page.getByRole('button', { name: 'Reject', exact: true }).click();
+    await page.getByRole('button', { name: 'Reject', exact: true }).click();
+    await expect(page.getByText('Write a reason.')).toBeVisible();
+    await page.unrouteAll();
+  },
+};
+
 /** Every page, with someone who can open it: each role has a menu and a Schedule of its own. */
 const VIEWS: { user: string; views: View[] }[] = [
   { user: 'Synthetic Member', views: [SCHEDULE, NOTIFICATIONS, ACCOUNT, UNAVAILABILITY] },
@@ -179,9 +260,10 @@ const VIEWS: { user: string; views: View[] }[] = [
       },
       MEMBERS,
       APPROVALS,
+      EXTRA_HOURS_TO_DECIDE,
     ],
   },
-  { user: 'Synthetic Admin', views: [SCHEDULE, UNAVAILABILITY, MEMBERS, MEMBER_FORM, ...SETTINGS] },
+  { user: 'Synthetic Admin', views: [SCHEDULE, UNAVAILABILITY, EXTRA_HOURS, REGISTER_CALL_OUT, MEMBERS, MEMBER_FORM, ...SETTINGS] },
 ];
 
 test.describe('App shell (SCRUM-183)', () => {
@@ -249,7 +331,7 @@ test.describe('App shell (SCRUM-183)', () => {
           await view.open(page);
           expect(await wider(), `${view.name}, ${user}`).toBe(0);
         }
-        await expect(page.locator('nav.tab-bar a')).toHaveCount({ 'Synthetic Member': 2, 'Synthetic Supervisor': 3 }[user] ?? 4);
+        await expect(page.locator('nav.tab-bar a')).toHaveCount({ 'Synthetic Member': 2, 'Synthetic Supervisor': 4 }[user] ?? 5);
         expect(await menuEntriesCut(page), `menu entries cut, ${user}`).toEqual([]);
         // the same with the text at twice the size
         await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
