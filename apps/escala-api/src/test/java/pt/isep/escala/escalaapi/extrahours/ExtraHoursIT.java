@@ -213,8 +213,8 @@ class ExtraHoursIT {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-84-03 a rejection needs a reason; the member sees it, is told, and contests once with a comment")
-	void rejectedAndContested() throws Exception {
+	@DisplayName("TC-SCRUM-84-03 a rejection needs a reason; the member sees it and is told")
+	void rejected() throws Exception {
 		String id = id(callOut("2026-12-08T00:00:00Z", "2026-12-08T02:00:00Z"));
 		invalid(reject(id, MockTokens.supervisor(), 0, "  "), "reason", "required");
 		invalid(reject(id, MockTokens.supervisor(), 0, "x".repeat(501)), "reason", "too_long");
@@ -226,6 +226,13 @@ class ExtraHoursIT {
 		assertThat(mine.path("status").asString()).isEqualTo("REJECTED");
 		assertThat(mine.path("rejectionReason").asString()).isEqualTo("Not on the call list");
 		assertThat(notified(professional)).containsExactly("EXTRA_HOURS_REJECTED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-84-03 the member contests a rejection once, with a comment that the supervisors see")
+	void contested() throws Exception {
+		String id = id(callOut("2026-12-08T00:00:00Z", "2026-12-08T02:00:00Z"));
+		reject(id, MockTokens.supervisor(), 0, "Not on the call list");
 
 		invalid(contest(id, bearer(), ""), "comment", "required");
 		assertThat(json(contest(id, bearer(), "The duty officer called me"), 200).path("status").asString())

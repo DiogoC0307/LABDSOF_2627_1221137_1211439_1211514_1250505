@@ -40,6 +40,8 @@ class SecurityConfig {
 	private static final String MEMBER = "MEMBER";
 	private static final String SUPERVISOR = "SUPERVISOR";
 	private static final String ADMIN = "ADMIN";
+	private static final String APPROVE = "/*/approve";
+	private static final String REJECT = "/*/reject";
 
 	@Bean
 	SecurityFilterChain apiSecurity(HttpSecurity http, MemberRepository members) {
@@ -123,15 +125,15 @@ class SecurityConfig {
 								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						// SCRUM-74: the supervisor approves or rejects a swap or cover waiting for them; the approving rank
 						// (RN11) is checked in the service. Only the admin changes the corps settings.
-						.requestMatchers(HttpMethod.POST, SWAPS + "/*/approve", SWAPS + "/*/reject",
-								COVER_REQUESTS + "/*/approve", COVER_REQUESTS + "/*/reject").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.POST, SWAPS + APPROVE, SWAPS + REJECT,
+								COVER_REQUESTS + APPROVE, COVER_REQUESTS + REJECT).hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*").hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, CORPS_SETTINGS).hasAnyRole(SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, CORPS_SETTINGS).hasRole(ADMIN)
 						// SCRUM-84: any role registers and contests its own extra hours, if a professional (checked in
 						// ExtraHoursService); only a supervisor decides, never their own (checked in ExtraHoursDecisionService)
 						.requestMatchers(HttpMethod.GET, EXTRA_HOURS + "/reviews").hasRole(SUPERVISOR)
-						.requestMatchers(HttpMethod.POST, EXTRA_HOURS + "/*/approve", EXTRA_HOURS + "/*/reject").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.POST, EXTRA_HOURS + APPROVE, EXTRA_HOURS + REJECT).hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, EXTRA_HOURS).hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, EXTRA_HOURS, EXTRA_HOURS + "/*/end", EXTRA_HOURS + "/*/contest")
 								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)

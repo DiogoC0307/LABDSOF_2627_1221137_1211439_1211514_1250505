@@ -37,6 +37,7 @@ class ExtraHoursService {
 
 	private static final String STARTS_AT = "startsAt";
 	private static final String ENDS_AT = "endsAt";
+	private static final String SLOT_ID = "slotId";
 	private static final String REQUIRED = "required";
 	private static final String IN_THE_FUTURE = "in_the_future";
 
@@ -147,16 +148,16 @@ class ExtraHoursService {
 
 	private HeldShift shift(UUID memberId, UUID slotId, Instant now, List<InvalidField> errors) {
 		if (slotId == null) {
-			errors.add(new InvalidField("slotId", REQUIRED));
+			errors.add(new InvalidField(SLOT_ID, REQUIRED));
 			return null;
 		}
 		HeldShift shift = shifts.onSlot(slotId, memberId).orElse(null);
 		if (shift == null) {
-			errors.add(new InvalidField("slotId", "unknown_shift"));
+			errors.add(new InvalidField(SLOT_ID, "unknown_shift"));
 		} else if (shift.endsAt().isAfter(now)) {
-			errors.add(new InvalidField("slotId", "shift_not_ended"));
+			errors.add(new InvalidField(SLOT_ID, "shift_not_ended"));
 		} else {
-			checkStart("slotId", shift.endsAt(), now, errors);
+			checkStart(SLOT_ID, shift.endsAt(), now, errors);
 		}
 		return shift;
 	}

@@ -45,6 +45,7 @@ class ExtraHoursRequest {
 	private Kind kind;
 
 	// The shift an extension follows, and its start; the extension starts when that shift ended
+	@Column(name = "assignment_id")
 	private UUID assignmentId;
 
 	private Instant shiftStartsAt;
@@ -66,6 +67,7 @@ class ExtraHoursRequest {
 	private Instant createdAt;
 
 	// When the supervisors were asked
+	@Column(name = "submitted_at")
 	private Instant submittedAt;
 
 	// The first rejection, kept when the member contests it
@@ -76,6 +78,7 @@ class ExtraHoursRequest {
 	@Column(length = 500)
 	private String rejectionReason;
 
+	@Column(name = "contested_at")
 	private Instant contestedAt;
 
 	@Column(length = 500)
