@@ -15,7 +15,7 @@ import pt.isep.escala.elegibilidadeworker.extracao.baseline.DayParts;
  * from {@link DayParts} (configuration, ADR 0014).
  *
  * <p>Each version is frozen: a change to the text is a new version, never an edit, so results stay comparable. v1 is v0
- * plus the lines of {@link #V1_CONVENTIONS}, and nothing else.
+ * plus the lines of {@link #V1_CONVENTIONS}, v2 is v1 plus the lines of {@link #V2_CONVENTIONS}, and nothing else.
  *
  * <p>The system prompt has no double quotes, so it reaches the CLI unchanged on every platform.
  */
@@ -36,6 +36,19 @@ final class ExtractionPrompt {
 			- ate as followed by an hour, with no start time, starts at 00:00 of that day and ends at that hour.
 			""";
 
+	/** What v2 adds to v1 (SCRUM-201): three conventions, last in the list because they prevail over earlier lines. */
+	private static final String V2_CONVENTIONS = """
+			The next three conventions prevail over every line above that contradicts them:
+			- depois das or a partir das followed by an hour, with no end: startTime is that hour, endTime is 23:59 and \
+			endDate does not change. The end is never 00:00, never the end of noite and never on the next day. noite \
+			with no hour keeps its own window.
+			- A weekday in proximo mes, or in a month given by its name that has not started yet, is ONE period with \
+			weekdays that starts on the first day of that month, not on the reference date, and ends on its last day.
+			- When the author can serve except on a day (qualquer dia menos X, posso A mas B nao), return the period of \
+			the day they cannot serve (X, B) and nothing for the days they can. A message that names no day they cannot \
+			serve still gives no periods.
+			""";
+
 	/** The period list of 06 and of {@code ExtracaoConcluida} v2: only {@code periods}, no free-text field. */
 	static final String OUTPUT_SCHEMA = "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"periods\"],"
 			+ "\"properties\":{\"periods\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,"
@@ -53,8 +66,12 @@ final class ExtractionPrompt {
 		String afternoon = window(dayParts.window(DayParts.Part.AFTERNOON));
 		DayParts.Window nightWindow = dayParts.window(DayParts.Part.NIGHT);
 		String night = window(nightWindow);
-		String added = version == PromptVersion.V0 ? ""
-				: V1_CONVENTIONS.formatted(nightWindow.start(), nightWindow.end());
+		String v1 = V1_CONVENTIONS.formatted(nightWindow.start(), nightWindow.end());
+		String added = switch (version) {
+			case V0 -> "";
+			case V1 -> v1;
+			case V2 -> v1 + V2_CONVENTIONS;
+		};
 		this.systemPrompt = """
 				You read one short message in European Portuguese in which a volunteer firefighter says when they \
 				cannot serve. You return only the periods when THE AUTHOR of the message cannot serve, as JSON that \

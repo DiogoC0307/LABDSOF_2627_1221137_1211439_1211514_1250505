@@ -26,13 +26,13 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The SCRUM-38 and SCRUM-157 runs: Claude Haiku through the Claude Code CLI on an evaluation dataset, scored by the same
+ * The SCRUM-38, SCRUM-157 and SCRUM-201 runs: Claude Haiku through the Claude Code CLI on an evaluation dataset, scored by the same
  * {@link EvaluationScorer} as the rule-based baseline. It runs inside the worker container (the {@code ai-eval}
  * service of {@code compose.yaml}), one case at a time. No Spring: started with Spring Boot's
  * {@code PropertiesLauncher}.
  *
  * <p>Options: {@code --dataset <file>} {@code --out <folder>} {@code --runs <n>} (default 3) {@code --timeout <60s>}
- * {@code --prompt v0|v1} (default v1, the product's) {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
+ * {@code --prompt v0|v1|v2} (default v2, the product's) {@code --dataset-commit <hash>} {@code --command <part>} (repeatable, one part of the CLI command each; default {@code claude}) {@code --smoke} (one call with an example from 06,
  * before the real run).
  *
  * <p>It refuses to run unless {@code AI_ENABLED=true} and {@code CLAUDE_CODE_OAUTH_TOKEN} are set and
@@ -148,6 +148,10 @@ public final class AiEvaluationMain {
 		if (options.prompt() == PromptVersion.V1) {
 			md.append("- **Prompt v1** was written after the results of v0 on the 60 cases were known (SCRUM-157), so its "
 					+ "result on those 60 cases is not an independent measure.\n");
+		}
+		if (options.prompt() == PromptVersion.V2) {
+			md.append("- **Prompt v2** was written after the results of v1 on the 60 and on the 20 cases were known "
+					+ "(SCRUM-201), so its result on those 80 cases is not an independent measure.\n");
 		}
 		md.append("- **Dataset:** `").append(options.dataset().getFileName()).append("`, commit `").append(options.datasetCommit() == null ? "not recorded" : options.datasetCommit())
 				.append("`; SHA-256 `").append(sha256).append("`.\n");

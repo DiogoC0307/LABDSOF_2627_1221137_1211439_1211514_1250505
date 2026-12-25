@@ -70,6 +70,8 @@ Accepted on 2026-11-22 by the PO, with the results of SCRUM-38 in [`docs/ai/haik
 
 ## Result of the measurement of prompt v1 (SCRUM-157)
 
+**History:** prompt v2 replaced v1 in the product on the same day, 2026-12-24 (see the next section).
+
 Measured on 2026-12-24 by the PO, with the results in [`docs/ai/haiku-results-2026-12-24.md`](../ai/haiku-results-2026-12-24.md): the same model (`claude-haiku-5-5`) and CLI (2.1.323), prompts v0 and v1, 3 runs each on the 60 cases of SCRUM-38 and on 20 new cases, run 1 as the headline. **Prompt v1 was written after the results of v0 on the 60 cases were known**, so the 20 new cases are the ones that count for it.
 
 | Headline run | Target (06) | v0, 20 new cases | v1, 20 new cases | v0, 60 cases | v1, 60 cases |
@@ -88,9 +90,30 @@ Measured on 2026-12-24 by the PO, with the results in [`docs/ai/haiku-results-20
 - **The targets do not change.**
 - **The product uses prompt v1: decided by the PO on 2026-12-24**, with these results. In every run on both datasets v1 has fewer failures than v0, a night on one day no longer marks the following night as unavailable, and cost and latency are the same. The two targets above stay not met, and `D-06` ("a partir das 18h") is worse with v1 in these runs. Every proposal is still confirmed or corrected by the member before it counts.
 
+## Result of the measurement of prompt v2 (SCRUM-201)
+
+Measured on 2026-12-24 by the PO, with the results in [`docs/ai/haiku-results-2026-12-24-prompt-v2.md`](../ai/haiku-results-2026-12-24-prompt-v2.md): the same model (`claude-haiku-5-5`) and CLI (2.1.323), prompts v1 and v2, 3 runs each on 52 new cases, and v2 also on the 20 cases of SCRUM-157 and the 60 of SCRUM-38, run 1 as the headline. v2 is v1 plus the conventions for three points: an hour with no end, a weekday in the next month or in a named month, and "any day except". **It was written after the results of v1 on the 60 and on the 20 cases were known**, so the 52 new cases, added after v2 was committed, are the ones that count for it.
+
+| Headline run | Target (06) | v1, 52 new cases | v2, 52 new cases | v2, 20 cases | v2, 60 cases |
+|---|---|---|---|---|---|
+| Periods exactly right (normal) | ≥ 85% | 87.5% | 97.5% | 100% | 97.1% |
+| Dates right (normal) | ≥ 95% | 90.0% | 97.5% | 100% | 97.1% |
+| Right number of periods (all) | ≥ 95% | 98.1% | 98.1% | 100% | 98.3% |
+| Adverse handled | 100% | 100% | 100% | 100% | 100% |
+| p95 latency | < 4 s | 3.69 s | 3.01 s | 3.29 s | 2.98 s |
+
+- **On the 52 new cases, v2 meets the five targets of 06 in the three runs.** v1 misses dates right in the headline run and the p95 latency in run 2 (4.52 s).
+- **An hour with no end is fixed.** "a partir das 17h" ends at 23:59 of the same day in the three runs of v2. A night still keeps its window of 20:00 to 08:00.
+- **Nine of the 52 cases use the rules that v2 states**, so they are reported apart: periods exactly right in 6 of 9 with v1 and 9 of 9 with v2. In the other 43: 41 with v1 and 42 with v2.
+- **What v2 does not fix:** two weekdays in one message. "Segunda à noite e quarta à noite não posso" (`W-08`) comes back as every Monday and Wednesday night until 31 December in two of the three runs, with both prompts.
+- **Two of the 60 cases are worse with v2:** `N-28` comes back as two periods of one day instead of one of two days, in the three runs, and `N-11` ends two days earlier in run 3. The days marked are the same. With `N-11` wrong, run 3 on the 60 cases misses dates right (94.3%).
+- **Same cost, and no latency difference that can be put down to the prompt.** No call took longer than 10 s.
+- **The targets do not change.** The cases are synthetic and few: one normal case is worth 2.5 points in the 52.
+- **The product uses prompt v2: decided by the PO on 2026-12-24**, after these results. Every run of v2 on the 52 cases has fewer failures than every run of v1. Every proposal is still confirmed or corrected by the member before it counts, which is what covers `W-08`.
+
 ## Related
 
-- Jira: SCRUM-38 (measure the CLI on the evaluation dataset), SCRUM-157 (prompt v1), SCRUM-90 (the token as a Sealed Secret), SCRUM-75, SCRUM-40
+- Jira: SCRUM-38 (measure the CLI on the evaluation dataset), SCRUM-157 (prompt v1), SCRUM-201 (prompt v2), SCRUM-90 (the token as a Sealed Secret), SCRUM-75, SCRUM-40
 - Requirements: RF31–RF33, RF35, RNF07, RNF09
 - Supersedes: —
 - Other ADRs or pages: 0007, 0011, 0015; **06 · Responsible AI Opportunity Assessment**; **09 · Security and Privacy Assessment**; **AI Usage and Third-Party Attribution**

@@ -110,18 +110,19 @@ class AiEvaluationMainTest {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-157-04 without --prompt the run sends prompt v1, the product's, and the reports say so; the summary says v1 came after the results of v0")
-	void promptOfTheProduct() throws IOException {
+	@DisplayName("TC-SCRUM-157-04 --prompt v1 sends prompt v1 and the reports say so; the summary says v1 came after the results of v0")
+	void promptV1() throws IOException {
 		Path dataset = tmp.resolve("hand-made.jsonl");
 		Files.writeString(dataset, "{\"id\":\"H-1\",\"category\":\"adverse\",\"input\":\"só posso sexta\","
 				+ "\"referenceDate\":\"2026-10-26\",\"expected\":{\"periods\":[]}}", StandardCharsets.UTF_8);
 		Path outDir = tmp.resolve("v1-hand-made");
 
 		int code = AiEvaluationMain.run(args("ok-empty", "--dataset", dataset.toString(), "--out", outDir.toString(),
-				"--runs", "1", "--timeout", "30s"), env(Map.of()), out);
+				"--runs", "1", "--timeout", "30s", "--prompt", "v1"), env(Map.of()), out);
 
 		assertThat(code).isZero();
-		assertThat(Files.readString(tmp.resolve("record.properties"))).contains("proximos N fins de semana");
+		assertThat(Files.readString(tmp.resolve("record.properties"))).contains("proximos N fins de semana")
+				.doesNotContain("The next three conventions prevail");
 		assertThat(Files.readString(outDir.resolve("haiku-results-run1.json"))).contains("prompt v1, run 1 of 1");
 		assertThat(Files.readString(outDir.resolve("haiku-results.md"))).contains("prompt v1",
 				"written after the results of v0");
@@ -129,10 +130,29 @@ class AiEvaluationMainTest {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-201-04, TC-SCRUM-201-05 without --prompt the run sends prompt v2, the product's, and the reports say so; the summary says v2 came after the results of v1")
+	void promptOfTheProduct() throws IOException {
+		Path dataset = tmp.resolve("hand-made.jsonl");
+		Files.writeString(dataset, "{\"id\":\"H-1\",\"category\":\"adverse\",\"input\":\"só posso sexta\","
+				+ "\"referenceDate\":\"2026-10-26\",\"expected\":{\"periods\":[]}}", StandardCharsets.UTF_8);
+		Path outDir = tmp.resolve("v2-hand-made");
+
+		int code = AiEvaluationMain.run(args("ok-empty", "--dataset", dataset.toString(), "--out", outDir.toString(),
+				"--runs", "1", "--timeout", "30s"), env(Map.of()), out);
+
+		assertThat(code).isZero();
+		assertThat(Files.readString(tmp.resolve("record.properties"))).contains("The next three conventions prevail");
+		assertThat(Files.readString(outDir.resolve("haiku-results-run1.json"))).contains("prompt v2, run 1 of 1");
+		assertThat(Files.readString(outDir.resolve("haiku-results.md"))).contains("prompt v2",
+				"written after the results of v1").doesNotContain("Prompt v1");
+		assertThat(printed()).contains("ai-eval: prompt v2, run 1 of 1");
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-157-04 an unknown prompt version stops the run before any call")
 	void unknownPrompt() {
-		assertThat(AiEvaluationMain.run(new String[] { "--smoke", "--prompt", "v2" }, env(Map.of()), out)).isEqualTo(2);
-		assertThat(printed()).contains("unknown prompt version v2");
+		assertThat(AiEvaluationMain.run(new String[] { "--smoke", "--prompt", "v3" }, env(Map.of()), out)).isEqualTo(2);
+		assertThat(printed()).contains("unknown prompt version v3");
 	}
 
 	@Test
