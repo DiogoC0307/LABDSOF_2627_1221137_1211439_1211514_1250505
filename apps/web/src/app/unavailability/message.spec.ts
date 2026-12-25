@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from '../app';
-import { flushNotificationRequests, http, setValue, signInAs, testProviders } from '../testing/test-support';
+import { AuthService } from '../auth/auth.service';
+import { flushNotificationRequests, flushWeekRequests, http, setValue, signInAs, testProviders } from '../testing/test-support';
 
 const MESSAGES = '/api/v1/unavailability-messages';
 const SETTINGS = `${MESSAGES}/settings`;
@@ -59,6 +60,17 @@ describe('Unavailability in my own words', () => {
     fixture.detectChanges();
   }
 
+  /** "Change dates": the fields of the proposal. */
+  async function changeDates(fixture: ComponentFixture<App>) {
+    page(fixture).querySelector<HTMLButtonElement>('.proposal button.change')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  function textBox(fixture: ComponentFixture<App>): HTMLTextAreaElement | null {
+    return page(fixture).querySelector<HTMLTextAreaElement>('textarea[name="text"]');
+  }
+
   async function sendAndAnswer(fixture: ComponentFixture<App>, periods: object[], method = 'MODEL') {
     await send(fixture, 'não posso sábado de manhã');
     http().expectOne({ method: 'POST', url: MESSAGES }).flush({ id, status: 'PENDING', referenceDate: '2026-11-22' },
@@ -69,7 +81,7 @@ describe('Unavailability in my own words', () => {
     await fixture.whenStable();
   }
 
-  it('TC-SCRUM-75-18 the period read from "não posso sábado de manhã" appears in editable fields labelled "read automatically", and nothing is saved before Confirm', async () => {
+  it('TC-SCRUM-75-18 the period read from "não posso sábado de manhã" is shown labelled "Read automatically", in fields that can be edited, and nothing is saved before the member confirms', async () => {
     const fixture = await start();
     await send(fixture, 'não posso sábado de manhã');
 
@@ -84,6 +96,7 @@ describe('Unavailability in my own words', () => {
     await fixture.whenStable();
 
     expect(page(fixture).querySelector('.proposal')?.textContent).toContain('Read automatically');
+    await changeDates(fixture);
     expect(page(fixture).querySelector('.proposal fieldset.weekdays > legend')?.textContent).toContain('Only on');
     expect(input(fixture, 'startDate-0').value).toBe('2026-11-28');
     expect(input(fixture, 'endDate-0').value).toBe('2026-11-28');
@@ -97,6 +110,7 @@ describe('Unavailability in my own words', () => {
   it('TC-SCRUM-75-19 the member edits the pattern and confirms it: the pattern is sent as edited, and the list is loaded again', async () => {
     const fixture = await start();
     await sendAndAnswer(fixture, [saturdayMorning]);
+    await changeDates(fixture);
 
     setValue(input(fixture, 'endTime-0'), '12:00');
     input(fixture, 'weekday-0-SAT').click();
@@ -114,10 +128,10 @@ describe('Unavailability in my own words', () => {
     fixture.detectChanges();
 
     expect(page(fixture).querySelector('.proposal')).toBeNull();
-    expect(page(fixture).querySelector('[data-id="u1"]')?.textContent).toContain('2026-11-28 08:00');
+    expect(page(fixture).querySelector('[data-id="u1"]')?.textContent).toContain('08:00 – 12:00');
   });
 
-  it('TC-SCRUM-75-19 Discard deletes the message and clears the proposal', async () => {
+  it('TC-SCRUM-75-19 "Write again" deletes the message and clears the proposal', async () => {
     const fixture = await start();
     await sendAndAnswer(fixture, [saturdayMorning]);
 
@@ -136,7 +150,7 @@ describe('Unavailability in my own words', () => {
     http().expectOne({ method: 'DELETE', url: `${MESSAGES}/${id}` }).flush(null, { status: 204, statusText: 'No Content' });
     fixture.detectChanges();
     expect(page(fixture).querySelector('.proposal')).toBeNull();
-    expect(page(fixture).querySelector('.message output')?.textContent).toContain('Use the form above');
+    expect(page(fixture).querySelector('.message output')?.textContent).toContain('Pick the dates below');
   });
 
   it('TC-SCRUM-75-20 too many messages (429) and a text that is too long (400) are explained', async () => {
@@ -146,6 +160,7 @@ describe('Unavailability in my own words', () => {
       .flush({ status: 429 }, { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '600' } });
     fixture.detectChanges();
     expect(page(fixture).querySelector('.message [role="alert"]')?.textContent).toContain('10 messages');
+    expect(page(fixture).querySelector('form[aria-label="Unavailability"]'), 'the form is open').not.toBeNull();
 
     await send(fixture, 'não posso amanhã');
     http().expectOne({ method: 'POST', url: MESSAGES })
@@ -157,6 +172,7 @@ describe('Unavailability in my own words', () => {
   it('TC-SCRUM-75-20 an end date before the start date in the proposal shows an error and nothing is sent', async () => {
     const fixture = await start();
     await sendAndAnswer(fixture, [saturdayMorning]);
+    await changeDates(fixture);
 
     setValue(input(fixture, 'endDate-0'), '2026-11-27');
     fixture.detectChanges();
@@ -165,7 +181,7 @@ describe('Unavailability in my own words', () => {
     fixture.detectChanges();
 
     http().expectNone({ method: 'POST', url: `${MESSAGES}/${id}/confirm` });
-    expect(page(fixture).querySelector('.proposal [role="alert"]')?.textContent).toContain('before the start');
+    expect(page(fixture).querySelector('.proposal [data-field="periods[0].endDate"]')?.textContent).toContain('before the start');
   });
 
   it('TC-SCRUM-158-05 two clicks on Send before the answer send the text once; the button is disabled until the answer, then enabled again', async () => {
@@ -217,10 +233,143 @@ describe('Unavailability in my own words', () => {
     http().expectOne({ method: 'DELETE', url: `${MESSAGES}/${id}` }).flush(null, { status: 204, statusText: 'No Content' });
     fixture.detectChanges();
     expect(page(fixture).querySelector('.message output')?.textContent?.trim())
-      .toBe('No dates found in your message. Use the form above.');
+      .toBe('No dates found in your message. Pick the dates below.');
     expect(page(fixture).querySelector('.proposal')).toBeNull();
+    expect(page(fixture).querySelector('form[aria-label="Unavailability"]'), 'the form is open').not.toBeNull();
     http().expectNone({ method: 'POST', url: `${MESSAGES}/${id}/confirm` });
     http().expectNone({ method: 'POST', url: '/api/v1/unavailabilities' });
+  });
+
+  it('TC-SCRUM-185-02 the proposal is in words, the text stays beside it, and the words follow "Change dates"', async () => {
+    const fixture = await start();
+    const far = { startDate: '2031-01-04', endDate: '2031-01-31', weekdays: ['SAT', 'SUN'] };
+    await sendAndAnswer(fixture, [{ ...far, startTime: '08:00', endTime: '14:00' }]);
+    const words = () => page(fixture).querySelector('.when')?.textContent?.trim().replace(/\s+/g, ' ');
+
+    expect(words()).toBe('Saturdays and Sundays, 4 – 31 January 203108:00 – 14:00, each day');
+    expect(page(fixture).querySelector('.proposal')?.textContent).toContain('Nothing is saved until you say yes.');
+    expect(page(fixture).querySelector('.message')?.textContent).not.toMatch(/\b(SAT|SUN)\b|\d{4}-\d\d/);
+    expect(textBox(fixture)?.value).toBe('não posso sábado de manhã');
+    expect(textBox(fixture)?.readOnly).toBe(true);
+
+    await changeDates(fixture);
+    input(fixture, 'weekday-0-SUN').click();
+    setValue(input(fixture, 'endTime-0'), '06:00');
+    fixture.detectChanges();
+    expect(words()).toBe('Saturdays, 4 – 31 January 203108:00 – 06:00 the next day, each day');
+    http().expectNone({ method: 'POST', url: `${MESSAGES}/${id}/confirm` });
+  });
+
+  it('TC-SCRUM-185-02 "Write again" keeps the text, to be corrected and sent again', async () => {
+    const fixture = await start();
+    document.body.append(page(fixture));
+    await sendAndAnswer(fixture, [saturdayMorning]);
+    expect(document.activeElement?.classList).toContain('proposal');
+
+    page(fixture).querySelector<HTMLButtonElement>('.proposal button.discard')!.click();
+    http().expectOne({ method: 'DELETE', url: `${MESSAGES}/${id}` }).flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+
+    expect(textBox(fixture)?.value).toBe('não posso sábado de manhã');
+    expect(textBox(fixture)?.readOnly).toBe(false);
+    expect(document.activeElement).toBe(textBox(fixture));
+    await send(fixture, 'não posso domingo');
+    expect(http().expectOne({ method: 'POST', url: MESSAGES }).request.body).toEqual({ text: 'não posso domingo' });
+  });
+
+  it('TC-SCRUM-185-02 when "Write again" fails the proposal stays and the page says so', async () => {
+    const fixture = await start();
+    await sendAndAnswer(fixture, [saturdayMorning]);
+    page(fixture).querySelector<HTMLButtonElement>('.proposal button.discard')!.click();
+    http().expectOne({ method: 'DELETE', url: `${MESSAGES}/${id}` }).flush('fail', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('.proposal [role="alert"]')?.textContent).toContain('Try again');
+  });
+
+  it('TC-SCRUM-185-02 a date that escala-api refuses opens "Change dates" with the problem under the field', async () => {
+    const fixture = await start();
+    document.body.append(page(fixture));
+    await sendAndAnswer(fixture, [saturdayMorning]);
+    page(fixture).querySelector<HTMLButtonElement>('.proposal button.confirm')!.click();
+    http().expectOne({ method: 'POST', url: `${MESSAGES}/${id}/confirm` })
+      .flush({ status: 400, errors: [{ field: 'periods[0].endDate', code: 'in_the_past' }] }, { status: 400, statusText: 'Bad Request' });
+    await fixture.whenStable();
+
+    expect(input(fixture, 'endDate-0').getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById('error-periods[0].endDate')?.textContent).toBe('This period has already ended.');
+    expect(document.activeElement).toBe(input(fixture, 'endDate-0'));
+  });
+
+  describe('TC-SCRUM-185-02 the text is only in the memory of the page (RNF09)', () => {
+    const TEXT = 'não posso sábado de manhã';
+
+    /** Nothing of the text in what the browser keeps. */
+    function expectNotStored() {
+      const kept = [localStorage, sessionStorage].flatMap((store) => Object.keys(store).map((key) => store.getItem(key)));
+      expect(kept.join(' ')).not.toContain('sábado');
+    }
+
+    async function openAgain(fixture: ComponentFixture<App>) {
+      await TestBed.inject(Router).navigateByUrl('/unavailability');
+      fixture.detectChanges();
+      http().expectOne('/api/v1/unavailabilities').flush([]);
+      http().expectOne(SETTINGS).flush({ aiEnabled: true });
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    it('confirming clears it', async () => {
+      const fixture = await start();
+      await sendAndAnswer(fixture, [saturdayMorning]);
+      expect(textBox(fixture)?.value).toBe(TEXT);
+      expectNotStored();
+
+      page(fixture).querySelector<HTMLButtonElement>('.proposal button.confirm')!.click();
+      http().expectOne({ method: 'POST', url: `${MESSAGES}/${id}/confirm` }).flush([]);
+      http().expectOne('/api/v1/unavailabilities').flush([]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(textBox(fixture)?.value).toBe('');
+    });
+
+    it('leaving the page clears it', async () => {
+      const fixture = await start();
+      await sendAndAnswer(fixture, [saturdayMorning]);
+      expect(textBox(fixture)?.value).toBe(TEXT);
+
+      await TestBed.inject(Router).navigateByUrl('/');
+      fixture.detectChanges();
+      flushWeekRequests();
+      expect(textBox(fixture)).toBeNull();
+      await openAgain(fixture);
+      expect(textBox(fixture)?.value).toBe('');
+      expect(page(fixture).querySelector('.proposal')).toBeNull();
+      expectNotStored();
+    });
+
+    it('signing out clears it, also for who signs in next on the same page', async () => {
+      const fixture = await start();
+      await sendAndAnswer(fixture, [saturdayMorning]);
+      expect(textBox(fixture)?.value).toBe(TEXT);
+
+      const auth = TestBed.inject(AuthService);
+      const session = auth.session();
+      auth.signOut();
+      fixture.detectChanges();
+      http().match('/api/v1/auth/mock-users').forEach((request) => request.flush([]));
+      expect(textBox(fixture)).toBeNull();
+      expectNotStored();
+
+      auth.session.set(session); // the next sign-in, with the router still on this page
+      fixture.detectChanges();
+      await fixture.whenStable();
+      http().match('/api/v1/unavailabilities').forEach((request) => request.flush([]));
+      http().match(SETTINGS).forEach((request) => request.flush({ aiEnabled: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(textBox(fixture)?.value).toBe('');
+      expect(page(fixture).querySelector('.proposal')).toBeNull();
+    });
   });
 
   it('TC-SCRUM-89-02 with AI off only the form is shown, and the form works', async () => {
@@ -276,7 +425,7 @@ describe('Unavailability in my own words', () => {
       fixture.detectChanges();
 
       expect(page(fixture).querySelector('.message output')?.textContent?.trim())
-        .toBe('This is taking too long. Your text is still here; use the form above.');
+        .toBe('This is taking too long. Your text is still here; pick the dates below.');
       expect(page(fixture).querySelector<HTMLTextAreaElement>('textarea[name="text"]')!.value).toBe('não posso sábado de manhã');
       expect(page(fixture).textContent).not.toContain('Still reading');
 

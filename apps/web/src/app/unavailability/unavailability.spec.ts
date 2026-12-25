@@ -44,12 +44,14 @@ describe('Unavailability', () => {
     localStorage.clear();
   });
 
-  async function start() {
+  /** With AI off, as production has it: the page has only the form. */
+  async function start(aiEnabled = false) {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await TestBed.inject(Router).navigateByUrl('/unavailability');
     fixture.detectChanges();
-    http().expectOne(SETTINGS).flush({ aiEnabled: true });
+    http().expectOne(SETTINGS).flush({ aiEnabled });
+    fixture.detectChanges();
     return fixture;
   }
 
@@ -83,8 +85,8 @@ describe('Unavailability', () => {
     fixture.detectChanges();
 
     const item = page(fixture).querySelector(`[data-id="${period.id}"]`);
-    expect(item?.textContent).toContain('2026-12-05 00:00');
-    expect(item?.textContent).toContain('2026-12-08 00:00');
+    expect(item?.querySelector('strong')?.textContent).toMatch(/^5 – 7 December/);
+    expect(item?.textContent).toContain('All day');
   });
 
   it('TC-SCRUM-64-01 times are taken as Lisbon time and sent in UTC', async () => {
@@ -108,7 +110,7 @@ describe('Unavailability', () => {
     fixture.detectChanges();
 
     http().expectNone({ method: 'POST', url: '/api/v1/unavailabilities' });
-    expect(page(fixture).querySelector('[role="alert"] [data-field="endsAt"]')?.textContent).toContain('before the start');
+    expect(page(fixture).querySelector('[data-field="endsAt"]')?.textContent).toContain('before the start');
   });
 
   it('TC-SCRUM-64-02 the errors the API answers are shown', async () => {
@@ -122,7 +124,7 @@ describe('Unavailability', () => {
       .flush({ status: 400, errors: [{ field: 'endsAt', code: 'in_the_past' }] }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
 
-    expect(page(fixture).querySelector('[role="alert"] [data-field="endsAt"]')?.textContent).toContain('already ended');
+    expect(page(fixture).querySelector('[data-field="endsAt"]')?.textContent).toContain('already ended');
   });
 
   it('TC-SCRUM-158-04 two clicks on Save before the answer send one period; the button is disabled until the answer, then enabled again', async () => {
@@ -143,12 +145,90 @@ describe('Unavailability', () => {
     expect(save.disabled).toBe(false);
   });
 
+  it('TC-SCRUM-185-04 without dates, each day says what is missing, and the first one has the focus', async () => {
+    const fixture = await start();
+    http().expectOne('/api/v1/unavailabilities').flush([]);
+    document.body.append(page(fixture));
+    await fixture.whenStable();
+
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    await fixture.whenStable();
+
+    for (const [name, error, words] of [
+      ['startDate', 'startsAt', 'Choose the first day.'],
+      ['endDate', 'endsAt', 'Choose the last day.'],
+    ]) {
+      expect(field(fixture, name).getAttribute('aria-invalid')).toBe('true');
+      expect(field(fixture, name).getAttribute('aria-describedby')).toBe(`error-${error}`);
+      expect(document.getElementById(`error-${error}`)?.textContent).toBe(words);
+    }
+    expect(document.activeElement).toBe(field(fixture, 'startDate'));
+    http().expectNone({ method: 'POST', url: '/api/v1/unavailabilities' });
+  });
+
+  it('TC-SCRUM-185-04 a problem of no field (the server fails) is said over the button', async () => {
+    const fixture = await start();
+    http().expectOne('/api/v1/unavailabilities').flush([]);
+    await fill(fixture, { startDate: '2026-12-05', endDate: '2026-12-07' });
+
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    http()
+      .expectOne({ method: 'POST', url: '/api/v1/unavailabilities' })
+      .flush('fail', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    expect(page(fixture).querySelector('form [role="alert"]')?.textContent).toContain('not saved');
+  });
+
+  it('TC-SCRUM-185-01 with AI on the message is first and "Pick the dates myself" opens and closes the form', async () => {
+    const fixture = await start(true);
+    http().expectOne('/api/v1/unavailabilities').flush([]);
+    document.body.append(page(fixture));
+    await fixture.whenStable();
+    const form = () => page(fixture).querySelector('form[aria-label="Unavailability"]');
+    const byHand = page(fixture).querySelector<HTMLButtonElement>('button.by-hand')!;
+
+    expect(page(fixture).querySelector('textarea')).not.toBeNull();
+    expect(form()).toBeNull();
+    expect(byHand.textContent?.trim()).toBe('Pick the dates myself');
+    expect(byHand.getAttribute('aria-expanded')).toBe('false');
+
+    byHand.click();
+    await fixture.whenStable();
+    expect(form()).not.toBeNull();
+    expect(byHand.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(field(fixture, 'startDate'));
+
+    byHand.click();
+    await fixture.whenStable();
+    expect(form()).toBeNull();
+  });
+
+  it('TC-SCRUM-185-01 neither way is shown before escala-api says if AI is on, and an error leaves the form', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/unavailability');
+    fixture.detectChanges();
+    http().expectOne('/api/v1/unavailabilities').flush([]);
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('main form')).toBeNull();
+    expect(page(fixture).querySelector('button.by-hand')).toBeNull();
+
+    http().expectOne(SETTINGS).flush('fail', { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('textarea')).toBeNull();
+    expect(page(fixture).querySelector('button.by-hand')).toBeNull();
+    expect(page(fixture).querySelector('form[aria-label="Unavailability"]')).not.toBeNull();
+  });
+
   it('a member removes a period, and the list is loaded again', async () => {
     const fixture = await start();
     http().expectOne('/api/v1/unavailabilities').flush([period]);
     fixture.detectChanges();
 
-    page(fixture).querySelector<HTMLButtonElement>(`[data-id="${period.id}"] button.delete`)!.click();
+    const remove = page(fixture).querySelector<HTMLButtonElement>(`[data-id="${period.id}"] button.delete`)!;
+    expect(remove.getAttribute('aria-label')).toMatch(/^Remove 5 – 7 December.*, All day$/);
+    remove.click();
     http().expectOne({ method: 'DELETE', url: `/api/v1/unavailabilities/${period.id}` }).flush(null, { status: 204, statusText: 'No Content' });
     http().expectOne('/api/v1/unavailabilities').flush([]);
     fixture.detectChanges();

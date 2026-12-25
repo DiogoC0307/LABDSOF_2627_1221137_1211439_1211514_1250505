@@ -1,7 +1,7 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { axe } from './axe';
 import { account, signIn } from './sign-in';
 
 /**
@@ -20,11 +20,14 @@ const WEB = join(__dirname, '..', '..', 'apps', 'web', 'src');
  * https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=<names>
  */
 const SERVED_ICONS = [
+  'add',
   'approval',
+  'arrow_back',
   'block',
   'calendar_month',
   'event_available',
   'event_busy',
+  'expand_more',
   'front_hand',
   'group',
   'help',
@@ -34,6 +37,7 @@ const SERVED_ICONS = [
   'person_off',
   'person_remove',
   'schedule',
+  'search',
   'settings',
   'swap_horiz',
   'warning',
@@ -514,22 +518,4 @@ async function iconsNotDrawn(page: Page, names: string[]): Promise<string[]> {
       return width !== 24;
     });
   }, names);
-}
-
-/** What axe finds against WCAG 2.1 A and AA that is serious or critical, one line for each element. */
-async function axe(page: Page, where: string): Promise<string[]> {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  return violations
-    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
-    .flatMap((violation) => violation.nodes.map((node) => ({ rule: violation.id, html: node.html })))
-    .filter(({ rule, html }) => !waitsForScrum184(rule, html))
-    .map(({ rule, html }) => `${where}: ${rule} ${html.slice(0, 160)}`);
-}
-
-/**
- * SCRUM-184: the name of a shift card ("Thursday 08:00 to 20:00, 3 of 4 firefighters") does not have the words of the
- * card as they are written on it (WCAG 2.5.3). The card is made again in SCRUM-184, which removes this exception.
- */
-function waitsForScrum184(rule: string, html: string): boolean {
-  return rule === 'label-content-name-mismatch' && /^<button[^>]*\bclass="shift-card\b/.test(html);
 }

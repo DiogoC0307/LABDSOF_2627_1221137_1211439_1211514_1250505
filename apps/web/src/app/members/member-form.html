@@ -1,114 +1,236 @@
-<header class="top">
-  <h1>{{ editing ? 'Edit member' : 'Register member' }}</h1>
+<header class="mb-3 flex items-center gap-1">
+  <a mat-icon-button class="back" routerLink="/members" aria-label="Back to members">
+    <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
+  </a>
+  <h1 class="m-0! text-[1.625rem]!">{{ editing ? 'Edit member' : 'Register member' }}</h1>
 </header>
 
 @if (loadError()) {
   <p class="error" role="alert">{{ loadError() }}</p>
 }
 
-<form (ngSubmit)="save()" aria-label="Member">
-  <label>
-    Name
-    <input name="fullName" [(ngModel)]="fullName" maxlength="120" required />
-  </label>
-  <label>
-    Rank
-    <select name="rank" [(ngModel)]="rank">
-      @for (value of ranks; track value) {
-        <option [value]="value">{{ value }}</option>
-      }
-    </select>
-  </label>
-  <label>
-    Professional or volunteer
-    <select name="serviceType" [(ngModel)]="serviceType" required>
-      <option value="" disabled>Choose…</option>
-      @for (type of serviceTypes; track type.value) {
-        <option [value]="type.value">{{ type.label }}</option>
-      }
-    </select>
-  </label>
-  <label>
-    Roster
-    <select name="rosterStatus" [(ngModel)]="rosterStatus">
-      @for (value of rosterStatuses; track value) {
-        <option [value]="value">{{ value }}</option>
-      }
-    </select>
-  </label>
-  <label class="row">
-    <input type="checkbox" name="withinAgeLimit" [(ngModel)]="withinAgeLimit" />
-    Within the age limit
-  </label>
-  <label>
-    Contact (seen only by the admin and the member)
-    <input name="contact" [(ngModel)]="contact" maxlength="120" />
-  </label>
+<form (ngSubmit)="save()" aria-label="Member" novalidate>
+  <div class="field">
+    <label>
+      Name
+      <input
+        name="fullName"
+        [(ngModel)]="fullName"
+        maxlength="120"
+        required
+        aria-describedby="error-fullName"
+        [attr.aria-invalid]="text('fullName') ? true : null"
+      />
+    </label>
+    <app-field-error field="fullName" [text]="text('fullName')" />
+  </div>
+  <div class="field">
+    <label>
+      Rank
+      <select
+        name="rank"
+        [(ngModel)]="rank"
+        aria-describedby="error-rank"
+        [attr.aria-invalid]="text('rank') ? true : null"
+      >
+        @for (value of ranks; track value) {
+          <option [value]="value">{{ words(rankLabels, value) }}</option>
+        }
+      </select>
+    </label>
+    <app-field-error field="rank" [text]="text('rank')" />
+  </div>
+  <div class="field">
+    <label>
+      Professional or volunteer
+      <select
+        name="serviceType"
+        [(ngModel)]="serviceType"
+        required
+        aria-describedby="error-serviceType"
+        [attr.aria-invalid]="text('serviceType') ? true : null"
+      >
+        <option value="" disabled>Choose…</option>
+        @for (type of serviceTypes; track type.value) {
+          <option [value]="type.value">{{ type.label }}</option>
+        }
+      </select>
+    </label>
+    <app-field-error field="serviceType" [text]="text('serviceType')" />
+  </div>
 
-  <fieldset>
-    <legend>Functions</legend>
+  <fieldset class="functions">
+    <legend>What they can do on a shift</legend>
     @for (fn of serviceFunctions; track fn) {
-      <label class="row">
+      <label class="role-choice">
         <input type="checkbox" [name]="'function-' + fn" [attr.name]="'function-' + fn" [(ngModel)]="functions[fn]" />
-        {{ fn }}
+        {{ words(functionLabels, fn) }}
       </label>
     }
   </fieldset>
 
-  <fieldset>
+  <div class="field">
+    <label>
+      Roster
+      <select
+        name="rosterStatus"
+        [(ngModel)]="rosterStatus"
+        aria-describedby="error-rosterStatus"
+        [attr.aria-invalid]="text('rosterStatus') ? true : null"
+      >
+        @for (value of rosterStatuses; track value) {
+          <option [value]="value">{{ words(rosterLabels, value) }}</option>
+        }
+      </select>
+    </label>
+    <app-field-error field="rosterStatus" [text]="text('rosterStatus')" />
+  </div>
+  <div class="field">
+    <label>
+      Contact
+      <input
+        name="contact"
+        [(ngModel)]="contact"
+        maxlength="120"
+        aria-describedby="contact-help error-contact"
+        [attr.aria-invalid]="text('contact') ? true : null"
+      />
+    </label>
+    <p id="contact-help" class="field-help">Seen only by the admin and the member.</p>
+    <app-field-error field="contact" [text]="text('contact')" />
+  </div>
+  <label>
+    <input type="checkbox" name="withinAgeLimit" [(ngModel)]="withinAgeLimit" />
+    Within the age limit
+  </label>
+
+  <fieldset class="qualifications">
     <legend>Driving licences</legend>
     @for (licence of licences; track $index; let i = $index) {
-      <div class="row">
+      <div class="card">
         <div class="field">
           <label [attr.for]="'licence-class-' + i">Licence class {{ i + 1 }}</label>
-          <select [id]="'licence-class-' + i" [name]="'licenceClass-' + i" [attr.name]="'licenceClass-' + i" [(ngModel)]="licence.licenceClass">
+          <select
+            [id]="'licence-class-' + i"
+            [name]="'licenceClass-' + i"
+            [attr.name]="'licenceClass-' + i"
+            [(ngModel)]="licence.licenceClass"
+            [attr.aria-describedby]="'error-licences[' + i + '].licenceClass'"
+            [attr.aria-invalid]="text('licences[' + i + '].licenceClass') ? true : null"
+          >
             @for (value of licenceClasses; track value) {
               <option [value]="value">{{ value }}</option>
             }
           </select>
+          <app-field-error
+            [field]="'licences[' + i + '].licenceClass'"
+            [text]="text('licences[' + i + '].licenceClass')"
+          />
         </div>
         <div class="field">
           <label [attr.for]="'licence-expires-' + i">Licence {{ i + 1 }} expires on</label>
-          <input type="date" [id]="'licence-expires-' + i" [name]="'licenceExpiresOn-' + i" [attr.name]="'licenceExpiresOn-' + i" [(ngModel)]="licence.expiresOn" />
+          <input
+            type="date"
+            [id]="'licence-expires-' + i"
+            [name]="'licenceExpiresOn-' + i"
+            [attr.name]="'licenceExpiresOn-' + i"
+            [(ngModel)]="licence.expiresOn"
+            [attr.aria-describedby]="'error-licences[' + i + '].expiresOn'"
+            [attr.aria-invalid]="text('licences[' + i + '].expiresOn') ? true : null"
+          />
+          <app-field-error [field]="'licences[' + i + '].expiresOn'" [text]="text('licences[' + i + '].expiresOn')" />
         </div>
-        <button type="button" class="secondary" (click)="removeLicence(i)">Remove</button>
+        <button
+          type="button"
+          class="remove"
+          [attr.aria-label]="'Remove licence ' + (i + 1)"
+          (click)="removeLicence(i)"
+        >
+          Remove
+        </button>
       </div>
     }
-    <button type="button" class="secondary add-licence" (click)="addLicence()">Add licence</button>
+    <app-field-error field="licences" [text]="text('licences')" />
+    <button
+      type="button"
+      class="secondary add-licence"
+      aria-describedby="error-licences"
+      [attr.data-invalid]="text('licences') ? '' : null"
+      (click)="addLicence()"
+    >
+      Add licence
+    </button>
   </fieldset>
 
-  <fieldset>
+  <fieldset class="qualifications">
     <legend>Certifications</legend>
     @for (certification of certifications; track $index; let i = $index) {
-      <div class="row">
+      <div class="card">
         <div class="field">
           <label [attr.for]="'cert-type-' + i">Certification type {{ i + 1 }}</label>
-          <select [id]="'cert-type-' + i" [name]="'certType-' + i" [attr.name]="'certType-' + i" [(ngModel)]="certification.type">
+          <select
+            [id]="'cert-type-' + i"
+            [name]="'certType-' + i"
+            [attr.name]="'certType-' + i"
+            [(ngModel)]="certification.type"
+            [attr.aria-describedby]="'error-certifications[' + i + '].type'"
+            [attr.aria-invalid]="text('certifications[' + i + '].type') ? true : null"
+          >
             @for (type of types(); track type.code) {
               <option [value]="type.code">{{ type.code }} · {{ type.name }}</option>
             }
           </select>
+          <!-- Its whole name: a phone's select has no room for it -->
+          <p class="field-help">{{ typeName(certification.type) }}</p>
+          <app-field-error [field]="'certifications[' + i + '].type'" [text]="text('certifications[' + i + '].type')" />
         </div>
         <div class="field">
           <label [attr.for]="'cert-issued-' + i">Certification {{ i + 1 }} issued on</label>
-          <input type="date" [id]="'cert-issued-' + i" [name]="'certIssuedOn-' + i" [attr.name]="'certIssuedOn-' + i" [(ngModel)]="certification.issuedOn" />
+          <input
+            type="date"
+            [id]="'cert-issued-' + i"
+            [name]="'certIssuedOn-' + i"
+            [attr.name]="'certIssuedOn-' + i"
+            [(ngModel)]="certification.issuedOn"
+            [attr.aria-describedby]="'error-certifications[' + i + '].issuedOn'"
+            [attr.aria-invalid]="text('certifications[' + i + '].issuedOn') ? true : null"
+          />
+          <app-field-error
+            [field]="'certifications[' + i + '].issuedOn'"
+            [text]="text('certifications[' + i + '].issuedOn')"
+          />
         </div>
         <div class="field">
           <label [attr.for]="'cert-expires-' + i">Certification {{ i + 1 }} expires on</label>
-          <input type="date" [id]="'cert-expires-' + i" [name]="'certExpiresOn-' + i" [attr.name]="'certExpiresOn-' + i" [(ngModel)]="certification.expiresOn" />
+          <input
+            type="date"
+            [id]="'cert-expires-' + i"
+            [name]="'certExpiresOn-' + i"
+            [attr.name]="'certExpiresOn-' + i"
+            [(ngModel)]="certification.expiresOn"
+            [attr.aria-describedby]="'error-certifications[' + i + '].expiresOn'"
+            [attr.aria-invalid]="text('certifications[' + i + '].expiresOn') ? true : null"
+          />
+          <app-field-error
+            [field]="'certifications[' + i + '].expiresOn'"
+            [text]="text('certifications[' + i + '].expiresOn')"
+          />
         </div>
-        <button type="button" class="secondary" (click)="removeCertification(i)">Remove</button>
+        <button
+          type="button"
+          class="remove"
+          [attr.aria-label]="'Remove certification ' + (i + 1)"
+          (click)="removeCertification(i)"
+        >
+          Remove
+        </button>
       </div>
     }
     <button type="button" class="secondary add-certification" (click)="addCertification()">Add certification</button>
   </fieldset>
 
-  @if (errors().length > 0) {
-    <ul class="error" role="alert">
-      @for (error of errors(); track error.field + error.code) {
-        <li [attr.data-field]="error.field">{{ message(error) }}</li>
-      }
-    </ul>
+  @if (formError()) {
+    <p class="error m-0!" role="alert">{{ formError() }}</p>
   }
 
   <button type="submit" [disabled]="!ready() || saving()">Save member</button>

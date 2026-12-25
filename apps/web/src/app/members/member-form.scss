@@ -1,0 +1,60 @@
+// 44px, and its arrow in line with the fields
+.back {
+  --mat-icon-button-state-layer-size: 44px;
+
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  margin-left: -10px;
+}
+
+select {
+  text-overflow: ellipsis;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+}
+
+.functions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  legend {
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+  }
+}
+
+.qualifications {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  legend {
+    margin: 0.75rem 0 0.5rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.remove {
+  align-self: flex-start;
+  padding-inline: 0.75rem;
+  margin: 0 0 -0.5rem -0.75rem;
+  color: var(--mat-sys-error);
+  background: transparent;
+}

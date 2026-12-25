@@ -1,7 +1,22 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnDestroy,
+  afterNextRender,
+  computed,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { catchError, finalize, of, switchMap } from 'rxjs';
+import { todayInLisbon } from '../schedule/iso-week';
+import { FieldError, focusFirstInvalid } from '../shared/field-error';
+import { WEEKDAY_LABELS } from '../shared/labels';
+import { PeriodDates, PeriodWords, proposalWords } from './period-words';
 
 /** A period in the ExtracaoConcluida v2 format: dates inclusive, optional weekdays and Lisbon times (06). */
 interface ProposedPeriod {
@@ -20,15 +35,6 @@ interface MessageView {
   periods: ProposedPeriod[];
 }
 
-/** A period as the member edits it: empty strings for no time, an empty list for every day. */
-interface EditablePeriod {
-  startDate: string;
-  endDate: string;
-  weekdays: string[];
-  startTime: string;
-  endTime: string;
-}
-
 interface InvalidField {
   field: string;
   code: string;
@@ -36,7 +42,15 @@ interface InvalidField {
 
 type State = 'idle' | 'reading' | 'proposed' | 'nothing' | 'late';
 
-export const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const WEEKDAYS = Object.keys(WEEKDAY_LABELS);
+
+/** The fields of a period, in the order of the form. */
+const PARTS = [
+  { key: 'startDate', label: 'First day', type: 'date' },
+  { key: 'startTime', label: 'Start time', type: 'time' },
+  { key: 'endDate', label: 'Last day', type: 'date' },
+  { key: 'endTime', label: 'End time', type: 'time' },
+] as const;
 
 const MESSAGES = '/api/v1/unavailability-messages';
 const POLL_MS = 1000;
@@ -53,35 +67,52 @@ const ERRORS: Record<string, string> = {
   in_the_past: 'This period has already ended.',
   too_far_ahead: 'More than 6 months ahead.',
   no_days: 'No day in these dates matches the weekdays.',
-  invalid: 'Not valid.',
   too_many: 'At most 10 periods.',
+  not_deleted: 'That did not work. Try again.',
+  not_saved: 'The dates were not saved. Try again.',
 };
 
 /**
- * "When I can't", in my own words (SCRUM-75): the member writes, sees what was read in editable fields labelled
- * "Read automatically", and nothing counts until they confirm. The pattern is shown and sent as it is; escala-api
- * expands it only when it is saved. The text stays in the box, in this component's memory only (never in browser
- * storage), until a proposal arrives, so that the member can copy it into the form when nothing usable comes back
- * (SCRUM-89). With AI off (GET settings), the section is not shown at all and only the form is left.
+ * "When I can't", in my own words (SCRUM-75): the member writes, sees what was read, in words and labelled "Read
+ * automatically", can change it, and nothing counts until they confirm. The pattern is shown and sent as it is;
+ * escala-api expands it only when it is saved. The page shows this part only with AI on (SCRUM-89).
+ *
+ * The text stays in the box beside the proposal, so that "Write again" corrects it, and when nothing usable comes back,
+ * so that the member can copy it into the form. It is in this component's memory only, never in the browser's storage:
+ * confirming clears it, and leaving the page or signing out ends the component and the text with it (SCRUM-185).
  */
 @Component({
   selector: 'app-unavailability-message',
-  imports: [FormsModule],
+  imports: [FieldError, FormsModule],
   templateUrl: './message.html',
+  styleUrl: './message.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
-export class UnavailabilityMessage implements OnInit, OnDestroy {
+export class UnavailabilityMessage implements OnDestroy {
   private readonly http = inject(HttpClient);
+  private readonly injector = inject(Injector);
+  private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   /** Emitted after the member confirms, so the list of periods is loaded again. */
   readonly confirmed = output<void>();
 
-  protected readonly weekdays = WEEKDAYS;
-  /** False until escala-api says AI is on: offline, or with AI off, only the form is shown (SCRUM-89 AC2). */
-  protected readonly aiEnabled = signal(false);
+  /** Emitted when the dates have to be picked by hand: nothing read, too late, or not sent. */
+  readonly byHand = output<void>();
+  /** Emitted when escala-api says that AI is off now (SCRUM-89 AC2). */
+  readonly aiOff = output<void>();
+
+  protected readonly weekdays = WEEKDAYS.map((code) => ({ code, label: WEEKDAY_LABELS[code] }));
+  protected readonly parts = PARTS;
   protected readonly state = signal<State>('idle');
-  protected readonly periods = signal<EditablePeriod[]>([]);
+  protected readonly periods = signal<PeriodDates[]>([]);
+  /** "Change dates": the fields of the proposal are open. */
+  protected readonly editing = signal(false);
   protected readonly errors = signal<InvalidField[]>([]);
+  /** The problems of the proposal that are of no field. */
+  protected readonly proposalError = computed(() => {
+    const other = this.errors().find(({ field }) => !/^periods\[\d+\]\.\w+$/.test(field));
+    return other ? (ERRORS[other.code] ?? ERRORS['not_saved']) : null;
+  });
   protected readonly sendError = signal<string | null>(null);
   /** True while the text, or the confirmation, is in flight: its button is disabled (SCRUM-158). */
   protected readonly sending = signal(false);
@@ -93,15 +124,30 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private deadline: ReturnType<typeof setTimeout> | null = null;
 
-  ngOnInit(): void {
-    this.http.get<{ aiEnabled: boolean }>(`${MESSAGES}/settings`).subscribe({
-      next: (settings) => this.aiEnabled.set(settings.aiEnabled === true),
-      error: () => this.aiEnabled.set(false),
-    });
+  ngOnDestroy(): void {
+    this.reset();
   }
 
-  ngOnDestroy(): void {
-    this.stopTimers();
+  /** Read at every change, as the member edits the dates. */
+  protected words(period: PeriodDates): PeriodWords {
+    return proposalWords(period, todayInLisbon());
+  }
+
+  protected path(index: number, part: string): string {
+    return `periods[${index}].${part}`;
+  }
+
+  /** What is wrong with a field of the proposal, in words. */
+  protected problem(index: number, part: string): string | null {
+    const error = this.errors().find(({ field }) => field === this.path(index, part));
+    return error ? (ERRORS[error.code] ?? 'Not valid.') : null;
+  }
+
+  protected toggleEditor(): void {
+    this.editing.update((open) => !open);
+    if (this.editing()) {
+      this.focus('.period input');
+    }
   }
 
   protected send(): void {
@@ -148,7 +194,7 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
             this.periods.set([]);
           }
           if (this.isAiOff(error)) {
-            this.aiEnabled.set(false);
+            this.aiOff.emit();
             return;
           }
           this.sendError.set(this.sendProblem(error));
@@ -156,18 +202,14 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
       });
   }
 
-  protected hasDay(period: EditablePeriod, day: string): boolean {
+  protected hasDay(period: PeriodDates, day: string): boolean {
     return period.weekdays.includes(day);
   }
 
-  protected toggleDay(period: EditablePeriod, day: string): void {
+  protected toggleDay(period: PeriodDates, day: string): void {
     period.weekdays = this.hasDay(period, day)
       ? period.weekdays.filter((other) => other !== day)
       : WEEKDAYS.filter((other) => other === day || period.weekdays.includes(other));
-  }
-
-  protected message(error: InvalidField): string {
-    return ERRORS[error.code] ?? 'Not valid.';
   }
 
   protected confirm(): void {
@@ -175,7 +217,7 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
       return;
     }
     const local = this.localErrors();
-    this.errors.set(local);
+    this.showErrors(local);
     if (local.length > 0 || this.messageId === null) {
       return;
     }
@@ -189,17 +231,23 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
           this.reset();
           this.confirmed.emit();
         },
-        error: (error: unknown) => this.errors.set(this.apiErrors(error)),
+        error: (error: unknown) => this.showErrors(this.apiErrors(error, 'not_saved')),
       });
   }
 
+  /** "Write again": the message is deleted on the server and the proposal goes; the text stays in the box. */
   protected discard(): void {
     if (this.messageId === null) {
       return;
     }
     this.http.delete(`${MESSAGES}/${this.messageId}`).subscribe({
-      next: () => this.reset(),
-      error: () => this.errors.set([{ field: 'message', code: 'invalid' }]),
+      next: () => {
+        const text = this.text;
+        this.reset();
+        this.text = text;
+        this.focus('textarea');
+      },
+      error: () => this.errors.set([{ field: 'message', code: 'not_deleted' }]),
     });
   }
 
@@ -216,14 +264,17 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
         }
         this.stopTimers();
         if (message.status === 'PROPOSED' && message.periods.length > 0) {
-          this.text = '';
           this.periods.set(message.periods.map(toEditable));
           this.state.set('proposed');
+          if (this.page.contains(document.activeElement) || document.activeElement === document.body) {
+            this.focus('.proposal'); // read out; not when the member is already in the form
+          }
           return;
         }
         // No dates in the text (SCRUM-89 AC1): its copy on the server is deleted now; the box keeps it for the form.
         this.state.set('nothing');
         this.forget(id);
+        this.byHand.emit();
       },
       error: () => {
         if (id === this.messageId) {
@@ -243,6 +294,7 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
     this.stopTimers();
     this.state.set('late');
     this.forget(id);
+    this.byHand.emit();
   }
 
   /** Deletes the message and its free text on the server; from now on its answers are ignored here. */
@@ -255,15 +307,28 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
     const errors: InvalidField[] = [];
     this.periods().forEach((period, i) => {
       if (period.startDate === '' || period.endDate === '') {
-        errors.push({ field: `periods[${i}].startDate`, code: 'required' });
+        errors.push({ field: this.path(i, period.startDate === '' ? 'startDate' : 'endDate'), code: 'required' });
       } else if (period.endDate < period.startDate) {
-        errors.push({ field: `periods[${i}].endDate`, code: 'ends_before_start' });
+        errors.push({ field: this.path(i, 'endDate'), code: 'ends_before_start' });
       }
       if ((period.startTime === '') !== (period.endTime === '')) {
-        errors.push({ field: `periods[${i}].endTime`, code: 'required' });
+        errors.push({ field: this.path(i, period.startTime === '' ? 'startTime' : 'endTime'), code: 'required' });
       }
     });
     return errors;
+  }
+
+  /** Shows the problems; one of a field opens "Change dates", where the field is. */
+  private showErrors(errors: InvalidField[]): void {
+    this.errors.set(errors);
+    if (errors.length > 0 && this.proposalError() === null) {
+      this.editing.set(true);
+      focusFirstInvalid(this.page, this.injector);
+    }
+  }
+
+  private focus(selector: string): void {
+    afterNextRender(() => this.page.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
 
   private reset(): void {
@@ -272,6 +337,7 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
     this.text = '';
     this.periods.set([]);
     this.errors.set([]);
+    this.editing.set(false);
     this.state.set('idle');
   }
 
@@ -289,24 +355,26 @@ export class UnavailabilityMessage implements OnInit, OnDestroy {
   /** 409 ai_off: AI was turned off after the page was opened (SCRUM-89 AC2). */
   private isAiOff(error: unknown): boolean {
     return error instanceof HttpErrorResponse && error.status === 409
-      && this.apiErrors(error).some((field) => field.code === 'ai_off');
+      && this.apiErrors(error, 'not_sent').some((field) => field.code === 'ai_off');
   }
 
   private sendProblem(error: unknown): string {
     if (error instanceof HttpErrorResponse && error.status === 429) {
-      return 'You sent 10 messages in the last hour. Try again later, or use the form above.';
+      this.byHand.emit();
+      return 'You sent 10 messages in the last hour. Try again later, or pick the dates below.';
     }
-    const errors = this.apiErrors(error);
-    return errors.length > 0 && errors[0].code !== 'not_sent' ? this.message(errors[0]) : 'Not sent. Try again.';
+    const [first] = this.apiErrors(error, 'not_sent');
+    return ERRORS[first.code] ?? 'Not sent. Try again.';
   }
 
-  private apiErrors(error: unknown): InvalidField[] {
+  /** The errors of the API's answer, or one with the given code when it has none. */
+  private apiErrors(error: unknown, code: string): InvalidField[] {
     const body = error instanceof HttpErrorResponse ? (error.error as { errors?: InvalidField[] } | null) : null;
-    return body?.errors && body.errors.length > 0 ? body.errors : [{ field: 'message', code: 'not_sent' }];
+    return body?.errors && body.errors.length > 0 ? body.errors : [{ field: 'message', code }];
   }
 }
 
-function toEditable(period: ProposedPeriod): EditablePeriod {
+function toEditable(period: ProposedPeriod): PeriodDates {
   return {
     startDate: period.startDate,
     endDate: period.endDate,
@@ -316,7 +384,7 @@ function toEditable(period: ProposedPeriod): EditablePeriod {
   };
 }
 
-function toProposed(period: EditablePeriod): ProposedPeriod {
+function toProposed(period: PeriodDates): ProposedPeriod {
   const proposed: ProposedPeriod = { startDate: period.startDate, endDate: period.endDate };
   if (period.weekdays.length > 0) {
     proposed.weekdays = period.weekdays;
