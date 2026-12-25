@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -141,6 +142,34 @@ class SwapCheckedMembersIT extends CoverITSupport {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-177-06 a limit changed after the check was asked asks for other ones, and the old answers are not used")
+	void aCheckWithTheOldHourLimitsIsNotUsed() throws Exception {
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> old = checks();
+		try {
+			weeklyLimitOfVolunteers(20);
+
+			// Answered after the change, with the limits from before it
+			answer(old.get(requester), "ELIGIBLE");
+			answer(old.get(colleague), "ELIGIBLE");
+			await().atMost(Duration.ofSeconds(15)).untilAsserted(
+					() -> assertThat(checks()).hasSize(2).doesNotContainValue(old.get(requester))
+							.doesNotContainValue(old.get(colleague)));
+			assertNothingChanged();
+			assertThat(checks().values()).allSatisfy(check -> assertThat(objectMapper.readTree(pedidoOf(check))
+					.path("hourLimits").path("weeklyHours").path("volunteer").asInt()).isEqualTo(20));
+
+			for (UUID check : checks().values()) {
+				answer(check, "ELIGIBLE");
+			}
+			await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+		}
+		finally {
+			weeklyLimitOfVolunteers(24);
+		}
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-187-05 the colleague is not told why the member who asked can't take their shift")
 	void theColleagueDoesNotReadTheRequestersReason() throws Exception {
 		unavailable(requester, TUESDAY_08, TUESDAY_20);
@@ -175,6 +204,15 @@ class SwapCheckedMembersIT extends CoverITSupport {
 		assertThat(timesAsked(asked.get(requester))).isEqualTo(1);
 		answer(asked.get(colleague), "ELIGIBLE");
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+	}
+
+	private void weeklyLimitOfVolunteers(int hours) throws Exception {
+		mockMvc.perform(put("/api/v1/hour-limits").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"weeklyHours":{"professional":40,"volunteer":%d},"extraHours":{"professional":10,"volunteer":8}}
+								""".formatted(hours)))
+				.andExpect(status().isOk());
 	}
 
 	private int timesAsked(UUID check) {

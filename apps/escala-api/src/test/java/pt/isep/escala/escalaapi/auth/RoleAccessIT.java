@@ -97,7 +97,9 @@ class RoleAccessIT {
 			"POST, /api/v1/cover-requests/{id}/approve",
 			"POST, /api/v1/cover-requests/{id}/reject",
 			"GET, /api/v1/cover-requests/{id}",
-			"POST, /api/v1/assignments/{id}/confirm"})
+			"POST, /api/v1/assignments/{id}/confirm",
+			"POST, /api/v1/extra-hours/{id}/approve",
+			"POST, /api/v1/extra-hours/{id}/reject"})
 	@DisplayName("TC-SCRUM-195-01 the supervisor's decisions answer 403 to a member and to the admin, and nothing changes")
 	void supervisorOnlyEndpointsRefuseTheOtherRoles(String method, String path) throws Exception {
 		Map<String, Long> before = rowCounts();
@@ -105,12 +107,12 @@ class RoleAccessIT {
 
 		for (String token : List.of(MockTokens.member(), MockTokens.admin())) {
 			mockMvc.perform(request(HttpMethod.valueOf(method), unknown).header(HttpHeaders.AUTHORIZATION, token)
-							.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\"}"))
+							.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\",\"version\":0}"))
 					.andExpect(status().isForbidden());
 		}
 		// the supervisor passes the role check: for them the unknown ID is only not found
 		mockMvc.perform(request(HttpMethod.valueOf(method), unknown).header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor())
-						.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\"}"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\",\"version\":0}"))
 				.andExpect(status().isNotFound());
 
 		assertThat(rowCounts()).isEqualTo(before);

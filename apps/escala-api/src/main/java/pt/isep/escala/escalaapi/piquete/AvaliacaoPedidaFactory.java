@@ -33,10 +33,12 @@ class AvaliacaoPedidaFactory {
 
 	private static final String CANDIDATE = "candidate";
 
+	private static final String HOUR_LIMITS = "hourLimits";
+
 	record Period(Instant start, Instant end) {
 	}
 
-	/** A shift with its period, which the rest owed after it depends on (RN07, SCRUM-160); null when it is not known. */
+	/** A shift with its period, which RN07 (SCRUM-160) and RN13 (SCRUM-179) depend on; null when it is not known. */
 	record Shift(Instant start, Instant end, ShiftPeriod period) {
 	}
 
@@ -51,7 +53,8 @@ class AvaliacaoPedidaFactory {
 	/**
 	 * The walking skeleton's check of a new slot (SCRUM-45): the whole duty day, for a placeholder member with no other
 	 * shift nor unavailability. It has no certification nor licence either, so the slot's TAS and licence class are
-	 * not asked of it (RN02 and RN03 check real members, SCRUM-168, SCRUM-161).
+	 * not asked of it (RN02 and RN03 check real members, SCRUM-168, SCRUM-161). It is a professional: a day is too long
+	 * for a volunteer (RN14, SCRUM-179).
 	 */
 	String payload(Slot slot, LocalDate dutyDate, UUID eventId) {
 		Instant start = dutyDate.atStartOfDay(ZoneOffset.UTC).toInstant();
@@ -60,7 +63,7 @@ class AvaliacaoPedidaFactory {
 				new Shift(start, end, null), SlotRequirements.NONE);
 		ObjectNode candidate = root.putObject(CANDIDATE);
 		candidate.put("memberId", SKELETON_MEMBER_ID.toString());
-		candidate.put("serviceType", ServiceType.VOLUNTEER.name());
+		candidate.put("serviceType", ServiceType.PROFESSIONAL.name());
 		candidate.put("inActiveRoster", true);
 		candidate.put("withinAgeLimit", true);
 		candidate.set("certifications", objectMapper.createArrayNode());
@@ -106,10 +109,10 @@ class AvaliacaoPedidaFactory {
 		return objectMapper.writeValueAsString(root);
 	}
 
-	/** What the rules read in a payload: its slot and candidate, the same text whatever the order of each list. */
+	/** What the rules read in a payload: slot, hour limits and candidate, the same text whatever the order of each list. */
 	String facts(String payload) {
 		JsonNode root = objectMapper.readTree(payload);
-		return root.path("slot") + root.path(CANDIDATE).properties().stream()
+		return root.path("slot").toString() + root.path(HOUR_LIMITS) + root.path(CANDIDATE).properties().stream()
 				.map(fact -> fact.getKey() + "=" + (fact.getValue().isArray()
 						? fact.getValue().valueStream().map(JsonNode::toString).sorted().toList()
 						: fact.getValue()))
@@ -142,7 +145,7 @@ class AvaliacaoPedidaFactory {
 		}
 		// The limits in force when the check is asked (RN12, SCRUM-177)
 		HourLimits limits = hourLimits.current();
-		ObjectNode limitsNode = root.putObject("hourLimits");
+		ObjectNode limitsNode = root.putObject(HOUR_LIMITS);
 		byServiceType(limitsNode.putObject("weeklyHours"), limits.weeklyHours());
 		byServiceType(limitsNode.putObject("extraHours"), limits.extraHours());
 		return root;

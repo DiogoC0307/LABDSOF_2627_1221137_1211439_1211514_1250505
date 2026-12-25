@@ -33,11 +33,11 @@ The station's weekly schedule is built in Excel, printed and posted at the stati
 
 | User group | Main features |
 |---|---|
-| Members of the corps | See their shifts on the phone; say when they cannot serve, in their own words (AI reads the text and the member confirms it; a form is always available); swap shifts with each other; confirm their presence. When someone cannot come, only colleagues who are free and qualified are asked to cover |
-| Supervisor | Build and publish the schedule; is informed of every swap and every cover; approving swaps is optional, per corps |
+| Members of the corps | See their shifts on the phone; say when they cannot serve, in their own words (AI reads the text and the member confirms it; a form is always available); swap shifts with each other; confirm their presence. A professional also registers a shift extension or an off-hours call-out, after it happened. When someone cannot come, only colleagues who are free and qualified are asked to cover |
+| Supervisor | Build and publish the schedule; is informed of every swap and every cover; approving swaps is optional, per corps; approves or rejects the extra hours of professionals |
 | Station chief | *Planned, not built yet:* see who is on shift and who is available, to plan training sessions |
 
-Out of scope: dispatch and call-outs, and statutory hours. Shift extensions (a Should) and an on-shift board (a Could) are planned for later, not for the first version.
+Out of scope: dispatch (who is called to an emergency) and statutory hours. An on-shift board (a Could) is planned for later, not for the first version.
 
 Escala complements the station's existing dispatch app and does not integrate with it: it shows who is on shift, never who was dispatched.
 
@@ -61,7 +61,7 @@ The two backend services are deployed independently. The full design is in [docs
 
 ### Eligibility rules
 
-Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V5`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs an earlier version, `REGRAS_V1`.
+Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V6`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs an earlier version, `REGRAS_V1`.
 
 | Rule | A member can take a shift only when they |
 |---|---|
@@ -73,6 +73,8 @@ Whether a member can take a shift is decided by fixed rules, never by AI (ADR 00
 | RN07 | have enough rest between it and their other shifts: 11 h, and more after the long shifts of a professional |
 | RN08 | are within the age limit of the active roster |
 | RN12 | stay within the weekly hours of a professional or of a volunteer |
+| RN13 | (volunteers) would not have night shifts on two nights in a row |
+| RN14 | (volunteers) would serve under 12 h in it; the limit is configured |
 
 The other rules, and what is tested for each one, are in the [test strategy](docs/testing/test-strategy.md).
 

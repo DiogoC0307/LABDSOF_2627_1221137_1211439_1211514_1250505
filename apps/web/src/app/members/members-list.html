@@ -1,7 +1,10 @@
-<header class="top">
-  <h1>Members</h1>
+<header class="mb-3 flex items-center justify-between gap-3">
+  <h1 class="m-0! text-[1.75rem]!">Members</h1>
   @if (isAdmin()) {
-    <a class="register" routerLink="/members/new">Register member</a>
+    <a mat-flat-button class="register" routerLink="/members/new" aria-label="Register member">
+      <mat-icon fontSet="material-symbols-outlined" class="m-0!">add</mat-icon>
+      Register
+    </a>
   }
 </header>
 
@@ -9,26 +12,105 @@
   <p class="error" role="alert">{{ error() }}</p>
 }
 
-<ul class="members">
-  @for (member of list(); track member.id) {
-    <li [attr.data-member-id]="member.id">
-      <strong>{{ member.fullName }}</strong>
-      <span>{{ member.rank }} · <span class="service-type">{{ serviceTypeLabel(member) }}</span> · {{ member.rosterStatus }} · {{ member.accessRole }}</span>
-      <span>Functions: {{ member.functions.join(', ') || 'none' }}</span>
-      @for (licence of member.licences; track licence.licenceClass) {
-        <span class="licence">Licence {{ licence.licenceClass }} until {{ licence.expiresOn }}</span>
-      }
-      @for (certification of member.certifications; track certification.type) {
-        <span class="certification">{{ certification.type }} until {{ certification.expiresOn }}</span>
-      }
-      @if (member.contact) {
-        <span class="contact">Contact: {{ member.contact }}</span>
-      }
-      @if (isAdmin()) {
-        <a class="edit" [routerLink]="['/members', member.id, 'edit']">Edit</a>
-      }
-    </li>
-  } @empty {
-    <li class="empty">No members yet.</li>
-  }
-</ul>
+@if (list(); as members) {
+  <label class="search">
+    <span class="sr-only">Search by name</span>
+    <mat-icon fontSet="material-symbols-outlined">search</mat-icon>
+    <input type="search" name="search" placeholder="Search by name" autocomplete="off" [(ngModel)]="search" />
+  </label>
+
+  <div class="my-3 flex flex-wrap gap-2" role="group" aria-label="Filter by function">
+    @for (filter of filters; track filter.code) {
+      <button
+        type="button"
+        class="role-choice"
+        [class.role-choice--on]="only() === filter.code"
+        [attr.aria-pressed]="only() === filter.code"
+        (click)="only.set(filter.code)"
+      >
+        {{ filter.code ? filter.label : 'All ' + members.length }}
+      </button>
+    }
+  </div>
+
+  <!-- Always there, so that a screen reader says how many are left at every letter -->
+  <output class="count" [class.count--on]="narrowed()">
+    {{ narrowed() ? shown().length + ' of ' + members.length + ' members' : '' }}
+  </output>
+
+  <ul class="card-rows">
+    @for (member of shown(); track member.id) {
+      <li [attr.data-member-id]="member.id">
+        <button
+          type="button"
+          class="member"
+          [attr.aria-expanded]="isOpen(member)"
+          [attr.aria-controls]="isOpen(member) ? 'member-' + member.id : null"
+          (click)="toggle(member)"
+        >
+          <app-person-circle [name]="member.fullName" />
+          <span class="flex min-w-0 flex-1 flex-col">
+            <strong class="font-semibold">{{ member.fullName }}</strong>
+            <span class="text-[0.9375rem] text-ink-muted">
+              {{ functions(member) }} · <span class="service-type">{{ serviceTypeLabel(member) }}</span>
+            </span>
+          </span>
+          <mat-icon fontSet="material-symbols-outlined" class="expand">expand_more</mat-icon>
+        </button>
+        @if (isOpen(member)) {
+          <div class="details" [id]="'member-' + member.id">
+            <dl>
+              @if (member.rank) {
+                <div>
+                  <dt>Rank</dt>
+                  <dd>{{ words(ranks, member.rank) }}</dd>
+                </div>
+              }
+              <div>
+                <dt>Roster</dt>
+                <dd>{{ words(rosters, member.rosterStatus) }}</dd>
+              </div>
+              <div>
+                <dt>Role in Escala</dt>
+                <dd>{{ words(roles, member.accessRole) }}</dd>
+              </div>
+              <div>
+                <dt>Driving licences</dt>
+                @for (licence of member.licences; track licence.licenceClass) {
+                  <dd class="licence">{{ licence.licenceClass }}, until {{ day(licence.expiresOn) }}</dd>
+                } @empty {
+                  <dd>None</dd>
+                }
+              </div>
+              <div>
+                <dt>Certifications</dt>
+                @for (certification of member.certifications; track certification.type) {
+                  <dd class="certification">{{ certification.type }}, until {{ day(certification.expiresOn) }}</dd>
+                } @empty {
+                  <dd>None</dd>
+                }
+              </div>
+              @if (member.contact) {
+                <div>
+                  <dt>Contact</dt>
+                  <dd class="contact">{{ member.contact }}</dd>
+                </div>
+              }
+            </dl>
+            @if (isAdmin()) {
+              <a
+                mat-stroked-button
+                class="edit"
+                [routerLink]="['/members', member.id, 'edit']"
+                [attr.aria-label]="'Edit ' + member.fullName"
+                >Edit</a
+              >
+            }
+          </div>
+        }
+      </li>
+    } @empty {
+      <li class="empty m-0! p-4">{{ members.length > 0 ? 'No members match.' : 'No members yet.' }}</li>
+    }
+  </ul>
+}

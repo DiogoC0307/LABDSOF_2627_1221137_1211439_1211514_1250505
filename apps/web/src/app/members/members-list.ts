@@ -1,27 +1,60 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { ACCESS_ROLE_LABELS, FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
+import { PersonCircle } from '../shared/person-circle';
 import { Member, MemberService, SERVICE_TYPES } from './member.service';
 
-/** The members with their functions, licences and certifications; registering and editing for the admin only. */
+const FILTERS = [
+  { code: null, label: 'All' },
+  { code: 'CREW_CHIEF', label: 'Crew chiefs' },
+  { code: 'DRIVER', label: 'Drivers' },
+  { code: 'CREW_MEMBER', label: 'Crew members' },
+] as const;
+
+const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+
+/**
+ * The members, one row each; a row opens with the rest: rank, roster, role, licences, certifications and, where the
+ * API gives it, the contact. Search and filter are on the list already loaded (SCRUM-185). Registering and editing are
+ * for the admin only.
+ */
 @Component({
   selector: 'app-members-list',
-  imports: [RouterLink],
+  imports: [FormsModule, MatButtonModule, MatIconModule, PersonCircle, RouterLink],
   templateUrl: './members-list.html',
+  styleUrl: './members-list.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class MembersList implements OnInit {
   private readonly members = inject(MemberService);
   private readonly auth = inject(AuthService);
 
-  protected readonly list = signal<Member[]>([]);
+  protected readonly filters = FILTERS;
+  protected readonly words = inWords;
+  protected readonly ranks = RANK_LABELS;
+  protected readonly rosters = ROSTER_LABELS;
+  protected readonly roles = ACCESS_ROLE_LABELS;
+
+  /** Null until the members are loaded. */
+  protected readonly list = signal<Member[] | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly isAdmin = computed(() => this.auth.session()?.role === 'ADMIN');
 
-  /** Professional or Volunteer, as the form shows it (SCRUM-159). */
-  protected serviceTypeLabel(member: Member): string {
-    return SERVICE_TYPES.find((type) => type.value === member.serviceType)?.label ?? member.serviceType;
-  }
+  protected readonly search = signal('');
+  protected readonly only = signal<string | null>(null);
+  protected readonly narrowed = computed(() => plain(this.search()) !== '' || this.only() !== null);
+  protected readonly shown = computed(() => {
+    const name = plain(this.search());
+    const only = this.only();
+    return (this.list() ?? []).filter(
+      (member) => plain(member.fullName).includes(name) && (only === null || member.functions.includes(only)),
+    );
+  });
+  private readonly open = signal<ReadonlySet<string>>(new Set());
 
   ngOnInit(): void {
     this.members.list().subscribe({
@@ -29,4 +62,35 @@ export class MembersList implements OnInit {
       error: () => this.error.set('Could not load the members.'),
     });
   }
+
+  protected isOpen(member: Member): boolean {
+    return this.open().has(member.id);
+  }
+
+  protected toggle(member: Member): void {
+    const open = new Set(this.open());
+    if (!open.delete(member.id)) {
+      open.add(member.id);
+    }
+    this.open.set(open);
+  }
+
+  protected functions(member: Member): string {
+    return member.functions.map((code) => inWords(FUNCTION_LABELS, code)).join(', ') || 'No functions';
+  }
+
+  /** Professional or Volunteer, as the form shows it (SCRUM-159). */
+  protected serviceTypeLabel(member: Member): string {
+    return SERVICE_TYPES.find((type) => type.value === member.serviceType)?.label ?? inWords({}, member.serviceType);
+  }
+
+  /** "31 March 2027". */
+  protected day(date: string): string {
+    return DAY.format(new Date(date));
+  }
+}
+
+/** Without accents, capitals and spaces around, so "simoes" finds "Simões". */
+function plain(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 }

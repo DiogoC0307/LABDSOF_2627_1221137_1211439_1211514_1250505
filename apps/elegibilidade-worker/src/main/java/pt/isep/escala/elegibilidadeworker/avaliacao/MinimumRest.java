@@ -6,10 +6,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.convert.DurationUnit;
 
 /**
- * The corps' minimum rest after a shift (RN07, SCRUM-160), in hours. Only a professional serves shifts of 12 h or more,
- * so the three longer rests are theirs alone.
+ * The corps' minimum rest after a shift (RN07, SCRUM-160), in hours. The three longer rests are for professionals only:
+ * a volunteer is owed the short shift's rest after any shift.
  *
- * @param afterShortShift after a shift under 12 h, for professionals and volunteers
+ * @param afterShortShift after a shift under 12 h, and after any shift of a volunteer
  * @param afterDayShift after a day shift of 12 h or more, under 24 h
  * @param afterNightShift after a night shift of 12 h or more, under 24 h
  * @param afterFullDayShift after a shift of 24 h

@@ -51,15 +51,16 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 |---|---|---|
 | 01 My shifts | `schedule/schedule.*`, `schedule/week-schedule.*` | Same bars and cards, less height: "Published" goes beside "Today", the card is not inside another card, and past days are behind "Show Monday 21 December". A shift still to answer has "I'm coming" and "I can't come" on the card |
 | 02 A shift | `schedule/shift-panel.*` | One row per person instead of one box per role. For a member there are no disabled time fields. The actions stay at the bottom |
-| 03 When I can't | `unavailability/*` | AI on: the message first, "Pick the dates myself" opens the form. AI off (production today): only the form. Dates in words |
+| 03 When I can't | `unavailability/*` | AI on: the message first, "Pick the dates myself" opens the form. AI off (production today): only the form. Dates in words. The text stays while the proposal is shown, and "Write again" deletes the proposal, not the text |
 | 04 Notifications | `notifications/notification-bell.*` | Same colours and icons. "Need your answer" first, two answers side by side, then "Earlier". A full page on a phone, the present menu on a computer |
 | 05 Sign in | `sign-in/*` | A list of people in place of the wall of blue buttons. Supervisor and admin first. It still says the sign-in is a simulation and the data is synthetic |
 | 06 The week, supervisor | `schedule/week-schedule.*`, `week-selector.*` | The seven days under the week: a dot says "needs people" or "full", and a day takes you to it in the list. Status and "Publish" in a bar at the bottom: "2 changes not published" with "Discard" and "Publish", or "Published" with "Edit schedule" |
 | 07 Add someone | `schedule/shift-panel.*` | Opens from an open place. Who can come, then who can't and why. "Edit times and places" opens the present editor in the new look |
-| 08 Members | `members/members-list.*` | Search, filter by function, one row per member |
-| 09 Member form | `members/member-form.*` | Fields and selects with the same height; functions as buttons with a tick. All the present fields stay (licences and certifications too), even if the picture stops before them |
+| 08 Members | `members/members-list.*` | Search, filter by function, one row per member. The row opens in place with rank, roster, role, licences, certifications and contact, and "Edit" for the admin |
+| 09 Member form | `members/member-form.*` | Fields and selects with the same height; functions as buttons with a tick. All the present fields stay (licences and certifications too), even if the picture stops before them. "Professional or volunteer" stays a list, and "Save member" is at the end of the form, with the tab bar still on the screen |
 | 10 Settings | `settings/corps-settings.ts` (PR #144) | Built with SCRUM-177, not here |
 | 11 On a computer | `schedule/week-schedule.*` | The hour grid stays. New: the crew's circles, the text at the top of the card, and the side panel with one row per person |
+| — Extra hours | `extra-hours/*` | No picture: built with SCRUM-84 in this look. One card per request, its state in words and colour, and its actions on the card; the forms are dialogs |
 | 12 Colours, type, components | `styles.scss`, `tailwind.css` | The tokens above |
 
 ## Rules that come from the product
@@ -83,7 +84,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 | Where the first shift starts, member | 393 px | 381 px | under 240 px | SCRUM-184 |
 | Where the first shift starts, supervisor | 537 px | 525 px | under 320 px | SCRUM-184 |
 | Taps to say "I'm coming" from opening the app | 2 (shift, button) | 2 | 1 | SCRUM-184 |
-| Members with 12 people, admin | 3.4 screens | 3.4 screens | under 2 screens | SCRUM-185 |
+| Members with 12 people, admin | 3.4 screens | 3.4 screens | under 2 screens | SCRUM-185: 1.7 screens |
 | Height of the selects in the member form | 19 px | 48 px | 48 px | SCRUM-183 |
 | Controls under 44 px in the member form | 5 | 0 | 0 | SCRUM-183 |
 | Top bar and tab bar | 69 and 92 px | 57 and 64 px (with the 1 px line of the top bar) | 56 and 64 px | SCRUM-183 |

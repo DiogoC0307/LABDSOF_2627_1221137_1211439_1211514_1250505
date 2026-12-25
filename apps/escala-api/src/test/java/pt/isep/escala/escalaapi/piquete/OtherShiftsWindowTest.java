@@ -57,4 +57,11 @@ class OtherShiftsWindowTest {
 	void rn12Reason() {
 		assertThat(RuleReasons.text(List.of("RN12"))).isEqualTo("Over the weekly hours limit with this shift.");
 	}
+
+	@Test
+	@DisplayName("RN13 and RN14 have their own sentences (RF22, SCRUM-179)")
+	void volunteerReasons() {
+		assertThat(RuleReasons.text(List.of("RN13", "RN14")))
+				.isEqualTo("On a night shift the night before or after. Shift too long for a volunteer.");
+	}
 }

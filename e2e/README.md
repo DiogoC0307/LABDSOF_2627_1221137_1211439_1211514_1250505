@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -10,6 +10,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-100-04 | The member opens their shift and taps "I can't come": the answer is `202`, the slot is open again, and the shift shows 0 of 1 | Runs |
 | TC-SCRUM-100-05 | The colleague of this run, free and qualified (checked by `elegibilidade-worker`), is asked "Can you cover a shift?" and taps Accept: "You are covering this shift." | Runs |
 | TC-SCRUM-100-06 | The supervisor opens the shift: the colleague is on it, the member is not | Runs |
+
+`tests/settings.spec.ts` checks the hour limits on the admin's Settings page (SCRUM-177), on a phone and with the keyboard only. It puts the value there was back at the end; the two changes stay in the history:
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-177-01, 05 | The admin changes a limit, sees "Saved." and who changed it, finds it in the history, and it is still there after a reload |
+| TC-SCRUM-177-03 | 169 is refused under its field, which keeps the keyboard, and is not saved |
 
 `tests/shell.spec.ts` checks the app shell and the look (SCRUM-183, which closes SCRUM-163). It changes no data:
 
@@ -23,6 +30,17 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-163-04 | The note of a week still being checked starts and ends where the week does, at 360 and 1280 px |
 | TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. One exception, the name of the shift cards, waits for SCRUM-184 |
 | TC-SCRUM-183-09 | Every icon the app uses is in the icon file it serves. The list of icons and how to add one are at the top of the file |
+
+`tests/phone-pages.spec.ts` checks "When I can't", Members and the member form (SCRUM-185). What these pages ask the API is answered by the test, so it needs no data, runs with AI on and off, and saves nothing:
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-185-01 | AI on: the message first, and "Pick the dates myself" opens the form. AI off: only the form |
+| TC-SCRUM-185-02 | With the keyboard only: a proposal in words, written again, changed, and saved only with "Yes, save it" |
+| TC-SCRUM-185-03 | With the keyboard only: search, filter, open a member and edit; no API code on the page |
+| TC-SCRUM-185-04 | The member form: fields of one height, controls of 44 px or more, each error under its field |
+| TC-SCRUM-185-05 | At 320 px, a name of 120 letters and a member with everything: nothing cut, no sideways scroll |
+| TC-SCRUM-185-06 | axe finds nothing serious or critical in any state of the three pages, at 360 and 1280 px |
 
 ## Run it locally
 

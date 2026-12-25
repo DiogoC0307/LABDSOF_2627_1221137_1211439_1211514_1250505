@@ -1,7 +1,7 @@
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { axe } from './axe';
 import { account, signIn } from './sign-in';
 
 /**
@@ -20,11 +20,14 @@ const WEB = join(__dirname, '..', '..', 'apps', 'web', 'src');
  * https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=<names>
  */
 const SERVED_ICONS = [
+  'add',
   'approval',
+  'arrow_back',
   'block',
   'calendar_month',
   'event_available',
   'event_busy',
+  'expand_more',
   'front_hand',
   'group',
   'help',
@@ -34,6 +37,7 @@ const SERVED_ICONS = [
   'person_off',
   'person_remove',
   'schedule',
+  'search',
   'settings',
   'swap_horiz',
   'warning',
@@ -110,7 +114,7 @@ const SETTINGS: View[] = [
     name: 'Settings, with approval',
     open: async (page) => {
       await page.goto('/settings');
-      await page.getByRole('switch').check();
+      await page.getByRole('switch').click(); // Material's switch is a button: check() wants it on at once
       await expect(page.getByLabel('Who may approve')).toBeVisible();
     },
   },
@@ -156,6 +160,87 @@ const APPROVALS: View = {
   },
 };
 
+const openExtraHours = async (page: Page) => {
+  await page.goto('/extra-hours');
+  await expect(page.getByRole('heading', { name: 'Extra hours', exact: true })).toBeVisible();
+};
+
+/** The longest list a professional can have: every state, with the form to contest open. */
+const EXTRA_HOURS: View = {
+  name: 'Extra hours',
+  open: async (page) => {
+    const request = {
+      kind: 'CALL_OUT',
+      shiftStartsAt: null,
+      startsAt: '2031-01-04T20:00:00Z',
+      endsAt: '2031-01-05T02:30:00Z',
+      reason: 'Synthetic reason, long enough to take more than one line on a phone',
+      rejectionReason: 'Synthetic rejection',
+      contestComment: null,
+      finalRejectionReason: null,
+      decidedAt: null,
+    };
+    await page.route('**/api/v1/extra-hours', (route) =>
+      route.fulfill({
+        json: ['IN_PROGRESS', 'WAITING', 'APPROVED', 'REJECTED', 'CONTESTED', 'REJECTED_AGAIN'].map((status, n) => ({
+          ...request,
+          id: `00000000-0000-4000-8000-00000000084${n}`,
+          status,
+          endsAt: status === 'IN_PROGRESS' ? null : request.endsAt,
+        })),
+      }),
+    );
+    await openExtraHours(page);
+    await page.getByRole('button', { name: 'Contest', exact: true }).click();
+    await page.getByRole('button', { name: 'Contest', exact: true }).click();
+    await expect(page.getByText('Write a comment.')).toBeVisible();
+    await page.unrouteAll();
+  },
+};
+
+const REGISTER_CALL_OUT: View = {
+  name: 'Register call-out',
+  open: async (page) => {
+    await openExtraHours(page);
+    await page.getByRole('button', { name: 'Register call-out' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Register call-out' });
+    await dialog.getByRole('button', { name: 'Register', exact: true }).click();
+    await expect(dialog.getByText('Write a reason.')).toBeVisible();
+  },
+};
+
+const EXTRA_HOURS_TO_DECIDE: View = {
+  name: 'Extra hours to decide',
+  open: async (page) => {
+    const review = {
+      memberName: 'Synthetic Lopes',
+      version: 2,
+      request: {
+        id: '00000000-0000-4000-8000-000000000850',
+        kind: 'EXTENSION',
+        status: 'CONTESTED',
+        shiftStartsAt: '2031-01-04T08:00:00Z',
+        startsAt: '2031-01-04T20:00:00Z',
+        endsAt: '2031-01-05T02:30:00Z',
+        reason: 'Synthetic reason',
+        rejectionReason: 'Synthetic rejection',
+        contestComment: 'Synthetic comment',
+        finalRejectionReason: null,
+        decidedAt: null,
+      },
+      weeks: [{ week: '2031-W01', approvedMinutes: 300, requestMinutes: 390, limitHours: 10, overLimit: true }],
+    };
+    await page.route('**/api/v1/extra-hours/reviews', (route) =>
+      route.fulfill({ json: { toDecide: [review], decided: [review] } }),
+    );
+    await openExtraHours(page);
+    await page.getByRole('button', { name: 'Reject', exact: true }).click();
+    await page.getByRole('button', { name: 'Reject', exact: true }).click();
+    await expect(page.getByText('Write a reason.')).toBeVisible();
+    await page.unrouteAll();
+  },
+};
+
 /** Every page, with someone who can open it: each role has a menu and a Schedule of its own. */
 const VIEWS: { user: string; views: View[] }[] = [
   { user: 'Synthetic Member', views: [SCHEDULE, NOTIFICATIONS, ACCOUNT, UNAVAILABILITY] },
@@ -175,9 +260,10 @@ const VIEWS: { user: string; views: View[] }[] = [
       },
       MEMBERS,
       APPROVALS,
+      EXTRA_HOURS_TO_DECIDE,
     ],
   },
-  { user: 'Synthetic Admin', views: [SCHEDULE, UNAVAILABILITY, MEMBERS, MEMBER_FORM, ...SETTINGS] },
+  { user: 'Synthetic Admin', views: [SCHEDULE, UNAVAILABILITY, EXTRA_HOURS, REGISTER_CALL_OUT, MEMBERS, MEMBER_FORM, ...SETTINGS] },
 ];
 
 test.describe('App shell (SCRUM-183)', () => {
@@ -245,7 +331,7 @@ test.describe('App shell (SCRUM-183)', () => {
           await view.open(page);
           expect(await wider(), `${view.name}, ${user}`).toBe(0);
         }
-        await expect(page.locator('nav.tab-bar a')).toHaveCount({ 'Synthetic Member': 2, 'Synthetic Supervisor': 3 }[user] ?? 4);
+        await expect(page.locator('nav.tab-bar a')).toHaveCount({ 'Synthetic Member': 2, 'Synthetic Supervisor': 4 }[user] ?? 5);
         expect(await menuEntriesCut(page), `menu entries cut, ${user}`).toEqual([]);
         // the same with the text at twice the size
         await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
@@ -432,22 +518,4 @@ async function iconsNotDrawn(page: Page, names: string[]): Promise<string[]> {
       return width !== 24;
     });
   }, names);
-}
-
-/** What axe finds against WCAG 2.1 A and AA that is serious or critical, one line for each element. */
-async function axe(page: Page, where: string): Promise<string[]> {
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  return violations
-    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
-    .flatMap((violation) => violation.nodes.map((node) => ({ rule: violation.id, html: node.html })))
-    .filter(({ rule, html }) => !waitsForScrum184(rule, html))
-    .map(({ rule, html }) => `${where}: ${rule} ${html.slice(0, 160)}`);
-}
-
-/**
- * SCRUM-184: the name of a shift card ("Thursday 08:00 to 20:00, 3 of 4 firefighters") does not have the words of the
- * card as they are written on it (WCAG 2.5.3). The card is made again in SCRUM-184, which removes this exception.
- */
-function waitsForScrum184(rule: string, html: string): boolean {
-  return rule === 'label-content-name-mismatch' && /^<button[^>]*\bclass="shift-card\b/.test(html);
 }

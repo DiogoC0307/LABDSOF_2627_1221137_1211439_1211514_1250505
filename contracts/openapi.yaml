@@ -62,6 +62,8 @@ tags:
     description: Presence on a slot (planned)
   - name: cover
     description: Cover requests (SCRUM-72, SCRUM-73)
+  - name: extra-hours
+    description: Shift extensions and off-hours call-outs, and the supervisor's decision (SCRUM-84)
   - name: risk
     description: Today's operational risk from IPMA (planned)
   - name: settings
@@ -690,7 +692,8 @@ paths:
         ADMIN only (ADR 0022). The four limits are sent together, each a whole number of hours from 1 to 168. Nothing is
         saved when one is invalid: 400 with a code for each invalid field (required, invalid for anything but a whole
         number, too_small, too_large). Each value that changed is kept in the history. The next checks use the new
-        limits; the ones already asked keep the limits they were sent with.
+        limits; the ones already asked keep the limits they were sent with, except that a swap still being checked is
+        checked again with the new ones before it is applied.
       operationId: changeHourLimits
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -2022,6 +2025,256 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CoverRefusal"
+  /api/v1/extra-hours:
+    get:
+      tags: [extra-hours]
+      summary: The member's own shift extensions and call-outs (SCRUM-84)
+      description: Any role, only one's own, the newest time first. A volunteer has none.
+      operationId: listExtraHours
+      responses:
+        "200":
+          description: The member's requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ExtraHours"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [extra-hours]
+      summary: A professional registers a shift extension or an off-hours call-out (SCRUM-84)
+      description: >
+        Professionals only, whatever their role; 403 for a volunteer. An extension names the slot of one of the member's own
+        published shifts that has ended, and starts when that shift ended: the member never sends its start. A call-out
+        has a start. With an end it is WAITING and every supervisor except the member is told (EXTRA_HOURS_REQUESTED).
+        Without one it is IN_PROGRESS, at most one for each member, and nobody is told until the end is added. Seconds
+        are dropped. Published shifts do not change, and the eligibility rules do not count these hours. 400 and nothing
+        saved, by field: ends_before_start (also 0 minutes), in_the_future (the start or the end), over_24_hours, too_old
+        (it started more than 30 days ago), overlaps_shift, overlaps_request (any other request except one rejected only
+        once), unknown_shift, shift_not_ended.
+      operationId: registerExtraHours
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtraHoursRegistration"
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHours"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/extra-hours/{id}/end:
+    post:
+      tags: [extra-hours]
+      summary: The member adds the end of extra time in progress (SCRUM-84)
+      description: >
+        It becomes WAITING and the supervisors are told. The end is checked as on registration. Sending the same end again
+        answers 200 (RNF05).
+      operationId: endExtraHours
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtraHoursEnd"
+      responses:
+        "200":
+          description: Waiting for a supervisor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHours"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such request, or not one of the member's own
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: not_in_progress (it has another end already)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHoursRefusal"
+  /api/v1/extra-hours/{id}/contest:
+    post:
+      tags: [extra-hours]
+      summary: The member contests a rejection, once, with a comment (SCRUM-84)
+      description: >
+        It becomes CONTESTED and the supervisors are asked again (EXTRA_HOURS_CONTESTED). Any of them decides, also the
+        one who rejected it. Sending the same comment again answers 200 (RNF05).
+      operationId: contestExtraHours
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtraHoursContest"
+      responses:
+        "200":
+          description: Contested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHours"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such request, or not one of the member's own
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: cannot_contest (not rejected, or already contested), or time_taken (a newer request has that time)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHoursRefusal"
+  /api/v1/extra-hours/reviews:
+    get:
+      tags: [extra-hours]
+      summary: The requests a supervisor decides, and the last ones decided (SCRUM-84)
+      description: >
+        SUPERVISOR only. Those to decide, the oldest time first, and the last 20 decided by any supervisor. The
+        supervisor's own requests are left out.
+      operationId: listExtraHoursReviews
+      responses:
+        "200":
+          description: The requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHoursReviews"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/extra-hours/{id}/approve:
+    post:
+      tags: [extra-hours]
+      summary: A supervisor approves extra hours (SCRUM-84)
+      description: >
+        Any supervisor, whatever their rank (the approving rank of the corps settings is for swaps and covers), except the
+        member themself (403). The hours count as extra hours of their week and the member is told
+        (EXTRA_HOURS_APPROVED). Above the corps' weekly limit it is still allowed. Approving again answers 200 (RNF05).
+      operationId: approveExtraHours
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtraHoursApproval"
+      responses:
+        "200":
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHoursReview"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such request sent to the supervisors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: not_waiting (already decided, or changed since the supervisor read it)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHoursRefusal"
+  /api/v1/extra-hours/{id}/reject:
+    post:
+      tags: [extra-hours]
+      summary: A supervisor rejects extra hours, with a reason (SCRUM-84)
+      description: >
+        As for approve. The first rejection gives REJECTED, which the member can contest once (EXTRA_HOURS_REJECTED). One of
+        a contested request gives REJECTED_AGAIN, which is final (EXTRA_HOURS_REJECTED_AGAIN). Rejecting again with the
+        same reason and version answers 200 (RNF05).
+      operationId: rejectExtraHours
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtraHoursRejection"
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHoursReview"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such request sent to the supervisors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: not_waiting (already decided, or changed since the supervisor read it)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtraHoursRefusal"
   /api/v1/corps-settings:
     get:
       tags: [settings]
@@ -2496,8 +2749,9 @@ components:
         null); INELIGIBLE, the eligibility rules refused a member (rules has the codes: RN01 not on the active
         roster, RN02 no valid TAS on the day of a slot that requires it, RN03 no valid licence of the class the slot
         requires, RN05 on another shift at the same time, RN06 said they can't come, RN07 not enough rest between
-        two shifts, RN08 past the age limit, RN12 over the weekly hours); NOT_CHECKED, the member could
-        not be checked after the retries (publishing again checks them again).
+        two shifts, RN08 past the age limit, RN12 over the weekly hours, RN13 a volunteer on night shifts on two
+        nights in a row, RN14 too long a shift for a volunteer); NOT_CHECKED, the member could not be checked after
+        the retries (publishing again checks them again).
       properties:
         type:
           type: string
@@ -2523,12 +2777,12 @@ components:
           nullable: true
           items:
             type: string
-            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
         engineVersion:
           type: string
           nullable: true
           description: The version of the rules that refused the member (SCRUM-80); null when no rule ran
-          example: REGRAS_V5
+          example: REGRAS_V6
     Notification:
       type: object
       required: [id, type, week, createdAt, read]
@@ -2551,6 +2805,10 @@ components:
         the other swap and cover notifications; SWAP_REJECTED goes to both members of the swap, COVER_APPROVED and
         COVER_REJECTED to the member who accepted the cover. note is the supervisor's reason on SWAP_REJECTED and
         COVER_REJECTED.
+        Extra hours (SCRUM-84): EXTRA_HOURS_REQUESTED and EXTRA_HOURS_CONTESTED go to the supervisors except the member
+        themself, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED and EXTRA_HOURS_REJECTED_AGAIN to the member. extraHoursId is the
+        request, startsAt and endsAt its time, and note the reason of a rejection. They are decided on the Extra hours
+        page, not from the notification.
       properties:
         id:
           type: string
@@ -2560,7 +2818,8 @@ components:
           enum: [WEEKLY_SCHEDULE_PUBLISHED, ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED,
             SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED, SWAP_REQUESTED, SWAP_DECLINED,
             SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED, SHIFT_CONFIRMATION_EXPIRED, SWAP_APPROVAL_REQUESTED,
-            SWAP_REJECTED, COVER_APPROVAL_REQUESTED, COVER_APPROVED, COVER_REJECTED]
+            SWAP_REJECTED, COVER_APPROVAL_REQUESTED, COVER_APPROVED, COVER_REJECTED, EXTRA_HOURS_REQUESTED,
+            EXTRA_HOURS_CONTESTED, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED, EXTRA_HOURS_REJECTED_AGAIN]
         week:
           type: string
           example: "2026-W49"
@@ -2629,7 +2888,13 @@ components:
         note:
           type: string
           maxLength: 500
-          description: The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74); left out otherwise
+          description: >-
+            The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
+            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); left out otherwise
+        extraHoursId:
+          type: string
+          format: uuid
+          description: The extra hours an EXTRA_HOURS notification is about (SCRUM-84); left out otherwise
         createdAt:
           type: string
           format: date-time
@@ -2748,8 +3013,9 @@ components:
           type: string
           enum: [DAY, NIGHT]
           description: >
-            The shift's period, which the rest owed after a shift of 12 h or more depends on (RN07, SCRUM-160). Left out:
-            the longer rest of a night shift applies.
+            The shift's period, which the rest owed after a shift of 12 h or more depends on (RN07, SCRUM-160),
+            and the nights in a row of a volunteer (RN13, SCRUM-179). Left out: the longer rest of a night shift
+            applies, and RN13 does not count the shift as a night.
         role:
           $ref: "#/components/schemas/SlotRole"
         requiresTas:
@@ -2811,14 +3077,15 @@ components:
                   PENDING until the worker answers; INELIGIBLE with the codes of the rules broken (RN01 not on the
                   active roster, RN02 no valid TAS on the day of a slot that requires it, RN03 no valid licence of the
                   class the slot requires, RN05 on another shift at the same time, RN06 said they can't come, RN07 not
-                  enough rest between two shifts, RN08 past the age limit, RN12 over the weekly hours); NOT_CHECKED when
-                  the worker could not evaluate them after its retries.
+                  enough rest between two shifts, RN08 past the age limit, RN12 over the weekly hours, RN13 a volunteer
+                  on night shifts on two nights in a row, RN14 too long a shift for a volunteer); NOT_CHECKED when the
+                  worker could not evaluate them after its retries.
                 enum: [PENDING, ELIGIBLE, INELIGIBLE, NOT_CHECKED]
               rules:
                 type: array
                 items:
                   type: string
-                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
     SlotRole:
       type: string
       description: >
@@ -3064,7 +3331,7 @@ components:
                     example: certifications[0].expiresOn
                   code:
                     type: string
-                    enum: [required, invalid, invalid_week, not_readable, too_long, expires_before_issued, unknown_certification_type, duplicate, driver_without_licence, ends_before_start, in_the_past, too_far_ahead, no_days, too_many, ai_off, not_on_duty_date, too_small, too_large, below_filled, not_in_week, unknown_shift, unknown_member]
+                    enum: [required, invalid, invalid_week, not_readable, too_long, expires_before_issued, unknown_certification_type, duplicate, driver_without_licence, ends_before_start, in_the_past, too_far_ahead, no_days, too_many, ai_off, not_on_duty_date, too_small, too_large, below_filled, not_in_week, unknown_shift, unknown_member, in_the_future, too_old, over_24_hours, overlaps_shift, overlaps_request, shift_not_ended]
     UnavailabilityRequest:
       type: object
       required: [startsAt, endsAt]
@@ -3227,12 +3494,12 @@ components:
               description: The codes of the rules broken (SCRUM-80); empty when the check is pending, failed or outdated
               items:
                 type: string
-                enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+                enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
             engineVersion:
               type: string
               nullable: true
               description: The version of the rules that refused it; null when they did not
-              example: REGRAS_V5
+              example: REGRAS_V6
     RuleCheck:
       type: object
       required: [memberId, result, rules, engineVersion, evaluatedAt]
@@ -3250,12 +3517,12 @@ components:
           description: The codes of the rules broken; empty unless INELIGIBLE
           items:
             type: string
-            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
         engineVersion:
           type: string
           nullable: true
           description: Null while PENDING and when NOT_CHECKED
-          example: REGRAS_V5
+          example: REGRAS_V6
         evaluatedAt:
           type: string
           format: date-time
@@ -3363,6 +3630,176 @@ components:
             Covers only, optional: the member whose acceptance is rejected (awaitingMemberId of the request the
             supervisor read). When another member's acceptance waits by then, nothing is rejected: 200 if that
             member's acceptance was already rejected (a late retry), 409 not_awaiting otherwise.
+    ExtraHoursRegistration:
+      type: object
+      required: [kind, reason]
+      properties:
+        kind:
+          type: string
+          enum: [EXTENSION, CALL_OUT]
+        slotId:
+          type: string
+          format: uuid
+          description: EXTENSION only, required - the slot the member held on the shift they extended
+        startsAt:
+          type: string
+          format: date-time
+          description: CALL_OUT only, required
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Left out while it is still going on
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why; the supervisors see it
+    ExtraHoursEnd:
+      type: object
+      required: [endsAt]
+      properties:
+        endsAt:
+          type: string
+          format: date-time
+          description: When the extra time ended
+    ExtraHoursContest:
+      type: object
+      required: [comment]
+      properties:
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why the member does not agree; the supervisors see it
+    ExtraHoursApproval:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: The version the supervisor read; when the request changed since, 409
+    ExtraHoursRejection:
+      type: object
+      required: [version, reason]
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: The version the supervisor read; when the request changed since, 409
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why; the member sees it
+    ExtraHours:
+      type: object
+      required: [id, kind, status, startsAt, reason]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [EXTENSION, CALL_OUT]
+        status:
+          type: string
+          enum: [IN_PROGRESS, WAITING, APPROVED, REJECTED, CONTESTED, REJECTED_AGAIN]
+        shiftStartsAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: EXTENSION only - the start of the shift, which ended at startsAt
+        startsAt:
+          type: string
+          format: date-time
+          description: When the extra time started
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null only while IN_PROGRESS
+        reason:
+          type: string
+          maxLength: 500
+        rejectionReason:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: The first rejection, kept after a contest
+        contestComment:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: The member's comment when they contested it
+        finalRejectionReason:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: Only on REJECTED_AGAIN
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When a supervisor last decided
+    ExtraHoursReview:
+      type: object
+      required: [memberName, version, request, weeks]
+      properties:
+        memberName:
+          type: string
+        version:
+          type: integer
+          format: int64
+          description: The version the supervisor read; when the request changed since, 409
+        request:
+          $ref: "#/components/schemas/ExtraHours"
+        weeks:
+          type: array
+          description: Each week the request falls in, Monday to Sunday in Lisbon
+          items:
+            type: object
+            required: [week, approvedMinutes, requestMinutes, limitHours, overLimit]
+            properties:
+              week:
+                type: string
+                example: "2026-W50"
+              approvedMinutes:
+                type: integer
+                format: int64
+                description: The member's extra hours already approved in that week, without this request
+              requestMinutes:
+                type: integer
+                format: int64
+                description: The part of this request in that week
+              limitHours:
+                type: integer
+                description: The corps' weekly limit of extra hours of a professional (hour-limits)
+              overLimit:
+                type: boolean
+                description: Approved with this request, the week is above the limit; approving is still allowed
+    ExtraHoursReviews:
+      type: object
+      required: [toDecide, decided]
+      properties:
+        toDecide:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExtraHoursReview"
+        decided:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExtraHoursReview"
+    ExtraHoursRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum: [not_in_progress, cannot_contest, time_taken, not_waiting]
     CoverBalance:
       type: object
       required: [given, received, hidden, since]

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { http, signInAs, testProviders } from '../testing/test-support';
@@ -57,6 +58,19 @@ describe('Notifications', () => {
       expect(
         notificationCopy(notification({ type: 'ADDED_TO_SHIFT', startsAt: '2027-06-30T07:00:00Z', endsAt: '2027-06-30T19:00:00Z' })).detail,
       ).toBe('Wed 30 Jun, 08:00 – 20:00');
+    });
+
+    it('TC-SCRUM-84 says when the extra hours were, and what became of them', () => {
+      const words = (type: AppNotification['type'], note?: string) =>
+        notificationCopy(
+          notification({ type, note, extraHoursId: 'x-1', startsAt: '2026-12-08T21:00:00Z', endsAt: '2026-12-08T23:00:00Z' }),
+        );
+      const when = 'Tue 8 Dec, 21:00 – 23:00';
+      expect(words('EXTRA_HOURS_REQUESTED')).toEqual({ title: 'Extra hours to approve', detail: `${when}. Open to decide.` });
+      expect(words('EXTRA_HOURS_CONTESTED').title).toBe('Extra hours contested');
+      expect(words('EXTRA_HOURS_APPROVED')).toEqual({ title: 'Extra hours approved', detail: when });
+      expect(words('EXTRA_HOURS_REJECTED', 'No').detail).toBe(`${when}. Rejected: No. Open to contest it.`);
+      expect(words('EXTRA_HOURS_REJECTED_AGAIN', 'No').detail).toBe(`${when}. Rejected: No. This is final in Escala.`);
     });
 
     it('TC-SCRUM-72-05 asks a member to cover a slot, with its function and times, on the Lisbon clock', () => {
@@ -320,6 +334,25 @@ describe('Notifications', () => {
       expect(read.textContent).toContain('Friday');
       expect(read.querySelector('.dot')).toBeNull();
       expect(button('Mark all as read')).toBeDefined();
+    });
+
+    it('TC-SCRUM-84-01 extra hours open their page and close the list; they are not decided here', () => {
+      const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      answer([
+        notification({
+          type: 'EXTRA_HOURS_REQUESTED',
+          extraHoursId: 'x-1',
+          startsAt: '2026-11-24T21:00:00Z',
+          endsAt: '2026-11-24T23:00:00Z',
+          read: true,
+        }),
+      ]);
+      openList();
+      expect(button('Approve')).toBeUndefined();
+      rows()[0].click();
+      fixture.detectChanges();
+      expect(go).toHaveBeenCalledWith('/extra-hours');
+      expect(panel()).toBeNull();
     });
 
     it('leaves out the "New" label when nothing is unread, and "Mark all as read" too', () => {
