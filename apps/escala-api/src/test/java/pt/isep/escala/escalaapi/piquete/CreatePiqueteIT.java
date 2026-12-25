@@ -82,6 +82,8 @@ class CreatePiqueteIT {
 		assertThat(body.path("assignmentId").asText()).isNotBlank();
 		assertThat(body.path("candidate").path("memberId").asText())
 				.isEqualTo(AvaliacaoPedidaFactory.SKELETON_MEMBER_ID.toString());
+		// Its slot is a whole day, which RN14 refuses to a volunteer (SCRUM-179)
+		assertThat(body.path("candidate").path("serviceType").asText()).isEqualTo("PROFESSIONAL");
 
 		String concluida = """
 				{

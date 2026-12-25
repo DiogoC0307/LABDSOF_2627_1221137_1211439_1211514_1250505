@@ -35,6 +35,8 @@ final class RuleReasons {
 			case "RN07" -> "Not enough rest between this shift and another one.";
 			case "RN08" -> "Past the active-roster age limit.";
 			case "RN12" -> "Over the weekly hours limit with this shift.";
+			case "RN13" -> "On a night shift the night before or after.";
+			case "RN14" -> "Shift too long for a volunteer.";
 			default -> code;
 		};
 	}

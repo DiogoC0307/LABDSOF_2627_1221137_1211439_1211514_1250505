@@ -249,6 +249,27 @@ describe('Schedule publication', () => {
       );
     });
 
+    it('TC-SCRUM-179-01, -03 says when a volunteer has two nights in a row (RN13) or too long a shift (RN14)', () => {
+      const [line] = conflictLines(
+        [
+          {
+            type: 'INELIGIBLE',
+            shiftKey: 'p-1',
+            shiftId: 'p-1',
+            dutyDate: '2026-12-02',
+            memberId: 'm-ana',
+            role: 'CREW_CHIEF',
+            rules: ['RN13', 'RN14'],
+          },
+        ],
+        shifts,
+        members,
+      );
+      expect(line.problem).toBe(
+        "Ana Costa (Crew chief) is on a night shift the night before or after, and volunteers can't do two in a row. They also can't be on this shift, as it is too long for a volunteer.",
+      );
+    });
+
     it('TC-SCRUM-169-03 says when a member would go over their weekly hours limit (RN12)', () => {
       const [line] = conflictLines(
         [

@@ -16,7 +16,7 @@ import { lisbonInstant } from './shift-time';
 export type CandidateResult = 'PENDING' | 'ELIGIBLE' | 'INELIGIBLE' | 'NOT_CHECKED';
 
 // A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN03, RN05, RN06, RN07,
-// RN08, RN12)
+// RN08, RN12, RN13, RN14)
 export interface CandidateAnswer {
   memberId: string;
   result: CandidateResult;
@@ -65,7 +65,8 @@ export function shiftInstants(shift: DraftShift): { startsAt: string; endsAt: st
 
 /**
  * The question for a role on the shift: its times, and every member on the week's other shifts with that shift's
- * times. Each shift goes with its period, for the rest between shifts (RN07, SCRUM-160).
+ * times. Each shift goes with its period, for the rest between shifts (RN07, SCRUM-160) and
+ * the nights in a row of volunteers (RN13, SCRUM-179).
  * 
  * For the role's slots that require TAS it is asked apart, with requiresTas. For the Driver role of a shift that needs
  * a licence class, it is asked with licenceClass (SCRUM-161).

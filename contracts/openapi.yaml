@@ -2497,8 +2497,9 @@ components:
         null); INELIGIBLE, the eligibility rules refused a member (rules has the codes: RN01 not on the active
         roster, RN02 no valid TAS on the day of a slot that requires it, RN03 no valid licence of the class the slot
         requires, RN05 on another shift at the same time, RN06 said they can't come, RN07 not enough rest between
-        two shifts, RN08 past the age limit, RN12 over the weekly hours); NOT_CHECKED, the member could
-        not be checked after the retries (publishing again checks them again).
+        two shifts, RN08 past the age limit, RN12 over the weekly hours, RN13 a volunteer on night shifts on two
+        nights in a row, RN14 too long a shift for a volunteer); NOT_CHECKED, the member could not be checked after
+        the retries (publishing again checks them again).
       properties:
         type:
           type: string
@@ -2524,12 +2525,12 @@ components:
           nullable: true
           items:
             type: string
-            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
         engineVersion:
           type: string
           nullable: true
           description: The version of the rules that refused the member (SCRUM-80); null when no rule ran
-          example: REGRAS_V5
+          example: REGRAS_V6
     Notification:
       type: object
       required: [id, type, week, createdAt, read]
@@ -2749,8 +2750,9 @@ components:
           type: string
           enum: [DAY, NIGHT]
           description: >
-            The shift's period, which the rest owed after a shift of 12 h or more depends on (RN07, SCRUM-160). Left out:
-            the longer rest of a night shift applies.
+            The shift's period, which the rest owed after a shift of 12 h or more depends on (RN07, SCRUM-160),
+            and the nights in a row of a volunteer (RN13, SCRUM-179). Left out: the longer rest of a night shift
+            applies, and RN13 does not count the shift as a night.
         role:
           $ref: "#/components/schemas/SlotRole"
         requiresTas:
@@ -2812,14 +2814,15 @@ components:
                   PENDING until the worker answers; INELIGIBLE with the codes of the rules broken (RN01 not on the
                   active roster, RN02 no valid TAS on the day of a slot that requires it, RN03 no valid licence of the
                   class the slot requires, RN05 on another shift at the same time, RN06 said they can't come, RN07 not
-                  enough rest between two shifts, RN08 past the age limit, RN12 over the weekly hours); NOT_CHECKED when
-                  the worker could not evaluate them after its retries.
+                  enough rest between two shifts, RN08 past the age limit, RN12 over the weekly hours, RN13 a volunteer
+                  on night shifts on two nights in a row, RN14 too long a shift for a volunteer); NOT_CHECKED when the
+                  worker could not evaluate them after its retries.
                 enum: [PENDING, ELIGIBLE, INELIGIBLE, NOT_CHECKED]
               rules:
                 type: array
                 items:
                   type: string
-                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
     SlotRole:
       type: string
       description: >
@@ -3228,12 +3231,12 @@ components:
               description: The codes of the rules broken (SCRUM-80); empty when the check is pending, failed or outdated
               items:
                 type: string
-                enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+                enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
             engineVersion:
               type: string
               nullable: true
               description: The version of the rules that refused it; null when they did not
-              example: REGRAS_V5
+              example: REGRAS_V6
     RuleCheck:
       type: object
       required: [memberId, result, rules, engineVersion, evaluatedAt]
@@ -3251,12 +3254,12 @@ components:
           description: The codes of the rules broken; empty unless INELIGIBLE
           items:
             type: string
-            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12]
+            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
         engineVersion:
           type: string
           nullable: true
           description: Null while PENDING and when NOT_CHECKED
-          example: REGRAS_V5
+          example: REGRAS_V6
         evaluatedAt:
           type: string
           format: date-time

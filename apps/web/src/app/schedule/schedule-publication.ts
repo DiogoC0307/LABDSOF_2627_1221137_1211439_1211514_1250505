@@ -20,7 +20,7 @@ export interface PublicationConflict {
   dutyDate: string;
   memberId?: string | null;
   role?: SlotRole | null;
-  rules?: string[] | null; // RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12
+  rules?: string[] | null; // RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14
 }
 
 export interface Publication {
@@ -159,6 +159,8 @@ const RULE_PROBLEMS: Record<string, string> = {
   RN07: "doesn't have enough rest between this shift and another one.",
   RN08: "can't be scheduled, as they are past the active-roster age limit.",
   RN12: 'would go over their weekly hours limit with this shift.',
+  RN13: "is on a night shift the night before or after, and volunteers can't do two in a row.",
+  RN14: "can't be on this shift, as it is too long for a volunteer.",
 };
 
 // Given a list of conflicts, the shifts and the members, returns a list of lines to show in the dialog.
