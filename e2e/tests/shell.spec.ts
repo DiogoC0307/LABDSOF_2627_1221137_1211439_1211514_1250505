@@ -110,7 +110,7 @@ const SETTINGS: View[] = [
     name: 'Settings, with approval',
     open: async (page) => {
       await page.goto('/settings');
-      await page.getByRole('switch').check();
+      await page.getByRole('switch').click(); // Material's switch is a button: check() wants it on at once
       await expect(page.getByLabel('Who may approve')).toBeVisible();
     },
   },
