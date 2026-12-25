@@ -65,12 +65,14 @@ class SwapChecksServiceTest {
 	@Mock
 	Member member;
 
+	private HourLimits limits = LIMITS;
+
 	private SwapChecksService service;
 
 	@BeforeEach
 	void setUp() {
 		service = new SwapChecksService(checks, assignments, slots, outbox,
-				new AvaliacaoPedidaFactory(new ObjectMapper(), () -> LIMITS), unavailabilities, metrics, Clock.fixed(NOW, ZoneOffset.UTC), swaps);
+				new AvaliacaoPedidaFactory(new ObjectMapper(), () -> limits), unavailabilities, metrics, Clock.fixed(NOW, ZoneOffset.UTC), swaps);
 	}
 
 	@Test
@@ -162,6 +164,36 @@ class SwapChecksServiceTest {
 		assertThat(failed.isPending()).isTrue();
 		service.onEvaluated(failed.getId(), "ELIGIBLE", List.of(), "REGRAS_V1", NOW.plusSeconds(5), UUID.randomUUID());
 		assertThat(failed.isFreshEligible(NOW)).isTrue();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-177-06 the same limits ask nothing more, and a changed one asks for both members again")
+	void aChangedHourLimitAsksAgain() {
+		Assignment mine = shift(UUID.randomUUID());
+		Assignment theirs = shift(UUID.randomUUID());
+		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		List<SwapCheck> stored = new ArrayList<>();
+		when(checks.findBySwapRequestId(request.getId())).thenAnswer(call -> List.copyOf(stored));
+		when(checks.save(any())).thenAnswer(call -> {
+			stored.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
+		when(swaps.member(any())).thenReturn(member);
+		when(member.getId()).thenReturn(UUID.randomUUID());
+		when(member.getCertifications()).thenReturn(List.of());
+		when(member.getLicences()).thenReturn(List.of());
+		when(member.getServiceType()).thenReturn(ServiceType.VOLUNTEER);
+		service.request(request, mine, theirs);
+		service.request(request, mine, theirs);
+		verify(outbox, times(2)).save(any());
+		List<SwapCheck> old = List.copyOf(stored);
+
+		limits = new HourLimits(new HourLimits.ByServiceType(40, 20), LIMITS.extraHours());
+		service.request(request, mine, theirs);
+
+		verify(outbox, times(4)).save(any());
+		verify(checks).deleteAll(old);
+		assertThat(stored).extracting(SwapCheck::getId).doesNotHaveDuplicates().hasSize(4);
 	}
 
 	@Test
