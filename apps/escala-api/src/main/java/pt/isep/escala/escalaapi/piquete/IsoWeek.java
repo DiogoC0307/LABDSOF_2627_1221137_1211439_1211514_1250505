@@ -43,6 +43,11 @@ public record IsoWeek(LocalDate monday) {
 		return new IsoWeek(monday);
 	}
 
+	/** The week that holds the date. */
+	static IsoWeek of(LocalDate date) {
+		return new IsoWeek(date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
+	}
+
 	/** The week as the API writes it, which {@link #parse} reads: {@code 2026-W48}. */
 	public String label() {
 		return "%d-W%02d".formatted(monday.get(IsoFields.WEEK_BASED_YEAR), monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));

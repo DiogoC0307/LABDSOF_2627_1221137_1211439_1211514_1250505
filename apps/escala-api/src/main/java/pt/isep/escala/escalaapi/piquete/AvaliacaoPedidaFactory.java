@@ -36,6 +36,10 @@ class AvaliacaoPedidaFactory {
 	record Period(Instant start, Instant end) {
 	}
 
+	/** A shift with its period, which RN07 (SCRUM-160) and RN13 (SCRUM-179) depend on; null when it is not known. */
+	record Shift(Instant start, Instant end, ShiftPeriod period) {
+	}
+
 	private final ObjectMapper objectMapper;
 	private final CurrentHourLimits hourLimits;
 
@@ -47,15 +51,17 @@ class AvaliacaoPedidaFactory {
 	/**
 	 * The walking skeleton's check of a new slot (SCRUM-45): the whole duty day, for a placeholder member with no other
 	 * shift nor unavailability. It has no certification nor licence either, so the slot's TAS and licence class are
-	 * not asked of it (RN02 and RN03 check real members, SCRUM-168, SCRUM-161).
+	 * not asked of it (RN02 and RN03 check real members, SCRUM-168, SCRUM-161). It is a professional: a day is too long
+	 * for a volunteer (RN14, SCRUM-179).
 	 */
 	String payload(Slot slot, LocalDate dutyDate, UUID eventId) {
 		Instant start = dutyDate.atStartOfDay(ZoneOffset.UTC).toInstant();
 		Instant end = dutyDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(), start, end, SlotRequirements.NONE);
+		ObjectNode root = header(eventId, PURPOSE, slot.getAssignmentId(), slot.getId(),
+				new Shift(start, end, null), SlotRequirements.NONE);
 		ObjectNode candidate = root.putObject(CANDIDATE);
 		candidate.put("memberId", SKELETON_MEMBER_ID.toString());
-		candidate.put("serviceType", ServiceType.VOLUNTEER.name());
+		candidate.put("serviceType", ServiceType.PROFESSIONAL.name());
 		candidate.put("inActiveRoster", true);
 		candidate.put("withinAgeLimit", true);
 		candidate.set("certifications", objectMapper.createArrayNode());
@@ -66,9 +72,8 @@ class AvaliacaoPedidaFactory {
 	}
 
 	/**
-	 * The check of a real member for a shift from start to end, with every fact the rules need (ADR 0008): whether they
-	 * are on the active roster (RN01), their certifications for a slot that requires one (RN02), their other shifts
-	 * near this one (RN05) and in the weeks it touches (RN12, see {@link OtherShiftsWindow}), the periods they can't
+	 * The check of a real member for a shift, with every fact the rules need (ADR 0008): whether they are on the active roster (RN01), their certifications for a slot that requires one (RN02), their other shifts
+	 * near this one (RN05, RN07) and in the weeks it touches (RN12, see {@link OtherShiftsWindow}), the periods they can't
 	 * come near it (RN06), plus their licences and whether they are a professional or a volunteer (RN07, RN12, RN13,
 	 * RN14; SCRUM-159).
 	 *
@@ -77,9 +82,9 @@ class AvaliacaoPedidaFactory {
 	 * @param requirements the TAS (SCRUM-168) and the licence class (SCRUM-161) the slot requires, each or null
 	 */
 	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
-	String payload(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
-			SlotRequirements requirements, Member member, List<Period> unavailabilities, List<Period> otherAssignments) {
-		ObjectNode root = header(eventId, purpose, assignmentId, slotId, start, end, requirements);
+	String payload(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Shift shift, SlotRequirements requirements,
+			Member member, List<Period> unavailabilities, List<Shift> otherAssignments) {
+		ObjectNode root = header(eventId, purpose, assignmentId, slotId, shift, requirements);
 		ObjectNode candidate = root.putObject(CANDIDATE);
 		candidate.put("memberId", member.getId().toString());
 		candidate.put("serviceType", member.getServiceType().name());
@@ -97,7 +102,8 @@ class AvaliacaoPedidaFactory {
 				.put("class", licence.getLicenceClass().name())
 				.put("expiresOn", licence.getExpiresOn().toString()));
 		periods(candidate.putArray("unavailabilities"), unavailabilities);
-		periods(candidate.putArray("otherAssignments"), otherAssignments);
+		ArrayNode others = candidate.putArray("otherAssignments");
+		otherAssignments.forEach(other -> put(others.addObject(), other));
 		return objectMapper.writeValueAsString(root);
 	}
 
@@ -112,7 +118,7 @@ class AvaliacaoPedidaFactory {
 	}
 
 	@SuppressWarnings("java:S107") // The event's own fields: one parameter each
-	private ObjectNode header(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Instant start, Instant end,
+	private ObjectNode header(UUID eventId, String purpose, UUID assignmentId, UUID slotId, Shift shift,
 			SlotRequirements requirements) {
 		ObjectNode root = objectMapper.createObjectNode();
 		root.put("eventId", eventId.toString());
@@ -124,8 +130,7 @@ class AvaliacaoPedidaFactory {
 		root.put("assignmentId", assignmentId.toString());
 		ObjectNode slotNode = root.putObject("slot");
 		slotNode.put("slotId", slotId.toString());
-		slotNode.put("start", start.toString());
-		slotNode.put("end", end.toString());
+		put(slotNode, shift);
 		if (requirements.certification() == null) {
 			slotNode.putNull("requiredCertification");
 		} else {
@@ -146,6 +151,14 @@ class AvaliacaoPedidaFactory {
 
 	private static void byServiceType(ObjectNode into, HourLimits.ByServiceType hours) {
 		into.put("professional", hours.professional()).put("volunteer", hours.volunteer());
+	}
+
+	private static void put(ObjectNode into, Shift shift) {
+		into.put("start", shift.start().toString());
+		into.put("end", shift.end().toString());
+		if (shift.period() != null) {
+			into.put("period", shift.period().name());
+		}
 	}
 
 	private static void periods(ArrayNode into, List<Period> periods) {

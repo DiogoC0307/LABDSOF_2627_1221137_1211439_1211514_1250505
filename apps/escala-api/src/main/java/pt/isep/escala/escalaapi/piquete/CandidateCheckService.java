@@ -3,11 +3,14 @@ package pt.isep.escala.escalaapi.piquete;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -39,6 +42,8 @@ class CandidateCheckService {
 	// Duration a eligibility check is kept in the database before being deleted
 	static final Duration KEPT_FOR = Duration.ofDays(1);
 
+	private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
+
 	private static final String REQUIRED = "required";
 	private static final String ENDS_AT = "endsAt";
 
@@ -46,6 +51,7 @@ class CandidateCheckService {
 
 	private final CandidateCheckRepository checks;
 	private final MemberRepository members;
+	private final AssignmentRepository assignments;
 	private final UnavailabilityPeriods unavailabilities;
 	private final AvaliacaoPedidaFactory pedidos;
 	private final OutboxEventRepository outbox;
@@ -54,10 +60,11 @@ class CandidateCheckService {
 
 	@SuppressWarnings("java:S107") // The checks, the members, their periods and the broker
 	CandidateCheckService(CandidateCheckRepository checks, MemberRepository members,
-			UnavailabilityPeriods unavailabilities, AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox,
+			AssignmentRepository assignments, UnavailabilityPeriods unavailabilities, AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox,
 			EvaluationMetrics metrics, Clock clock) {
 		this.checks = checks;
 		this.members = members;
+		this.assignments = assignments;
 		this.unavailabilities = unavailabilities;
 		this.pedidos = pedidos;
 		this.outbox = outbox;
@@ -123,21 +130,35 @@ class CandidateCheckService {
 	private void queueEvaluation(CandidateCheck check, Member member, CandidateCheckRequest request) {
 		Instant from = check.getStartsAt().minus(NEARBY);
 		Instant to = check.getEndsAt().plus(NEARBY);
-		List<AvaliacaoPedidaFactory.Period> others = request.otherShifts() == null ? List.of()
-				: request.otherShifts().stream()
-						.filter(other -> member.getId().equals(other.memberId()))
-						.map(other -> new AvaliacaoPedidaFactory.Period(other.startsAt().toInstant(),
-								other.endsAt().toInstant()))
-						.toList();
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(member.getId(), from, to).stream()
 				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
 				.toList();
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE_CANDIDATE, check.getId(), check.getRequestId(),
-						check.getStartsAt(), check.getEndsAt(), request.requirements(), member, away, others),
+						new AvaliacaoPedidaFactory.Shift(check.getStartsAt(), check.getEndsAt(), request.period()),
+						request.requirements(), member, away, otherShifts(check, member, request)),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE_CANDIDATE);
+	}
+
+	/**
+	 * The member's other shifts: those of the slot's week as in the supervisor's draft, and the published ones of the
+	 * weeks beside it, which the draft does not have (SCRUM-160).
+	 */
+	private List<AvaliacaoPedidaFactory.Shift> otherShifts(CandidateCheck check, Member member,
+			CandidateCheckRequest request) {
+		List<OtherShift> draft = request.otherShifts() == null ? List.of() : request.otherShifts();
+		IsoWeek week = IsoWeek.of(LocalDate.ofInstant(check.getStartsAt(), LISBON));
+		return Stream.concat(
+				draft.stream()
+						.filter(other -> member.getId().equals(other.memberId()))
+						.map(other -> new AvaliacaoPedidaFactory.Shift(other.startsAt().toInstant(),
+								other.endsAt().toInstant(), other.period())),
+				assignments.confirmedNear(member.getId(), check.getStartsAt(), check.getEndsAt()).stream()
+						.filter(confirmed -> !week.equals(IsoWeek.of(confirmed.dutyDate())))
+						.map(ConfirmedShift::shift))
+				.toList();
 	}
 
 	private static void check(CandidateCheckRequest request) {

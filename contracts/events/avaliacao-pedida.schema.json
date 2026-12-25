@@ -5,6 +5,11 @@
   "type": "object",
   "additionalProperties": false,
   "$defs": {
+    "shiftPeriod": {
+      "type": "string",
+      "enum": ["DAY", "NIGHT"],
+      "description": "The period of the shift (RN07, SCRUM-160): the rest owed after a shift of 12 h or more, under 24 h, depends on it, and a volunteer has no two night shifts in a row (RN13, SCRUM-179). Optional, so older messages still validate; without it the worker asks for the rest of a night shift, and RN13 does not count the shift as a night."
+    },
     "hoursByServiceType": {
       "type": "object",
       "additionalProperties": false,
@@ -46,6 +51,7 @@
         "slotId": { "type": "string", "format": "uuid" },
         "start": { "type": "string", "format": "date-time" },
         "end": { "type": "string", "format": "date-time" },
+        "period": { "$ref": "#/$defs/shiftPeriod" },
         "requiredCertification": { "type": ["string", "null"] },
         "requiredLicenceClass": {
           "type": ["string", "null"],
@@ -128,14 +134,15 @@
         },
         "otherAssignments": {
           "type": "array",
-          "description": "The member's other shifts: at least those within a day of the slot (RN05) and those in every ISO week in Lisbon the slot touches (RN12, SCRUM-169).",
+          "description": "The member's other shifts: at least those within 3 days of the slot (RN05, RN07, RN13) and those in every ISO week in Lisbon the slot touches (RN12, SCRUM-169).",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["start", "end"],
             "properties": {
               "start": { "type": "string", "format": "date-time" },
-              "end": { "type": "string", "format": "date-time" }
+              "end": { "type": "string", "format": "date-time" },
+              "period": { "$ref": "#/$defs/shiftPeriod" }
             }
           }
         }

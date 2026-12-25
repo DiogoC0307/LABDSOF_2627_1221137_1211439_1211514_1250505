@@ -43,17 +43,17 @@ class EvaluationHourLimitsIT {
 	@Autowired
 	JdbcTemplate jdbc;
 
-	/** A volunteer with 12 h in the week, checked for a 12 h shift: 24 h, exactly the default weekly limit. */
+	/** A volunteer with 13 h in the week, checked for an 11 h shift: 24 h, exactly the default weekly limit. */
 	private Map<String, Object> evaluated(String hourLimits) {
 		UUID eventId = UUID.randomUUID();
 		String pedido = """
 				{"eventId":"%s","type":"AvaliacaoPedida","schemaVersion":1,"occurredAt":"%s","traceId":"limits-177",
 				 "purpose":"SWAP","assignmentId":"%s",
-				 "slot":{"slotId":"%s","start":"2026-12-04T08:00:00Z","end":"2026-12-04T20:00:00Z",
+				 "slot":{"slotId":"%s","start":"2026-12-04T08:00:00Z","end":"2026-12-04T19:00:00Z",
 				         "requiredCertification":null,"requiredLicenceClass":null},%s
 				 "candidate":{"memberId":"%s","serviceType":"VOLUNTEER","inActiveRoster":true,"withinAgeLimit":true,
 				              "certifications":[],"licenceClasses":[],"unavailabilities":[],
-				              "otherAssignments":[{"start":"2026-12-01T08:00:00Z","end":"2026-12-01T20:00:00Z"}]}}
+				              "otherAssignments":[{"start":"2026-12-01T08:00:00Z","end":"2026-12-01T21:00:00Z"}]}}
 				""".formatted(eventId, Instant.now(), UUID.randomUUID(), UUID.randomUUID(), hourLimits, UUID.randomUUID());
 		assertThat(Contracts.eventErrors("avaliacao-pedida.schema.json", pedido)).isEmpty();
 		MessageProperties properties = new MessageProperties();
