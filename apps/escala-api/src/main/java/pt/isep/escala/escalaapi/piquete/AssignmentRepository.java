@@ -29,10 +29,10 @@ interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
 	@Query("""
 			SELECT new pt.isep.escala.escalaapi.piquete.ConfirmedShift(
-				a.id, a.piqueteId, p.dutyDate, a.startsAt, a.endsAt, p.period)
+			a.id, a.piqueteId, p.dutyDate, a.startsAt, a.endsAt, p.period)
 			FROM Assignment a JOIN Piquete p ON p.id = a.piqueteId
 			WHERE a.memberId = :memberId AND a.status = pt.isep.escala.escalaapi.piquete.Assignment.Status.CONFIRMED
-				AND a.startsAt < :to AND a.endsAt > :from
+			AND a.startsAt < :to AND a.endsAt > :from
 			""")
 	List<ConfirmedShift> confirmedBetween(UUID memberId, Instant from, Instant to);
 }
