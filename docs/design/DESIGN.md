@@ -60,6 +60,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 | 09 Member form | `members/member-form.*` | Fields and selects with the same height; functions as buttons with a tick. All the present fields stay (licences and certifications too), even if the picture stops before them |
 | 10 Settings | `settings/corps-settings.ts` (PR #144) | Built with SCRUM-177, not here |
 | 11 On a computer | `schedule/week-schedule.*` | The hour grid stays. New: the crew's circles, the text at the top of the card, and the side panel with one row per person |
+| — Extra hours | `extra-hours/*` | No picture: built with SCRUM-84 in this look. One card per request, its state in words and colour, and its actions on the card; the forms are dialogs |
 | 12 Colours, type, components | `styles.scss`, `tailwind.css` | The tokens above |
 
 ## Rules that come from the product

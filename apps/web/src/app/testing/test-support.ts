@@ -1,9 +1,11 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { routes } from '../app.routes';
 import { authInterceptor } from '../auth/auth.interceptor';
+import { MyServiceType } from '../extra-hours/my-service-type';
 
 /** Test helpers shared by the specs (synthetic data only). */
 
@@ -23,10 +25,17 @@ export function signInAs(role: string): void {
   );
 }
 
+/** The signed-in user as a professional or not, without the request that reads it (SCRUM-84). */
+export function serviceType(professional: boolean) {
+  return { provide: MyServiceType, useFactory: () => ({ professional: signal(professional).asReadonly() }) };
+}
+
+/** The signed-in user is a volunteer, unless a spec provides serviceType(true) after these. */
 export const testProviders = [
   provideHttpClient(withInterceptors([authInterceptor])),
   provideHttpClientTesting(),
   provideRouter(routes),
+  serviceType(false),
 ];
 
 export function http(): HttpTestingController {
