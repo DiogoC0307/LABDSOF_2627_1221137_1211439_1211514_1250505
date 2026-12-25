@@ -5,6 +5,6 @@ import org.springframework.context.annotation.Configuration;
 
 // The rules' configured limits (ADR 0014)
 @Configuration
-@EnableConfigurationProperties(HourLimits.class)
+@EnableConfigurationProperties({ HourLimits.class, MinimumRest.class })
 class EligibilityConfiguration {
 }

@@ -98,7 +98,7 @@ class SwapChecksServiceTest {
 		UnavailabilityPeriods.Period first = new UnavailabilityPeriods.Period(NOW, NOW.plusSeconds(60));
 		UnavailabilityPeriods.Period second = new UnavailabilityPeriods.Period(NOW.plusSeconds(90), NOW.plusSeconds(120));
 		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of(first, second));
-		when(assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(any(), any(), any(), any()))
+		when(assignments.confirmedNear(any(), any(), any()))
 				.thenReturn(List.of());
 
 		service.request(request, mine, theirs);
