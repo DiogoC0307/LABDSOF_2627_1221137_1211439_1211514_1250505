@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import pt.isep.escala.elegibilidadeworker.messaging.MalformedEventException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -18,6 +21,10 @@ class EligibilityRulesTest {
 
 	// The defaults in application.properties: 40 h a week for professionals, 24 h for volunteers
 	private static final HourLimits LIMITS = limits(24);
+
+	// Their defaults: 11 h after a short shift, and 24, 48 and 72 h after the long ones of professionals
+	private static final MinimumRest REST = new MinimumRest(Duration.ofHours(11), Duration.ofHours(24),
+			Duration.ofHours(48), Duration.ofHours(72));
 
 	private static final String SIXTEEN_HOURS = """
 			[{"start":"2026-11-30T06:00:00Z","end":"2026-11-30T14:00:00Z"},
@@ -54,10 +61,10 @@ class EligibilityRulesTest {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-65-18 a shift that ends exactly when this one starts is not an overlap")
+	@DisplayName("TC-SCRUM-65-18 a shift that ends exactly when this one starts is not an overlap: it is RN07 that refuses it")
 	void aShiftThatEndsWhenThisOneStarts() {
 		String other = "[{\"start\":\"2026-12-04T22:00:00Z\",\"end\":\"2026-12-05T06:00:00Z\"}]";
-		assertThat(violated(slot(), candidate(true, "[]", other))).isEmpty();
+		assertThat(violated(slot(), candidate(true, "[]", other))).containsExactly("RN07");
 	}
 
 	@Test
@@ -213,7 +220,7 @@ class EligibilityRulesTest {
 	void aChangedLimitIsUsed() {
 		JsonNode volunteer = member("VOLUNTEER", SIXTEEN_HOURS);
 		assertThat(violated(slot(), volunteer)).isEmpty();
-		assertThat(EligibilityRules.violated(slot(), volunteer, limits(23))).containsExactly("RN12");
+		assertThat(EligibilityRules.violated(slot(), volunteer, limits(23), REST)).containsExactly("RN12");
 	}
 
 	@Test
@@ -363,8 +370,88 @@ class EligibilityRulesTest {
 		assertThat(violated(slot, candidate)).containsExactly("RN01", "RN02", "RN03", "RN05", "RN06", "RN08", "RN12");
 	}
 
+	@ParameterizedTest(name = "{0}: rest of {5} min after {3} to {4}")
+	@CsvSource({
+			// TC-SCRUM-160-01 to -03: under 12 h, 11 h for both service types
+			"PROFESSIONAL, DAY, true, 2026-12-01T08:00:00Z, 2026-12-01T19:59:00Z, 660",
+			"VOLUNTEER, NIGHT, true, 2026-12-01T20:00:00Z, 2026-12-02T04:00:00Z, 720",
+			"VOLUNTEER, NIGHT, true, 2026-12-01T20:00:00Z, 2026-12-02T04:00:00Z, 660",
+			"VOLUNTEER, NIGHT, false, 2026-12-01T20:00:00Z, 2026-12-02T04:00:00Z, 600",
+			"VOLUNTEER, NIGHT, false, 2026-12-01T20:00:00Z, 2026-12-02T04:00:00Z, 659",
+			"PROFESSIONAL, DAY, false, 2026-12-01T08:00:00Z, 2026-12-01T16:00:00Z, 659",
+			// TC-SCRUM-160-04: the long shifts of professionals
+			"PROFESSIONAL, DAY, true, 2026-12-01T08:00:00Z, 2026-12-01T20:00:00Z, 1440",
+			"PROFESSIONAL, DAY, false, 2026-12-01T08:00:00Z, 2026-12-01T20:00:00Z, 1439",
+			"PROFESSIONAL, NIGHT, true, 2026-12-01T20:00:00Z, 2026-12-02T08:00:00Z, 2880",
+			"PROFESSIONAL, NIGHT, false, 2026-12-01T20:00:00Z, 2026-12-02T08:00:00Z, 2879",
+			"PROFESSIONAL, DAY, true, 2026-12-01T08:00:00Z, 2026-12-01T23:00:00Z, 1440",
+			"PROFESSIONAL, NIGHT, false, 2026-12-01T18:00:00Z, 2026-12-02T10:00:00Z, 2879",
+			"PROFESSIONAL, DAY, true, 2026-12-01T08:00:00Z, 2026-12-02T08:00:00Z, 4320",
+			"PROFESSIONAL, DAY, false, 2026-12-01T08:00:00Z, 2026-12-02T08:00:00Z, 4319",
+			// An older message has no period: the rest of a night shift
+			"PROFESSIONAL, , true, 2026-12-01T08:00:00Z, 2026-12-01T20:00:00Z, 2880",
+			"PROFESSIONAL, , false, 2026-12-01T08:00:00Z, 2026-12-01T20:00:00Z, 2879" })
+	@DisplayName("TC-SCRUM-160-01 to -04 the earlier shift decides the rest, whichever of the two is the slot (RN07)")
+	void theRestOwedAfterTheEarlierShift(String serviceType, String period, boolean enough, Instant start, Instant end,
+			long restMinutes) {
+		String earlier = shift(start, end, period);
+		Instant next = end.plus(Duration.ofMinutes(restMinutes));
+		String later = shift(next, next.plus(Duration.ofHours(4)), "DAY");
+
+		List<String> expected = enough ? List.of() : List.of("RN07");
+		assertThat(violated(JSON.readTree(later), member(serviceType, "[" + earlier + "]"))).isEqualTo(expected);
+		assertThat(violated(JSON.readTree(earlier), member(serviceType, "[" + later + "]"))).isEqualTo(expected);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-160-05 the rest is in real hours when the clocks change")
+	void theRestWhenTheClocksChange() {
+		// Spring: 22:00 to 09:00 in Lisbon is 11 h on the clock and 10 h of rest
+		JsonNode spring = JSON.readTree(shift(Instant.parse("2027-03-28T08:00:00Z"), Instant.parse("2027-03-28T12:00:00Z"), "DAY"));
+		String beforeSpring = shift(Instant.parse("2027-03-27T14:00:00Z"), Instant.parse("2027-03-27T22:00:00Z"), "DAY");
+		assertThat(violated(spring, member("VOLUNTEER", "[" + beforeSpring + "]"))).containsExactly("RN07");
+
+		// Autumn: 23:00 to 09:00 in Lisbon is 10 h on the clock and 11 h of rest
+		JsonNode autumn = JSON.readTree(shift(Instant.parse("2027-10-31T09:00:00Z"), Instant.parse("2027-10-31T13:00:00Z"), "DAY"));
+		String beforeAutumn = shift(Instant.parse("2027-10-30T14:00:00Z"), Instant.parse("2027-10-30T22:00:00Z"), "DAY");
+		assertThat(violated(autumn, member("VOLUNTEER", "[" + beforeAutumn + "]"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-160-05 a night shift of 20:00 to 08:00 that loses an hour to the clocks is 11 h, so 11 h of rest are enough")
+	void aNightShiftShortenedByTheClocks() {
+		String night = shift(Instant.parse("2027-03-27T20:00:00Z"), Instant.parse("2027-03-28T07:00:00Z"), "NIGHT");
+		JsonNode evening = JSON.readTree(shift(Instant.parse("2027-03-28T18:00:00Z"), Instant.parse("2027-03-28T22:00:00Z"), "DAY"));
+		assertThat(violated(evening, member("PROFESSIONAL", "[" + night + "]"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-160-10 a changed rest is used with no code change")
+	void aChangedRestIsUsed() {
+		String earlier = shift(Instant.parse("2026-12-04T10:00:00Z"), Instant.parse("2026-12-04T18:30:00Z"), "DAY");
+		JsonNode volunteer = member("VOLUNTEER", "[" + earlier + "]");
+		assertThat(violated(slot(), volunteer)).isEmpty();
+		MinimumRest twelve = new MinimumRest(Duration.ofHours(12), Duration.ofHours(24), Duration.ofHours(48),
+				Duration.ofHours(72));
+		assertThat(EligibilityRules.violated(slot(), volunteer, LIMITS, twelve)).containsExactly("RN07");
+	}
+
+	@Test
+	@DisplayName("A period that is neither DAY nor NIGHT is a malformed event")
+	void anUnknownPeriodIsMalformed() {
+		JsonNode slot = ((ObjectNode) slot()).put("period", "EVENING");
+		JsonNode candidate = member("VOLUNTEER", "[]");
+		assertThatThrownBy(() -> violated(slot, candidate)).isInstanceOf(MalformedEventException.class);
+	}
+
+	// A shift as the slot or one of the other assignments; no period when it is null
+	private static String shift(Instant start, Instant end, String period) {
+		return "{\"start\":\"%s\",\"end\":\"%s\"%s}".formatted(start, end,
+				period == null ? "" : ",\"period\":\"" + period + "\"");
+	}
+
 	private static List<String> violated(JsonNode slot, JsonNode candidate) {
-		return EligibilityRules.violated(slot, candidate, LIMITS);
+		return EligibilityRules.violated(slot, candidate, LIMITS, REST);
 	}
 
 	// 40 h a week for professionals and the given hours for volunteers

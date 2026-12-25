@@ -44,6 +44,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import pt.isep.escala.escalaapi.auth.MockTokens;
+import pt.isep.escala.escalaapi.contract.Contracts;
 import pt.isep.escala.escalaapi.notification.Notifications;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -373,6 +374,11 @@ class WeekPublicationIT {
 			assertThat(candidate.path("unavailabilities")).hasSize(1);
 			assertThat(candidate.path("unavailabilities").get(0).path("start").asString())
 					.isEqualTo(instant(week.wednesday(), "12:00").toString());
+			// The rest owed after a shift depends on its period (RN07, SCRUM-160)
+			assertThat(pedido.path("slot").path("period").asString()).isIn("DAY", "NIGHT");
+			assertThat(candidate.path("otherAssignments").get(0).path("period").asString()).isIn("DAY", "NIGHT");
+			assertThat(Contracts.eventErrors("avaliacao-pedida.schema.json", pedido.toString())).as(pedido.toString())
+					.isEmpty();
 		}
 	}
 

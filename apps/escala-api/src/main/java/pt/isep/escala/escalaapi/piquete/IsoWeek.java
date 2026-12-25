@@ -43,6 +43,11 @@ public record IsoWeek(LocalDate monday) {
 		return new IsoWeek(monday);
 	}
 
+	/** The week that holds the date. */
+	static IsoWeek of(LocalDate date) {
+		return new IsoWeek(date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
+	}
+
 	public LocalDate sunday() {
 		return monday.plusDays(6);
 	}

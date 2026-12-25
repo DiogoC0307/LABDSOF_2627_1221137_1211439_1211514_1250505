@@ -34,6 +34,7 @@ class AvaliacaoPedidaListener {
 	private final OutboxEventRepository outbox;
 	private final EvaluationMetrics metrics;
 	private final HourLimits limits;
+	private final MinimumRest rest;
 
 	AvaliacaoPedidaListener(
 			ObjectMapper objectMapper,
@@ -41,9 +42,11 @@ class AvaliacaoPedidaListener {
 			EvaluationRepository evaluations,
 			OutboxEventRepository outbox,
 			EvaluationMetrics metrics,
-			HourLimits limits) {
+			HourLimits limits,
+			MinimumRest rest) {
 		this.metrics = metrics;
 		this.limits = limits;
+		this.rest = rest;
 		this.objectMapper = objectMapper;
 		this.processed = processed;
 		this.evaluations = evaluations;
@@ -65,7 +68,7 @@ class AvaliacaoPedidaListener {
 			}
 			UUID assignmentId = EventFields.uuid(body, "assignmentId");
 			HourLimits used = limits.orReceived(body.path("hourLimits"));
-			List<String> violated = EligibilityRules.violated(body.path("slot"), body.path("candidate"), used);
+			List<String> violated = EligibilityRules.violated(body.path("slot"), body.path("candidate"), used, rest);
 			String result = EligibilityRules.result(violated);
 			evaluations.save(new Evaluation(
 					UUID.randomUUID(),
