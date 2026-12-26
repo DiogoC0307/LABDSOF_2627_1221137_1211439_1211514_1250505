@@ -60,6 +60,7 @@ class CoverRequestService {
 	private final EvaluationMetrics metrics;
 	private final Clock clock;
 	private final CoverDeadline deadline;
+	private final CoverOverloadWarnings overload;
 
 	@SuppressWarnings("java:S107") // The requests, the slots and members, their periods, the broker and the alerts
 	CoverRequestService(CoverRequestRepository requests, CoverOfferRepository offers, SlotRepository slots,
@@ -67,7 +68,7 @@ class CoverRequestService {
 			AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox, Notifications notifications,
 			EvaluationMetrics metrics, Clock clock,
 			@Value("${escala.cover.no-acceptance-after:PT30M}") Duration noAcceptanceAfter,
-			@Value("${escala.cover.alert-before-shift:PT2H}") Duration alertBeforeShift) {
+			@Value("${escala.cover.alert-before-shift:PT2H}") Duration alertBeforeShift, CoverOverloadWarnings overload) {
 		this.requests = requests;
 		this.offers = offers;
 		this.slots = slots;
@@ -80,6 +81,7 @@ class CoverRequestService {
 		this.metrics = metrics;
 		this.clock = clock;
 		this.deadline = new CoverDeadline(noAcceptanceAfter, alertBeforeShift);
+		this.overload = overload;
 	}
 
 	/**
@@ -234,6 +236,7 @@ class CoverRequestService {
 				request.getPiqueteId(), request.getStartsAt(), request.getEndsAt(), request.getId(),
 				request.getRole().name(), null));
 		tellSupervisors(request, NotificationType.COVER_FILLED, null);
+		overload.afterFilled(request);
 	}
 
 	/**

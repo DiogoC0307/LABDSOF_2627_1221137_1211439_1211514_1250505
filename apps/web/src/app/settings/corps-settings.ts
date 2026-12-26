@@ -18,6 +18,10 @@ import { HourLimits, changedText } from './hour-limits';
 export interface CorpsSettingsView {
   approvalRequired: boolean;
   approvingRank: (typeof RANKS)[number] | null;
+  /** SCRUM-83: a member is warned about when their covers in a month are more than this times the average. */
+  overloadMultiple?: number;
+  /** SCRUM-83: and at least this many covers in the month. */
+  overloadMinimum?: number;
   updatedBy?: string | null;
   updatedAt?: string | null;
 }
@@ -25,7 +29,8 @@ export interface CorpsSettingsView {
 /**
  * The admin's settings of the corps: whether swaps and covers need the supervisor's approval, off by default (the
  * supervisor is then only informed, D-01), and, as RN11 allows, the lowest rank of a supervisor who may approve
- * (SCRUM-74); and the hour limits (SCRUM-177). One button saves what changed.
+ * (SCRUM-74); when the supervisor is warned that a member covers often (SCRUM-83); and the hour limits (SCRUM-177).
+ * One button saves what changed.
  */
 @Component({
   selector: 'app-corps-settings',
@@ -46,12 +51,19 @@ export class CorpsSettings implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
+  /** SCRUM-83: the multiple and the minimum as typed, and what is wrong with each. */
+  protected readonly overload = signal({ multiple: '2', minimum: '3' });
+  protected readonly overloadErrors = signal<{ multiple?: string; minimum?: string }>({});
 
   ngOnInit(): void {
     this.http.get<CorpsSettingsView>('/api/v1/corps-settings').subscribe({
       next: (settings) => {
         this.settings.set(settings);
         this.stored.set(settings);
+        this.overload.set({
+          multiple: String(settings.overloadMultiple ?? 2),
+          minimum: String(settings.overloadMinimum ?? 3),
+        });
       },
       error: () => this.error.set(this.loadError),
     });
@@ -73,6 +85,12 @@ export class CorpsSettings implements OnInit {
     );
   }
 
+  protected setOverload(field: 'multiple' | 'minimum', value: string): void {
+    this.saved.set(false);
+    this.overload.update((current) => ({ ...current, [field]: value }));
+    this.overloadErrors.update((current) => ({ ...current, [field]: undefined }));
+  }
+
   /** The hour limits first: when one is refused, nothing is saved. */
   protected async save(): Promise<void> {
     if (this.saving()) {
@@ -81,7 +99,8 @@ export class CorpsSettings implements OnInit {
     this.saved.set(false);
     this.error.set(null);
     const limits = this.hourLimits();
-    if (!limits.isValid()) {
+    const overloadValid = this.checkOverload();
+    if (!limits.isValid() || !overloadValid) {
       return;
     }
     this.saving.set(true);
@@ -113,18 +132,42 @@ export class CorpsSettings implements OnInit {
     }
   }
 
+  // SCRUM-83: from 1 to 10 with one decimal at most, and a whole number from 1 to 31; says what is wrong under each
+  private checkOverload(): boolean {
+    if (!this.settings()) {
+      return true;
+    }
+    const { multiple, minimum } = this.overload();
+    const errors: { multiple?: string; minimum?: string } = {};
+    const times = Number(multiple.trim().replace(',', '.'));
+    if (!/^\d+([.,]\d)?$/.test(multiple.trim()) || times < 1 || times > 10) {
+      errors.multiple = 'Write a number from 1 to 10, with one decimal at most.';
+    }
+    if (!/^\d+$/.test(minimum.trim()) || Number(minimum) < 1 || Number(minimum) > 31) {
+      errors.minimum = 'Write a whole number from 1 to 31.';
+    }
+    this.overloadErrors.set(errors);
+    return !errors.multiple && !errors.minimum;
+  }
+
   private async saveApproval(): Promise<void> {
     const [current, stored] = [this.settings(), this.stored()];
+    const overloadMultiple = Number(this.overload().multiple.trim().replace(',', '.'));
+    const overloadMinimum = Number(this.overload().minimum.trim());
     if (
       !current ||
       (current.approvalRequired === stored?.approvalRequired &&
-        current.approvingRank === stored.approvingRank)
+        current.approvingRank === stored.approvingRank &&
+        overloadMultiple === (stored.overloadMultiple ?? 2) &&
+        overloadMinimum === (stored.overloadMinimum ?? 3))
     ) {
       return;
     }
     const body = {
       approvalRequired: current.approvalRequired,
       approvingRank: current.approvingRank,
+      overloadMultiple,
+      overloadMinimum,
     };
     this.stored.set(
       await firstValueFrom(this.http.put<CorpsSettingsView>('/api/v1/corps-settings', body)),

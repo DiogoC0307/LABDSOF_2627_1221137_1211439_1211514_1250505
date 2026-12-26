@@ -120,6 +120,15 @@ public class Notifications {
 				.aboutCover(coverRequestId, role, null).withNote(note));
 	}
 
+	/**
+	 * A member covered much more than the corps' average this month (SCRUM-83): to a supervisor, with the member's
+	 * covers in shiftCount and the sentence in note. Only that member is named, with no ranking nor list of others.
+	 */
+	public void coverOverload(UUID supervisorId, String week, int covers, String note) {
+		save(new Notification(supervisorId, NotificationType.COVER_OVERLOAD, week, null, null, null, null, null, covers,
+				clock.instant()).withNote(note));
+	}
+
 	/** Extra hours to decide, or decided (SCRUM-84): the extra time, and the reason of a rejection. */
 	public void extraHours(UUID memberId, NotificationType type, String week, Instant startsAt, Instant endsAt,
 			UUID extraHoursId, String note) {

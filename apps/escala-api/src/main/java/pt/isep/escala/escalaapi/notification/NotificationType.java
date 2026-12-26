@@ -43,5 +43,7 @@ public enum NotificationType {
 	/** To the member: rejected, with the reason; they can contest once (SCRUM-84 AC3). */
 	EXTRA_HOURS_REJECTED,
 	/** To the member: the contested request was rejected again, with the reason; it is final (SCRUM-84 AC4). */
-	EXTRA_HOURS_REJECTED_AGAIN
+	EXTRA_HOURS_REJECTED_AGAIN,
+	// SCRUM-83: to the supervisor, a member covered much more than the corps' average this month
+	COVER_OVERLOAD
 }

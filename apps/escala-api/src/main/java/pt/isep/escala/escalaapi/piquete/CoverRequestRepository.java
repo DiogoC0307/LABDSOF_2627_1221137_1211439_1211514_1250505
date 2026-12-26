@@ -13,6 +13,14 @@ interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID> {
 
 	Optional<CoverRequest> findBySlotIdAndStatus(UUID slotId, CoverRequest.Status status);
 
+	/** SCRUM-83: the covers a member gave in [from, to). */
+	long countByFilledByMemberIdAndStatusAndFilledAtGreaterThanEqualAndFilledAtLessThan(UUID memberId,
+			CoverRequest.Status status, Instant from, Instant to);
+
+	/** SCRUM-83: every cover filled in [from, to). */
+	long countByStatusAndFilledAtGreaterThanEqualAndFilledAtLessThan(CoverRequest.Status status, Instant from,
+			Instant to);
+
 	/** SCRUM-82: the covers a member gave, filled since then. */
 	long countByFilledByMemberIdAndStatusAndFilledAtGreaterThanEqual(UUID memberId, CoverRequest.Status status,
 			Instant since);

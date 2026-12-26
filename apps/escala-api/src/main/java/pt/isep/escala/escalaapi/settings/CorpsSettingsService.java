@@ -1,6 +1,9 @@
 package pt.isep.escala.escalaapi.settings;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -21,6 +24,10 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
 public class CorpsSettingsService {
 
 	private static final Logger log = LoggerFactory.getLogger(CorpsSettingsService.class);
+
+	private static final BigDecimal MIN_MULTIPLE = BigDecimal.ONE;
+	private static final BigDecimal MAX_MULTIPLE = BigDecimal.TEN;
+	private static final int MAX_MINIMUM = 31;
 
 	private final CorpsSettingsRepository settings;
 	private final MemberRepository members;
@@ -60,6 +67,16 @@ public class CorpsSettingsService {
 				.toList();
 	}
 
+	/** SCRUM-83: when a member's covers in a month are warned about. */
+	public record OverloadRule(BigDecimal multiple, int minimum) {
+	}
+
+	@Transactional(readOnly = true)
+	public OverloadRule overloadRule() {
+		CorpsSettings found = current();
+		return new OverloadRule(found.getOverloadMultiple(), found.getOverloadMinimum());
+	}
+
 	@Transactional(readOnly = true)
 	CorpsSettingsResponse get() {
 		return view(current());
@@ -70,19 +87,51 @@ public class CorpsSettingsService {
 		if (change == null || change.approvalRequired() == null) {
 			throw new InvalidRequestException(List.of(new InvalidField("approvalRequired", "required")));
 		}
+		List<InvalidField> errors = new ArrayList<>();
+		BigDecimal multiple = change.overloadMultiple();
+		String multipleError = multipleError(multiple);
+		if (multipleError != null) {
+			errors.add(new InvalidField("overloadMultiple", multipleError));
+		}
+		Integer minimum = change.overloadMinimum();
+		if (minimum != null && minimum < 1) {
+			errors.add(new InvalidField("overloadMinimum", "too_small"));
+		} else if (minimum != null && minimum > MAX_MINIMUM) {
+			errors.add(new InvalidField("overloadMinimum", "too_large"));
+		}
+		if (!errors.isEmpty()) {
+			throw new InvalidRequestException(errors);
+		}
 		CorpsSettings found = current();
 		found.change(change.approvalRequired(), change.approvingRank(), adminId, clock.instant());
-		log.info("corps settings changed approvalRequired={} approvingRank={} by={}", change.approvalRequired(),
-				change.approvingRank(), adminId);
+		found.changeOverload(multiple == null ? found.getOverloadMultiple() : multiple.setScale(1, RoundingMode.UNNECESSARY),
+				minimum == null ? found.getOverloadMinimum() : minimum);
+		log.info("corps settings changed approvalRequired={} approvingRank={} overloadMultiple={} overloadMinimum={} by={}",
+				change.approvalRequired(), change.approvingRank(), found.getOverloadMultiple(),
+				found.getOverloadMinimum(), adminId);
 		return view(found);
 	}
 
-	private CorpsSettings current() {
+	// From 1.0 to 10.0, with one decimal at most, as 2.5; null when it is right or left out
+	private static String multipleError(BigDecimal multiple) {
+		if (multiple == null) {
+			return null;
+		}
+		if (multiple.stripTrailingZeros().scale() > 1) {
+			return "invalid";
+		}
+		if (multiple.compareTo(MIN_MULTIPLE) < 0) {
+			return "too_small";
+		}
+		return multiple.compareTo(MAX_MULTIPLE) > 0 ? "too_large" : null;
+	}
+
+		private CorpsSettings current() {
 		return settings.findById(CorpsSettings.ONLY_ROW).orElseThrow();
 	}
 
 	private static CorpsSettingsResponse view(CorpsSettings found) {
-		return new CorpsSettingsResponse(found.isApprovalRequired(), found.getApprovingRank(), found.getUpdatedBy(),
-				found.getUpdatedAt());
+		return new CorpsSettingsResponse(found.isApprovalRequired(), found.getApprovingRank(),
+				found.getOverloadMultiple(), found.getOverloadMinimum(), found.getUpdatedBy(), found.getUpdatedAt());
 	}
 }

@@ -49,6 +49,55 @@
     </section>
   }
 
+  @if (settings()) {
+    <!-- SCRUM-83: when the supervisor is warned that a member covers much more than the others -->
+    <section class="rounded-2xl border border-line bg-surface p-4" aria-labelledby="overload-title">
+      <h2 id="overload-title" class="m-0 text-[18px] font-bold text-ink">Members who cover often</h2>
+      <p id="overload-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
+        The supervisor is told, once a month, when a member's covers that month are more than this many times the
+        corps' average, and at least the minimum. Members never see it.
+      </p>
+      <div class="mt-3 grid grid-cols-2 items-start gap-3">
+        <div class="field">
+          <label for="overloadMultiple">Times the average</label>
+          <input
+            id="overloadMultiple"
+            name="overloadMultiple"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            class="w-full min-w-0 text-[18px] font-bold aria-invalid:border-error"
+            [value]="overload().multiple"
+            [attr.aria-invalid]="overloadErrors().multiple ? true : null"
+            [attr.aria-describedby]="(overloadErrors().multiple ? 'overloadMultiple-error ' : '') + 'overload-hint'"
+            (input)="setOverload('multiple', $any($event.target).value)"
+          />
+          @if (overloadErrors().multiple; as error) {
+            <p class="m-0 text-[15px] font-semibold text-error" id="overloadMultiple-error">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="overloadMinimum">At least, covers a month</label>
+          <input
+            id="overloadMinimum"
+            name="overloadMinimum"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            class="w-full min-w-0 text-[18px] font-bold aria-invalid:border-error"
+            [value]="overload().minimum"
+            [attr.aria-invalid]="overloadErrors().minimum ? true : null"
+            [attr.aria-describedby]="(overloadErrors().minimum ? 'overloadMinimum-error ' : '') + 'overload-hint'"
+            (input)="setOverload('minimum', $any($event.target).value)"
+          />
+          @if (overloadErrors().minimum; as error) {
+            <p class="m-0 text-[15px] font-semibold text-error" id="overloadMinimum-error">{{ error }}</p>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
   <app-hour-limits #limits (edited)="saved.set(false)" (loadFailed)="error.set(loadError)" />
 
   @if (error()) {
