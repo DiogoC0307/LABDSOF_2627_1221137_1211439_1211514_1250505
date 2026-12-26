@@ -356,15 +356,37 @@ In the UI: Queues, the `.dlq` queue, "Move messages", destination the queue with
 
 | Scenario | How to trigger (for the demo) | Expected behaviour | Recovery |
 |---|---|---|---|
-| IPMA down | Set `IPMA_SIM_MODE=unavailable` and point the worker at the simulator (`IPMA_BASE_URL=http://ipma-sim:8090`, profile `evaluation`) | The last RCM value is shown with its age (RF29); at or after the staleness threshold (3 h, `ESCALA_RISK_STALENESS`), the supervisor sees a warning that it may be out of date (ADR 0013). The schedule is unchanged | Set `IPMA_SIM_MODE=ok`, or point `IPMA_BASE_URL` back at `https://api.ipma.pt`, and wait for the next hourly poll |
-| AI down | [TODO: the AI feature flag (ADR 0011) does not exist yet, Diogo Costa] | Form fallback: the free-text box is replaced by the unavailability form (RF35). Planned, not built yet | Planned, after the flag exists |
+| IPMA down | Point the worker at the simulator (`IPMA_BASE_URL=http://ipma-sim:8090`, profile `evaluation`) and start with `IPMA_SIM_MODE=ok`, so that there is a value to keep. Then set `IPMA_SIM_MODE=unavailable`, recreate `ipma-sim` and restart `elegibilidade-worker` | The last RCM value is shown with its age (RF29); at or after the staleness threshold (3 h, `ESCALA_RISK_STALENESS`), the supervisor sees a warning that it may be out of date (ADR 0013). The schedule is unchanged | Set `IPMA_SIM_MODE=ok`, or point `IPMA_BASE_URL` back at `https://api.ipma.pt`, and wait for the next hourly poll, or restart `elegibilidade-worker` to poll at once. Rehearsed on Compose on 2026-12-26 |
+| AI down | **Off:** `AI_ENABLED=false` (the default in Compose) on `escala-api` and `elegibilidade-worker`, then recreate both. **No answer:** with `AI_ENABLED=true`, `docker compose pause elegibilidade-worker` (see [AI down](#ai-down)) | **Off:** *When I can't* shows only the form (RF35). **No answer:** after 10 s "This is taking too long. Your text is still here; pick the dates below.", with the form open and the text still in the box. A model slower than 7 s is stopped by the worker and the form opens too. Rehearsed on Compose on 2026-12-26 | `AI_ENABLED=true` on both services and recreate them, or `docker compose unpause elegibilidade-worker`: the late answer is ignored; check the queues and the DLQs |
 | Worker down | `docker compose stop elegibilidade-worker`; in the cluster, scale the Deployment to 0 (see [Worker down](#worker-down)) | The API keeps answering; the week stays `CHECKING`, "who can come" fails after 20 s with *Check again*, free text falls back to the form after 10 s; nothing is applied or notified (RNF04). Rehearsed on Compose on 2026-11-28 | `docker compose start elegibilidade-worker` (or scale to 1): the waiting checks complete, the week is published and the members are notified; check the queues and the DLQs |
 
 - The other §6.5 cases are `IPMA_SIM_MODE=delayed`, `incomplete` and `invalid` (SCRUM-76). An invalid or incomplete body keeps the last valid RCM and raises the warning. A delayed body keeps the newer of the cache and the old file.
 - The "worker down" scenario was run on Compose (2026-11-28) and on dev in k3s (2026-12-01): the worker was scaled to 0 for 5 min 54 s, the pod was ready 72 s after the scale-up and the queues drained 39 s later, with nothing in a DLQ; see the [dev record](rehearsals/2026-12-01-worker-down-dev.md).
 - **Argo CD autosync has been off since 2026-11-29:** syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. `infra/argocd/apps.yaml` still has `automated` (prune, self-heal) for `escala-dev`, and re-applying it would turn autosync back on. **For Diogo Costa** (platform owner): align `apps.yaml` with the manual syncs.
 - **Seen on dev, 2026-11-01: `POST /api/v1/piquetes` answers `500` while `GET` and the health check answer `200`.** The log of `escala-api` (Grafana, Loki) showed `new row for relation "slot" violates check constraint "slot_status_check"`: the dev database was created when a slot status had three values (`OPEN`, `PROPOSED`, `FILLED`) and `ddl-auto=update` did not change the constraint when `PENDING` and `ELIGIBLE` were added. Fixed in Argo CD, not in Git: delete the PVC `data-pg-escala-api-0` and the pod `pg-escala-api-0` of `escala-dev` (the data of dev was test data only), then delete the pod of `escala-api` so it creates the tables again. Afterwards `POST` answered `201` and the slot went from `PENDING` to `ELIGIBLE` in 3 seconds. qa and prod were not affected: version `0.2.0` had no `slot` table. The missing migration tool is the TODO in [Deploy](#deploy).
-- Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28. [TODO: the other scenarios, Diogo Pereira]
+- Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28; [IPMA down](rehearsals/2026-12-26-ipma-down.md) and [AI down](rehearsals/2026-12-26-ai-down.md) of 2026-12-26.
+
+### AI down
+
+`AI_ENABLED` (ADR 0011) goes to `escala-api` and `elegibilidade-worker`, and both must have the same value. It is off in Compose unless it is set, on in dev and qa, and off in prod. Neither case below needs a model login.
+
+**AI off.** Start with the default, sign in as *Synthetic Member* and open *When I can't*: there is only the form.
+
+```bash
+docker compose up -d --build
+```
+
+**No answer.** Turn AI on and stop the worker from answering. Write a text and *Send*: after 10 s the form opens and the text is still in the box.
+
+```bash
+AI_ENABLED=true docker compose up -d
+docker compose pause elegibilidade-worker
+docker compose unpause elegibilidade-worker   # recovery
+```
+
+In PowerShell, set `$env:AI_ENABLED = "true"` first and run only the `docker compose` part. To turn AI off again, set it to `false` and run `docker compose up -d`. In the cluster, `AI_ENABLED` is in the ConfigMap of each service (`infra/k8s/<env>`); both pods must restart.
+
+Known limit: a member who is writing when AI is turned off gets the form, but loses the text on *Send* (`409 ai_off`; [record](rehearsals/2026-12-26-ai-down.md)).
 
 ### Worker down
 
