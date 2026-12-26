@@ -59,6 +59,7 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   EXTRA_HOURS_APPROVED: { icon: 'event_available', kind: 'assigned' },
   EXTRA_HOURS_REJECTED: { icon: 'block', kind: 'removed' },
   EXTRA_HOURS_REJECTED_AGAIN: { icon: 'block', kind: 'removed' },
+  COVER_OVERLOAD: { icon: 'warning', kind: 'changed' },
 };
 
 /**
@@ -166,6 +167,12 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       return {
         title: 'Extra hours rejected again',
         detail: `${shiftWords(notification)}. Rejected: ${notification.note}. This is final in Escala.`,
+      };
+    // SCRUM-83: to the supervisor only; the API writes the sentence, which names only that member
+    case 'COVER_OVERLOAD':
+      return {
+        title: 'A member is covering often',
+        detail: notification.note ?? 'A member has covered much more than the corps\' average this month.',
       };
   }
 }

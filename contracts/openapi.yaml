@@ -2809,6 +2809,10 @@ components:
         themself, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED and EXTRA_HOURS_REJECTED_AGAIN to the member. extraHoursId is the
         request, startsAt and endsAt its time, and note the reason of a rejection. They are decided on the Extra hours
         page, not from the notification.
+        COVER_OVERLOAD (SCRUM-83) goes to the supervisors, never to members, the member themself included: a member's
+        covers this calendar month (Lisbon) are more than the corps' multiple of the month's average, and at least
+        its minimum. Once per member per month. shiftCount is that member's covers, and note the sentence, which names
+        only that member, with no ranking nor list of others.
       properties:
         id:
           type: string
@@ -2819,7 +2823,8 @@ components:
             SLOT_OPENED, COVER_REQUESTED, COVER_ESCALATED, COVER_FILLED, SWAP_REQUESTED, SWAP_DECLINED,
             SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED, SHIFT_CONFIRMATION_EXPIRED, SWAP_APPROVAL_REQUESTED,
             SWAP_REJECTED, COVER_APPROVAL_REQUESTED, COVER_APPROVED, COVER_REJECTED, EXTRA_HOURS_REQUESTED,
-            EXTRA_HOURS_CONTESTED, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED, EXTRA_HOURS_REJECTED_AGAIN]
+            EXTRA_HOURS_CONTESTED, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED, EXTRA_HOURS_REJECTED_AGAIN,
+            COVER_OVERLOAD]
         week:
           type: string
           example: "2026-W49"
@@ -2890,7 +2895,8 @@ components:
           maxLength: 500
           description: >-
             The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
-            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); left out otherwise
+            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); the warning's sentence on COVER_OVERLOAD (SCRUM-83); left out
+            otherwise
         extraHoursId:
           type: string
           format: uuid
@@ -3834,6 +3840,20 @@ components:
           enum: [CADET, TRAINEE, FIREFIGHTER_3RD_CLASS, FIREFIGHTER_2ND_CLASS, FIREFIGHTER_1ST_CLASS, SUB_CHIEF, CHIEF,
             OFFICER, COMMANDER, null]
           description: The lowest rank of a supervisor who may approve; null means any supervisor (RN11)
+        overloadMultiple:
+          type: number
+          minimum: 1.0
+          maximum: 10.0
+          multipleOf: 0.1
+          description: >
+            SCRUM-83: the supervisor is warned when a member's covers in a calendar month are more than this many
+            times the corps' average of that month. 2.0 by default. Left out of a PUT, it stays as it is.
+        overloadMinimum:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: >
+            SCRUM-83: and at least this many covers in the month. 3 by default. Left out of a PUT, it stays as it is.
         updatedBy:
           type: string
           format: uuid
