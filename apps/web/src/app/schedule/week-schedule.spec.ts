@@ -1357,6 +1357,51 @@ describe('WeekSchedule', () => {
       again.flush('', { status: 503, statusText: 'Service Unavailable' });
     });
 
+    it('shows who another publication put on a shift the supervisor did not change, and then publishes with them (SCRUM-202)', async () => {
+      const fixture = await publishedWeek(
+        driverShift('p-mon', '2026-11-30', 'm-rui'),
+        driverShift('p-tue', '2026-12-01', 'm-rui'),
+      );
+      const drafts = TestBed.inject(ScheduleDraftService);
+      drafts.setNeeded('2026-11-30', 'p-mon', 'CREW_MEMBER', 1);
+      fixture.detectChanges();
+
+      (await confirmPublish(fixture)).flush({
+        id: 'pub-5',
+        week: '2026-W49',
+        status: 'BLOCKED',
+        conflicts: [
+          {
+            type: 'SHIFT_CHANGED',
+            shiftKey: 'p-tue',
+            shiftId: 'p-tue',
+            dutyDate: '2026-12-01',
+            onShift: [{ role: 'DRIVER', memberId: 'm-marta', memberName: 'Marta Silva' }],
+          },
+        ],
+      });
+      flushWeek(fixture, '2026-W49', [
+        driverShift('p-mon', '2026-11-30', 'm-rui'),
+        driverShift('p-tue', '2026-12-01', 'm-marta'),
+      ]);
+      await fixture.whenStable();
+
+      const dialog = document.querySelector<HTMLElement>('mat-dialog-container')!;
+      expect(dialog.textContent).toContain(
+        'On this shift now: Marta Silva (Driver). If you publish again, they stay on it.',
+      );
+      buttonByText(dialog, 'Back to the schedule')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(drafts.changes('2026-11-30')).toBe(1);
+
+      const again = await confirmPublish(fixture);
+      const marta = [{ role: 'DRIVER', memberId: 'm-marta' }];
+      expect(again.request.body.seen).toContainEqual({ shiftId: 'p-tue', assigned: marta });
+      expect(again.request.body.shifts.find((each: { id: string }) => each.id === 'p-tue').assigned).toEqual(marta);
+      again.flush('', { status: 503, statusText: 'Service Unavailable' });
+    });
+
     it('TC-SCRUM-202-04 asks to publish again when the shift changed back while the week was checked', async () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0);

@@ -219,11 +219,13 @@ describe('Schedule publication', () => {
           changed('p-empty'),
           changed('p-deleted', joao),
           changed('p-new', joao),
+          changed('p-untouched', ana, rui),
         ],
         [
-          shift({ id: 'p-stay', assigned: kept }),
+          shift({ id: 'p-stay', assigned: kept, change: 'edited' }),
           shift({ id: 'p-leave', assigned: { ...kept, DRIVER: [] } }),
           shift({ id: 'p-empty' }),
+          shift({ id: 'p-untouched', assigned: kept }),
         ],
         [], // The names come with the conflict, also before the members are loaded
         [shift({ id: 'p-deleted' })],
@@ -235,9 +237,10 @@ describe('Schedule publication', () => {
         'Nobody is on this shift now.',
         'On this shift now: João Pereira (Crew member). You deleted it: if you publish again, it is cancelled for them.',
         'On this shift now: João Pereira (Crew member). It was published while you were editing: if you publish again, it stays.',
+        'On this shift now: Ana Costa (Crew chief) and Rui Almeida (Driver). If you publish again, they stay on it.',
       ]);
       // One deleted has no shift to show; one that is not on the page yet still says its day
-      expect(lines.map((line) => line.shiftKey)).toEqual(['p-stay', 'p-leave', 'p-empty', null, null]);
+      expect(lines.map((line) => line.shiftKey)).toEqual(['p-stay', 'p-leave', 'p-empty', null, null, 'p-untouched']);
       expect(lines[3].shift).toBe('Wednesday 2 December, 08:00 – 20:00');
       expect(lines[4].shift).toBe('Wednesday 2 December');
       expect(lines.every((line) => line.changed)).toBe(true);

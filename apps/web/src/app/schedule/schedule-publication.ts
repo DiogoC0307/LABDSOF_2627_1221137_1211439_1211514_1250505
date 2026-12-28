@@ -260,7 +260,9 @@ function ifPublishedAgain(conflict: PublicationConflict, drafted: DraftShift, me
     ...(placed.length > 0 ? [`put ${listed(placed)} on it`] : []),
   ].join(' and ');
   if (now.length > 0 && now.every((each) => mine.some((one) => same(one, each)))) {
-    return `If you publish again, they stay on it ${changes ? `and your changes ${changes}` : 'with your changes'}.`;
+    // Without a change of the supervisor on it, another publication changed the shift
+    const withChanges = drafted.change === 'published' ? '' : ' with your changes';
+    return `If you publish again, they stay on it${changes ? ` and your changes ${changes}` : withChanges}.`;
   }
   return changes ? `If you publish again, your changes ${changes}.` : '';
 }
