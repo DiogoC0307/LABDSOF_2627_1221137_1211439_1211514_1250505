@@ -392,14 +392,15 @@ describe('ScheduleDraftService on the server', () => {
     });
 
     it('a new shift published after the page stopped waiting is that shift, not a second one', () => {
-      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', {})], null);
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', {}), onShift('gone', {})], null);
+      drafts.remove(MONDAY, 'gone');
       const added = drafts.add(MONDAY, '2026-12-02', 8 * 60, 20 * 60, { CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 0 });
       drafts.assign(MONDAY, added.id, 'DRIVER', 'm-ines');
       drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-carlos');
       drafts.setNeeded(MONDAY, 'b', 'DRIVER', 2);
       lastSaved();
 
-      // The publication ended after the wait: the new shift has an id now, and a is as the supervisor had it
+      // The publication ended after the wait: the new shift has an id now, a is as the supervisor had it, one is deleted
       drafts.refresh(MONDAY, [
         onShift('a', { CREW_CHIEF: ['m-carlos'], DRIVER: ['m-rui'] }),
         onShift('b', {}),
@@ -411,6 +412,7 @@ describe('ScheduleDraftService on the server', () => {
         ['b', 'edited'],
         ['c', 'published'],
       ]);
+      expect(drafts.changes(MONDAY)).toBe(1); // Only b
     });
 
     it('TC-SCRUM-202-03 saves who the supervisor saw with the draft, and reads it back', () => {

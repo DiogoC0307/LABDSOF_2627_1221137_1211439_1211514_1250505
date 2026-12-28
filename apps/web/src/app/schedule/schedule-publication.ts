@@ -241,6 +241,10 @@ const NOT_IN_THE_DRAFT = {
 // What publishing the draft as it now is does to the people on that shift
 function ifPublishedAgain(conflict: PublicationConflict, drafted: DraftShift, members: ScheduleMember[]): string {
   const now = conflict.onShift ?? [];
+  if (drafted.change === 'published') {
+    // Another publication changed it and the supervisor did not: the page takes it as it now is
+    return now.length > 0 ? 'If you publish again, they stay on it.' : '';
+  }
   const mine = assignedTo(drafted);
   const same = (a: AssignedMember, b: AssignedMember) => a.memberId === b.memberId && a.role === b.role;
   const leaving = now
@@ -261,9 +265,7 @@ function ifPublishedAgain(conflict: PublicationConflict, drafted: DraftShift, me
     ...(placed.length > 0 ? [`put ${listed(placed)} on it`] : []),
   ].join(' and ');
   if (now.length > 0 && now.every((each) => mine.some((one) => same(one, each)))) {
-    // Without a change of the supervisor on it, another publication changed the shift
-    const withChanges = drafted.change === 'published' ? '' : ' with your changes';
-    const more = changes ? ` and your changes ${changes}` : withChanges;
+    const more = changes ? ` and your changes ${changes}` : ' with your changes';
     return `If you publish again, they stay on it${more}.`;
   }
   return changes ? `If you publish again, your changes ${changes}.` : '';

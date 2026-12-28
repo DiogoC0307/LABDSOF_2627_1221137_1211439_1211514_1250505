@@ -288,7 +288,11 @@ export class ScheduleDraftService {
     const notShown = published.filter(
       (shift) => !draft.deleted.includes(shift.id) && !draft.shifts.some((each) => each.id === shift.id),
     );
-    this.set(monday, { ...draft, published, shifts: withShown(mine, notShown) });
+    this.set(monday, {
+      published,
+      shifts: withShown(mine, notShown),
+      deleted: draft.deleted.filter((id) => byId.has(id)), // One no longer published is deleted already
+    });
   }
 
   /**

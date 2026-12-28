@@ -220,12 +220,16 @@ describe('Schedule publication', () => {
           changed('p-deleted', joao),
           changed('p-new', joao),
           changed('p-untouched', ana, rui),
+          changed('p-more', ana, rui, joao),
+          changed('p-left'),
         ],
         [
           shift({ id: 'p-stay', assigned: kept, change: 'edited' }),
-          shift({ id: 'p-leave', assigned: { ...kept, DRIVER: [] } }),
-          shift({ id: 'p-empty' }),
+          shift({ id: 'p-leave', assigned: { ...kept, DRIVER: [] }, change: 'edited' }),
+          shift({ id: 'p-empty', change: 'edited' }),
           shift({ id: 'p-untouched', assigned: kept }),
+          shift({ id: 'p-more', assigned: kept }), // Another publication gave it one more place
+          shift({ id: 'p-left', assigned: kept }),
         ],
         [], // The names come with the conflict, also before the members are loaded
         [shift({ id: 'p-deleted' })],
@@ -238,9 +242,11 @@ describe('Schedule publication', () => {
         'On this shift now: João Pereira (Crew member). You deleted it: if you publish again, it is cancelled for them.',
         'On this shift now: João Pereira (Crew member). It was published while you were editing: if you publish again, it stays.',
         'On this shift now: Ana Costa (Crew chief) and Rui Almeida (Driver). If you publish again, they stay on it.',
+        'On this shift now: Ana Costa (Crew chief), Rui Almeida (Driver) and João Pereira (Crew member). If you publish again, they stay on it.',
+        'Nobody is on this shift now.',
       ]);
       // One deleted has no shift to show; one that is not on the page yet still says its day
-      expect(lines.map((line) => line.shiftKey)).toEqual(['p-stay', 'p-leave', 'p-empty', null, null, 'p-untouched']);
+      expect(lines.map((line) => line.shiftKey)).toEqual(['p-stay', 'p-leave', 'p-empty', null, null, 'p-untouched', 'p-more', 'p-left']);
       expect(lines[3].shift).toBe('Wednesday 2 December, 08:00 – 20:00');
       expect(lines[4].shift).toBe('Wednesday 2 December');
       expect(lines.every((line) => line.changed)).toBe(true);
@@ -255,7 +261,7 @@ describe('Schedule publication', () => {
         onShift: onShift.map(([role, memberId, memberName]) => ({ role, memberId, memberName })),
       });
       const drafted = (id: string, on: Partial<Record<SlotRole, string[]>>) =>
-        shift({ id, assigned: { CREW_CHIEF: [], DRIVER: [], CREW_MEMBER: [], ...on } });
+        shift({ id, assigned: { CREW_CHIEF: [], DRIVER: [], CREW_MEMBER: [], ...on }, change: 'edited' });
 
       const lines = conflictLines(
         [
