@@ -25,6 +25,17 @@ export class BackSteps {
     this.update();
   }
 
+  /**
+   * Another page is about to open from what is on top. Whether there is a step for that page to take the place of
+   * (`replaceUrl`): the browser takes steps out later, and would leave the new page with them.
+   */
+  handOver(): boolean {
+    const open = this.added > 0;
+    this.added = 0;
+    this.wanted = 0;
+    return open;
+  }
+
   destroy(): void {
     this.window.removeEventListener('popstate', this.onPop);
   }

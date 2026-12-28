@@ -373,7 +373,7 @@ describe('Notifications', () => {
       expect(button('Approve')).toBeUndefined();
       rows()[0].click();
       fixture.detectChanges();
-      expect(go).toHaveBeenCalledWith('/extra-hours');
+      expect(go).toHaveBeenCalledWith('/extra-hours', { replaceUrl: false });
       expect(panel()).toBeNull();
     });
 
@@ -533,6 +533,19 @@ describe('Notifications', () => {
         goBack();
         expect(panel()).toBeNull();
         expect(entries).toBe(0);
+      });
+
+      it('TC-SCRUM-84-01: extra hours open in the place of the list, which leaves no step to take the page back', () => {
+        const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        answer([notification({ type: 'EXTRA_HOURS_APPROVED', extraHoursId: 'x-1', read: true })]);
+        openList();
+        rows()[0].click();
+        vi.advanceTimersByTime(10);
+        fixture.detectChanges();
+        expect(panel()).toBeNull();
+        expect(go).toHaveBeenCalledExactlyOnceWith('/extra-hours', { replaceUrl: true });
+        expect(history.go).not.toHaveBeenCalled();
       });
 
       it('TC-SCRUM-184-09b: opened again right after Escape, the list shows, and Back closes it once', () => {

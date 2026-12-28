@@ -61,6 +61,8 @@ import {
 } from './notification-text';
 import { AppNotification, NotificationService } from './notification.service';
 
+const EXTRA_HOURS_PAGE = '/extra-hours';
+
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
 
@@ -409,8 +411,10 @@ export class NotificationBell {
       });
     }
     if (found?.extraHoursId) {
+      // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
+      const replaceUrl = this.router.url !== EXTRA_HOURS_PAGE && this.steps.handOver();
       this.close();
-      void this.router.navigateByUrl('/extra-hours');
+      void this.router.navigateByUrl(EXTRA_HOURS_PAGE, { replaceUrl });
     }
   }
 
