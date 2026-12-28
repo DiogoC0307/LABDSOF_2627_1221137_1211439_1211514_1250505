@@ -112,12 +112,10 @@ export function conflictsDialogConfig(data: ConflictsData): MatDialogConfig<Conf
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>
-      {{ onlyChanged ? 'The week changed while you were editing' : 'The schedule has conflicts' }}
-    </h2>
+    <h2 mat-dialog-title>{{ title }}</h2>
     <mat-dialog-content id="conflicts-text">
       @if (anyChanged) {
-        <p>Nothing was published, and your changes are still here. Check who is on the shift, then publish again.</p>
+        <p>Nothing was published, and your changes are still here. Check who is on each shift now, then publish again.</p>
       }
       <ul class="conflict-list">
         @for (line of data.lines; track $index) {
@@ -146,4 +144,7 @@ export class ConflictsDialog {
   protected readonly data = inject<ConflictsData>(MAT_DIALOG_DATA);
   protected readonly anyChanged = this.data.lines.some((line) => line.changed);
   protected readonly onlyChanged = this.data.lines.every((line) => line.changed);
+  protected readonly title = this.onlyChanged
+    ? 'The week changed while you were editing'
+    : 'The schedule has conflicts';
 }

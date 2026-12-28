@@ -1327,7 +1327,7 @@ describe('WeekSchedule', () => {
       expect(dialog.getAttribute('role')).toBe('alertdialog');
       const text = document.getElementById(dialog.getAttribute('aria-describedby')!)!;
       const title = document.getElementById(dialog.getAttribute('aria-labelledby')!)!;
-      expect(title.textContent?.trim()).toBe('The week changed while you were editing');
+      expect(title.textContent).toBe('The week changed while you were editing');
       expect(text.textContent).toContain('Nothing was published, and your changes are still here.');
       const lines = Array.from(text.querySelectorAll('.conflict'));
       expect(lines.map((each) => each.querySelector('strong')?.textContent?.trim())).toEqual([
