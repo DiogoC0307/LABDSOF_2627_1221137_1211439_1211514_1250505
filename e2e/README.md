@@ -49,11 +49,16 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-184-01 | At 360 x 740 px, the shift not answered, its crew and its two answers are on the first screen; one tap says "I'm coming" |
 | TC-SCRUM-184-02 | An open place has its words and a dashed border, on the card and in the shift |
 | TC-SCRUM-184-03 | The seven days under the week go to their shifts; "Publish" stays on the screen |
-| TC-SCRUM-184-05 | At 320 px, no shifts and seven open places; at 360 px, text at 200%: nothing cut |
+| TC-SCRUM-184-05 | At 320 px, no shifts and seven open places; at 360 px, text at 200%, also with the widest letters: nothing cut |
 | TC-SCRUM-184-06 | From 360 to 1440 px, the list and the hour grid show the same shifts, crew and labels, and "My covers" (SCRUM-82) is below the member's shifts and as wide |
 | TC-SCRUM-184-07 | "I can't come" names the shift and sends nothing until it is confirmed |
 | TC-SCRUM-184-08 | With the service worker and no network: "You are offline", when the week was loaded, and no week left after "Sign out" |
 | TC-SCRUM-184-09 | Keyboard only, and axe in every state, at 360 and 1280 px |
+| TC-SCRUM-184-10 | "Register extension" (SCRUM-84) at the bottom of a professional's own shift that has ended, at 320, 360 and 1280 px, opens its form. A volunteer has neither the button nor an empty bar |
+| TC-SCRUM-184-11 | From 768 to 1440 px the top bar fits, with two, four and five entries and the widest letters |
+| TC-SCRUM-184-12 | At 1024 and 1280 px no text of a card of the hour grid is cut, also beside an open shift and with the widest letters, and its name keeps all the words |
+
+"The widest letters": the test spaces the letters until they are as wide as in Verdana and DejaVu Sans, so it does not depend on the fonts of the machine.
 
 ## Run it locally
 

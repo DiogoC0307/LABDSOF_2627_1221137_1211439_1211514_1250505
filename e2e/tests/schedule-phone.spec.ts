@@ -122,6 +122,8 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     await openWeek(page, 'Synthetic Supervisor');
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
     await nothingCut(page);
+    await widestLetters(page);
+    await nothingCut(page);
     await page.locator('[data-shift-id="sat"]').click();
     await nothingCut(page);
   });
