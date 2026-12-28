@@ -1,7 +1,7 @@
 # Functional test: publishing a week keeps who accepted a cover meanwhile (SCRUM-202)
 
 - **Date:** 2026-12-28.
-- **Version:** branch `fix/SCRUM-202-publish-keeps-acceptances`, which starts from `main` at `a17f4983`.
+- **Version:** branch `fix/SCRUM-202-publish-keeps-acceptances`, which starts from `main` at `a17f4983`. The steps were done twice, the second time at `6bcb8436`, after the corrections from a review of the branch, with the same results. The captures are from the first time.
 - **Who:** Diogo Pereira, with AI assistance (Claude), driving the PWA with Playwright.
 - **Where:** Docker Compose on a laptop: web app, API, worker, RabbitMQ and databases. The worker's checks were the real ones.
 - **Browser and device:** Chromium 159 on Windows 11, headless, with windows of 320, 360 and 1280 px. Not a real phone.
