@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { signInAs, testProviders } from '../testing/test-support';
+import { serviceType, signInAs, testProviders } from '../testing/test-support';
 import { Navbar } from './navbar';
 
 /**
@@ -11,13 +11,13 @@ import { Navbar } from './navbar';
 describe('Navbar', () => {
   let fixture: ComponentFixture<Navbar>;
 
-  async function render(role: string, url = '/') {
+  async function render(role: string, url = '/', professional = false) {
     localStorage.clear();
     signInAs(role);
 
     await TestBed.configureTestingModule({
       imports: [Navbar],
-      providers: testProviders,
+      providers: [...testProviders, serviceType(professional)],
     }).compileComponents();
     
     fixture = TestBed.createComponent(Navbar);
@@ -77,8 +77,8 @@ describe('Navbar', () => {
 
   it('"SUPERVISOR" also sees Members, in both layouts', async () => {
     await render('SUPERVISOR');
-    expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Members']);
-    expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Members']);
+    expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Extra hours', 'Members']);
+    expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Extra hours', 'Members']);
   });
 
   it('"ADMIN" also sees Members and Settings (SCRUM-74), in both layouts', async () => {
@@ -87,18 +87,40 @@ describe('Navbar', () => {
     expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Members', 'Settings']);
   });
 
+  it('TC-SCRUM-84-06 Extra hours is for supervisors and professionals: a volunteer has no entry', async () => {
+    await render('MEMBER', '/', true);
+    expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Extra hours']);
+    expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Extra hours']);
+  });
+
   it('every page has its icon next to a visible label', async () => {
-    await render('ADMIN');
+    await render('ADMIN', '/', true);
     for (const nav of [navs().tabBar, navs().desktop]) {
       const icons = Array.from(nav.querySelectorAll('a mat-icon'), (icon) =>
         icon.textContent!.trim(),
       );
-      expect(icons).toEqual(['calendar_month', 'event_busy', 'group', 'settings']);
+      expect(icons).toEqual(['calendar_month', 'event_busy', 'schedule', 'group', 'settings']);
       nav.querySelectorAll('mat-icon').forEach((icon) => {
         expect(icon.classList).toContain('material-symbols-outlined');
         expect(icon.getAttribute('aria-hidden')).toBe('true');
       });
     }
+  });
+
+  it('TC-SCRUM-184-11a from 768px each entry has its icon over its name, and beside it from 1280px, closer when they are five', async () => {
+    await render('ADMIN', '/', true);
+    const { desktop } = navs();
+    const entries = Array.from(desktop.querySelectorAll('a'));
+    expect(entries).toHaveLength(5);
+    entries.forEach((entry) => {
+      expect(entry.classList).toContain('flex-col');
+      expect(entry.classList).toContain('xl:flex-row');
+    });
+    expect(desktop.classList).not.toContain('xl:gap-5');
+
+    TestBed.resetTestingModule();
+    await render('SUPERVISOR');
+    expect(navs().desktop.classList).toContain('xl:gap-5');
   });
 
   it('marks only the current page, also under it, and Schedule only on its own route', async () => {

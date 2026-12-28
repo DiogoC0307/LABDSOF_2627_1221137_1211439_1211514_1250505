@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.RosterStatus;
 import pt.isep.escala.escalaapi.member.ServiceType;
+import pt.isep.escala.escalaapi.limits.HourLimits;
 import pt.isep.escala.escalaapi.metrics.EvaluationMetrics;
 import pt.isep.escala.escalaapi.outbox.OutboxEvent;
 import pt.isep.escala.escalaapi.outbox.OutboxEventRepository;
@@ -36,6 +37,9 @@ import tools.jackson.databind.ObjectMapper;
 class SwapChecksServiceTest {
 
 	private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+
+	private static final HourLimits LIMITS = new HourLimits(new HourLimits.ByServiceType(40, 24),
+			new HourLimits.ByServiceType(10, 8));
 
 	@Mock
 	SwapCheckRepository checks;
@@ -61,12 +65,14 @@ class SwapChecksServiceTest {
 	@Mock
 	Member member;
 
+	private HourLimits limits = LIMITS;
+
 	private SwapChecksService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new SwapChecksService(checks, assignments, slots, outbox, new AvaliacaoPedidaFactory(new ObjectMapper()),
-				unavailabilities, metrics, Clock.fixed(NOW, ZoneOffset.UTC), swaps);
+		service = new SwapChecksService(checks, assignments, slots, outbox,
+				new AvaliacaoPedidaFactory(new ObjectMapper(), () -> limits), unavailabilities, metrics, Clock.fixed(NOW, ZoneOffset.UTC), swaps);
 	}
 
 	@Test
@@ -94,7 +100,7 @@ class SwapChecksServiceTest {
 		UnavailabilityPeriods.Period first = new UnavailabilityPeriods.Period(NOW, NOW.plusSeconds(60));
 		UnavailabilityPeriods.Period second = new UnavailabilityPeriods.Period(NOW.plusSeconds(90), NOW.plusSeconds(120));
 		when(unavailabilities.overlapping(any(), any(), any())).thenReturn(List.of(first, second));
-		when(assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(any(), any(), any(), any()))
+		when(assignments.confirmedNear(any(), any(), any()))
 				.thenReturn(List.of());
 
 		service.request(request, mine, theirs);
@@ -158,6 +164,36 @@ class SwapChecksServiceTest {
 		assertThat(failed.isPending()).isTrue();
 		service.onEvaluated(failed.getId(), "ELIGIBLE", List.of(), "REGRAS_V1", NOW.plusSeconds(5), UUID.randomUUID());
 		assertThat(failed.isFreshEligible(NOW)).isTrue();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-177-06 the same limits ask nothing more, and a changed one asks for both members again")
+	void aChangedHourLimitAsksAgain() {
+		Assignment mine = shift(UUID.randomUUID());
+		Assignment theirs = shift(UUID.randomUUID());
+		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
+		List<SwapCheck> stored = new ArrayList<>();
+		when(checks.findBySwapRequestId(request.getId())).thenAnswer(call -> List.copyOf(stored));
+		when(checks.save(any())).thenAnswer(call -> {
+			stored.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
+		when(swaps.member(any())).thenReturn(member);
+		when(member.getId()).thenReturn(UUID.randomUUID());
+		when(member.getCertifications()).thenReturn(List.of());
+		when(member.getLicences()).thenReturn(List.of());
+		when(member.getServiceType()).thenReturn(ServiceType.VOLUNTEER);
+		service.request(request, mine, theirs);
+		service.request(request, mine, theirs);
+		verify(outbox, times(2)).save(any());
+		List<SwapCheck> old = List.copyOf(stored);
+
+		limits = new HourLimits(new HourLimits.ByServiceType(40, 20), LIMITS.extraHours());
+		service.request(request, mine, theirs);
+
+		verify(outbox, times(4)).save(any());
+		verify(checks).deleteAll(old);
+		assertThat(stored).extracting(SwapCheck::getId).doesNotHaveDuplicates().hasSize(4);
 	}
 
 	@Test

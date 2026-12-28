@@ -26,6 +26,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
 import { RosterChanges } from '../schedule/roster-changes';
@@ -130,6 +131,7 @@ export class NotificationBell {
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
   private readonly roster = inject(RosterChanges);
   private readonly window = inject(DOCUMENT).defaultView!;
   protected readonly skeletons = [0, 1, 2];
@@ -387,7 +389,8 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read. A swap opens the request; the others have nowhere to go yet.
+  // Opening a notification marks it read. A swap opens the request, and extra hours open their page
+  // (SCRUM-84); the others have nowhere to go yet.
   protected openItem(item: Row): void {
     this.markRead(item);
     const found = this.find(item);
@@ -404,6 +407,10 @@ export class NotificationBell {
           this.readRequest(found, true);
         }
       });
+    }
+    if (found?.extraHoursId) {
+      this.close();
+      void this.router.navigateByUrl('/extra-hours');
     }
   }
 

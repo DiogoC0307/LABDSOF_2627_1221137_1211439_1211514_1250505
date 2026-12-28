@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.1.4</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>pt.isep.escala</groupId>
@@ -15,13 +15,9 @@
 	<description>Escala - elegibilidade-worker</description>
 	<properties>
 		<java.version>21</java.version>
-		<!-- Spring Boot 4.1.2 still manages amqp-client 5.30.0, which has known vulnerabilities (OSV: four HIGH, GHSA-68mj-5wr7-6fgg, GHSA-6g32-pxv4-2wfj,
-		     GHSA-93j5-89vc-pph4 and GHSA-jh4v-gfqj-7rhx, and three MEDIUM, GHSA-7822-rcf6-97fx, GHSA-cqgh-8p3p-mx4m and GHSA-h6w7-qmcm-q6xr).
-		     5.37.0 is the latest release on Maven Central and has none of them. Remove this override when the Spring Boot version we use manages 5.37.0 or later. -->
-		<rabbit-amqp-client.version>5.37.0</rabbit-amqp-client.version>
 		<!-- SCRUM-93: the OpenTelemetry API the outbox uses to keep one trace. It must not be newer than the API bundled in the
 		     Java agent the Dockerfile downloads (OTEL_AGENT_VERSION 2.26.1 bundles 1.60.1), or the agent does not bridge it.
-		     Bump both together. -->
+		     Bump both together. Spring Boot 4.1.4 manages 1.62.0, so this holds it back. -->
 		<opentelemetry.version>1.60.1</opentelemetry.version>
 		<jacoco.version>0.8.15</jacoco.version>
 		<!-- Contract tests (SCRUM-96): JSON Schema 2020-12 for contracts/events/ and OpenAPI 3.0 for contracts/openapi.yaml, on Jackson 3 -->

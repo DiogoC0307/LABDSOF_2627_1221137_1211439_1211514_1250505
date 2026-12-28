@@ -3,8 +3,9 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, last, of, switchMap, takeWhile, timeout, timer } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { addDays } from './iso-week';
-import { LicenceClass, SLOT_ROLES, SlotRole } from './piquete';
+import { LicenceClass, SLOT_ROLES, ShiftPeriod, SlotRole } from './piquete';
 import { DraftShift, licenceOf } from './schedule-model';
+import { periodOf } from './schedule-publication';
 import { MINUTES_IN_DAY, timeLabel } from './schedule-rules';
 import { lisbonInstant } from './shift-time';
 
@@ -14,8 +15,8 @@ import { lisbonInstant } from './shift-time';
 
 export type CandidateResult = 'PENDING' | 'ELIGIBLE' | 'INELIGIBLE' | 'NOT_CHECKED';
 
-// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN03, RN05, RN06, RN08,
-// RN12)
+// A member with the role, as the worker answered: the rules broken when INELIGIBLE (RN01, RN02, RN03, RN05, RN06, RN07,
+// RN08, RN12, RN13, RN14)
 export interface CandidateAnswer {
   memberId: string;
   result: CandidateResult;
@@ -37,10 +38,11 @@ export type RoleCheck =
 export interface CandidateCheckRequest {
   startsAt: string;
   endsAt: string;
+  period: ShiftPeriod;
   role: SlotRole;
   requiresTas?: boolean;
   licenceClass?: LicenceClass;
-  otherShifts: { memberId: string; startsAt: string; endsAt: string }[];
+  otherShifts: { memberId: string; startsAt: string; endsAt: string; period: ShiftPeriod }[];
 }
 
 // What the worker is asked; the same question is asked once
@@ -63,7 +65,8 @@ export function shiftInstants(shift: DraftShift): { startsAt: string; endsAt: st
 
 /**
  * The question for a role on the shift: its times, and every member on the week's other shifts with that shift's
- * times. 
+ * times. Each shift goes with its period, for the rest between shifts (RN07, SCRUM-160) and
+ * the nights in a row of volunteers (RN13, SCRUM-179).
  * 
  * For the role's slots that require TAS it is asked apart, with requiresTas. For the Driver role of a shift that needs
  * a licence class, it is asked with licenceClass (SCRUM-161).
@@ -77,13 +80,14 @@ export function candidateQuestion(
   const otherShifts = weekShifts
     .filter((other) => other.id !== shift.id)
     .flatMap((other) => {
-      const times = shiftInstants(other);
+      const times = { ...shiftInstants(other), period: periodOf(other) };
       return SLOT_ROLES.flatMap((each) => other.assigned[each].map((memberId) => ({ memberId, ...times })));
     })
     .sort((a, b) => `${a.memberId}${a.startsAt}`.localeCompare(`${b.memberId}${b.startsAt}`));
   const licenceClass = role === 'DRIVER' ? licenceOf(shift) : null;
   const body: CandidateCheckRequest = {
     ...shiftInstants(shift),
+    period: periodOf(shift),
     role,
     ...(requiresTas ? { requiresTas } : {}),
     ...(licenceClass ? { licenceClass } : {}),

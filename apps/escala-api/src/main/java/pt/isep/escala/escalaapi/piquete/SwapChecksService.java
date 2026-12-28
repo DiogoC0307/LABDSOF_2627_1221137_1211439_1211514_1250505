@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -95,8 +96,8 @@ class SwapChecksService implements SwapChecks {
 	}
 
 	/** One member, the shift they would take, and the facts the worker needs to check it. */
-	private record Side(Member member, Assignment taking, SlotRequirements requirements,
-			List<AvaliacaoPedidaFactory.Period> away, List<AvaliacaoPedidaFactory.Period> others) {
+	private record Side(Member member, Assignment taking, ShiftPeriod period, SlotRequirements requirements,
+			List<AvaliacaoPedidaFactory.Period> away, List<AvaliacaoPedidaFactory.Shift> others) {
 	}
 
 	// The colleague takes the requester's shift, and the requester takes the colleague's
@@ -115,18 +116,16 @@ class SwapChecksService implements SwapChecks {
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(memberId, from, to).stream()
 				.map(period -> new AvaliacaoPedidaFactory.Period(period.startsAt(), period.endsAt()))
 				.toList();
-		List<AvaliacaoPedidaFactory.Period> others = assignments
-				.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(memberId, Assignment.Status.CONFIRMED,
-						OtherShiftsWindow.to(taking.getEndsAt()), OtherShiftsWindow.from(taking.getStartsAt()))
-				.stream()
-				.filter(other -> !other.getId().equals(leaving.getId()))
-				.map(other -> new AvaliacaoPedidaFactory.Period(other.getStartsAt(), other.getEndsAt()))
+		List<AvaliacaoPedidaFactory.Shift> others = assignments
+				.confirmedNear(memberId, taking.getStartsAt(), taking.getEndsAt()).stream()
+				.filter(other -> !other.assignmentId().equals(leaving.getId()))
+				.map(ConfirmedShift::shift)
 				.toList();
 		// Taking a slot that requires TAS or a licence class asks it of the member too
-		SlotRequirements requirements = slots.findById(taking.getSlotId())
-				.map(Slot::requirements)
-				.orElse(SlotRequirements.NONE);
-		return new Side(swaps.member(memberId), taking, requirements, away, others);
+		Optional<Slot> slot = slots.findById(taking.getSlotId());
+		SlotRequirements requirements = slot.map(Slot::requirements).orElse(SlotRequirements.NONE);
+		ShiftPeriod period = slot.map(Slot::getPiquete).map(Piquete::getPeriod).orElse(null);
+		return new Side(swaps.member(memberId), taking, period, requirements, away, others);
 	}
 
 	// Made from the facts sent, so the same facts give the same check and any change to them gives another one
@@ -143,7 +142,8 @@ class SwapChecksService implements SwapChecks {
 	}
 
 	private String payload(UUID eventId, UUID checkId, Side side) {
-		return pedidos.payload(eventId, PURPOSE_SWAP, checkId, side.taking().getSlotId(), side.taking().getStartsAt(),
-				side.taking().getEndsAt(), side.requirements(), side.member(), side.away(), side.others());
+		return pedidos.payload(eventId, PURPOSE_SWAP, checkId, side.taking().getSlotId(),
+				new AvaliacaoPedidaFactory.Shift(side.taking().getStartsAt(), side.taking().getEndsAt(), side.period()),
+				side.requirements(), side.member(), side.away(), side.others());
 	}
 }

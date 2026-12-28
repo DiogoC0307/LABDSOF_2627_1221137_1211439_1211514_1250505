@@ -59,7 +59,10 @@ class Notification {
 	@Column(length = 11)
 	private String counterpartRole;
 
-	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2)
+	// The extra hours it is about (SCRUM-84)
+	private UUID extraHoursId;
+
+	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2), or extra hours (SCRUM-84)
 	@Column(length = 500)
 	private String note;
 
@@ -116,7 +119,13 @@ class Notification {
 		return this;
 	}
 
-	/** The supervisor's reason for a rejection (SCRUM-74). */
+	/** About extra hours (SCRUM-84); their time is in startsAt and endsAt. */
+	Notification aboutExtraHours(UUID extraHoursId) {
+		this.extraHoursId = extraHoursId;
+		return this;
+	}
+
+	/** The supervisor's reason for a rejection (SCRUM-74, SCRUM-84). */
 	Notification withNote(String text) {
 		this.note = text;
 		return this;
@@ -180,6 +189,10 @@ class Notification {
 
 	UUID getSwapRequestId() {
 		return swapRequestId;
+	}
+
+	UUID getExtraHoursId() {
+		return extraHoursId;
 	}
 
 	String getCounterpartRole() {

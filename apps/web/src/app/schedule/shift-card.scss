@@ -27,24 +27,46 @@
   border-bottom: 2px solid var(--mat-sys-primary);
 }
 
-// In the hour grid: as tall as its hours. When these are few, who it needs comes before the circles
+// The words stay for a screen reader, and the short ones are drawn in their place
+@mixin short {
+  .words {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  &::before {
+    content: attr(data-short) / '';
+  }
+}
+
+// In the hour grid: as tall as its hours, and as wide as the screen leaves. Nothing on it is cut: what does not fit in its
+// height goes whole to a second column, out of the card, and the circles are the last
 :host(.in-grid) {
   position: absolute;
   container-type: size;
 
   .shift-card {
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 6px 1rem; // Wider than the padding, so the second column does not show in it
+    align-items: flex-start;
     padding: 8px;
   }
 
+  .line {
+    display: contents;
+  }
+
   .time {
+    width: 100%; // And so the first column is as wide as the card
     font-size: 1rem;
   }
-}
 
-@container (height < 11rem) {
-  .tags {
-    order: -1;
+  .crew {
+    order: 1;
+  }
+
+  .coming [data-short] {
+    @include short;
   }
 }
 
@@ -182,5 +204,89 @@
   button {
     height: 48px;
     padding: 0 8px;
+  }
+}
+
+// Narrow cards of the grid, last so they win over the above
+@container (width < 8rem) {
+  :host(.in-grid) {
+    .shift-card {
+      gap: 4px 1rem;
+      padding: 6px;
+    }
+
+    .tag {
+      padding: 2px 8px;
+    }
+
+    .tag,
+    .coming {
+      gap: 4px;
+      font-size: 0.8125rem;
+    }
+
+    svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
+}
+
+@container (width < 6.5rem) {
+  :host(.in-grid) .tag[data-short] {
+    @include short;
+  }
+}
+
+// The member's own card says more, so it is short earlier
+@container (width < 8rem) or (height < 12rem) {
+  :host(.in-grid) .shift-card--mine .tag[data-short] {
+    @include short;
+  }
+}
+
+// A few hours: the times and who it needs
+@container (height < 5.5rem) {
+  :host(.in-grid) {
+    .shift-card {
+      gap: 3px 1rem;
+      padding: 4px;
+    }
+
+    .time {
+      font-size: 0.875rem;
+      line-height: 1.2;
+    }
+  }
+}
+
+// Beside an open shift at 1024px: one word on each line, and the check alone says that they are coming
+@container (width < 4.5rem) {
+  :host(.in-grid) {
+    .shift-card {
+      gap: 3px 1rem;
+      padding: 3px;
+    }
+
+    .time {
+      font-size: 0.8125rem;
+      line-height: 1.2;
+    }
+
+    .dash {
+      position: absolute; // Not drawn, and still in the button's name
+      clip-path: inset(50%);
+    }
+
+    .coming [data-short]::before {
+      content: none;
+    }
+
+    .tag {
+      padding: 1px 2px;
+      font-size: 0.75rem;
+      line-height: 1.2;
+      border-radius: 6px;
+    }
   }
 }

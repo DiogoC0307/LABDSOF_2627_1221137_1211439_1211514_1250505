@@ -115,6 +115,44 @@ package "Personnel & Qualifications" #E3F2FD {
         assignments, never self-declared
     }
 
+    class ExtraHoursRequest {
+        + id: UUID
+        + kind: ExtraHoursKind
+        + status: ExtraHoursStatus
+        + shiftStartsAt: Instant
+        + startsAt: Instant
+        + endsAt: Instant
+        + reason: String
+        + createdAt: Instant
+        + submittedAt: Instant
+        + rejectedAt: Instant
+        + rejectionReason: String
+        + contestedAt: Instant
+        + contestComment: String
+        + decidedAt: Instant
+        + finalRejectionReason: String
+        + version: Long
+        --
+        declared by a professional, counts only
+        when a supervisor approves it (SCRUM-84)
+        an extension starts when its shift ended
+        no rule counts these hours
+    }
+
+    enum ExtraHoursKind {
+        EXTENSION
+        CALL_OUT
+    }
+
+    enum ExtraHoursStatus {
+        IN_PROGRESS
+        WAITING
+        APPROVED
+        REJECTED
+        CONTESTED
+        REJECTED_AGAIN
+    }
+
     enum HoursCategory <<Sprint 3>> {
         EMERGENCY_STANDBY
         TRAINING
@@ -480,7 +518,8 @@ package "Unavailability & Coverage" #E3F2FD {
         --
         in the app only (RF20); the PWA writes the text
         context: week, shift times, role, reason;
-        IDs of piquete, slot, cover request, swap request
+        IDs of piquete, slot, cover request, swap request,
+        extra hours request
         (no foreign keys)
     }
 
@@ -499,6 +538,11 @@ package "Unavailability & Coverage" #E3F2FD {
         SWAP_REQUESTED
         SWAP_DECLINED
         SWAP_APPLIED
+        EXTRA_HOURS_REQUESTED
+        EXTRA_HOURS_CONTESTED
+        EXTRA_HOURS_APPROVED
+        EXTRA_HOURS_REJECTED
+        EXTRA_HOURS_REJECTED_AGAIN
         --
         CERTIFICATION_EXPIRING: Sprint 3 (SCRUM-81)
     }
@@ -653,6 +697,7 @@ Member "1" *-- "0..*" Certification : holds >
 Certification "0..*" --> "1" CertificationType : of type >
 Member "1" *-- "0..*" DrivingLicence : holds >
 Member "1" *-- "0..*" ServiceHoursEntry : accumulates >
+Member "1" -- "0..*" ExtraHoursRequest : registers or decides >
 Member "1" *-- "0..*" Unavailability : declares >
 Member "1" -- "0..*" UnavailabilityMessage : sends >
 Member "1" -- "0..*" Application : submits >
@@ -684,6 +729,7 @@ CoverRequest "0..1" -- "0..1" Assignment : filled through >
 
 CoverRequest "1" -- "0..*" Application : receives >
 Application "0..1" -- "0..1" Assignment : leads to >
+Assignment "0..1" -- "0..*" ExtraHoursRequest : extended by >
 Assignment "0..1" -- "0..*" ServiceHoursEntry : counts as >
 
 ' =====================================================================

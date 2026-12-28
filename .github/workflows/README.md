@@ -34,7 +34,7 @@ The *Build* jobs `escala-api`, `elegibilidade-worker` and `web` (build, test, so
 
 The `security` job of `build.yml` is non-blocking on purpose: the job and every step use `continue-on-error`, and gitleaks exits 0. It runs:
 
-- **gitleaks** over the history of the checked-out commit, with `--redact`. [`.gitleaks.toml`](../../.gitleaks.toml) extends the default rules and exempts two verified false positives, each explained in the file: the SonarQube project key in `build.yml`, and the Sealed Secrets manifests (`infra/k8s/**/sealed-secret*.yaml`, encrypted by design). The generated `deploy/*` branches are not scanned.
+- **gitleaks** over the history of the checked-out commit, with `--redact`. [`.gitleaks.toml`](../../.gitleaks.toml) extends the default rules and exempts five verified false positives, each explained in the file: the SonarQube project key in `build.yml`, the Sealed Secrets manifests (`infra/k8s/**/sealed-secret*.yaml`, encrypted by design), and one line each in two test files and in the RabbitMQ runbook (SCRUM-195). The generated `deploy/*` branches are not scanned.
 - **`npm audit`** in `apps/web`, for production dependencies and for all dependencies.
 - **OSV-Scanner** on `apps/web/package-lock.json` and on the CycloneDX SBOMs of the two Maven services (it cannot evaluate their `pom.xml` files directly, because the versions are inherited from `spring-boot-starter-parent`).
 - **CycloneDX SBOMs** of the three components, uploaded as the artefact `sbom`; the JSON reports are uploaded as `security-reports`.

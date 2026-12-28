@@ -11,6 +11,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-100-05 | The colleague of this run, free and qualified (checked by `elegibilidade-worker`), is asked "Can you cover a shift?" and taps Accept: "You are covering this shift." | Runs |
 | TC-SCRUM-100-06 | The supervisor opens the shift: the colleague is on it, the member is not | Runs |
 
+`tests/settings.spec.ts` checks the hour limits on the admin's Settings page (SCRUM-177), on a phone and with the keyboard only. It puts the value there was back at the end; the two changes stay in the history:
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-177-01, 05 | The admin changes a limit, sees "Saved." and who changed it, finds it in the history, and it is still there after a reload |
+| TC-SCRUM-177-03 | 169 is refused under its field, which keeps the keyboard, and is not saved |
+
 `tests/shell.spec.ts` checks the app shell and the look (SCRUM-183, which closes SCRUM-163). It changes no data:
 
 | Test case | What it checks |
@@ -42,11 +49,16 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-184-01 | At 360 x 740 px, the shift not answered, its crew and its two answers are on the first screen; one tap says "I'm coming" |
 | TC-SCRUM-184-02 | An open place has its words and a dashed border, on the card and in the shift |
 | TC-SCRUM-184-03 | The seven days under the week go to their shifts; "Publish" stays on the screen |
-| TC-SCRUM-184-05 | At 320 px, no shifts and seven open places; at 360 px, text at 200%: nothing cut |
+| TC-SCRUM-184-05 | At 320 px, no shifts and seven open places; at 360 px, text at 200%, also with the widest letters: nothing cut |
 | TC-SCRUM-184-06 | From 360 to 1440 px, the list and the hour grid show the same shifts, crew and labels, and "My covers" (SCRUM-82) is below the member's shifts and as wide |
 | TC-SCRUM-184-07 | "I can't come" names the shift and sends nothing until it is confirmed |
 | TC-SCRUM-184-08 | With the service worker and no network: "You are offline", when the week was loaded, and no week left after "Sign out" |
 | TC-SCRUM-184-09 | Keyboard only, and axe in every state, at 360 and 1280 px |
+| TC-SCRUM-184-10 | "Register extension" (SCRUM-84) at the bottom of a professional's own shift that has ended, at 320, 360 and 1280 px, opens its form. A volunteer has neither the button nor an empty bar |
+| TC-SCRUM-184-11 | From 768 to 1440 px the top bar fits, with two, four and five entries and the widest letters |
+| TC-SCRUM-184-12 | At 1024 and 1280 px no text of a card of the hour grid is cut, also beside an open shift and with the widest letters, and its name keeps all the words |
+
+"The widest letters": the test spaces the letters until they are as wide as in Verdana and DejaVu Sans, so it does not depend on the fonts of the machine.
 
 `tests/notifications-phone.spec.ts` checks the notifications and the swap dialog (SCRUM-184) on made-up notifications, `tests/made-up-notifications.ts`:
 

@@ -34,6 +34,31 @@ The notice of an out-of-date fire risk is shown whole, by decision of the Produc
 | 9 | TC-SCRUM-184-09 | A shift with the keyboard only; axe in every state below | The focus stays in the shift, and Escape goes back to its card; nothing serious or critical | Pass |
 | 10 | TC-SCRUM-100-01 to 06 | The principal journey, against the API of the stack | As before, with the question before "I can't come" | Pass (automated) |
 
+## Again on 2026-12-28, with `main` at `a17f498`
+
+`main` brought the extra hours (SCRUM-84), whose "Register extension" was a button in the row of the person in the old shift panel. In the new one it is in the bar at the bottom, with the other things a person can do about their own shift. All the steps above ran again in the browser and passed.
+
+| # | TC | Step | Expected | Result |
+|---|---|---|---|---|
+| 11 | TC-SCRUM-184-01, 05 | My Shifts and a shift not answered, at 320, 360 and 1280 px | As in steps 1 and 4, with "Extra hours" in the menu | Pass ([11](11-with-main-320-360.png), [12](12-with-main-1280.png)) |
+| 12 | TC-SCRUM-184-10 | A professional opens their own shift of Monday, which has ended, at 320, 360 and 1280 px, and presses "Register extension" | The button is on the screen without scrolling, 48 px high; the form opens for that shift, and "Cancel" goes back to the button. Nothing cut, no sideways scroll, nothing serious in axe | Pass ([13](13-register-extension-320-360.png), [14](14-register-extension-1280.png)) |
+| 13 | TC-SCRUM-184-10 | The same shift as a volunteer, and a professional's shift still to come | No "Register extension"; for the volunteer, no empty bar at the bottom | Pass |
+
+In picture 14, "You said you're coming" is cut at the end of a card of the week. Steps 14 to 16 are after the correction.
+
+## The top bar and the cards on a tablet and a computer (2026-12-28)
+
+With "Extra hours" (SCRUM-84) the top bar did not fit from 768 px, and more so with the wider font of Linux: with a font as wide, the page went 93 px past the screen at 768 px and 112 px at 1024 px for a supervisor. In the hour grid, the words at the end of a narrow card were cut.
+
+| # | TC | Step | Expected | Result |
+|---|---|---|---|---|
+| 14 | TC-SCRUM-184-11 | The top bar from 768 to 1440 px, as a member (2 entries), a supervisor (4) and an admin who is a professional (5), with the letters as wide as in Verdana | No sideways scroll, a bar of 64 px, the account whole on the screen, and nothing over anything else. Up to 1279 px the icon is over the name of the entry | Pass ([15](15-top-bar-768-1024-1280.png)) |
+| 15 | TC-SCRUM-184-12 | My Shifts at 1024 x 768 and 1280 x 800, with and without a shift open beside the week | No text of a card is cut. A narrow card says "You", "Needs 1" and "Coming"; beside an open shift at 1024 px, where a day is 53 px wide, the check alone says "Coming". The circles that do not fit are not drawn. The name a screen reader reads is the same as on a wide card | Pass ([16](16-my-shifts-768-1024-1280.png)) |
+| 16 | TC-SCRUM-184-12 | The same as a supervisor, also with seven open places and with a night shift, drawn in two parts of 4 and 8 hours | As in step 15; the part of 4 hours has its times and "Full" or "Needs 1", without circles | Pass ([17](17-week-1024-1280.png)) |
+| 17 | TC-SCRUM-184-05 | The supervisor's week at 360 px with the text at 200%, with letters as wide as on Linux: published, editing, and with one change | The status and the buttons of the bar at the bottom can all be read, the buttons under the status when they do not fit beside it. Before, "Published" was under "Edit schedule" | Pass ([18](18-bottom-bar-200-percent-360.png)) |
+
+These steps ran on the production build with a made-up sign-in and week, and not on the Compose stack; the CI runs them on the stack.
+
 A phone that already had the old copy of the week still has it the first time the app is opened after the update. It is gone the next time.
 
 ## axe, for each state (TC-SCRUM-184-09)

@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe } from './axe';
 import { cut, small } from './layout-checks';
-import { openWeek, SEVEN_OPEN } from './made-up-week';
+import { openWeek, SEVEN_OPEN, WEEK } from './made-up-week';
+import { account, signIn } from './sign-in';
 
 /** The Schedule and the shift, made for the phone (SCRUM-184), on a made-up week: see made-up-week.ts. */
 
@@ -15,7 +16,8 @@ async function nothingCut(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   // The week, and the rows of a shift, go past the margins of what is around them
   const past = 'app-schedule, app-week-schedule, .crew, :has(> .crew), .cdk-focus-trap-anchor';
-  expect(await cut(page, past)).toEqual([]);
+  // The ripple of the button just pressed is wider than it, until it fades
+  await expect.poll(() => cut(page, past)).toEqual([]);
 }
 
 test.describe('Schedule on a phone (SCRUM-184)', () => {
@@ -120,6 +122,8 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     await openWeek(page, 'Synthetic Supervisor');
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
     await nothingCut(page);
+    await widestLetters(page);
+    await nothingCut(page);
     await page.locator('[data-shift-id="sat"]').click();
     await nothingCut(page);
   });
@@ -205,6 +209,52 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     expect(sent).toEqual(['sat-3 CANNOT_COME']);
   });
 
+  for (const size of [{ width: 320, height: 740 }, PHONE, { width: 1280, height: 900 }]) {
+    test(`TC-SCRUM-184-10 "Register extension" (SCRUM-84) is at the bottom of one's own shift that has ended, at ${size.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      const sent = await openWeek(page, 'Synthetic Member', { professional: true });
+      const register = details(page).getByRole('button', { name: 'Register extension' });
+      const earlier = page.getByRole('button', { name: 'Show Monday 21 December' });
+
+      // not on one still to come
+      await page.locator('[data-shift-id="sat"]').first().click();
+      await expect(details(page).getByRole('button', { name: "I'm coming" })).toBeVisible();
+      await expect(register).toHaveCount(0);
+      await page.getByRole('button', { name: 'Close shift details' }).click();
+
+      if (size.width < 1024) {
+        await earlier.click();
+      }
+      await page.locator('[data-shift-id="mon"]').first().click();
+      await expect(register).toBeInViewport({ ratio: 1 });
+      expect((await register.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      if (size.width < 1024) {
+        await nothingCut(page);
+        expect(await small(page)).toEqual([]);
+      }
+      expect(await axe(page, 'a shift that has ended')).toEqual([]);
+
+      await register.click();
+      const form = page.getByRole('dialog', { name: 'Register extension' });
+      await expect(form).toContainText('Your shift: Mon 21 Dec, 08:00 – 20:00.');
+      await form.getByRole('button', { name: 'Cancel' }).click();
+      await expect(form).toHaveCount(0);
+      await expect(register).toBeFocused();
+      expect(sent).toEqual([]);
+    });
+  }
+
+  test('TC-SCRUM-184-10 a volunteer has no "Register extension", and no empty bar at the bottom of the shift', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await openWeek(page, 'Synthetic Member');
+    await page.getByRole('button', { name: 'Show Monday 21 December' }).click();
+    await page.locator('[data-shift-id="mon"]').click();
+    await expect(details(page).getByRole('listitem')).toHaveCount(3);
+    await expect(details(page).locator('footer')).toBeHidden();
+  });
+
   test('TC-SCRUM-184-09 the shift works with the keyboard only: the focus stays in it, and Escape goes back to the card', async ({
     page,
   }) => {
@@ -272,6 +322,101 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
       await expect(page.getByRole('alertdialog')).toBeVisible();
       found.push(...(await axe(page, "Tell them you can't come?")));
       expect(found).toEqual([]);
+    });
+  }
+});
+
+/**
+ * Makes every letter as wide as in Verdana and DejaVu Sans, the widest fonts the app is read in (Windows and the CI's
+ * Linux have other ones), so what fits here fits in all of them, whatever this machine has.
+ */
+async function widestLetters(page: Page): Promise<void> {
+  const missing = await page.evaluate(() => {
+    const sample = document.body.appendChild(document.createElement('span'));
+    sample.style.cssText = 'position: absolute; font-size: 100px; font-weight: 600; white-space: nowrap';
+    sample.textContent = "Schedule When I can't Extra hours Members Settings";
+    const each = sample.getBoundingClientRect().width / 100 / sample.textContent.length;
+    sample.remove();
+    return Math.max(0, 0.6 - each);
+  });
+  await page.addStyleTag({ content: `*:not(mat-icon) { letter-spacing: ${missing}em !important; }` });
+}
+
+/**
+ * The words on the cards of the hour grid that are not whole on their card, and the circles that are cut. The circles
+ * that do not fit are out of the card, and not cut.
+ */
+const cutOnCards = (page: Page) =>
+  page.locator('app-shift-card.in-grid').evaluateAll((cards) =>
+    cards.flatMap((card) => {
+      const box = card.getBoundingClientRect();
+      return Array.from(card.querySelectorAll<HTMLElement>('.time > span, .tag, .coming, app-person-circle'))
+        .filter((part) => {
+          const at = part.getBoundingClientRect();
+          const whole =
+            at.left >= box.left && at.right <= box.right && at.bottom <= box.bottom && part.scrollWidth <= part.clientWidth;
+          return !whole && !(part.localName === 'app-person-circle' && at.left >= box.right);
+        })
+        .map((part) => `${card.querySelector('.shift-card')!.getAttribute('data-shift-id')}: ${part.textContent || 'circle'}`);
+    }),
+  );
+
+test.describe('Schedule on a tablet and a computer (SCRUM-184)', () => {
+  for (const { who, professional, links } of [
+    { who: 'Synthetic Member', professional: false, links: 2 },
+    { who: 'Synthetic Supervisor', professional: false, links: 4 },
+    { who: 'Synthetic Admin', professional: true, links: 5 },
+  ]) {
+    test(`TC-SCRUM-184-11 from 768 to 1440 px the top bar fits, with the ${links} entries of ${who}`, async ({ page }) => {
+      await page.route(
+        (url) => /^\/api\/v1\/members\/[^/]+$/.test(url.pathname),
+        (route) => route.fulfill({ json: { serviceType: professional ? 'PROFESSIONAL' : 'VOLUNTEER' } }),
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await signIn(page, who);
+      const bar = page.locator('header:visible');
+      await expect(bar.getByRole('link')).toHaveCount(links);
+      await widestLetters(page);
+      for (const width of [768, 800, 1023, 1024, 1100, 1279, 1280, 1366, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `sideways at ${width}`).toBe(0);
+        expect(await bar.evaluate((each) => each.clientHeight), `height at ${width}`).toBe(64);
+        await expect(account(page)).toBeInViewport({ ratio: 1 });
+        // the name of the app, each entry and the bell, one after the other
+        const apart = await bar.evaluate((each) => {
+          const boxes = Array.from(each.querySelectorAll('.text-error + span, nav a, app-notification-bell'), (part) => part.getBoundingClientRect());
+          return boxes.slice(1).map((box, index) => Math.round(box.left - boxes[index].right));
+        });
+        expect(Math.min(...apart), `gaps at ${width}: ${apart.join(', ')}`).toBeGreaterThanOrEqual(4);
+      }
+    });
+  }
+
+  for (const { who, week, name } of [
+    { who: 'Synthetic Member', week: WEEK, name: 'My Shifts' },
+    { who: 'Synthetic Supervisor', week: WEEK, name: 'the week' },
+    { who: 'Synthetic Supervisor', week: SEVEN_OPEN, name: 'seven open places' },
+  ] as const) {
+    test(`TC-SCRUM-184-12 at 1024 and 1280 px no text of a card is cut, also beside an open shift: ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openWeek(page, who, { week });
+      const first = page.locator('.in-grid .shift-card').first();
+      const said = await first.textContent();
+      for (const letters of ['of this machine', 'the widest']) {
+        if (letters === 'the widest') {
+          await widestLetters(page);
+        }
+        for (const size of [{ width: 1024, height: 768 }, { width: 1280, height: 800 }]) {
+          await page.setViewportSize(size);
+          expect(await cutOnCards(page), `${size.width} px, letters ${letters}`).toEqual([]);
+          await first.click();
+          await expect(details(page).getByRole('listitem').first()).toBeVisible();
+          expect(await cutOnCards(page), `${size.width} px, beside a shift, letters ${letters}`).toEqual([]);
+          // a screen reader has the same words as on a wide card
+          await expect(first).toHaveAccessibleName(said!.replace(/\s+/g, ' ').trim());
+          await page.getByRole('button', { name: 'Close shift details' }).click();
+        }
+      }
     });
   }
 });

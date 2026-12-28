@@ -118,6 +118,7 @@ function toPiquete({ id, date, night, places }: MadeUpShift, me: { id: string; n
 export interface Answers {
   week?: MadeUpShift[];
   staleRisk?: boolean; // The fire risk is 20 hours old: its notice shows
+  professional?: boolean; // Who is signed in; a volunteer registers no extra hours (SCRUM-84)
 }
 
 /**
@@ -127,7 +128,7 @@ export interface Answers {
 export async function openWeek(
   page: Page,
   who: 'Synthetic Member' | 'Synthetic Supervisor',
-  { week = WEEK, staleRisk = false }: Answers = {},
+  { week = WEEK, staleRisk = false, professional = false }: Answers = {},
 ): Promise<string[]> {
   const shifts = structuredClone(week);
   const sent: string[] = [];
@@ -175,6 +176,10 @@ export async function openWeek(
   await page.route(
     (url) => url.pathname === '/api/v1/members',
     (route) => route.fulfill({ json: MEMBERS }),
+  );
+  await page.route(
+    (url) => /^\/api\/v1\/members\/[^/]+$/.test(url.pathname),
+    (route) => route.fulfill({ json: { ...me, serviceType: professional ? 'PROFESSIONAL' : 'VOLUNTEER' } }),
   );
   await page.route('**/api/v1/candidate-checks', (route) => {
     const { role } = route.request().postDataJSON() as { role: string };

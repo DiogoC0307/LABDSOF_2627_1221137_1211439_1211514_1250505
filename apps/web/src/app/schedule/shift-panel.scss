@@ -169,6 +169,22 @@ button.row {
     height: 48px;
     padding: 0 8px;
   }
+
+  // Nothing that can be done: no bar
+  &:not(:has(button)) {
+    display: none;
+  }
+}
+
+// Its button is in another component, so it is sized by what it inherits
+.extension {
+  --mat-button-outlined-container-height: 48px;
+
+  display: grid;
+
+  &:not(:has(button)) {
+    display: none;
+  }
 }
 
 .wide {

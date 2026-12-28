@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -40,5 +41,11 @@ class IsoWeekTest {
 	})
 	void anythingElseIsRejected(String week) {
 		assertThatThrownBy(() -> IsoWeek.parse(week)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void labelIsWhatParseReads() {
+		assertThat(new IsoWeek(LocalDate.of(2026, 12, 28)).label()).isEqualTo("2026-W53");
+		assertThat(IsoWeek.parse("2027-W01").label()).isEqualTo("2027-W01");
 	}
 }

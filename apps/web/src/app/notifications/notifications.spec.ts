@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { http, signInAs, testProviders } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
-import { coverAnswer, groupNotifications, notificationAge, notificationCopy } from './notification-text';
+import { coverAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
 import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
 
 /** The member's notifications: what they say, when they arrived, how they are grouped, and the bell. */
@@ -57,6 +58,29 @@ describe('Notifications', () => {
       expect(
         notificationCopy(notification({ type: 'ADDED_TO_SHIFT', startsAt: '2027-06-30T07:00:00Z', endsAt: '2027-06-30T19:00:00Z' })).detail,
       ).toBe('Wed 30 Jun, 08:00 – 20:00');
+    });
+
+    it('TC-SCRUM-84 says when the extra hours were, and what became of them', () => {
+      const words = (type: AppNotification['type'], note?: string) =>
+        notificationCopy(
+          notification({ type, note, extraHoursId: 'x-1', startsAt: '2026-12-08T21:00:00Z', endsAt: '2026-12-08T23:00:00Z' }),
+        );
+      const when = 'Tue 8 Dec, 21:00 – 23:00';
+      expect(words('EXTRA_HOURS_REQUESTED')).toEqual({ title: 'Extra hours to approve', detail: `${when}. Open to decide.` });
+      expect(words('EXTRA_HOURS_CONTESTED').title).toBe('Extra hours contested');
+      expect(words('EXTRA_HOURS_APPROVED')).toEqual({ title: 'Extra hours approved', detail: when });
+      expect(words('EXTRA_HOURS_REJECTED', 'No').detail).toBe(`${when}. Rejected: No. Open to contest it.`);
+      expect(words('EXTRA_HOURS_REJECTED_AGAIN', 'No').detail).toBe(`${when}. Rejected: No. This is final in Escala.`);
+    });
+
+    it('TC-SCRUM-83-01 warns the supervisor with the sentence the API wrote, which names only that member', () => {
+      const sentence =
+        "Ana Silva has covered 5 shifts in December, more than twice the corps' average (2). Consider asking other members.";
+      expect(notificationCopy(notification({ type: 'COVER_OVERLOAD', shiftCount: 5, note: sentence }))).toEqual({
+        title: 'A member is covering often',
+        detail: sentence,
+      });
+      expect(notificationLook('COVER_OVERLOAD').icon).toBe('warning');
     });
 
     it('TC-SCRUM-72-05 asks a member to cover a slot, with its function and times, on the Lisbon clock', () => {
@@ -332,6 +356,25 @@ describe('Notifications', () => {
       expect(read.textContent).toContain('Friday');
       expect(read.querySelector('.dot')).toBeNull();
       expect(button('Mark all as read')).toBeDefined();
+    });
+
+    it('TC-SCRUM-84-01 extra hours open their page and close the list; they are not decided here', () => {
+      const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      answer([
+        notification({
+          type: 'EXTRA_HOURS_REQUESTED',
+          extraHoursId: 'x-1',
+          startsAt: '2026-11-24T21:00:00Z',
+          endsAt: '2026-11-24T23:00:00Z',
+          read: true,
+        }),
+      ]);
+      openList();
+      expect(button('Approve')).toBeUndefined();
+      rows()[0].click();
+      fixture.detectChanges();
+      expect(go).toHaveBeenCalledWith('/extra-hours');
+      expect(panel()).toBeNull();
     });
 
     it('leaves out "Mark all as read" when nothing is unread', () => {
@@ -1102,6 +1145,19 @@ describe('Notifications', () => {
 
           expect(note()).toBe('Swap done.');
           expect(button('Accept')).toBeUndefined();
+        });
+
+        it('TC-SCRUM-74-01 says it waits for the supervisor, never that it is done, when the corps requires approval', () => {
+          acceptedAndChecking();
+          expect(note()).toBe('Checking both shifts…');
+          read({ ...pending, status: 'AWAITING_APPROVAL' });
+
+          expect(note()).toBe('Waiting for the supervisor.');
+          expect(button('Accept')).toBeUndefined();
+          vi.advanceTimersByTime(5000);
+          fixture.detectChanges();
+          http().expectNone('/api/v1/swaps/swap-1');
+          expect(note()).toBe('Waiting for the supervisor.');
         });
 
         it('TC-SCRUM-187-01 shows why the swap is refused', () => {

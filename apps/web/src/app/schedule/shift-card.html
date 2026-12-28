@@ -6,22 +6,25 @@
   [class.shift-card--full]="shift.state === 'full'"
   [class.shift-card--short]="shift.state === 'short'"
   [class.shift-card--selected]="shift.selected"
+  [class.shift-card--mine]="shift.mine"
   [attr.data-shift-id]="shift.shift.id"
   [attr.aria-pressed]="shift.selected"
   (click)="opened.emit()"
 >
-  <!-- The button's name is what is written on it (WCAG 2.5.3), with the day when it is written above the card -->
+  <!-- The button's name is what is written on it (WCAG 2.5.3), with the day when it is written above the card. In a narrow
+       card of the grid the data-short is drawn in place of the words, which stay in the name -->
+  @let open = shift.crew.filter((place) => place.name === null).length;
   <span [class]="showDay() ? 'day' : 'sr-only'">{{ shift.day }}</span
   >&ngsp;
   <span class="line">
     <!-- Times on one line, or broken after the dash in a narrow column -->
     <span class="time"
-      ><span class="whitespace-nowrap">{{ shift.from }} –</span>&ngsp;<span class="whitespace-nowrap">{{
+      ><span class="whitespace-nowrap">{{ shift.from }}<span class="dash"> –</span></span>&ngsp;<span class="whitespace-nowrap">{{
         shift.to
       }}</span></span
     >&ngsp;
     @if (shift.mine) {
-      <span class="tag tag--mine">{{ shift.mine }}</span
+      <span class="tag tag--mine" data-short="You"><span class="words">{{ shift.mine }}</span></span
       >&ngsp;
     }
     <span [class]="shift.mine || inGrid() ? 'sr-only' : 'people'">{{ shift.people }}</span>
@@ -39,15 +42,19 @@
         <span class="tag tag--change">{{ shift.change }}</span
         >&ngsp;
       }
-      <span class="tag" [class.tag--full]="shift.tag === 'Full'" [class.tag--short]="shift.tag !== 'Full'">{{
-        shift.tag
-      }}</span>
+      <span
+        class="tag"
+        [class.tag--full]="shift.tag === 'Full'"
+        [class.tag--short]="shift.tag !== 'Full'"
+        [attr.data-short]="open > 0 ? 'Needs ' + open : shift.tag"
+        ><span class="words">{{ shift.tag }}</span></span
+      >
     </span>
   </span>&ngsp;
   @if (shift.coming) {
     <span class="coming">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
-      You said you're coming
+      <span data-short="Coming"><span class="words">You said you're coming</span></span>
     </span>
   }
 </button>
