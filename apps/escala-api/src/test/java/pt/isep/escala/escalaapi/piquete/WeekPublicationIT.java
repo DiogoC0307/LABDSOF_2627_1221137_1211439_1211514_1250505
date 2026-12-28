@@ -542,14 +542,17 @@ class WeekPublicationIT {
 		UUID twice = UUID.randomUUID();
 		mockMvc.perform(publishAs(MockTokens.supervisor(), """
 						{"week":"%s","shifts":[],"seen":[{"assigned":[]},{"shiftId":"%s","assigned":[]},
-						 {"shiftId":"%s","assigned":[]},{"shiftId":"%s"},{"shiftId":"%s","assigned":[{"role":"DRIVER"}]}]}"""
-						.formatted(week.iso(), twice, twice, UUID.randomUUID(), UUID.randomUUID())))
+						 {"shiftId":"%s","assigned":[]},{"shiftId":"%s"},{"shiftId":"%s","assigned":[{"role":"DRIVER"}]},
+						 {"shiftId":"%s","assigned":[{"memberId":"%s"}]}]}"""
+						.formatted(week.iso(), twice, twice, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+								UUID.randomUUID())))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.errors.length()").value(4))
+				.andExpect(jsonPath("$.errors.length()").value(5))
 				.andExpect(jsonPath("$.errors[?(@.field == 'seen[0].shiftId')].code").value("required"))
 				.andExpect(jsonPath("$.errors[?(@.field == 'seen[2].shiftId')].code").value("duplicate"))
 				.andExpect(jsonPath("$.errors[?(@.field == 'seen[3].assigned')].code").value("required"))
-				.andExpect(jsonPath("$.errors[?(@.field == 'seen[4].assigned')].code").value("invalid"));
+				.andExpect(jsonPath("$.errors[?(@.field == 'seen[4].assigned')].code").value("invalid"))
+				.andExpect(jsonPath("$.errors[?(@.field == 'seen[5].assigned')].code").value("invalid"));
 	}
 
 	@Test
