@@ -84,27 +84,41 @@ export class PublishDialog {
 
 // One conflict as the dialog lists it: which shift, what is wrong, and the draft shift to show
 export interface ConflictLine {
-  shiftKey: string;
+  shiftKey: string | null; // null for a shift the supervisor deleted: there is nothing to show
   shift: string; // "Wednesday 2 December, 08:00 – 20:00"
   problem: string; // "Ana Silva (Crew chief) is on another shift at the same time."
+  changed?: boolean; // Someone accepted a cover or a swap on it while the supervisor was editing (SCRUM-202)
 }
 
 export interface ConflictsData {
   lines: ConflictLine[];
 }
 
+/** As the other dialogs, and a screen reader says the whole text when it opens, not only the title (RNF10) */
+export function conflictsDialogConfig(data: ConflictsData): MatDialogConfig<ConflictsData> {
+  return { ...scheduleDialogConfig(data, 'alertdialog'), ariaDescribedBy: 'conflicts-text' };
+}
+
 /**
  * Weekly schedule publication conflicts dialog.
  * 
  * List all conflicts that prevent the schedule from being published, with a button to show each conflicting shift.
+ *
+ * A shift that changed while the supervisor was editing is one of them: once they have read who is on it now, they can
+ * publish again.
  */
 @Component({
   selector: 'app-conflicts-dialog',
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>The schedule has conflicts</h2>
-    <mat-dialog-content>
+    <h2 mat-dialog-title>
+      {{ onlyChanged ? 'The week changed while you were editing' : 'The schedule has conflicts' }}
+    </h2>
+    <mat-dialog-content id="conflicts-text">
+      @if (anyChanged) {
+        <p>Nothing was published, and your changes are still here. Check who is on the shift, then publish again.</p>
+      }
       <ul class="conflict-list">
         @for (line of data.lines; track $index) {
           <li class="conflict">
@@ -112,18 +126,24 @@ export interface ConflictsData {
               <strong>{{ line.shift }}</strong>
               <span>{{ line.problem }}</span>
             </span>
-            <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="line.shiftKey">
-              Show shift
-            </button>
+            @if (line.shiftKey) {
+              <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="line.shiftKey">
+                Show shift
+              </button>
+            }
           </li>
         }
       </ul>
     </mat-dialog-content>
     <mat-dialog-actions>
-      <button mat-flat-button type="button" [mat-dialog-close]="null">Go back and fix</button>
+      <button mat-flat-button type="button" [mat-dialog-close]="null">
+        {{ onlyChanged ? 'Back to the schedule' : 'Go back and fix' }}
+      </button>
     </mat-dialog-actions>
   `,
 })
 export class ConflictsDialog {
   protected readonly data = inject<ConflictsData>(MAT_DIALOG_DATA);
+  protected readonly anyChanged = this.data.lines.some((line) => line.changed);
+  protected readonly onlyChanged = this.data.lines.every((line) => line.changed);
 }

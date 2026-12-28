@@ -2,9 +2,16 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { isoWeek, todayInLisbon } from './iso-week';
-import { LicenceClass, SlotRole } from './piquete';
+import { LicenceClass, SLOT_ROLES, SlotRole } from './piquete';
 import { SavedDraft, ScheduleDraftApi } from './schedule-draft-api';
-import { PublicationRequest, publicationRequest } from './schedule-publication';
+import {
+  AssignedMember,
+  PublicationConflict,
+  PublicationRequest,
+  SeenByShift,
+  assignedTo,
+  publicationRequest,
+} from './schedule-publication';
 import { changeCount, restoredWeek } from './schedule-rules';
 import {
   Crew,
@@ -29,6 +36,16 @@ interface SaveQueue {
 }
 
 /**
+ * A week and who the supervisor has seen on each published shift, by the shift's id (SCRUM-202)
+ *
+ * On a shift they did not change, it is who the page shows; on one they changed or deleted, who was on it then. The API
+ * compares it with who is on the shift when the week is published, so nobody who accepted meanwhile is taken off unseen.
+ */
+interface SeenWeek extends WeekDraft {
+  seen: SeenByShift;
+}
+
+/**
  * The supervisor's edits, week by week, until the week is published
  *
  * Each edit is saved on the server, so the week is there again after a reload or on another device. A
@@ -42,7 +59,7 @@ export class ScheduleDraftService {
   private readonly api = inject(ScheduleDraftApi);
   private readonly owner = computed(() => this.auth.session()?.memberId ?? null);
 
-  private readonly store = signal<{ owner: string | null; weeks: Record<string, WeekDraft> }>({
+  private readonly store = signal<{ owner: string | null; weeks: Record<string, SeenWeek> }>({
     owner: null,
     weeks: {},
   });
@@ -58,7 +75,7 @@ export class ScheduleDraftService {
   readonly saveFailed = signal(false);
 
   // Get the week for a given monday
-  week(monday: string): WeekDraft | undefined {
+  week(monday: string): SeenWeek | undefined {
     return this.weeks()[monday];
   }
 
@@ -78,7 +95,11 @@ export class ScheduleDraftService {
    * saved is null when the supervisor has no draft of the week, and left out when it is not known (offline, or for a
    * member): then the week's edits are not saved on the server.
    */
-  load(monday: string, published: DraftShift[], saved?: SavedDraft | null): void {
+  load(
+    monday: string,
+    published: DraftShift[],
+    saved?: (SavedDraft & Pick<PublicationRequest, 'seen'>) | null,
+  ): void {
     if (this.weeks()[monday]) {
       // If week already exists in draft, don't overwrite and keep its edits.
       return;
@@ -87,8 +108,9 @@ export class ScheduleDraftService {
     this.set(
       monday,
       saved
-        ? restoredWeek(published, saved.shifts, todayInLisbon())
+        ? restoredWeek(published, saved.shifts, todayInLisbon(), saved.seen)
         : { published, shifts: published, deleted: [] },
+      Object.fromEntries((saved?.seen ?? []).map((shift) => [shift.shiftId, shift.assigned])),
     );
     if (saved === undefined) {
       this.queues.delete(this.queueKey(monday));
@@ -244,7 +266,9 @@ export class ScheduleDraftService {
   }
 
   /**
-   * The published week read again (a member confirmed their presence), keeping the supervisor's edits
+   * The published week read again (a member confirmed their presence, or accepted a cover or a swap)
+   *
+   * A shift the supervisor changed keeps their edits; any other is as members now see it, also one published meanwhile.
    */
   refresh(monday: string, published: DraftShift[]): void {
     const draft = this.weeks()[monday];
@@ -256,11 +280,53 @@ export class ScheduleDraftService {
     this.set(monday, {
       ...draft,
       published,
-      shifts: draft.shifts.map((shift) => {
-        const now = byId.get(shift.id);
-        return now ? { ...shift, slots: now.slots } : shift;
-      }),
+      shifts: [
+        ...draft.shifts.flatMap((shift) => {
+          const now = byId.get(shift.id);
+          if (shift.change === 'published') {
+            return now ? [now] : [];
+          }
+          return [now ? { ...shift, slots: now.slots } : shift];
+        }),
+        ...published.filter(
+          (shift) => !draft.deleted.includes(shift.id) && !draft.shifts.some((each) => each.id === shift.id),
+        ),
+      ],
     });
+  }
+
+  /**
+   * The supervisor is shown who is now on the shifts that changed while they were editing (SCRUM-202 AC3)
+   *
+   * Their edits stay. The people they did not change on those shifts are now the ones on them, where they fit, and the
+   * week can be published again.
+   */
+  sawChanges(monday: string, conflicts: PublicationConflict[]): void {
+    const draft = this.weeks()[monday];
+    const now: SeenByShift = Object.fromEntries(
+      conflicts
+        .filter((each) => each.type === 'SHIFT_CHANGED')
+        .map((each) => [
+          each.shiftId,
+          (each.onShift ?? []).map(({ role, memberId, requiresTas }) =>
+            requiresTas ? { role, memberId, requiresTas } : { role, memberId },
+          ),
+        ]),
+    );
+    if (!draft || Object.keys(now).length === 0) {
+      return;
+    }
+    this.set(
+      monday,
+      {
+        ...draft,
+        shifts: draft.shifts.map((shift) =>
+          shift.id in now ? withPeopleNow(shift, draft.seen[shift.id], now[shift.id]) : shift,
+        ),
+      },
+      { ...draft.seen, ...now },
+    );
+    this.save(monday);
   }
 
   /**
@@ -312,11 +378,13 @@ export class ScheduleDraftService {
     }
   }
 
-  private set(monday: string, draft: WeekDraft): void {
+  // before is who the supervisor had seen on the shifts they changed: as it was, unless it is given
+  private set(monday: string, draft: WeekDraft, before = this.weeks()[monday]?.seen ?? {}): void {
     const owner = this.owner();
+    const week: SeenWeek = { ...draft, seen: seenOn(draft, before) };
     this.store.update((store) => ({
       owner,
-      weeks: { ...(store.owner === owner ? store.weeks : {}), [monday]: draft },
+      weeks: { ...(store.owner === owner ? store.weeks : {}), [monday]: week },
     }));
   }
 
@@ -329,7 +397,7 @@ export class ScheduleDraftService {
     if (!queue || !draft) {
       return;
     }
-    queue.next = changeCount(draft) > 0 ? publicationRequest(monday, draft.shifts, todayInLisbon()) : null;
+    queue.next = changeCount(draft) > 0 ? publicationRequest(monday, draft.shifts, todayInLisbon(), draft.seen) : null;
     if (!queue.sending) {
       this.send(monday, queue);
     }
@@ -372,4 +440,53 @@ export class ScheduleDraftService {
   private queueKey(monday: string): string {
     return `${this.owner() ?? ''}|${monday}`;
   }
+}
+
+// Who the supervisor has seen on each published shift. One they changed that is not in before is left out: not known.
+function seenOn(week: WeekDraft, before: SeenByShift): SeenByShift {
+  const unchanged = new Map(
+    week.shifts.filter((shift) => shift.change === 'published').map((shift) => [shift.id, shift]),
+  );
+  const seen: Record<string, AssignedMember[]> = {};
+  for (const { id } of week.published) {
+    const shown = unchanged.get(id);
+    const people = shown ? assignedTo(shown) : before[id];
+    if (people) {
+      seen[id] = people;
+    }
+  }
+  return seen;
+}
+
+/**
+ * A shift the supervisor changed, with the people now on it: who they put on it and who they took off stay so, the
+ * others are as now. When that is more people than a role needs, or someone twice, the shift stays as they had it.
+ */
+function withPeopleNow(shift: DraftShift, before: AssignedMember[] | undefined, now: AssignedMember[]): DraftShift {
+  if (!before) {
+    return shift; // Not known what they changed
+  }
+  const has = (list: AssignedMember[], one: AssignedMember) =>
+    list.some((each) => each.role === one.role && each.memberId === one.memberId);
+  const mine = assignedTo(shift);
+  const people = [
+    ...now.filter((each) => has(mine, each) || !has(before, each)),
+    ...mine.filter((each) => !has(before, each) && !has(now, each)),
+  ];
+
+  const assigned = emptyAssigned();
+  const onTas = emptyAssigned();
+  for (const role of SLOT_ROLES) {
+    const onRole = people.filter((each) => each.role === role);
+    assigned[role] = onRole.map((each) => each.memberId);
+    onTas[role] = balancedOnTas(
+      assigned[role],
+      onRole.filter((each) => each.requiresTas).map((each) => each.memberId),
+      shift.crew[role],
+      tasOf(shift, role),
+    );
+  }
+  const fits = SLOT_ROLES.every((role) => assigned[role].length <= shift.crew[role]);
+  const once = new Set(people.map((each) => each.memberId)).size === people.length;
+  return fits && once ? { ...shift, assigned, onTas } : shift;
 }

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { DraftShift, emptyAssigned } from './schedule-model';
 import {
+  PublicationConflict,
   PublicationOutcome,
   SchedulePublisher,
   conflictLines,
@@ -117,6 +118,17 @@ describe('Schedule publication', () => {
       });
     });
 
+    it('TC-SCRUM-202-03 sends who the supervisor saw on each shift, also on one they deleted', () => {
+      const seen = { 'p-1': [{ role: 'DRIVER' as const, memberId: 'm-rui' }], 'p-deleted': [] };
+      const request = publicationRequest('2026-11-30', [shift({ id: 'p-1' })], '2026-12-01', seen);
+
+      expect(request.shifts.map((each) => each.id)).toEqual(['p-1']);
+      expect(request.seen).toEqual([
+        { shiftId: 'p-1', assigned: [{ role: 'DRIVER', memberId: 'm-rui' }] },
+        { shiftId: 'p-deleted', assigned: [] },
+      ]);
+    });
+
     it('writes the times on the Lisbon clock, in summer too', () => {
       const request = publicationRequest(
         '2027-06-28',
@@ -184,6 +196,50 @@ describe('Schedule publication', () => {
         "Ana Costa (Crew chief) couldn't be checked. Publish again to check them again.",
       ]);
       expect(lines.every((line) => line.shiftKey === 'p-1')).toBe(true);
+    });
+
+    it('TC-SCRUM-202-03, -05 says who is on a changed shift now, and what publishing again does to them', () => {
+      const changed = (id: string, ...onShift: PublicationConflict['onShift'] & object) => ({
+        type: 'SHIFT_CHANGED' as const,
+        shiftKey: id,
+        shiftId: id,
+        dutyDate: '2026-12-02',
+        onShift,
+      });
+      const ana = { role: 'CREW_CHIEF' as const, memberId: 'm-ana', memberName: 'Ana Costa' };
+      const rui = { role: 'DRIVER' as const, memberId: 'm-rui', memberName: 'Rui Almeida' };
+      const joao = { role: 'CREW_MEMBER' as const, memberId: 'm-joao', memberName: 'João Pereira' };
+      const kept = { CREW_CHIEF: ['m-ana'], DRIVER: ['m-rui'], CREW_MEMBER: [] };
+
+      const lines = conflictLines(
+        [
+          changed('p-stay', ana, rui),
+          changed('p-leave', ana, rui, joao),
+          changed('p-empty'),
+          changed('p-deleted', joao),
+          changed('p-gone', joao),
+        ],
+        [
+          shift({ id: 'p-stay', assigned: kept }),
+          shift({ id: 'p-leave', assigned: { ...kept, DRIVER: [] } }),
+          shift({ id: 'p-empty' }),
+        ],
+        [], // The names come with the conflict, also before the members are loaded
+        [shift({ id: 'p-deleted' })],
+      );
+
+      expect(lines.map((line) => line.problem)).toEqual([
+        'On this shift now: Ana Costa (Crew chief) and Rui Almeida (Driver). If you publish again, they stay on it with your changes.',
+        'On this shift now: Ana Costa (Crew chief), Rui Almeida (Driver) and João Pereira (Crew member). If you publish again, your changes take Rui Almeida and João Pereira off it.',
+        'Nobody is on this shift now.',
+        'On this shift now: João Pereira (Crew member). You deleted it: if you publish again, it is cancelled for them.',
+        'On this shift now: João Pereira (Crew member). You deleted it: if you publish again, it is cancelled for them.',
+      ]);
+      // One deleted has no shift to show; one no longer on the page still says its day
+      expect(lines.map((line) => line.shiftKey)).toEqual(['p-stay', 'p-leave', 'p-empty', null, null]);
+      expect(lines[3].shift).toBe('Wednesday 2 December, 08:00 – 20:00');
+      expect(lines[4].shift).toBe('Wednesday 2 December');
+      expect(lines.every((line) => line.changed)).toBe(true);
     });
 
     it('TC-SCRUM-168-02 says when a member has no valid TAS for the shift (RN02)', () => {

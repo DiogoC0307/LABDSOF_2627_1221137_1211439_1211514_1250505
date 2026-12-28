@@ -10,7 +10,14 @@ import { lisbonInstant } from './shift-time';
 
 export type PublicationStatus = 'CHECKING' | 'PUBLISHED' | 'BLOCKED' | 'SUPERSEDED';
 
-export type ConflictType = 'EMPTY_SHIFT' | 'INELIGIBLE' | 'NOT_CHECKED';
+export type ConflictType = 'SHIFT_CHANGED' | 'EMPTY_SHIFT' | 'INELIGIBLE' | 'NOT_CHECKED';
+
+// A member on a shift, as the API takes and gives it
+export interface AssignedMember {
+  role: SlotRole;
+  memberId: string;
+  requiresTas?: boolean;
+}
 
 // Why the week can't be published, as the API answers it
 export interface PublicationConflict {
@@ -21,6 +28,7 @@ export interface PublicationConflict {
   memberId?: string | null;
   role?: SlotRole | null;
   rules?: string[] | null; // RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14
+  onShift?: (AssignedMember & { memberName: string })[] | null; // Who is on a SHIFT_CHANGED shift now (SCRUM-202)
 }
 
 export interface Publication {
@@ -39,13 +47,23 @@ export interface PublishedShift {
   startsAt: string;
   endsAt: string;
   crew: CrewNeed[];
-  assigned: { role: SlotRole; memberId: string; requiresTas?: boolean }[];
+  assigned: AssignedMember[];
   driverLicenceClass?: LicenceClass; // The licence class the Driver role needs, left out when none is (SCRUM-161)
 }
+
+// Who the supervisor last saw on a published shift (SCRUM-202)
+export interface SeenShift {
+  shiftId: string;
+  assigned: AssignedMember[];
+}
+
+// The same, by the shift's id. A shift the supervisor changed before SCRUM-202 has none: it is not known
+export type SeenByShift = Readonly<Record<string, AssignedMember[]>>;
 
 export interface PublicationRequest {
   week: string;
   shifts: PublishedShift[];
+  seen?: SeenShift[]; // Also on the shifts the supervisor deleted, which are not in shifts
 }
 
 // How a publication ended for the page. TIMEOUT when the checks didn't finish in time
@@ -71,7 +89,21 @@ function instantOf(dutyDate: string, minutes: number): string {
   return lisbonInstant(addDays(dutyDate, days), timeLabel(minutes - days * MINUTES_IN_DAY));
 }
 
-export function publicationRequest(monday: string, shifts: DraftShift[], today: string): PublicationRequest {
+// Who is on a shift, by role in the order of SLOT_ROLES
+export function assignedTo(shift: DraftShift): AssignedMember[] {
+  return SLOT_ROLES.flatMap((role) =>
+    shift.assigned[role].map((memberId) =>
+      onTasOf(shift, role).includes(memberId) ? { role, memberId, requiresTas: true } : { role, memberId },
+    ),
+  );
+}
+
+export function publicationRequest(
+  monday: string,
+  shifts: DraftShift[],
+  today: string,
+  seen: SeenByShift = {},
+): PublicationRequest {
   return {
     week: isoWeek(monday),
     shifts: shifts
@@ -84,13 +116,10 @@ export function publicationRequest(monday: string, shifts: DraftShift[], today: 
         startsAt: instantOf(shift.dutyDate, shift.start),
         endsAt: instantOf(shift.dutyDate, shift.end),
         crew: SLOT_ROLES.flatMap((role) => crewOf(shift, role)),
-        assigned: SLOT_ROLES.flatMap((role) =>
-          shift.assigned[role].map((memberId) =>
-            onTasOf(shift, role).includes(memberId) ? { role, memberId, requiresTas: true } : { role, memberId },
-          ),
-        ),
+        assigned: assignedTo(shift),
         ...withLicence(shift),
       })),
+    seen: Object.entries(seen).map(([shiftId, assigned]) => ({ shiftId, assigned })),
   };
 }
 
@@ -164,18 +193,57 @@ const RULE_PROBLEMS: Record<string, string> = {
 };
 
 // Given a list of conflicts, the shifts and the members, returns a list of lines to show in the dialog.
+// published has the shifts the supervisor deleted, which are no longer in the draft.
 export function conflictLines(
   conflicts: PublicationConflict[],
   shifts: DraftShift[],
   members: ScheduleMember[],
+  published: DraftShift[] = [],
 ): ConflictLine[] {
   return conflicts.map((conflict) => {
-    const shift = shifts.find((each) => each.id === conflict.shiftKey);
+    const drafted = shifts.find((each) => each.id === conflict.shiftKey);
+    const shift = drafted ?? published.find((each) => each.id === conflict.shiftKey);
     const when = shift
       ? `${longDay(shift.dutyDate)}, ${rangeLabel(shift.start, shift.end)}`
       : longDay(conflict.dutyDate);
+    if (conflict.type === 'SHIFT_CHANGED') {
+      const problem = `${onItNow(conflict)} ${ifPublishedAgain(conflict, drafted)}`.trim();
+      return { shiftKey: drafted ? drafted.id : null, shift: when, problem, changed: true };
+    }
     return { shiftKey: conflict.shiftKey, shift: when, problem: problemOf(conflict, members) };
   });
+}
+
+// "Ana Costa, Rui Dias and Marta Reis"
+function listed(names: string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+}
+
+// Who is now on a shift that changed while the supervisor was editing (SCRUM-202)
+function onItNow(conflict: PublicationConflict): string {
+  const now = conflict.onShift ?? [];
+  if (now.length === 0) {
+    return 'Nobody is on this shift now.';
+  }
+  const people = now.map((each) => `${each.memberName} (${ROLE_LABELS[each.role]})`);
+  return `On this shift now: ${listed(people)}.`;
+}
+
+// What publishing the draft as it now is does to the people on that shift; drafted is undefined when it was deleted
+function ifPublishedAgain(conflict: PublicationConflict, drafted: DraftShift | undefined): string {
+  const now = conflict.onShift ?? [];
+  if (now.length === 0) {
+    return '';
+  }
+  if (!drafted) {
+    return 'You deleted it: if you publish again, it is cancelled for them.';
+  }
+  const staying = new Set(assignedTo(drafted).map((each) => each.memberId));
+  const leaving = now.filter((each) => !staying.has(each.memberId)).map((each) => each.memberName);
+  if (leaving.length === 0) {
+    return 'If you publish again, they stay on it with your changes.';
+  }
+  return `If you publish again, your changes take ${listed(leaving)} off it.`;
 }
 
 function problemOf(conflict: PublicationConflict, members: ScheduleMember[]): string {
