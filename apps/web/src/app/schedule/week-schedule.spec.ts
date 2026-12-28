@@ -1344,7 +1344,7 @@ describe('WeekSchedule', () => {
       buttonByText(dialog, 'Back to the schedule')!.click();
       fixture.detectChanges();
       await fixture.whenStable();
-      expect(status(fixture)).toBe('2 unpublished changes');
+      expect(drafts.changes('2026-11-30')).toBe(2);
 
       const again = await confirmPublish(fixture);
       expect(again.request.body.seen).toEqual([
@@ -1370,7 +1370,7 @@ describe('WeekSchedule', () => {
       expect(element(fixture).querySelector('output.notice')?.textContent).toContain(
         'Nothing was published; publish again.',
       );
-      expect(status(fixture)).toBe('1 unpublished change');
+      expect(TestBed.inject(ScheduleDraftService).changes('2026-11-30')).toBe(1);
     });
 
     it('says so when the week could not be sent, and keeps the draft', async () => {
