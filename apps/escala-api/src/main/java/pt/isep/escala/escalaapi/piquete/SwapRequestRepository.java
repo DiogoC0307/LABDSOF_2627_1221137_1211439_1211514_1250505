@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -16,4 +17,8 @@ interface SwapRequestRepository extends JpaRepository<SwapRequest, UUID> {
 			ORDER BY request.createdAt DESC
 			""")
 	List<SwapRequest> findInvolving(UUID memberId);
+
+	/** Holds the request until the end of the transaction: an accept and the worker's two answers go one at a time. */
+	@Query(value = "SELECT id FROM swap_request WHERE id = :id FOR UPDATE", nativeQuery = true)
+	Optional<UUID> lock(UUID id);
 }

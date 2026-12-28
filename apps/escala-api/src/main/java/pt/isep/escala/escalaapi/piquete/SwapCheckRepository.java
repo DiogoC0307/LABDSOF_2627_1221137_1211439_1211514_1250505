@@ -6,7 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 interface SwapCheckRepository extends JpaRepository<SwapCheck, UUID> {
 
-	boolean existsBySwapRequestId(UUID swapRequestId);
-
 	List<SwapCheck> findBySwapRequestId(UUID swapRequestId);
 }

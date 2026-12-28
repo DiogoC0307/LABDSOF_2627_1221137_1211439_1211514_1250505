@@ -67,10 +67,11 @@ describe('CandidateChecks', () => {
       expect(question.body).toEqual({
         startsAt: '2026-12-02T08:00:00Z',
         endsAt: '2026-12-02T20:00:00Z',
+        period: 'DAY',
         role: 'CREW_CHIEF',
         otherShifts: [
-          { memberId: 'm-ana', startsAt: '2026-11-30T08:00:00Z', endsAt: '2026-11-30T20:00:00Z' },
-          { memberId: 'm-rui', startsAt: '2026-11-30T08:00:00Z', endsAt: '2026-11-30T20:00:00Z' },
+          { memberId: 'm-ana', startsAt: '2026-11-30T08:00:00Z', endsAt: '2026-11-30T20:00:00Z', period: 'DAY' },
+          { memberId: 'm-rui', startsAt: '2026-11-30T08:00:00Z', endsAt: '2026-11-30T20:00:00Z', period: 'DAY' },
         ],
       });
       expect(candidateQuestion(self, 'CREW_CHIEF', [monday, self]).key).toBe(question.key);

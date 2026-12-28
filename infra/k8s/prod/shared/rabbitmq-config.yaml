@@ -52,6 +52,18 @@ data:
           "name": "/"
         }
       ],
+      "policies": [
+        {
+          "name": "free-text-dlq-7-days",
+          "vhost": "/",
+          "pattern": "^worker\\.extracao-pedida\\.dlq$",
+          "apply-to": "queues",
+          "definition": {
+            "message-ttl": 604800000
+          },
+          "priority": 0
+        }
+      ],
       "exchanges": [
         {
           "name": "escala.events",

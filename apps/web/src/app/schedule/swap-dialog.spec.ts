@@ -164,6 +164,86 @@ describe('SwapDialog', () => {
     expect(refused.nativeElement.querySelector('button.accept-swap')).not.toBeNull();
   });
 
+  describe('while both members are checked (SCRUM-187)', () => {
+    const asked = { ...swap('PENDING'), id: 'swap-5', requesterId: 'other', colleagueId: ME };
+
+    afterEach(() => vi.useRealTimers());
+
+    async function accepted() {
+      const fixture = await open({ kind: 'request', requestId: 'swap-5' });
+      http().expectOne('/api/v1/swaps/swap-5').flush(asked);
+      fixture.detectChanges();
+      vi.useFakeTimers();
+      acceptButton(fixture).click();
+      http().expectOne({ method: 'POST', url: '/api/v1/swaps/swap-5/accept' }).flush(asked, { status: 202, statusText: 'Accepted' });
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    function acceptButton(fixture: Awaited<ReturnType<typeof open>>): HTMLButtonElement {
+      return fixture.nativeElement.querySelector('button.accept-swap');
+    }
+
+    function read(answer: object): void {
+      vi.advanceTimersByTime(1000);
+      http().expectOne('/api/v1/swaps/swap-5').flush(answer);
+    }
+
+    it('TC-SCRUM-187-02 shows Done once the swap is applied, with no reload', async () => {
+      const fixture = await accepted();
+      expect(text(fixture)).toContain('Checking both shifts…');
+      expect(acceptButton(fixture).disabled).toBe(true);
+
+      read(asked);
+      fixture.detectChanges();
+      expect(text(fixture)).not.toContain('Done');
+      read({ ...asked, status: 'ACCEPTED' });
+      fixture.detectChanges();
+
+      expect(text(fixture)).toContain('Done');
+      expect(text(fixture)).not.toContain('Checking');
+      vi.advanceTimersByTime(5000);
+      http().expectNone('/api/v1/swaps/swap-5');
+    });
+
+    it('TC-SCRUM-187-07 stops when the check failed, and the colleague can accept again', async () => {
+      const fixture = await accepted();
+      read({ ...asked, checkFailed: true });
+      fixture.detectChanges();
+      expect(text(fixture)).toContain("We couldn't check this swap. Try again.");
+      expect(acceptButton(fixture).disabled).toBe(false);
+      vi.advanceTimersByTime(5000);
+      http().expectNone('/api/v1/swaps/swap-5');
+
+      acceptButton(fixture).click();
+      http().expectOne({ method: 'POST', url: '/api/v1/swaps/swap-5/accept' }).flush(asked, { status: 202, statusText: 'Accepted' });
+      read({ ...asked, status: 'ACCEPTED' });
+      fixture.detectChanges();
+      expect(text(fixture)).toContain('Done');
+      vi.useRealTimers();
+
+      const asker = await open({ kind: 'request', requestId: 'swap-6' });
+      http().expectOne('/api/v1/swaps/swap-6').flush({ ...swap('PENDING'), checkFailed: true });
+      asker.detectChanges();
+      expect(text(asker)).toContain("We couldn't check this swap. Your colleague can try again.");
+      expect(acceptButton(asker)).toBeNull();
+    });
+
+    it('TC-SCRUM-187-01 shows why the swap is refused, to the colleague and to the member who asked', async () => {
+      const fixture = await accepted();
+      read({ ...asked, refusal: 'Unavailable then.' });
+      fixture.detectChanges();
+      expect(text(fixture)).toContain("This swap can't be done. Unavailable then.");
+      vi.useRealTimers();
+
+      const asker = await open({ kind: 'request', requestId: 'swap-6' });
+      http().expectOne('/api/v1/swaps/swap-6').flush({ ...swap('PENDING'), refusal: 'Unavailable then.' });
+      asker.detectChanges();
+      expect(text(asker)).toContain("This swap can't be done. Unavailable then.");
+      expect(text(asker)).not.toContain('Waiting for an answer.');
+    });
+  });
+
   function error(body: unknown): HttpErrorResponse {
     return new HttpErrorResponse({ status: 409, error: body });
   }

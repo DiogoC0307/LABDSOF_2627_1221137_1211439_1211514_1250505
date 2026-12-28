@@ -9,8 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -203,6 +208,46 @@ class CandidateCheckIT {
 			assertThat(Contracts.eventErrors("avaliacao-pedida.schema.json", pedido.toString())).as(pedido.toString())
 					.isEmpty();
 		});
+	}
+
+	@Test
+	@DisplayName("RN07 (SCRUM-160): each shift goes with its period, and a published shift of the week beside comes from the database")
+	void theRestNeedsThePeriodsAndTheNeighbouringWeeks() throws Exception {
+		UUID member = member("Nuno Descanso", "ACTIVE_ROSTER", "CREW_MEMBER");
+		LocalDate monday = LocalDate.now(ZoneOffset.UTC).with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(2);
+		publishedNight(member, monday.minusDays(1));
+		// Of the open week, so the draft decides: this one was taken out of it
+		publishedNight(member, monday.plusDays(2));
+
+		UUID id = start("""
+				{"startsAt":"%1$sT09:00:00Z","endsAt":"%1$sT18:00:00Z","period":"DAY","role":"CREW_MEMBER","otherShifts":[
+				 {"memberId":"%2$s","startsAt":"%3$sT09:00:00Z","endsAt":"%3$sT21:00:00Z","period":"DAY"}]}
+				""".formatted(monday, member, monday.plusDays(3)));
+
+		JsonNode pedido = pedidoOf(checksOf(id).get(member));
+		assertThat(pedido.path("slot").path("period").asString()).isEqualTo("DAY");
+		JsonNode others = pedido.path("candidate").path("otherAssignments");
+		assertThat(others).extracting(other -> other.path("start").asString() + " " + other.path("period").asString())
+				.containsExactly(monday.plusDays(3) + "T09:00:00Z DAY", monday.minusDays(1) + "T20:00:00Z NIGHT");
+		assertThat(Contracts.eventErrors("avaliacao-pedida.schema.json", pedido.toString())).as(pedido.toString())
+				.isEmpty();
+	}
+
+	// A published night shift, 20:00 to 08:00, with the member confirmed on it.
+	private void publishedNight(UUID member, LocalDate dutyDate) {
+		UUID piquete = UUID.randomUUID();
+		UUID publication = UUID.randomUUID();
+		OffsetDateTime start = dutyDate.atTime(20, 0).atOffset(ZoneOffset.UTC);
+		OffsetDateTime end = start.plusHours(12);
+		jdbc.update("INSERT INTO piquete (id, duty_date, period, starts_at, ends_at, minimum_crew) VALUES (?, ?, 'NIGHT', ?, ?, 1)",
+				piquete, dutyDate, start, end);
+		jdbc.update("INSERT INTO week_publication (id, week, status, requested_by, plan, created_at) "
+				+ "VALUES (?, '2026-W01', 'PUBLISHED', ?, '{}', now())", publication, member);
+		jdbc.update("""
+				INSERT INTO assignment (id, publication_id, piquete_id, slot_id, member_id, role, starts_at, ends_at, status,
+					evaluation_state, proposed_at, changed_at)
+				VALUES (?, ?, ?, ?, ?, 'CREW_MEMBER', ?, ?, 'CONFIRMED', 'EVALUATED', now(), now())""",
+				UUID.randomUUID(), publication, piquete, UUID.randomUUID(), member, start, end);
 	}
 
 	@Test

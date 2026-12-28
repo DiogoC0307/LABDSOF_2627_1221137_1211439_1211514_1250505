@@ -11,6 +11,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-100-05 | The colleague of this run, free and qualified (checked by `elegibilidade-worker`), is asked "Can you cover a shift?" and taps Accept: "You are covering this shift." | Runs |
 | TC-SCRUM-100-06 | The supervisor opens the shift: the colleague is on it, the member is not | Runs |
 
+`tests/settings.spec.ts` checks the hour limits on the admin's Settings page (SCRUM-177), on a phone and with the keyboard only. It puts the value there was back at the end; the two changes stay in the history:
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-177-01, 05 | The admin changes a limit, sees "Saved." and who changed it, finds it in the history, and it is still there after a reload |
+| TC-SCRUM-177-03 | 169 is refused under its field, which keeps the keyboard, and is not saved |
+
 `tests/shell.spec.ts` checks the app shell and the look (SCRUM-183, which closes SCRUM-163). It changes no data:
 
 | Test case | What it checks |

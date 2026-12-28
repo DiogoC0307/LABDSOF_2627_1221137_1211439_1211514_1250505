@@ -64,44 +64,51 @@
       <button mat-stroked-button type="button" class="btn-edit btn-outline-primary wide" (click)="edit()">
         Edit times and places
       </button>
+      <ng-container *ngTemplateOutlet="extension" />
     </footer>
   } @else if (mine(); as row) {
-    @if (row.canSayComing || row.canAskSwap || row.canSayCannot) {
-      <footer class="actions">
-        @if (failedFor(row); as message) {
-          <p class="error wide m-0!" role="alert">{{ message }}</p>
-        }
-        @if (row.canSayComing) {
-          <button
-            mat-flat-button
-            type="button"
-            class="confirm-coming wide"
-            [disabled]="presence.sending() !== null"
-            (click)="answer(row, 'COMING')"
-          >
-            I'm coming
-          </button>
-        }
-        @if (row.canAskSwap) {
-          <button mat-stroked-button type="button" class="ask-swap btn-outline-primary" (click)="askSwap(row)">
-            Ask to swap
-          </button>
-        }
-        @if (row.canSayCannot) {
-          <button
-            mat-stroked-button
-            type="button"
-            class="confirm-cannot-come btn-outline-primary"
-            [disabled]="presence.sending() !== null"
-            (click)="answer(row, 'CANNOT_COME')"
-          >
-            I can't come
-          </button>
-        }
-      </footer>
-    }
+    <footer class="actions">
+      @if (failedFor(row); as message) {
+        <p class="error wide m-0!" role="alert">{{ message }}</p>
+      }
+      @if (row.canSayComing) {
+        <button
+          mat-flat-button
+          type="button"
+          class="confirm-coming wide"
+          [disabled]="presence.sending() !== null"
+          (click)="answer(row, 'COMING')"
+        >
+          I'm coming
+        </button>
+      }
+      @if (row.canAskSwap) {
+        <button mat-stroked-button type="button" class="ask-swap btn-outline-primary" (click)="askSwap(row)">
+          Ask to swap
+        </button>
+      }
+      @if (row.canSayCannot) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="confirm-cannot-come btn-outline-primary"
+          [disabled]="presence.sending() !== null"
+          (click)="answer(row, 'CANNOT_COME')"
+        >
+          I can't come
+        </button>
+      }
+      <ng-container *ngTemplateOutlet="extension" />
+    </footer>
   }
 </section>
+
+<!-- One's own shift: the component shows its button only to a professional, once the shift has ended (SCRUM-84) -->
+<ng-template #extension>
+  @if (mine()?.place?.slotId; as slotId) {
+    <app-register-extension class="extension btn-outline-primary wide" [shift]="shift()" [slotId]="slotId" />
+  }
+</ng-template>
 
 <!-- One row for each place: who holds it and what they answered, or nobody yet -->
 <ng-template #crew>

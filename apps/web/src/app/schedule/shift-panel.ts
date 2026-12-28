@@ -18,6 +18,7 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { AuthService } from '../auth/auth.service';
+import { RegisterExtension } from '../extra-hours/register-extension';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
 import { PRESENCE_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
 import { nowEveryMinute } from '../shared/now';
@@ -116,7 +117,7 @@ function groupName(group: Group): string {
  */
 @Component({
   selector: 'app-shift-panel',
-  imports: [MatButton, MatIcon, MatIconButton, NgTemplateOutlet, PersonCircle, TimeField],
+  imports: [MatButton, MatIcon, MatIconButton, NgTemplateOutlet, PersonCircle, RegisterExtension, TimeField],
   templateUrl: './shift-panel.html',
   styleUrl: './shift-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -37,6 +37,6 @@ We will implement the function and eligibility checks as a versioned, determinis
 - Jira: SCRUM-62, SCRUM-40
 - Requirements: RF21–RF24, RF31–RF35, RF41, RF43, RNF04, RN01–RN08; RF34 Won't
 - Supersedes: —
-- Other ADRs or pages: 0002; later 0011 and 0016; **06 · Responsible AI Opportunity Assessment**
+- Other ADRs or pages: 0002; later 0011 and 0016; later 0023 lets a supervisor override two of the rules; **06 · Responsible AI Opportunity Assessment**
 - Date evidence: investor feedback FB-03 ("Know and explain clearly where AI is used") was received at the 2026-10-12 review and recorded as SCRUM-62.
 - Drafted by Pedro Costa (branch `docs/SCRUM-39-technical`, 2026-10-26); revised for SCRUM-40.

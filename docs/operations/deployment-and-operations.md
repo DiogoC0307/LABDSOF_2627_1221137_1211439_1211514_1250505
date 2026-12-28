@@ -110,11 +110,13 @@ Compose and the Kubernetes ConfigMaps (`infra/k8s/<env>/<service>/configmap.yaml
 | `SPRING_RABBITMQ_DYNAMIC` | `false`: the service does not declare exchanges or queues; they come from `infra/rabbitmq/definitions.json` | `false` | — |
 | `OTEL_*`, `LOGGING_PATTERN_LEVEL` | OpenTelemetry agent settings and the `[trace_id,span_id]` log pattern | see `compose.yaml` | see the ConfigMaps |
 | `ESCALA_UNAVAILABILITY_RETENTION_DAYS`, `ESCALA_UNAVAILABILITY_RETENTION_CRON` | `escala-api` only: unavailability periods are deleted this many days after they end, by a job at this cron time, in UTC (09; SCRUM-64) | not set: `30`, `0 30 3 * * *` | not set: the same defaults |
-| `MAX_WEEKLY_HOURS_PROFESSIONAL`, `MAX_WEEKLY_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most hours a professional or a volunteer may have in an ISO week in Lisbon, the new shift included; above it the assignment is refused with RN12 (ADR 0014; SCRUM-169) | `40`, `24` | not set: the same defaults |
-| `MAX_EXTRA_HOURS_PROFESSIONAL`, `MAX_EXTRA_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most extra hours of a professional or a volunteer. Read but not used by any rule yet: what counts as an extra hour waits on the corps (SCRUM-84) | `10`, `8` | not set: the same defaults |
+| `MAX_WEEKLY_HOURS_PROFESSIONAL`, `MAX_WEEKLY_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most hours a professional or a volunteer may have in an ISO week in Lisbon, the new shift included; above it the assignment is refused with RN12 (SCRUM-169). The admin sets the limits in `escala-api` and they come with each check; these values are used only for a check that arrives without them (ADR 0022; SCRUM-177) | `40`, `24` | not set: the same defaults |
+| `MAX_EXTRA_HOURS_PROFESSIONAL`, `MAX_EXTRA_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most extra hours of a professional or a volunteer. Used, as the weekly ones, only for a check that arrives without limits (ADR 0022; SCRUM-177); no rule uses the extra limits: `escala-api` compares the professional one, from the corps settings, with the extra hours a supervisor is asked to approve, as a warning (SCRUM-84); the volunteer one waits for SCRUM-86 | `10`, `8` | not set: the same defaults |
+| `MIN_REST_AFTER_SHORT_SHIFT`, `MIN_REST_AFTER_DAY_SHIFT`, `MIN_REST_AFTER_NIGHT_SHIFT`, `MIN_REST_AFTER_FULL_DAY_SHIFT` | `elegibilidade-worker` only: the hours of rest a member needs after a shift under 12 h, and a professional after a day shift of 12 h or more, a night shift of 12 h or more and a 24 h shift; with less, the assignment is refused with RN07 (SCRUM-160). From 0 to 72: the worker does not start with another value | `11`, `24`, `48`, `72` | not set: the same defaults |
+| `VOLUNTEER_SHIFT_LIMIT` | `elegibilidade-worker` only: a volunteer's shift must be shorter than this many hours; one that lasts as long or longer is refused with RN14 (SCRUM-179). A whole number from 1 to 24: the worker does not start with another value | `12` | not set: the same default |
 | `ESCALA_UNAVAILABILITY_MESSAGES_PER_HOUR`, `ESCALA_UNAVAILABILITY_MESSAGES_TEXT_HOURS`, `ESCALA_UNAVAILABILITY_MESSAGES_EXPIRY_CRON` | `escala-api` only: free-text messages a member may send in any hour (09 T-11), and the hours after which the free text of a message that was not confirmed is deleted, by a job at this cron time, in UTC (RNF09; SCRUM-75) | not set: `10`, `24`, `0 */10 * * * *` | not set: the same defaults |
 
-The database schema is created and changed by the Flyway migrations of each service (`src/main/resources/db/migration`), which run when the service starts; Hibernate only checks that the entities match it (`spring.jpa.hibernate.ddl-auto=validate`, ADR 0019). Each service touches only its own database. Operational rules such as crew composition (RN04), minimum rest (RN07) and risk-based composition (RN10) are configuration (ADR 0014) [TODO: path of the file that holds them; it does not exist yet, Diogo Costa].
+The database schema is created and changed by the Flyway migrations of each service (`src/main/resources/db/migration`), which run when the service starts; Hibernate only checks that the entities match it (`spring.jpa.hibernate.ddl-auto=validate`, ADR 0019). Each service touches only its own database. The minimum rest (RN07) is configured by the `MIN_REST_*` variables above, and the limit on a volunteer's shift (RN14) by `VOLUNTEER_SHIFT_LIMIT`. Operational rules such as crew composition (RN04) and risk-based composition (RN10) are configuration (ADR 0014) [TODO: path of the file that holds them; it does not exist yet, Diogo Costa].
 
 ## Secrets handling
 
@@ -313,6 +315,16 @@ curl -s -u "${RABBITMQ_USER:-escala}" -H 'content-type: application/json' -X POS
 
 `curl` asks for the password. Each message shows its headers: `escala-retry-count` (3 after the retries, absent for a malformed message) and `x-death` (the queue and the reason, `rejected`). The `eventId` and `traceId` of each message are in the `WARN` lines of the service that rejected it (Grafana, Loki; or `docker compose logs`).
 
+**Free text is deleted after 7 days (SCRUM-195).** The messages of `worker.extracao-pedida.dlq` hold what a member wrote, so the policy `free-text-dlq-7-days` in `infra/rabbitmq/definitions.json` gives each one 7 days and then the broker deletes it. After that it cannot be replayed; the member already had the form as the answer. A message that is replayed and fails again starts a new 7 days. The other DLQs hold no free text of a member and have no limit.
+
+- **When it starts to apply:** the broker imports the file each time it starts. In Compose: `docker compose restart rabbitmq`. In the clusters the pod restarts by itself when the ConfigMap changes, because the checksum in `infra/k8s/<env>/shared/rabbitmq.yaml` changes with it; queued messages survive the restart (SCRUM-155).
+- **Once per environment, when the policy arrives:** RabbitMQ gives the 7 days to a message when it enters the queue. The ones already there never expire, and they also hold back the newer ones behind them. Check the count, and if it is not 0, purge that queue (or replay it, see below):
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues name messages policy | grep extracao-pedida.dlq
+docker compose exec rabbitmq rabbitmqctl purge_queue worker.extracao-pedida.dlq
+```
+
 **Replay** once the cause is fixed (the database is back, the bug is deployed), with the shovel plugin, which moves the messages that are in the DLQ back to their queue and then deletes itself:
 
 ```bash
@@ -344,15 +356,37 @@ In the UI: Queues, the `.dlq` queue, "Move messages", destination the queue with
 
 | Scenario | How to trigger (for the demo) | Expected behaviour | Recovery |
 |---|---|---|---|
-| IPMA down | Set `IPMA_SIM_MODE=unavailable` and point the worker at the simulator (`IPMA_BASE_URL=http://ipma-sim:8090`, profile `evaluation`) | The last RCM value is shown with its age (RF29); at or after the staleness threshold (3 h, `ESCALA_RISK_STALENESS`), the supervisor sees a warning that it may be out of date (ADR 0013). The schedule is unchanged | Set `IPMA_SIM_MODE=ok`, or point `IPMA_BASE_URL` back at `https://api.ipma.pt`, and wait for the next hourly poll |
-| AI down | [TODO: the AI feature flag (ADR 0011) does not exist yet, Diogo Costa] | Form fallback: the free-text box is replaced by the unavailability form (RF35). Planned, not built yet | Planned, after the flag exists |
+| IPMA down | Point the worker at the simulator (`IPMA_BASE_URL=http://ipma-sim:8090`, profile `evaluation`) and start with `IPMA_SIM_MODE=ok`, so that there is a value to keep. Then set `IPMA_SIM_MODE=unavailable`, recreate `ipma-sim` and restart `elegibilidade-worker` | The last RCM value is shown with its age (RF29); at or after the staleness threshold (3 h, `ESCALA_RISK_STALENESS`), the supervisor sees a warning that it may be out of date (ADR 0013). The schedule is unchanged | Set `IPMA_SIM_MODE=ok`, or point `IPMA_BASE_URL` back at `https://api.ipma.pt`, and wait for the next hourly poll, or restart `elegibilidade-worker` to poll at once. Rehearsed on Compose on 2026-12-26 |
+| AI down | **Off:** `AI_ENABLED=false` (the default in Compose) on `escala-api` and `elegibilidade-worker`, then recreate both. **No answer:** with `AI_ENABLED=true`, `docker compose pause elegibilidade-worker` (see [AI down](#ai-down)) | **Off:** *When I can't* shows only the form (RF35). **No answer:** after 10 s "This is taking too long. Your text is still here; pick the dates below.", with the form open and the text still in the box. A model slower than 7 s is stopped by the worker and the form opens too. Rehearsed on Compose on 2026-12-26 | `AI_ENABLED=true` on both services and recreate them, or `docker compose unpause elegibilidade-worker`: the late answer is ignored; check the queues and the DLQs |
 | Worker down | `docker compose stop elegibilidade-worker`; in the cluster, scale the Deployment to 0 (see [Worker down](#worker-down)) | The API keeps answering; the week stays `CHECKING`, "who can come" fails after 20 s with *Check again*, free text falls back to the form after 10 s; nothing is applied or notified (RNF04). Rehearsed on Compose on 2026-11-28 | `docker compose start elegibilidade-worker` (or scale to 1): the waiting checks complete, the week is published and the members are notified; check the queues and the DLQs |
 
 - The other §6.5 cases are `IPMA_SIM_MODE=delayed`, `incomplete` and `invalid` (SCRUM-76). An invalid or incomplete body keeps the last valid RCM and raises the warning. A delayed body keeps the newer of the cache and the old file.
 - The "worker down" scenario was run on Compose (2026-11-28) and on dev in k3s (2026-12-01): the worker was scaled to 0 for 5 min 54 s, the pod was ready 72 s after the scale-up and the queues drained 39 s later, with nothing in a DLQ; see the [dev record](rehearsals/2026-12-01-worker-down-dev.md).
 - **Argo CD autosync has been off since 2026-11-29:** syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. `infra/argocd/apps.yaml` still has `automated` (prune, self-heal) for `escala-dev`, and re-applying it would turn autosync back on. **For Diogo Costa** (platform owner): align `apps.yaml` with the manual syncs.
 - **Seen on dev, 2026-11-01: `POST /api/v1/piquetes` answers `500` while `GET` and the health check answer `200`.** The log of `escala-api` (Grafana, Loki) showed `new row for relation "slot" violates check constraint "slot_status_check"`: the dev database was created when a slot status had three values (`OPEN`, `PROPOSED`, `FILLED`) and `ddl-auto=update` did not change the constraint when `PENDING` and `ELIGIBLE` were added. Fixed in Argo CD, not in Git: delete the PVC `data-pg-escala-api-0` and the pod `pg-escala-api-0` of `escala-dev` (the data of dev was test data only), then delete the pod of `escala-api` so it creates the tables again. Afterwards `POST` answered `201` and the slot went from `PENDING` to `ELIGIBLE` in 3 seconds. qa and prod were not affected: version `0.2.0` had no `slot` table. The missing migration tool is the TODO in [Deploy](#deploy).
-- Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28. [TODO: the other scenarios, Diogo Pereira]
+- Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28; [IPMA down](rehearsals/2026-12-26-ipma-down.md) and [AI down](rehearsals/2026-12-26-ai-down.md) of 2026-12-26.
+
+### AI down
+
+`AI_ENABLED` (ADR 0011) goes to `escala-api` and `elegibilidade-worker`, and both must have the same value. It is off in Compose unless it is set, on in dev and qa, and off in prod. Neither case below needs a model login.
+
+**AI off.** Start with the default, sign in as *Synthetic Member* and open *When I can't*: there is only the form.
+
+```bash
+docker compose up -d --build
+```
+
+**No answer.** Turn AI on and stop the worker from answering. Write a text and *Send*: after 10 s the form opens and the text is still in the box.
+
+```bash
+AI_ENABLED=true docker compose up -d
+docker compose pause elegibilidade-worker
+docker compose unpause elegibilidade-worker   # recovery
+```
+
+In PowerShell, set `$env:AI_ENABLED = "true"` first and run only the `docker compose` part. To turn AI off again, set it to `false` and run `docker compose up -d`. In the cluster, `AI_ENABLED` is in the ConfigMap of each service (`infra/k8s/<env>`); both pods must restart.
+
+Known limit: a member who is writing when AI is turned off gets the form, but loses the text on *Send* (`409 ai_off`; [record](rehearsals/2026-12-26-ai-down.md)).
 
 ### Worker down
 

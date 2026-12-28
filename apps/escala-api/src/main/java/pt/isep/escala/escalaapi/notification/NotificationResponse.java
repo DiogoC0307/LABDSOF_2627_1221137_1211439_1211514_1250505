@@ -24,6 +24,7 @@ record NotificationResponse(
 		@JsonInclude(JsonInclude.Include.NON_NULL) String presenceStatus,
 		UUID swapRequestId,
 		String counterpartRole,
+		@JsonInclude(JsonInclude.Include.NON_NULL) UUID extraHoursId,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String note,
 		Instant createdAt,
 		boolean read) {

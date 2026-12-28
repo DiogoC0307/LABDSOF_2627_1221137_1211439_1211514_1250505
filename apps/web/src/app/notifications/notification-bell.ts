@@ -16,6 +16,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { Router } from '@angular/router';
 import {
   CoverAnswer,
   WAITING_FOR_SUPERVISOR,
@@ -33,6 +34,7 @@ import { AppNotification, NotificationService } from './notification.service';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { RosterChanges } from '../schedule/roster-changes';
 import { SwapDialog } from '../schedule/swap-dialog';
+import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
 
 // How many notifications show before the list scrolls
 const ROWS_SHOWN = 4;
@@ -271,6 +273,7 @@ export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
   private readonly roster = inject(RosterChanges);
   protected readonly positions = BELOW_RIGHT;
   protected readonly skeletons = [0, 1, 2];
@@ -455,7 +458,8 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read. A swap opens the request; the others have nowhere to go yet.
+  // Opening a notification marks it read. A swap opens the request, and extra hours open their page
+  // (SCRUM-84); the others have nowhere to go yet.
   protected openItem(item: Row): void {
     if (!item.read) {
       this.notifications.markRead(item.id);
@@ -464,6 +468,10 @@ export class NotificationBell {
     const swapTypes = ['SWAP_REQUESTED', 'SWAP_DECLINED', 'SWAP_REJECTED', 'SWAP_APPROVAL_REQUESTED'];
     if (found && swapTypes.includes(found.type) && found.swapRequestId) {
       this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'request', requestId: found.swapRequestId }, 'dialog'));
+    }
+    if (found?.extraHoursId) {
+      this.close();
+      void this.router.navigateByUrl('/extra-hours');
     }
   }
 
@@ -489,16 +497,12 @@ export class NotificationBell {
     if (!item.swapRequestId || item.accepting) {
       return;
     }
-    this.setCover(item.id, { accepting: true, answer: null });
+    this.setCover(item.id, { accepting: true, answer: { note: CHECKING_SWAP, done: false } });
     if (!item.read) {
       this.notifications.markRead(item.id);
     }
-    this.http.post<{ status?: string }>(`/api/v1/swaps/${item.swapRequestId}/accept`, null).subscribe({
-      next: (swap) =>
-        this.setCover(item.id, {
-          accepting: false,
-          answer: { note: swap?.status === 'AWAITING_APPROVAL' ? WAITING_FOR_SUPERVISOR : 'Swap done.', done: true },
-        }),
+    acceptSwap(this.http, item.swapRequestId).subscribe({
+      next: (swap) => this.setCover(item.id, { accepting: false, answer: swapAnswer(swap) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,

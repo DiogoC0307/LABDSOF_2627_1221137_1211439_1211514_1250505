@@ -32,8 +32,11 @@ final class RuleReasons {
 			case "RN03" -> "No valid driving licence of the class this vehicle needs on the day of the shift.";
 			case "RN05" -> "Already on another shift then.";
 			case "RN06" -> "Unavailable then.";
+			case "RN07" -> "Not enough rest between this shift and another one.";
 			case "RN08" -> "Past the active-roster age limit.";
 			case "RN12" -> "Over the weekly hours limit with this shift.";
+			case "RN13" -> "On a night shift the night before or after.";
+			case "RN14" -> "Shift too long for a volunteer.";
 			default -> code;
 		};
 	}

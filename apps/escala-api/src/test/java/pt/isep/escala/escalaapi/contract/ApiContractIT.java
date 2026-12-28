@@ -254,6 +254,67 @@ class ApiContractIT {
 	}
 
 	@Test
+	@DisplayName("SCRUM-177 the corps' hour limits answer as the spec says: 200, 400, 401 and 403")
+	void hourLimits() throws Exception {
+		String limits = "/api/v1/hour-limits";
+		String body = """
+				{"weeklyHours":{"professional":40,"volunteer":20},"extraHours":{"professional":10,"volunteer":8}}""";
+		assertThat(call("GET", limits, limits, MockTokens.admin(), null).statusCode()).isEqualTo(200);
+		assertThat(call("PUT", limits, limits, MockTokens.admin(), body).statusCode()).isEqualTo(200);
+		assertThat(call("PUT", limits, limits, MockTokens.admin(), "{}", false).statusCode()).isEqualTo(400);
+		assertThat(call("PUT", limits, limits, MockTokens.supervisor(), body).statusCode()).isEqualTo(403);
+		assertThat(call("PUT", limits, limits, null, body).statusCode()).isEqualTo(401);
+		String history = limits + "/history";
+		assertThat(call("GET", history, history, MockTokens.admin(), null).statusCode()).isEqualTo(200);
+		assertThat(call("GET", history, history, MockTokens.member(), null).statusCode()).isEqualTo(403);
+	}
+
+	@Test
+	@DisplayName("SCRUM-84 registering and reading extra hours answers as the spec says: 201, 200, 400, 401 and 403")
+	void extraHours() throws Exception {
+		String all = "/api/v1/extra-hours";
+		String body = """
+				{"kind":"CALL_OUT","startsAt":"2026-11-21T20:00:00Z","endsAt":"2026-11-21T22:00:00Z","reason":"Synthetic 84"}""";
+		HttpResponse<String> registered = call("POST", all, all, MockTokens.admin(), body);
+		assertThat(registered.statusCode()).isEqualTo(201);
+		assertThat(call("GET", all, all, MockTokens.admin(), null).statusCode()).isEqualTo(200);
+		assertThat(call("GET", all, all, null, null).statusCode()).isEqualTo(401);
+		assertThat(call("POST", all, all, MockTokens.admin(), body).statusCode()).as("the same time again").isEqualTo(400);
+		assertThat(call("POST", all, all, MockTokens.member(), body).statusCode()).as("a volunteer").isEqualTo(403);
+		assertThat(call("GET", all + "/reviews", all + "/reviews", MockTokens.supervisor(), null).statusCode()).isEqualTo(200);
+		assertThat(call("GET", all + "/reviews", all + "/reviews", MockTokens.member(), null).statusCode()).isEqualTo(403);
+	}
+
+	@Test
+	@DisplayName("SCRUM-84 ending, contesting and deciding extra hours answers as the spec says: 200, 400, 403, 404 and 409")
+	void extraHoursDecisions() throws Exception {
+		String all = "/api/v1/extra-hours";
+		String one = all + "/" + id(call("POST", all, all, MockTokens.admin(), """
+				{"kind":"CALL_OUT","startsAt":"2026-11-21T10:00:00Z","endsAt":"2026-11-21T12:00:00Z","reason":"Synthetic 84"}"""));
+		String unknown = all + "/" + UUID.randomUUID();
+		String end = "{\"endsAt\":\"2026-11-21T21:00:00Z\"}";
+		assertThat(call("POST", all + "/{id}/end", one + "/end", MockTokens.admin(), end).statusCode()).isEqualTo(409);
+		assertThat(call("POST", all + "/{id}/end", unknown + "/end", MockTokens.admin(), end).statusCode()).isEqualTo(404);
+		String comment = "{\"comment\":\"Synthetic comment\"}";
+		assertThat(call("POST", all + "/{id}/contest", one + "/contest", MockTokens.admin(), comment).statusCode())
+				.isEqualTo(409);
+		assertThat(call("POST", all + "/{id}/contest", unknown + "/contest", MockTokens.admin(), comment).statusCode())
+				.isEqualTo(404);
+
+		String rejection = "{\"version\":0,\"reason\":\"Synthetic reason\"}";
+		assertThat(call("POST", all + "/{id}/reject", one + "/reject", MockTokens.member(), rejection).statusCode())
+				.isEqualTo(403);
+		assertThat(call("POST", all + "/{id}/reject", one + "/reject", MockTokens.supervisor(), "{}", false).statusCode())
+				.isEqualTo(400);
+		assertThat(call("POST", all + "/{id}/reject", unknown + "/reject", MockTokens.supervisor(), rejection).statusCode())
+				.isEqualTo(404);
+		assertThat(call("POST", all + "/{id}/reject", one + "/reject", MockTokens.supervisor(), rejection).statusCode())
+				.isEqualTo(200);
+		assertThat(call("POST", all + "/{id}/approve", one + "/approve", MockTokens.supervisor(), "{\"version\":1}")
+				.statusCode()).isEqualTo(409);
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-96-03 the members and certification types endpoints answer as the spec says")
 	void members() throws Exception {
 		String member = """

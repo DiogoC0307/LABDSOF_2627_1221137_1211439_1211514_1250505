@@ -112,13 +112,13 @@ class SupervisorApprovalIT extends CoverITSupport {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-74-03 approval off: a valid swap is applied at once and the supervisor is only informed")
+	@DisplayName("TC-SCRUM-74-03 approval off: a valid swap is applied once both are checked and the supervisor is only informed")
 	void approvalOffAppliesAtOnce() throws Exception {
 		Swap swap = aSwap("Off");
 
-		MockHttpServletResponse accepted = swapAction(swap.id(), "accept", MockTokens.bearer(swap.colleague(), "MEMBER"), null);
+		acceptedAndChecked(swap);
 
-		assertThat(json(accepted).path("status").asString()).isEqualTo("ACCEPTED");
+		assertThat(swapStatus(swap)).isEqualTo("ACCEPTED");
 		assertThat(holder(swap.askerSlot())).isEqualTo(swap.colleague());
 		assertThat(swapNotifications(MockTokens.SUPERVISOR_ID, "SUPERVISOR", swap.id())).containsExactly("SWAP_APPLIED");
 	}

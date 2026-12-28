@@ -147,6 +147,13 @@ services:
       MAX_WEEKLY_HOURS_VOLUNTEER: ${MAX_WEEKLY_HOURS_VOLUNTEER:-24}
       MAX_EXTRA_HOURS_PROFESSIONAL: ${MAX_EXTRA_HOURS_PROFESSIONAL:-10}
       MAX_EXTRA_HOURS_VOLUNTEER: ${MAX_EXTRA_HOURS_VOLUNTEER:-8}
+      # SCRUM-160/ADR 0014: minimum rest after a shift, in hours (RN07)
+      MIN_REST_AFTER_SHORT_SHIFT: ${MIN_REST_AFTER_SHORT_SHIFT:-11}
+      MIN_REST_AFTER_DAY_SHIFT: ${MIN_REST_AFTER_DAY_SHIFT:-24}
+      MIN_REST_AFTER_NIGHT_SHIFT: ${MIN_REST_AFTER_NIGHT_SHIFT:-48}
+      MIN_REST_AFTER_FULL_DAY_SHIFT: ${MIN_REST_AFTER_FULL_DAY_SHIFT:-72}
+      # SCRUM-179/ADR 0014: a volunteer's shift must be shorter than this, in hours (RN14)
+      VOLUNTEER_SHIFT_LIMIT: ${VOLUNTEER_SHIFT_LIMIT:-12}
     ports: ["${ELEGIBILIDADE_WORKER_PORT:-8081}:8081"]
     depends_on:
       pg-elegibilidade-worker: { condition: service_healthy }
@@ -175,6 +182,8 @@ services:
   # the worker image. Never started by `up`; only with the profile, e.g.
   #   docker compose --profile ai-eval run --rm ai-eval --smoke     (one call, an example from page 06)
   #   docker compose --profile ai-eval run --rm ai-eval             (the 60 cases, 3 runs, 60 s per call)
+  # Options after `ai-eval` replace the defaults below: --prompt v0|v1|v2 chooses the prompt (default v2, the product's),
+  # and --dataset with --out, e.g. /ai-eval/unavailability-v1.jsonl and /out/v1-20-cases, the set and its own folder.
   # The login token comes ONLY from your shell (CLAUDE_CODE_OAUTH_TOKEN, listed below without a value): it is never
   # written in this file or in .env, and ANTHROPIC_API_KEY is never passed. Do not run `docker compose config`
   # with the token set: it prints resolved values. Reports go to apps/elegibilidade-worker/target/ai-eval/.

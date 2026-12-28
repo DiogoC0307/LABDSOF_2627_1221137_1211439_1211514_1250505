@@ -10,7 +10,12 @@ spec:
   replicas: 1
   selector: { matchLabels: { app: rabbitmq } }
   template:
-    metadata: { labels: { app: rabbitmq } }
+    metadata:
+      labels: { app: rabbitmq }
+      annotations:
+        # SHA-256 of setup.sh and definitions.json in rabbitmq-config.yaml. The broker reads them when it starts, and a
+        # changed ConfigMap does not restart it: a new value here does. FreeTextDlqRetentionIT fails with the value to set.
+        checksum/rabbitmq-config: "096029afe104ac96f5f061911a77e97470f9a0768952c4c9cfa41d6b0003b57c"
     spec:
       containers:
         - name: rabbitmq
