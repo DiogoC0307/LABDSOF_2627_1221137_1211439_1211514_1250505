@@ -208,7 +208,8 @@ export function conflictLines(
       ? `${longDay(shift.dutyDate)}, ${rangeLabel(shift.start, shift.end)}`
       : longDay(conflict.dutyDate);
     if (conflict.type === 'SHIFT_CHANGED') {
-      const after = drafted ? ifPublishedAgain(conflict, drafted, members) : NOT_IN_THE_DRAFT[deleted ? 'deleted' : 'new'];
+      const notInTheDraft = deleted ? NOT_IN_THE_DRAFT.deleted : NOT_IN_THE_DRAFT.new;
+      const after = drafted ? ifPublishedAgain(conflict, drafted, members) : notInTheDraft;
       const problem = `${onItNow(conflict)} ${after}`.trim();
       return { shiftKey: drafted ? drafted.id : null, shift: when, problem, changed: true };
     }
@@ -262,7 +263,8 @@ function ifPublishedAgain(conflict: PublicationConflict, drafted: DraftShift, me
   if (now.length > 0 && now.every((each) => mine.some((one) => same(one, each)))) {
     // Without a change of the supervisor on it, another publication changed the shift
     const withChanges = drafted.change === 'published' ? '' : ' with your changes';
-    return `If you publish again, they stay on it${changes ? ` and your changes ${changes}` : withChanges}.`;
+    const more = changes ? ` and your changes ${changes}` : withChanges;
+    return `If you publish again, they stay on it${more}.`;
   }
   return changes ? `If you publish again, your changes ${changes}.` : '';
 }

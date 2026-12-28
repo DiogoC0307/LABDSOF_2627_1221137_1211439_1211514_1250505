@@ -447,7 +447,8 @@ function seenOn(week: WeekDraft, before: SeenByShift): SeenByShift {
   const seen: Record<string, AssignedMember[]> = {};
   for (const { id } of week.published) {
     const shown = unchanged.get(id);
-    const people = shown ? assignedTo(shown) : (before[id] ?? (week.deleted.includes(id) ? [] : undefined));
+    const notKnown = week.deleted.includes(id) ? [] : undefined;
+    const people = shown ? assignedTo(shown) : (before[id] ?? notKnown);
     if (people) {
       seen[id] = people;
     }
