@@ -29,7 +29,8 @@ export type NotificationType =
   | 'EXTRA_HOURS_CONTESTED'
   | 'EXTRA_HOURS_APPROVED'
   | 'EXTRA_HOURS_REJECTED'
-  | 'EXTRA_HOURS_REJECTED_AGAIN';
+  | 'EXTRA_HOURS_REJECTED_AGAIN'
+  | 'COVER_OVERLOAD';
 
 /** Why a slot opened (SCRUM-71): its member can't come, or did not confirm in time. */
 export type SlotOpening = 'CANNOT_COME' | 'NO_ANSWER';

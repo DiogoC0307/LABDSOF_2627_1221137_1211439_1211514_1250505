@@ -82,6 +82,8 @@ describe('Corps settings', () => {
     expect(saved.request.body).toEqual({
       approvalRequired: true,
       approvingRank: 'FIREFIGHTER_1ST_CLASS',
+      overloadMultiple: 2,
+      overloadMinimum: 3,
     });
     saved.flush({ ...saved.request.body, updatedAt: '2026-12-23T23:30:00Z' });
     await settle();
@@ -142,6 +144,49 @@ describe('Corps settings', () => {
     await save();
     http().expectNone((request) => request.method === 'PUT');
     expect(status()).toBe('');
+  });
+
+  it('SCRUM-83 shows when a member covering often is warned about, labelled, and saves a change', async () => {
+    render({ approvalRequired: false, approvingRank: null, overloadMultiple: 2, overloadMinimum: 3 });
+    const times = page.querySelector<HTMLInputElement>('#overloadMultiple')!;
+    const minimum = page.querySelector<HTMLInputElement>('#overloadMinimum')!;
+    expect(page.querySelector('label[for="overloadMultiple"]')?.textContent).toContain('Times the average');
+    expect(page.querySelector('label[for="overloadMinimum"]')?.textContent).toContain('At least');
+    expect(times.value).toBe('2');
+    expect(minimum.value).toBe('3');
+    expect(times.getAttribute('aria-describedby')).toBe('overload-hint');
+
+    setValue(times, '2,5');
+    setValue(minimum, '4');
+    await save();
+    const saved = put(APPROVAL);
+    expect(saved.request.body).toEqual({
+      approvalRequired: false,
+      approvingRank: null,
+      overloadMultiple: 2.5,
+      overloadMinimum: 4,
+    });
+    saved.flush({ ...saved.request.body, updatedAt: '2026-12-26T10:00:00Z' });
+    await settle();
+    expect(status()).toBe('Saved.');
+  });
+
+  it.each([
+    ['0.5', '3', 'Write a number from 1 to 10, with one decimal at most.'],
+    ['2.55', '3', 'Write a number from 1 to 10, with one decimal at most.'],
+    ['2', '0', 'Write a whole number from 1 to 31.'],
+    ['2', '3.5', 'Write a whole number from 1 to 31.'],
+  ])('SCRUM-83 refuses %s times and %s covers under the field, and saves nothing', async (times, minimum, error) => {
+    render({ approvalRequired: false, approvingRank: null, overloadMultiple: 2, overloadMinimum: 3 });
+    setValue(page.querySelector<HTMLInputElement>('#overloadMultiple')!, times);
+    setValue(page.querySelector<HTMLInputElement>('#overloadMinimum')!, minimum);
+    await save();
+
+    http().expectNone((request) => request.method === 'PUT');
+    const field = times === '2' ? 'overloadMinimum' : 'overloadMultiple';
+    expect(page.querySelector(`#${field}-error`)?.textContent?.trim()).toBe(error);
+    expect(page.querySelector(`#${field}`)?.getAttribute('aria-invalid')).toBe('true');
+    expect(page.querySelector(`#${field}`)?.getAttribute('aria-describedby')).toBe(`${field}-error overload-hint`);
   });
 
   it.each([

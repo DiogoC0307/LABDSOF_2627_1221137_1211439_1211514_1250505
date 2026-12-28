@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import pt.isep.escala.escalaapi.member.Rank;
@@ -31,6 +32,14 @@ class CorpsSettings {
 	@Column(length = 30)
 	private Rank approvingRank;
 
+	// SCRUM-83: a member is warned about when their covers in a month are more than this times the corps' average
+	@Column(nullable = false, precision = 3, scale = 1)
+	private BigDecimal overloadMultiple;
+
+	// SCRUM-83: and at least this many
+	@Column(nullable = false)
+	private short overloadMinimum;
+
 	private UUID updatedBy;
 
 	private Instant updatedAt;
@@ -44,6 +53,19 @@ class CorpsSettings {
 
 	Rank getApprovingRank() {
 		return approvingRank;
+	}
+
+	BigDecimal getOverloadMultiple() {
+		return overloadMultiple;
+	}
+
+	int getOverloadMinimum() {
+		return overloadMinimum;
+	}
+
+	void changeOverload(BigDecimal multiple, int minimum) {
+		this.overloadMultiple = multiple;
+		this.overloadMinimum = (short) minimum;
 	}
 
 	UUID getUpdatedBy() {

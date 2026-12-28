@@ -4,7 +4,7 @@ import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { http, signInAs, testProviders } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
-import { coverAnswer, groupNotifications, notificationAge, notificationCopy } from './notification-text';
+import { coverAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
 import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
 
 /** The member's notifications: what they say, when they arrived, how they are grouped, and the bell. */
@@ -71,6 +71,16 @@ describe('Notifications', () => {
       expect(words('EXTRA_HOURS_APPROVED')).toEqual({ title: 'Extra hours approved', detail: when });
       expect(words('EXTRA_HOURS_REJECTED', 'No').detail).toBe(`${when}. Rejected: No. Open to contest it.`);
       expect(words('EXTRA_HOURS_REJECTED_AGAIN', 'No').detail).toBe(`${when}. Rejected: No. This is final in Escala.`);
+    });
+
+    it('TC-SCRUM-83-01 warns the supervisor with the sentence the API wrote, which names only that member', () => {
+      const sentence =
+        "Ana Silva has covered 5 shifts in December, more than twice the corps' average (2). Consider asking other members.";
+      expect(notificationCopy(notification({ type: 'COVER_OVERLOAD', shiftCount: 5, note: sentence }))).toEqual({
+        title: 'A member is covering often',
+        detail: sentence,
+      });
+      expect(notificationLook('COVER_OVERLOAD').icon).toBe('warning');
     });
 
     it('TC-SCRUM-72-05 asks a member to cover a slot, with its function and times, on the Lisbon clock', () => {
