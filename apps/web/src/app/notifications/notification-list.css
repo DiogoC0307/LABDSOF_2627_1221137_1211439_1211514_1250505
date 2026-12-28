@@ -237,8 +237,8 @@
   color: var(--mat-sys-error);
 }
 
-/* A narrow phone: the answers take the width of the card, so that they stay side by side */
-@media (width < 22.5rem) {
+/* A phone: the answers take the width of the card, so that they stay side by side, whatever its font */
+@media (width < 26rem) {
   .cover,
   .reject-form {
     margin-left: 14px;
