@@ -175,34 +175,82 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-202-01 a cover accepted on a slot the supervisor had filled meanwhile: the shift is kept, can still be changed, and does not stop the member who accepted from being on another")
-	void aCoverAcceptedOnASlotFilledMeanwhileBlocksNothing() throws Exception {
-		UUID cover = anaCannotCome();
-		publishAndAnswer(week(seen(null, "Bruno", "Diana"), shift(wednesday, "Diana"), shift(thursday, "Bruno"),
-				shift(friday, "Diana")));
-		carlaAccepts(cover);
+	@DisplayName("TC-SCRUM-202-01 a cover accepted on a slot the supervisor had filled meanwhile: the shift is kept with both members, and does not stop the one who accepted from being on another")
+	void aCoverAcceptedOnASlotFilledMeanwhileIsKept() throws Exception {
+		carlaAcceptsWhatDianaHolds();
 
 		publishAndAnswer(fridayEdited("Diana", "Bruno"));
-		assertThat(drivers()).containsExactly("Carla", "Bruno", "Diana");
+		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
 
 		// Carla goes on a new shift too: she is checked for it with Wednesday, and has gained no shift meanwhile
 		LocalDate saturday = friday.plusDays(1);
-		UUID publication = send(week(seen("Carla", "Bruno", "Diana"), shift(wednesday, "Carla"), shift(thursday, "Bruno"),
+		String shown = driver(wednesday); // The week shows one member per slot
+		UUID publication = send(week(seen(shown, "Bruno", "Diana"), shift(wednesday, shown), shift(thursday, "Bruno"),
 				shift(friday, "08:00", "21:00", "Diana"), shift(saturday, "Carla")));
 		UUID onSaturday = jdbc.queryForObject("SELECT id FROM assignment WHERE publication_id = ? AND member_id = ? "
 				+ "AND piquete_id <> ?", UUID.class, publication, people.get("Carla"), shiftIds.get(wednesday));
 		assertThat(objectMapper.readTree(pedidoOf(onSaturday)).path("candidate").path("otherAssignments")).hasSize(1);
 		everyoneEligible(publication);
 		assertThat(finished(publication).path("status").asString()).isEqualTo("PUBLISHED");
-		shiftIds.put(saturday, UUID.fromString(shown(saturday).path("id").asString()));
+		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
+	}
 
-		// Changed as the page shows it, with Carla on it, the shift is hers alone and Diana is told
+	@Test
+	@DisplayName("TC-SCRUM-202-03 a cover accepted on a slot the supervisor had filled meanwhile, on a shift they change or delete: the answer names both members, and once seen the week can be published")
+	void twoMembersOnASlotBlockTheWeekOnce() throws Exception {
+		carlaAcceptsWhatDianaHolds();
+
+		// As the page sends it again: who the answer said is on the shift is now who the supervisor saw
+		String edited = shift(wednesday, "09:00", "20:00", "Diana");
+		JsonNode blocked = publication(send(week(seen("Diana", "Bruno", "Diana"), edited, shift(thursday, "Bruno"),
+				shift(friday, "Diana"))));
+		assertThat(changed(blocked)).hasSize(1);
+		assertThat(onShift(blocked.path("conflicts").get(0)))
+				.containsExactlyInAnyOrder("DRIVER Carla", "DRIVER Diana", "CREW_MEMBER Crew");
+
+		assertThat(changed(publication(send(week(seen("Diana", "Bruno", "Diana"), shift(thursday, "Bruno"),
+				shift(friday, "Diana")))))).hasSize(1);
+		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
+
 		remember();
-		publishAndAnswer(week(seen("Carla", "Bruno", "Diana"), shift(wednesday, "09:00", "20:00", "Carla"),
-				shift(thursday, "Bruno"), shift(friday, "08:00", "21:00", "Diana"), shift(saturday, "Carla")));
-		assertThat(jdbc.queryForObject("SELECT member_id FROM assignment WHERE id = ?", UUID.class,
-				driverAssignment(wednesday))).isEqualTo(people.get("Carla"));
-		assertThat(toldSince("Diana")).containsExactly("REMOVED_FROM_SHIFT");
+		publishAndAnswer(week(seenAsAnswered(blocked), edited, shift(thursday, "Bruno"), shift(friday, "Diana")));
+		assertThat(confirmedOn(wednesday)).containsExactly("Diana");
+		assertThat(toldSince("Carla")).containsExactly("REMOVED_FROM_SHIFT");
+		assertThat(toldSince("Diana")).containsExactly("SHIFT_TIMES_CHANGED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-202-03 a shift with two members on a slot can be deleted once the supervisor has seen both, and both are told")
+	void aShiftWithTwoMembersOnASlotCanBeDeleted() throws Exception {
+		carlaAcceptsWhatDianaHolds();
+		JsonNode blocked = publication(send(week(seen("Diana", "Bruno", "Diana"), shift(thursday, "Bruno"),
+				shift(friday, "Diana"))));
+
+		remember();
+		publishAndAnswer(week(seenAsAnswered(blocked), shift(thursday, "Bruno"), shift(friday, "Diana")));
+		assertThat(weekShown()).hasSize(2);
+		assertThat(toldSince("Carla")).containsExactly("SHIFT_CANCELLED");
+		assertThat(toldSince("Diana")).containsExactly("SHIFT_CANCELLED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-202-03 a member who accepted a cover and is not the one the week shows on the slot is not taken off unseen")
+	void whoAcceptedIsNotTakenOffWhenTheWeekShowsAnother() throws Exception {
+		carlaAcceptsWhatDianaHolds();
+		// Whichever of the two rows the week shows, the member it does not show is the one who accepted
+		String shown = driver(wednesday);
+		String hidden = "Diana".equals(shown) ? "Carla" : "Diana";
+		jdbc.update("UPDATE cover_request SET filled_by_member_id = ? WHERE slot_id = ?", people.get(hidden),
+				driverSlot(wednesday));
+
+		JsonNode blocked = publication(send(week(seen(shown, "Bruno", "Diana"),
+				shift(wednesday, "09:00", "20:00", shown), shift(thursday, "Bruno"), shift(friday, "Diana"))));
+
+		assertThat(onShift(blocked.path("conflicts").get(0))).contains("DRIVER Carla", "DRIVER Diana");
+		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
+		// Not changed, the shift stops nothing
+		publishAndAnswer(fridayEdited(shown, "Bruno"));
+		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
 	}
 
 	@Test
@@ -212,14 +260,17 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 		publishAndAnswer(week(seen(null, "Bruno", "Diana"), shift(wednesday, "09:00", "20:00", null),
 				shift(thursday, "Bruno"), shift(friday, "Diana")));
 		carlaAccepts(cover);
+		UUID covering = driverAssignment(wednesday);
 		assertThat(assignedFrom(wednesday)).isEqualTo(instant(wednesday, "08:00"));
 
-		String unchanged = week(seen("Carla", "Bruno", "Diana"), shift(wednesday, "09:00", "20:00", "Carla"),
-				shift(thursday, "Bruno"), shift(friday, "Diana"));
+		// From a page that still had the slot open, and then from one that shows Carla
 		remember();
-		publishAndAnswer(unchanged);
-		publishAndAnswer(unchanged);
+		for (String driver : new String[] { null, "Carla" }) {
+			publishAndAnswer(week(seen(driver, "Bruno", "Diana"), shift(wednesday, "09:00", "20:00", driver),
+					shift(thursday, "Bruno"), shift(friday, "Diana")));
+		}
 
+		assertThat(driverAssignment(wednesday)).isEqualTo(covering);
 		assertThat(assignedFrom(wednesday)).isEqualTo(instant(wednesday, "09:00"));
 		assertThat(toldSince("Carla")).containsExactly("SHIFT_TIMES_CHANGED");
 		assertThat(toldSince("Bruno")).isEmpty();
@@ -591,6 +642,17 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 		assertThat(driver(wednesday)).isEqualTo("Carla");
 	}
 
+	/** The supervisor puts Diana on the slot Ana left, whose cover request stays open, and then Carla accepts it. */
+	private void carlaAcceptsWhatDianaHolds() throws Exception {
+		UUID cover = anaCannotCome();
+		publishAndAnswer(week(seen(null, "Bruno", "Diana"), shift(wednesday, "Diana"), shift(thursday, "Bruno"),
+				shift(friday, "Diana")));
+		offered(cover, "Carla");
+		mockMvc.perform(post("/api/v1/cover-requests/" + cover + "/accept").header(HttpHeaders.AUTHORIZATION, token("Carla")))
+				.andExpect(status().isOk());
+		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
+	}
+
 	private UUID asks(String requester, UUID slot, UUID colleagueSlot) throws Exception {
 		String created = mockMvc.perform(post("/api/v1/swaps").header(HttpHeaders.AUTHORIZATION, token(requester))
 						.contentType(MediaType.APPLICATION_JSON)
@@ -647,6 +709,16 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 				.map(day -> "{\"shiftId\":\"%s\",\"assigned\":[%s]}".formatted(shiftIds.get(days.get(day)),
 						assigned(drivers[day])))
 				.collect(Collectors.joining(",", "[", "]"));
+	}
+
+	/** As the page does after the answer: on Wednesday, everyone the answer said is on it. */
+	private String seenAsAnswered(JsonNode blocked) {
+		List<String> onIt = new ArrayList<>();
+		blocked.path("conflicts").get(0).path("onShift").forEach(each -> onIt.add("{\"role\":\"%s\",\"memberId\":\"%s\"}"
+				.formatted(each.path("role").asString(), each.path("memberId").asString())));
+		return "[{\"shiftId\":\"%s\",\"assigned\":[%s]},{\"shiftId\":\"%s\",\"assigned\":[%s]},{\"shiftId\":\"%s\",\"assigned\":[%s]}]"
+				.formatted(shiftIds.get(wednesday), String.join(",", onIt), shiftIds.get(thursday), assigned("Bruno"),
+						shiftIds.get(friday), assigned("Diana"));
 	}
 
 	private String shift(LocalDate day, String driver) {
@@ -781,6 +853,12 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 
 	private UUID driverSlot(LocalDate day) throws Exception {
 		return slot(day, "DRIVER");
+	}
+
+	/** Everyone confirmed on the day's driver slot: the week shows only one of them. */
+	private List<String> confirmedOn(LocalDate day) throws Exception {
+		return jdbc.queryForList("SELECT member_id FROM assignment WHERE slot_id = ? AND status = 'CONFIRMED'", UUID.class,
+				driverSlot(day)).stream().map(member -> nameOf(member.toString())).toList();
 	}
 
 	/** The one confirmed holder of the day's driver slot. */

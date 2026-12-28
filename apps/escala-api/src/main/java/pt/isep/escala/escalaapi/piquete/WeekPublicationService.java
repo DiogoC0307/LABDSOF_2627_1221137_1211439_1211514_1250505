@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -127,15 +128,16 @@ class WeekPublicationService {
 		LocalDate today = piqueteService.today();
 		Map<UUID, Piquete> changeable = changeable(week, today);
 		check(request, week, today, changeable);
-		if (assignedMemberIds(request).isEmpty()) {
-			// With nobody to check, the week is published or blocked right here, from what is read next
+		if (request.shifts().isEmpty()) {
+			// Only deletes: with nobody to check, it is published right here, from what is read next
 			holdAcceptances(changeable.keySet());
 		}
 		Crews crews = crews(changeable.values());
 		PublicationPlan plan = plan(request, changeable, crews);
 		WeekPublication publication = publications.save(
 				new WeekPublication(UUID.randomUUID(), weekText, supervisorId, objectMapper.writeValueAsString(plan), now));
-		if (!changedShifts(plan, crews).isEmpty()) {
+		boolean nobodyOnAnyShift = !plan.shifts().isEmpty() && plan.shifts().stream().allMatch(PlannedShift::empty);
+		if (nobodyOnAnyShift || !changedShifts(plan, crews).isEmpty()) {
 			// Nobody is checked for a week that can't be published
 			publication.blocked(now);
 			log.info("week publication blocked id={} week={}", publication.getId(), weekText);
@@ -225,7 +227,7 @@ class WeekPublicationService {
 	}
 
 	// The week as it was checked: shifts, slots and who holds them; then who must be told. On a kept shift, the people,
-	// the covers and the swaps stay as they are; its slots are only marked as published, held or open.
+	// the covers and the swaps stay as they are; its slots are only marked as published, held or open, with its times.
 	private void apply(WeekPublication publication, PublicationPlan plan, List<Assignment> checked,
 			Map<UUID, Piquete> existing, Crews crews, Instant now) {
 		boolean firstPublication = !publications.existsByWeekAndStatus(publication.getWeek(),
@@ -246,7 +248,10 @@ class WeekPublicationService {
 				Set<UUID> heldNow = crews.on(shift.piqueteId()).stream()
 						.map(holder -> holder.assignment().getSlotId())
 						.collect(Collectors.toSet());
-				existing.get(shift.piqueteId()).getSlots().forEach(slot -> slot.published(heldNow.contains(slot.getId())));
+				existing.get(shift.piqueteId()).getSlots().forEach(slot -> {
+					slot.setShiftStartsAt(shift.startsAt());
+					slot.published(heldNow.contains(slot.getId()));
+				});
 				continue;
 			}
 			Piquete piquete = existing.get(shift.piqueteId());
@@ -280,6 +285,7 @@ class WeekPublicationService {
 		publication.published(now);
 		notifyMembers(publication.getWeek(), firstPublication, previous, applied, holdersByKept.get(true),
 				Set.copyOf(plan.deleted()));
+		correctTimes(publication.getWeek(), holdersByKept.get(true), checkedByKept.get(true));
 		log.info("week published id={} week={} assignments={} keptShifts={} firstPublication={}", publication.getId(),
 				publication.getWeek(), applied.size(), plan.kept().size(), firstPublication);
 	}
@@ -318,6 +324,27 @@ class WeekPublicationService {
 		});
 	}
 
+	/**
+	 * Who accepted a cover asked for before the shift's times changed still has the old ones. Now checked for the new
+	 * ones, they get them and are told.
+	 */
+	private void correctTimes(String week, List<Assignment> kept, List<Assignment> checked) {
+		Map<MemberOnShift, Assignment> right = byMemberOnShift(checked);
+		for (Assignment held : kept) {
+			Assignment now = right.get(new MemberOnShift(held.getMemberId(), held.getPiqueteId()));
+			if (now == null || (held.getStartsAt().equals(now.getStartsAt()) && held.getEndsAt().equals(now.getEndsAt()))) {
+				continue;
+			}
+			entityManager.createQuery("UPDATE Assignment a SET a.startsAt = :startsAt, a.endsAt = :endsAt WHERE a.id = :id")
+					.setParameter("startsAt", now.getStartsAt())
+					.setParameter("endsAt", now.getEndsAt())
+					.setParameter("id", held.getId())
+					.executeUpdate();
+			notifications.timesChanged(held.getMemberId(), week, held.getPiqueteId(), held.getStartsAt(), held.getEndsAt(),
+					now.getStartsAt(), now.getEndsAt());
+		}
+	}
+
 	private record MemberOnShift(UUID memberId, UUID piqueteId) {
 	}
 
@@ -336,11 +363,6 @@ class WeekPublicationService {
 
 		UUID memberId() {
 			return assignment.getMemberId();
-		}
-
-		// Who accepted a cover asked for before the shift's times changed still has the old ones
-		boolean hasTimesOf(Piquete shift) {
-			return assignment.getStartsAt().equals(shift.getStartsAt()) && assignment.getEndsAt().equals(shift.getEndsAt());
 		}
 	}
 
@@ -437,9 +459,9 @@ class WeekPublicationService {
 				.collect(Collectors.toSet());
 	}
 
-	private static Set<OnShift> onShiftNow(List<Holder> holders) {
+	private static Set<OnShift> onShiftNow(List<Holder> holders, Predicate<Holder> which) {
 		return holders.stream()
-				.filter(Holder::shown)
+				.filter(which)
 				.map(each -> new OnShift(each.group(), each.memberId()))
 				.collect(Collectors.toSet());
 	}
@@ -472,15 +494,19 @@ class WeekPublicationService {
 	/**
 	 * Whether publishing these members on the shift would undo a change the supervisor has not seen. Without what they
 	 * saw (a page from before SCRUM-202), what can't be undone is a cover or a swap a member accepted.
+	 *
+	 * Of two members on one slot the week shows only one, and the conflict names both: the supervisor may have seen
+	 * either. One who accepted counts also when the week does not show them.
 	 */
 	private static boolean changedMeanwhile(PublicationPlan plan, UUID shift, Set<OnShift> planned, Crews crews) {
 		List<Holder> now = crews.on(shift);
-		Set<OnShift> current = onShiftNow(now);
+		Set<OnShift> current = onShiftNow(now, holder -> holder.shown() || holder.accepted());
 		if (current.equals(planned)) {
 			return false;
 		}
 		if (plan.seen() != null) {
-			return !current.equals(onShift(plan.seen().getOrDefault(shift, List.of())));
+			Set<OnShift> seen = onShift(plan.seen().getOrDefault(shift, List.of()));
+			return !seen.equals(current) && !seen.equals(onShiftNow(now, holder -> true));
 		}
 		// In the same role: two members of a shift can swap their roles on it
 		return now.stream().anyMatch(holder -> holder.accepted() && planned.stream().noneMatch(
@@ -781,7 +807,7 @@ class WeekPublicationService {
 
 	/**
 	 * Sent as it is now, or as the supervisor saw it before others took it: the same day, times, crew and licence, and
-	 * the same people. Not when someone on it still has other times: publishing corrects them, and tells the member.
+	 * the same people
 	 */
 	private static boolean unchanged(PublishedShift shift, Piquete existing, Crews crews,
 			Map<UUID, List<AssignedMember>> seen) {
@@ -795,21 +821,16 @@ class WeekPublicationService {
 				|| !crew.equals(PiqueteService.crew(shift.asPiqueteRequest()))) {
 			return false;
 		}
-		List<Holder> now = crews.on(existing.getId());
 		Set<OnShift> sent = onShift(shift.assigned() == null ? List.of() : shift.assigned());
-		if (sent.equals(onShiftNow(now))) {
-			return now.stream().allMatch(holder -> holder.hasTimesOf(existing));
-		}
-		return seen != null && seen.containsKey(existing.getId()) && sent.equals(onShift(seen.get(existing.getId())))
-				&& onlyHandedOver(existing.getId(), sent, crews);
+		return sent.equals(onShiftNow(crews.on(existing.getId()), Holder::shown))
+				|| (seen != null && seen.containsKey(existing.getId()) && sent.equals(onShift(seen.get(existing.getId())))
+						&& onlyHandedOver(existing.getId(), sent, crews));
 	}
 
 	// Whether these people became those on the shift now only through covers and swaps, or because they can't come
 	private static boolean onlyHandedOver(UUID shift, Set<OnShift> before, Crews crews) {
 		List<Holder> now = crews.on(shift);
-		Set<OnShift> still = now.stream()
-				.map(holder -> new OnShift(holder.group(), holder.memberId()))
-				.collect(Collectors.toSet());
+		Set<OnShift> still = onShiftNow(now, holder -> true);
 		return now.stream()
 				.allMatch(holder -> holder.accepted() || before.contains(new OnShift(holder.group(), holder.memberId())))
 				&& before.stream().allMatch(
