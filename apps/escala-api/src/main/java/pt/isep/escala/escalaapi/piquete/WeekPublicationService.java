@@ -1,10 +1,12 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -52,6 +55,10 @@ import tools.jackson.databind.ObjectMapper;
  * same transaction.
  *
  * A shift that is short on people, but that has at least one member can still be published
+ *
+ * Members accept covers and swaps while the supervisor edits the week and while it is checked (SCRUM-202). A shift the
+ * supervisor did not change is left as it is, with whoever is on it now. One they changed or deleted is published only
+ * if the same people are on it as when the supervisor last saw it. Both are decided again when the last answer arrives.
  */
 @Service
 class WeekPublicationService {
@@ -62,6 +69,7 @@ class WeekPublicationService {
 	private static final String SHIFTS = "shifts";
 	private static final String REQUIRED = "required";
 	private static final String DUPLICATE = "duplicate";
+	private static final String INVALID = "invalid";
 
 	private static final Logger log = LoggerFactory.getLogger(WeekPublicationService.class);
 
@@ -78,13 +86,14 @@ class WeekPublicationService {
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
+	private final EntityManager entityManager;
 
 	@SuppressWarnings("java:S107")
 	WeekPublicationService(PiqueteRepository piquetes, AssignmentRepository assignments,
 			WeekPublicationRepository publications, MemberRepository members, UnavailabilityPeriods unavailabilities,
 			AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox, EvaluationMetrics metrics,
 			Notifications notifications, PiqueteService piqueteService, ObjectMapper objectMapper, Clock clock,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, EntityManager entityManager) {
 		this.piquetes = piquetes;
 		this.assignments = assignments;
 		this.publications = publications;
@@ -98,6 +107,7 @@ class WeekPublicationService {
 		this.objectMapper = objectMapper;
 		this.clock = clock;
 		this.events = events;
+		this.entityManager = entityManager;
 	}
 
 	/**
@@ -109,7 +119,6 @@ class WeekPublicationService {
 		LocalDate today = piqueteService.today();
 		Map<UUID, Piquete> changeable = changeable(week, today);
 		check(request, week, today, changeable);
-		PublicationPlan plan = plan(request, changeable);
 
 		Instant now = clock.instant();
 		String weekText = request.week();
@@ -117,11 +126,16 @@ class WeekPublicationService {
 			older.superseded(now);
 			assignments.findByPublicationId(older.getId()).forEach(Assignment::cancel);
 		});
+		holdAcceptances(changeable.keySet());
+		Map<UUID, List<Holder>> holders = holders(changeable.values());
+		PublicationPlan plan = plan(request, changeable, holders);
 		WeekPublication publication = publications.save(
 				new WeekPublication(UUID.randomUUID(), weekText, supervisorId, objectMapper.writeValueAsString(plan), now));
 
+		// A week with a shift that already changed is blocked at once: there is nobody to check
+		List<PlannedShift> toCheck = changedShifts(plan, holders).isEmpty() ? plan.shifts() : List.of();
 		List<Assignment> proposed = new ArrayList<>();
-		for (PlannedShift shift : plan.shifts()) {
+		for (PlannedShift shift : toCheck) {
 			for (PlannedSlot slot : shift.slots()) {
 				if (slot.memberId() != null) {
 					proposed.add(new Assignment(UUID.randomUUID(), publication.getId(), shift.piqueteId(), slot.slotId(),
@@ -187,28 +201,46 @@ class WeekPublicationService {
 	// Finish the publication check. Publish the week, or block it with its conflicts.
 	private void finish(WeekPublication publication) {
 		PublicationPlan plan = plan(publication);
+		holdAcceptances(managed(plan));
+		Map<UUID, Piquete> existing = piquetes.findAllById(managed(plan)).stream()
+				.collect(Collectors.toMap(Piquete::getId, Function.identity()));
+		Map<UUID, List<Holder>> holders = holders(existing.values());
 		List<Assignment> checked = assignments.findByPublicationId(publication.getId());
 		Instant now = clock.instant();
-		if (!conflicts(plan, checked).isEmpty()) {
+		if (!conflicts(plan, checked, holders).isEmpty()) {
 			publication.blocked(now);
 			checked.forEach(Assignment::cancel);
 			log.info("week publication blocked id={} week={}", publication.getId(), publication.getWeek());
 			return;
 		}
-		apply(publication, plan, checked, now);
+		apply(publication, plan, checked, existing, holders, now);
 	}
 
-	// The week as it was checked: shifts, slots and who holds them; then who must be told.
-	private void apply(WeekPublication publication, PublicationPlan plan, List<Assignment> checked, Instant now) {
+	// The week as it was checked: shifts, slots and who holds them; then who must be told. On a kept shift, the people,
+	// the covers and the swaps stay as they are; its slots are only marked as published, held or open.
+	private void apply(WeekPublication publication, PublicationPlan plan, List<Assignment> checked,
+			Map<UUID, Piquete> existing, Map<UUID, List<Holder>> holders, Instant now) {
 		boolean firstPublication = !publications.existsByWeekAndStatus(publication.getWeek(),
 				WeekPublication.Status.PUBLISHED);
-		List<Assignment> previous = assignments.findByPiqueteIdInAndStatus(managed(plan), Assignment.Status.CONFIRMED);
+		Map<Boolean, List<Assignment>> holdersByKept = holders.values().stream()
+				.flatMap(List::stream)
+				.map(Holder::assignment)
+				.collect(Collectors.partitioningBy(assignment -> plan.kept().contains(assignment.getPiqueteId())));
+		List<Assignment> previous = holdersByKept.get(false);
+		Map<Boolean, List<Assignment>> checkedByKept = checked.stream()
+				.collect(Collectors.partitioningBy(assignment -> plan.kept().contains(assignment.getPiqueteId())));
+		List<Assignment> applied = checkedByKept.get(false);
 
-		Map<UUID, Piquete> existing = piquetes.findAllById(managed(plan)).stream()
-				.collect(Collectors.toMap(Piquete::getId, Function.identity()));
 		plan.deleted().stream().map(existing::get).filter(Objects::nonNull).forEach(piquetes::delete);
-		Set<UUID> held = checked.stream().map(Assignment::getSlotId).collect(Collectors.toSet());
+		Set<UUID> held = applied.stream().map(Assignment::getSlotId).collect(Collectors.toSet());
 		for (PlannedShift shift : plan.shifts()) {
+			if (plan.kept().contains(shift.piqueteId())) {
+				Set<UUID> heldNow = holders.getOrDefault(shift.piqueteId(), List.of()).stream()
+						.map(holder -> holder.assignment().getSlotId())
+						.collect(Collectors.toSet());
+				existing.get(shift.piqueteId()).getSlots().forEach(slot -> slot.published(heldNow.contains(slot.getId())));
+				continue;
+			}
 			Piquete piquete = existing.get(shift.piqueteId());
 			if (piquete == null) {
 				piquete = new Piquete(shift.piqueteId(), shift.dutyDate());
@@ -233,22 +265,24 @@ class WeekPublicationService {
 			piquetes.save(piquete);
 		}
 		previous.forEach(Assignment::cancel);
-		checked.forEach(assignment -> assignment.confirm(now));
+		checkedByKept.get(true).forEach(Assignment::cancel);
+		applied.forEach(assignment -> assignment.confirm(now));
 		// A member now on a shift is no longer asked to cover another at the same time (SCRUM-73, ADR 0021)
-		events.publishEvent(new Assignment.Confirmed(checked));
+		events.publishEvent(new Assignment.Confirmed(applied));
 		publication.published(now);
-		notifyMembers(publication.getWeek(), firstPublication, previous, checked, Set.copyOf(plan.deleted()));
-		log.info("week published id={} week={} assignments={} firstPublication={}", publication.getId(),
-				publication.getWeek(), checked.size(), firstPublication);
+		notifyMembers(publication.getWeek(), firstPublication, previous, applied, holdersByKept.get(true),
+				Set.copyOf(plan.deleted()));
+		log.info("week published id={} week={} assignments={} keptShifts={} firstPublication={}", publication.getId(),
+				publication.getWeek(), applied.size(), plan.kept().size(), firstPublication);
 	}
 
 	/**
 	 * The first publication of a week tells every member on it how many shifts they have
 	 */
 	private void notifyMembers(String week, boolean firstPublication, List<Assignment> previous,
-			List<Assignment> current, Set<UUID> deleted) {
+			List<Assignment> current, List<Assignment> kept, Set<UUID> deleted) {
 		if (firstPublication) {
-			current.stream()
+			Stream.concat(current.stream(), kept.stream())
 					.collect(Collectors.groupingBy(Assignment::getMemberId, LinkedHashMap::new,
 							Collectors.mapping(Assignment::getPiqueteId, Collectors.toSet())))
 					.forEach((member, shiftsOfMember) -> notifications.weeklySchedulePublished(member, week, shiftsOfMember.size()));
@@ -286,34 +320,206 @@ class WeekPublicationService {
 		return map;
 	}
 
-	// Shifts with nobody on them, then each member refused or not checked, in the order of the week.
-	private static List<PublicationConflict> conflicts(PublicationPlan plan, List<Assignment> checked) {
+	/**
+	 * A member on a shift now, in which of its alike slots, and whether they are there because they accepted a cover or a
+	 * swap
+	 */
+	private record Holder(Assignment assignment, SlotGroup group, boolean accepted) {
+
+		UUID memberId() {
+			return assignment.getMemberId();
+		}
+	}
+
+	// A member in one of a shift's alike slots: which one of them does not matter
+	private record OnShift(SlotGroup group, UUID memberId) {
+	}
+
+	/**
+	 * The covers and swaps still to be decided on these shifts, held until the end of the transaction, before reading who
+	 * is on the shifts: an acceptance being stored is waited for and then seen, and a later one waits for the publication
+	 */
+	private void holdAcceptances(Set<UUID> shifts) {
+		if (shifts.isEmpty()) {
+			return;
+		}
+		entityManager.createNativeQuery("""
+				SELECT id FROM cover_request
+				WHERE piquete_id IN (:shifts) AND status IN ('OPEN', 'AWAITING') ORDER BY id FOR UPDATE
+				""").setParameter(SHIFTS, shifts).getResultList();
+		entityManager.createNativeQuery("""
+				SELECT id FROM swap_request
+				WHERE status IN ('PENDING', 'AWAITING_APPROVAL')
+				AND (requester_assignment_id IN (SELECT id FROM assignment WHERE piquete_id IN (:shifts))
+				OR colleague_assignment_id IN (SELECT id FROM assignment WHERE piquete_id IN (:shifts)))
+				ORDER BY id FOR UPDATE
+				""").setParameter(SHIFTS, shifts).getResultList();
+	}
+
+	// Who is on each of these shifts now, in the order of its slots
+	private Map<UUID, List<Holder>> holders(Collection<Piquete> shifts) {
+		Map<UUID, SlotGroup> groups = shifts.stream()
+				.flatMap(shift -> shift.getSlots().stream())
+				.collect(Collectors.toMap(Slot::getId, Slot::group));
+		List<Assignment> held = assignments.findByPiqueteIdInAndStatus(
+				shifts.stream().map(Piquete::getId).toList(), Assignment.Status.CONFIRMED);
+		Set<UUID> swapped = swapped(held.stream().map(Assignment::getId).toList());
+		return held.stream()
+				.map(assignment -> new Holder(assignment,
+						groups.getOrDefault(assignment.getSlotId(), SlotGroup.of(assignment.getRole(), null)),
+						assignment.getCoverRequestId() != null || swapped.contains(assignment.getId())))
+				.sorted(Comparator.comparing(Holder::group, SlotGroup.ORDER))
+				.collect(Collectors.groupingBy(holder -> holder.assignment().getPiqueteId()));
+	}
+
+	// Those of these assignments that changed hands in a swap
+	private Set<UUID> swapped(List<UUID> held) {
+		return entityManager.createQuery("""
+				SELECT swap FROM SwapRequest swap WHERE swap.status = :accepted
+				AND (swap.requesterAssignmentId IN :held OR swap.colleagueAssignmentId IN :held)
+				""", SwapRequest.class)
+				.setParameter("accepted", SwapRequest.Status.ACCEPTED)
+				.setParameter("held", held)
+				.getResultList().stream()
+				.flatMap(swap -> Stream.of(swap.getRequesterAssignmentId(), swap.getColleagueAssignmentId()))
+				.collect(Collectors.toSet());
+	}
+
+	private static Set<OnShift> onShift(Collection<AssignedMember> assigned) {
+		return assigned.stream()
+				.map(each -> new OnShift(each.group(), each.memberId()))
+				.collect(Collectors.toSet());
+	}
+
+	private static Set<OnShift> onShiftNow(List<Holder> holders) {
+		return holders.stream().map(each -> new OnShift(each.group(), each.memberId())).collect(Collectors.toSet());
+	}
+
+	private static Set<OnShift> planned(PlannedShift shift) {
+		return shift.slots().stream()
+				.filter(slot -> slot.memberId() != null)
+				.map(slot -> new OnShift(slot.group(), slot.memberId()))
+				.collect(Collectors.toSet());
+	}
+
+	/**
+	 * The shifts the supervisor changed or deleted while someone else changed who is on them: those they changed in the
+	 * order of the week, then those they deleted
+	 */
+	private List<PublicationConflict> changedShifts(PublicationPlan plan, Map<UUID, List<Holder>> holders) {
+		List<PublicationConflict> changed = new ArrayList<>();
+		plan.shifts().stream()
+				.filter(shift -> !shift.created() && !plan.kept().contains(shift.piqueteId()))
+				.filter(shift -> changedMeanwhile(plan, shift.piqueteId(), planned(shift), holders))
+				.forEach(shift -> changed.add(changedShift(shift.key(), shift.piqueteId(), shift.dutyDate(), holders)));
+		plan.deleted().stream()
+				.filter(shift -> changedMeanwhile(plan, shift, Set.of(), holders))
+				.forEach(shift -> changed.add(changedShift(shift.toString(), shift,
+						holders.get(shift).getFirst().assignment().getStartsAt().atZone(PiqueteService.LISBON).toLocalDate(),
+						holders)));
+		return changed;
+	}
+
+	/**
+	 * Whether publishing these members on the shift would undo a change the supervisor has not seen. Without what they
+	 * saw (a page from before SCRUM-202), what can't be undone is a cover or a swap a member accepted.
+	 */
+	private static boolean changedMeanwhile(PublicationPlan plan, UUID shift, Set<OnShift> planned,
+			Map<UUID, List<Holder>> holders) {
+		List<Holder> now = holders.getOrDefault(shift, List.of());
+		Set<OnShift> current = onShiftNow(now);
+		if (current.equals(planned)) {
+			return false;
+		}
+		if (plan.seen() != null) {
+			return !current.equals(onShift(plan.seen().getOrDefault(shift, List.of())));
+		}
+		Set<UUID> staying = planned.stream().map(OnShift::memberId).collect(Collectors.toSet());
+		return now.stream().anyMatch(holder -> holder.accepted() && !staying.contains(holder.memberId()));
+	}
+
+	private PublicationConflict changedShift(String key, UUID shift, LocalDate dutyDate,
+			Map<UUID, List<Holder>> holders) {
+		List<Holder> now = holders.getOrDefault(shift, List.of());
+		Map<UUID, String> names = members.findAllById(now.stream().map(Holder::memberId).toList()).stream()
+				.collect(Collectors.toMap(Member::getId, Member::getFullName));
+		return new PublicationConflict(PublicationConflict.Type.SHIFT_CHANGED, key, shift, dutyDate, null, null, null, null,
+				now.stream()
+						.map(holder -> new MemberNow(holder.group().role(), holder.memberId(), names.get(holder.memberId()),
+								holder.group().requiresTas() ? Boolean.TRUE : null))
+						.toList());
+	}
+
+	/**
+	 * The shifts that changed since the supervisor saw them; then, on the others, those with nobody on them and each
+	 * member refused or not checked, in the order of the week
+	 */
+	private List<PublicationConflict> conflicts(PublicationPlan plan, List<Assignment> checked,
+			Map<UUID, List<Holder>> holders) {
+		List<PublicationConflict> conflicts = new ArrayList<>(changedShifts(plan, holders));
+		Set<UUID> changed = conflicts.stream().map(PublicationConflict::shiftId).collect(Collectors.toSet());
 		Map<UUID, PlannedShift> shiftById = plan.shifts().stream()
-				.collect(Collectors.toMap(PlannedShift::piqueteId, Function.identity()));
-		List<PublicationConflict> conflicts = new ArrayList<>();
-		plan.shifts().stream().filter(PlannedShift::empty).forEach(shift -> conflicts.add(new PublicationConflict(
-				PublicationConflict.Type.EMPTY_SHIFT, shift.key(), shift.piqueteId(), shift.dutyDate(), null, null, null,
-				null)));
+				.filter(shift -> !changed.contains(shift.piqueteId()))
+				.collect(Collectors.toMap(PlannedShift::piqueteId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+		shiftById.values().stream()
+				.filter(shift -> plan.kept().contains(shift.piqueteId())
+						? holders.getOrDefault(shift.piqueteId(), List.of()).isEmpty()
+						: shift.empty())
+				.forEach(shift -> conflicts.add(new PublicationConflict(
+						PublicationConflict.Type.EMPTY_SHIFT, shift.key(), shift.piqueteId(), shift.dutyDate(), null, null, null,
+						null, null)));
+		Set<UUID> gained = gainedAShift(plan, holders);
 		checked.stream()
-				.filter(Assignment::isRefused)
+				.filter(assignment -> shiftById.containsKey(assignment.getPiqueteId()))
+				.filter(assignment -> stillPlanned(assignment, plan, holders))
 				.sorted(Comparator.comparing(Assignment::getStartsAt))
 				.forEach(assignment -> {
-					PlannedShift shift = shiftById.get(assignment.getPiqueteId());
-					boolean failed = assignment.getEvaluationState() == Assignment.EvaluationState.FAILED;
-					conflicts.add(new PublicationConflict(
-							failed ? PublicationConflict.Type.NOT_CHECKED : PublicationConflict.Type.INELIGIBLE,
-							shift.key(), shift.piqueteId(), shift.dutyDate(), assignment.getMemberId(), assignment.getRole(),
-							failed ? List.of() : assignment.getViolatedRules(),
-							failed ? null : assignment.getEngineVersion()));
+					boolean notChecked = assignment.getEvaluationState() == Assignment.EvaluationState.FAILED
+							|| (!plan.kept().contains(assignment.getPiqueteId()) && gained.contains(assignment.getMemberId()));
+					if (notChecked || assignment.isRefused()) {
+						conflicts.add(memberConflict(shiftById.get(assignment.getPiqueteId()), assignment, notChecked));
+					}
 				});
 		return conflicts;
 	}
 
+	private static PublicationConflict memberConflict(PlannedShift shift, Assignment assignment, boolean notChecked) {
+		return new PublicationConflict(
+				notChecked ? PublicationConflict.Type.NOT_CHECKED : PublicationConflict.Type.INELIGIBLE,
+				shift.key(), shift.piqueteId(), shift.dutyDate(), assignment.getMemberId(), assignment.getRole(),
+				notChecked ? List.of() : assignment.getViolatedRules(),
+				notChecked ? null : assignment.getEngineVersion(), null);
+	}
+
+	// On a kept shift the member may have left while they were checked: their answer no longer matters
+	private static boolean stillPlanned(Assignment checked, PublicationPlan plan, Map<UUID, List<Holder>> holders) {
+		return !plan.kept().contains(checked.getPiqueteId())
+				|| holders.getOrDefault(checked.getPiqueteId(), List.of()).stream()
+						.anyMatch(holder -> holder.memberId().equals(checked.getMemberId()));
+	}
+
+	// The members who took a kept shift after the checks were asked for: any other shift of theirs was checked without it
+	private static Set<UUID> gainedAShift(PublicationPlan plan, Map<UUID, List<Holder>> holders) {
+		return plan.shifts().stream()
+				.filter(shift -> plan.kept().contains(shift.piqueteId()))
+				.flatMap(shift -> {
+					Set<UUID> planned = planned(shift).stream().map(OnShift::memberId).collect(Collectors.toSet());
+					return holders.getOrDefault(shift.piqueteId(), List.of()).stream()
+							.map(Holder::memberId)
+							.filter(member -> !planned.contains(member));
+				})
+				.collect(Collectors.toSet());
+	}
+
 	private PublicationResponse response(WeekPublication publication) {
-		List<PublicationConflict> conflicts = publication.getStatus() == WeekPublication.Status.BLOCKED
-				? conflicts(plan(publication), assignments.findByPublicationId(publication.getId()))
-				: List.of();
-		return new PublicationResponse(publication.getId(), publication.getWeek(), publication.getStatus(), conflicts);
+		return new PublicationResponse(publication.getId(), publication.getWeek(), publication.getStatus(),
+				publication.getStatus() == WeekPublication.Status.BLOCKED ? conflicts(publication) : List.of());
+	}
+
+	private List<PublicationConflict> conflicts(WeekPublication publication) {
+		PublicationPlan plan = plan(publication);
+		return conflicts(plan, assignments.findByPublicationId(publication.getId()),
+				holders(piquetes.findAllById(managed(plan))));
 	}
 
 	/**
@@ -406,6 +612,7 @@ class WeekPublicationService {
 			boolean crewValid = shiftErrors.stream().noneMatch(error -> error.field().equals(prefix + "crew"));
 			errors.addAll(assignedErrors(shift, prefix, crewValid, existingMembers));
 		}
+		errors.addAll(seenErrors(request.seen()));
 		if (!errors.isEmpty()) {
 			throw new InvalidRequestException(errors);
 		}
@@ -466,7 +673,7 @@ class WeekPublicationService {
 			String field = prefix + "assigned[" + j + "]";
 			AssignedMember assigned = shift.assigned().get(j);
 			if (assigned == null || assigned.role() == null || assigned.memberId() == null) {
-				errors.add(new InvalidField(field, "invalid"));
+				errors.add(new InvalidField(field, INVALID));
 				continue;
 			}
 			if (!existingMembers.contains(assigned.memberId())) {
@@ -482,22 +689,80 @@ class WeekPublicationService {
 		return errors;
 	}
 
+	// Each shift is said once, with a role and a member for each person. A shift that is gone meanwhile is not an error.
+	private static List<InvalidField> seenErrors(List<SeenShift> seen) {
+		List<InvalidField> errors = new ArrayList<>();
+		Set<UUID> ids = new HashSet<>();
+		for (int i = 0; seen != null && i < seen.size(); i++) {
+			String field = "seen[" + i + "]";
+			SeenShift shift = seen.get(i);
+			if (shift == null || shift.shiftId() == null) {
+				errors.add(new InvalidField(field + ".shiftId", REQUIRED));
+			} else if (!ids.add(shift.shiftId())) {
+				errors.add(new InvalidField(field + ".shiftId", DUPLICATE));
+			} else if (shift.assigned() == null) {
+				errors.add(new InvalidField(field + ".assigned", REQUIRED));
+			} else if (shift.assigned().stream()
+					.anyMatch(each -> each == null || each.role() == null || each.memberId() == null)) {
+				errors.add(new InvalidField(field + ".assigned", INVALID));
+			}
+		}
+		return errors;
+	}
+
 	/**
-	 * The week as it will be applied: a slot for each person of each group, the members in the order sent
+	 * The week as it will be applied: a slot for each person of each group, the members in the order sent. A shift the
+	 * supervisor did not change is kept with whoever is on it now.
 	 */
-	private static PublicationPlan plan(PublicationRequest request, Map<UUID, Piquete> changeable) {
+	private static PublicationPlan plan(PublicationRequest request, Map<UUID, Piquete> changeable,
+			Map<UUID, List<Holder>> holders) {
+		Map<UUID, List<AssignedMember>> seen = request.seen() == null ? null : request.seen().stream()
+				.collect(Collectors.toMap(SeenShift::shiftId, SeenShift::assigned));
 		List<PlannedShift> planned = new ArrayList<>();
+		Set<UUID> sent = new HashSet<>();
 		Set<UUID> kept = new HashSet<>();
 		for (PublishedShift shift : request.shifts()) {
 			Piquete existing = shift.id() == null ? null : changeable.get(shift.id());
 			UUID piqueteId = existing == null ? UUID.randomUUID() : existing.getId();
-			kept.add(piqueteId);
+			sent.add(piqueteId);
+			List<Holder> now = holders.getOrDefault(piqueteId, List.of());
+			boolean unchanged = existing != null && unchanged(shift, existing, now, seen);
+			if (unchanged) {
+				kept.add(piqueteId);
+			}
 			planned.add(new PlannedShift(shift.key(), piqueteId, existing == null, shift.dutyDate(), shift.period(),
-					shift.startsAt().toInstant(), shift.endsAt().toInstant(), plannedSlots(shift, existing),
-					shift.driverLicenceClass()));
+					shift.startsAt().toInstant(), shift.endsAt().toInstant(),
+					unchanged ? slotsNow(existing, now) : plannedSlots(shift, existing), shift.driverLicenceClass()));
 		}
-		List<UUID> deleted = changeable.keySet().stream().filter(id -> !kept.contains(id)).toList();
-		return new PublicationPlan(planned, deleted);
+		List<UUID> deleted = changeable.keySet().stream().filter(id -> !sent.contains(id)).toList();
+		return new PublicationPlan(planned, deleted, seen, kept);
+	}
+
+	// Sent as the supervisor saw it, or as it is now: the same day, times, crew and licence, and the same people
+	private static boolean unchanged(PublishedShift shift, Piquete existing, List<Holder> now,
+			Map<UUID, List<AssignedMember>> seen) {
+		Map<SlotGroup, Integer> crew = new HashMap<>();
+		existing.getSlots().forEach(slot -> crew.merge(slot.group(), 1, Integer::sum));
+		if (!shift.dutyDate().equals(existing.getDutyDate())
+				|| shift.period() != existing.getPeriod()
+				|| !shift.startsAt().toInstant().equals(existing.getStartsAt())
+				|| !shift.endsAt().toInstant().equals(existing.getEndsAt())
+				|| shift.driverLicenceClass() != existing.getDriverLicenceClass()
+				|| !crew.equals(PiqueteService.crew(shift.asPiqueteRequest()))) {
+			return false;
+		}
+		Set<OnShift> sent = onShift(shift.assigned() == null ? List.of() : shift.assigned());
+		return sent.equals(onShiftNow(now))
+				|| (seen != null && seen.containsKey(existing.getId()) && sent.equals(onShift(seen.get(existing.getId()))));
+	}
+
+	private static List<PlannedSlot> slotsNow(Piquete existing, List<Holder> now) {
+		Map<UUID, UUID> memberBySlot = now.stream().map(Holder::assignment)
+				.collect(Collectors.toMap(Assignment::getSlotId, Assignment::getMemberId, (a, b) -> a));
+		return existing.getSlots().stream()
+				.map(slot -> new PlannedSlot(slot.getId(), slot.group().role(), memberBySlot.get(slot.getId()),
+						slot.group().requiresTas()))
+				.toList();
 	}
 
 	// A slot for each person of each group: the shift's own slots first, then new ones; the members in the order sent

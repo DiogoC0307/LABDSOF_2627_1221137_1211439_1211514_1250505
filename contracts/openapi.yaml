@@ -753,7 +753,14 @@ paths:
         every check is back the week is PUBLISHED (applied as it was checked, and the members notified) or BLOCKED
         with its conflicts (nothing changes). A shift that is short of people is published; one with nobody on it
         is a conflict. A week with nobody to check is published or blocked at once. A publication of the same week
-        still CHECKING is SUPERSEDED. SUPERVISOR only: MEMBER and ADMIN get 403.
+        still CHECKING is SUPERSEDED.
+
+        Members accept covers and swaps meanwhile (SCRUM-202), so seen says who the supervisor last saw on each shift. A
+        shift sent as it was seen, or as it is, is left as it is, with whoever is on it when the week is published, and
+        nobody is told of a change. A shift the supervisor changed or left out while other people came to be on it is a
+        SHIFT_CHANGED conflict: nothing is published, and sending the week again with who is on it now in seen
+        publishes it. Both are decided when the week is sent, before anyone is checked, and again when the last check is
+        back. SUPERVISOR only: MEMBER and ADMIN get 403.
       operationId: publishWeek
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -789,8 +796,9 @@ paths:
       tags: [piquetes]
       summary: A publication and its conflicts, the Location of POST /api/v1/schedule-publications (SCRUM-66)
       description: >
-        The PWA asks this until the status is no longer CHECKING. conflicts is empty unless it is BLOCKED.
-        SUPERVISOR only.
+        The PWA asks this until the status is no longer CHECKING. conflicts is empty unless it is BLOCKED. A
+        SHIFT_CHANGED conflict has who is on the shift at the moment of the answer, and is no longer listed if the shift
+        is again as the supervisor saw it. SUPERVISOR only.
       operationId: getPublication
       parameters:
         - name: id
@@ -864,7 +872,7 @@ paths:
         Replaces the supervisor's draft of the week with the week as they now have it, in the body
         POST /api/v1/schedule-publications takes, and checked the same way (400 with a code per field): a saved draft
         can always be published as it is. week in the body is the week of the path (not_path_week). Nothing on the schedule changes. The draft is removed when the week is published from it.
-        SUPERVISOR only.
+        seen is kept with the draft and given back as sent (SCRUM-202). SUPERVISOR only.
       operationId: saveScheduleDraft
       requestBody:
         required: true
@@ -1568,8 +1576,8 @@ paths:
       summary: Why the rules accepted or refused a swap (SCRUM-80)
       description: >
         Supervisor only. One entry per member checked for the shift they would take, with the rule codes and the version
-        of the rules that gave them (RF23). Empty when nobody was checked: the colleague has not accepted yet, or the
-        swap was applied with the evaluations the two shifts already had.
+        of the rules that gave them (RF23). Empty when nobody was checked: the colleague has not accepted yet. A swap is
+        applied only after both members are checked for the shift they take (SCRUM-187).
       operationId: getSwapChecks
       parameters:
         - name: id
@@ -2654,6 +2662,27 @@ components:
           description: Every shift of the week on a day that has not passed
           items:
             $ref: "#/components/schemas/PublishedShift"
+        seen:
+          type: array
+          description: >
+            Who the supervisor last saw on each published shift of the week, also on the shifts they left out
+            (SCRUM-202). A published shift missing from it is one the supervisor never saw; a shift that no longer exists
+            is ignored. Without seen at all (a page from before SCRUM-202), a shift that a member who accepted a cover or
+            a swap would leave is a SHIFT_CHANGED conflict, and the rest is published as sent.
+          items:
+            $ref: "#/components/schemas/SeenShift"
+    SeenShift:
+      type: object
+      required: [shiftId, assigned]
+      properties:
+        shiftId:
+          type: string
+          format: uuid
+        assigned:
+          type: array
+          description: Empty when nobody was on it
+          items:
+            $ref: "#/components/schemas/AssignedMember"
     PublishedShift:
       type: object
       required: [key, dutyDate, period, startsAt, endsAt, crew, assigned]
@@ -2717,6 +2746,11 @@ components:
           description: Every shift of the week on a day that had not passed when it was saved, as it would be published
           items:
             $ref: "#/components/schemas/PublishedShift"
+        seen:
+          type: array
+          description: Who the supervisor had seen on each published shift, as saved; left out when it was not sent
+          items:
+            $ref: "#/components/schemas/SeenShift"
         updatedAt:
           type: string
           format: date-time
@@ -2745,17 +2779,19 @@ components:
       type: object
       required: [type, shiftKey, shiftId, dutyDate]
       description: >
-        Why the week cannot be published. EMPTY_SHIFT, a shift with nobody on it (memberId, role and rules are
+        Why the week cannot be published. SHIFT_CHANGED, other people came to be on a shift that the supervisor changed
+        or left out (SCRUM-202): onShift has who is on it now, shiftKey is the shift's ID when it was left out, and
+        memberId, role and rules are null; EMPTY_SHIFT, a shift with nobody on it (memberId, role and rules are
         null); INELIGIBLE, the eligibility rules refused a member (rules has the codes: RN01 not on the active
         roster, RN02 no valid TAS on the day of a slot that requires it, RN03 no valid licence of the class the slot
         requires, RN05 on another shift at the same time, RN06 said they can't come, RN07 not enough rest between
         two shifts, RN08 past the age limit, RN12 over the weekly hours, RN13 a volunteer on night shifts on two
         nights in a row, RN14 too long a shift for a volunteer); NOT_CHECKED, the member could not be checked after
-        the retries (publishing again checks them again).
+        the retries, or took another shift of the week while they were checked (publishing again checks them again).
       properties:
         type:
           type: string
-          enum: [EMPTY_SHIFT, INELIGIBLE, NOT_CHECKED]
+          enum: [SHIFT_CHANGED, EMPTY_SHIFT, INELIGIBLE, NOT_CHECKED]
         shiftKey:
           type: string
         shiftId:
@@ -2783,6 +2819,25 @@ components:
           nullable: true
           description: The version of the rules that refused the member (SCRUM-80); null when no rule ran
           example: REGRAS_V6
+        onShift:
+          type: array
+          description: Who is on the shift now; only on SHIFT_CHANGED, and empty when nobody is
+          items:
+            type: object
+            required: [role, memberId, memberName]
+            properties:
+              role:
+                $ref: "#/components/schemas/SlotRole"
+              memberId:
+                type: string
+                format: uuid
+              memberName:
+                type: string
+                description: The member's full name
+              requiresTas:
+                type: boolean
+                default: false
+                description: On one of the role's slots that require TAS (SCRUM-168)
     Notification:
       type: object
       required: [id, type, week, createdAt, read]
