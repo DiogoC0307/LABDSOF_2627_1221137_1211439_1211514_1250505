@@ -65,10 +65,12 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | Test | What it checks |
 |---|---|
 | TC-SCRUM-184-04 | Those that need an answer come first, each with its two answers side by side, for a member and for the supervisor; on a phone the list is the whole screen, and Back closes it and stays on the page |
-| TC-SCRUM-184-05 | At 320 px, with the text at 100% and 200%, nothing of the list, the question and the swap is cut |
+| TC-SCRUM-184-05 | At 320 px, with the text at 100% and 200%, also with the widest letters, nothing of the list, the question and the swap is cut |
 | TC-SCRUM-184-06 | A swap is asked for and accepted in its dialog, and the list says it too |
 | TC-SCRUM-184-07 | "I can't come" in the list asks the same question as on the shift |
 | TC-SCRUM-184-09 | Keyboard only, the list opened again right after Escape, and axe in every state, at 360 and 1280 px |
+| TC-SCRUM-84-01 | Extra hours (SCRUM-84) are under "Earlier" with no answers; at 360 and 1280 px one opens "Extra hours" and closes the list, and Back goes to the page before |
+| TC-SCRUM-83-01 | At 320 px, the warning that a member covers often (SCRUM-83) is read whole, with the text at 200% and the widest letters too |
 
 ## Run it locally
 
