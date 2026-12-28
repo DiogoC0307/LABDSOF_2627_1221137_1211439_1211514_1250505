@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { animationsDone, axe } from './axe';
-import { cut, small } from './layout-checks';
-import { bell, item, list, openWithNotifications } from './made-up-notifications';
+import { cut, small, widestLetters } from './layout-checks';
+import { SUPERVISOR_TOLD, bell, item, list, openWithNotifications } from './made-up-notifications';
 
 /**
  * The notifications and the swap dialog, made for the phone (SCRUM-184), on made-up notifications: see
@@ -36,14 +36,19 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
     await expect(toAnswer).toHaveCount(3);
     await expect(earlier).toHaveCount(2);
     await expect(earlier.first()).toContainText('Schedule published'); // The newest of all
-    for (const [text, yes, no] of [
-      ['Can you cover a shift?', 'Yes, I can', 'Not this time'],
-      ['Confirm your shift', "I'm coming", "I can't come"],
-      ['Swap with Filipe Simões?', 'Accept', 'Decline'],
-    ]) {
-      const [left, right] = [await button(page, text, yes).boundingBox(), await button(page, text, no).boundingBox()];
-      expect(right!.y, text).toBe(left!.y);
-      expect(right!.x, text).toBeGreaterThan(left!.x + left!.width);
+    for (const letters of ['the font of the machine', 'the widest letters']) {
+      if (letters === 'the widest letters') {
+        await widestLetters(page);
+      }
+      for (const [text, yes, no] of [
+        ['Can you cover a shift?', 'Yes, I can', 'Not this time'],
+        ['Confirm your shift', "I'm coming", "I can't come"],
+        ['Swap with Filipe Simões?', 'Accept', 'Decline'],
+      ]) {
+        const [left, right] = [await button(page, text, yes).boundingBox(), await button(page, text, no).boundingBox()];
+        expect(right!.y, `${text} With ${letters}`).toBe(left!.y);
+        expect(right!.x, text).toBeGreaterThan(left!.x + left!.width);
+      }
     }
 
     await button(page, 'Can you cover a shift?', 'Not this time').click();
@@ -120,8 +125,11 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
   test('TC-SCRUM-184-05 at 320 px nothing of the list, the question and the swap is cut off, at 200% text too', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await openWithNotifications(page, 'Synthetic Member');
-    for (const text of ['100%', '200%']) {
-      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+    for (const text of ['100%', '200%', '100%, widest letters', '200%, widest letters']) {
+      if (text === '100%, widest letters') {
+        await widestLetters(page);
+      }
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text.slice(0, 4));
       await bell(page).click();
       await expect(item(page, 'Swap with Filipe Simões?')).toBeVisible();
       await fits(page, PANEL, `List, ${text}`);
@@ -183,6 +191,78 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
     await expect(list(page).locator('.group-label')).toHaveText(['Need your answer', 'Earlier']);
     await fits(page, PANEL, 'Shifts that have started or ended');
     expect(await axe(page, 'Shifts that have started or ended')).toEqual([]);
+  });
+
+  for (const size of [PHONE, { width: 1280, height: 900 }]) {
+    test(`TC-SCRUM-84-01 extra hours are under "Earlier" with no answers, and open their page with the list closed, at ${size.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.route('**/api/v1/extra-hours', (route) => route.fulfill({ json: [] }));
+      await page.route('**/api/v1/extra-hours/reviews', (route) => route.fulfill({ json: { toDecide: [], decided: [] } }));
+      await openWithNotifications(page, 'Synthetic Supervisor', SUPERVISOR_TOLD);
+      const schedule = page.url();
+      const entries = () => page.evaluate(() => history.length);
+      const before = await entries();
+      const title = page.getByRole('heading', { name: 'Extra hours', exact: true });
+
+      await bell(page).click();
+      await expect(page.getByRole('list', { name: 'Need your answer' }).getByRole('listitem')).toContainText(['Approve swap?']);
+      await expect(page.getByRole('list', { name: 'Earlier' }).getByRole('listitem')).toContainText([
+        'Extra hours to approve',
+        'A member is covering often',
+        'Extra hours contested',
+      ]);
+      await expect(page.getByRole('list', { name: 'Earlier' }).locator('.cover')).toHaveCount(0);
+      await item(page, 'Extra hours to approve').getByRole('button').click();
+      await expect(list(page)).toBeHidden();
+      await expect(title).toBeVisible();
+      // On a phone the list has a step of its own in the history: the page stays, and the step is not left behind
+      await page.waitForTimeout(500);
+      expect(new URL(page.url()).pathname).toBe('/extra-hours');
+      await expect(title).toBeVisible();
+      expect(await entries()).toBe(before + 1);
+
+      // From that page itself the list only closes
+      await bell(page).click();
+      await item(page, 'Extra hours contested').getByRole('button').click();
+      await expect(list(page)).toBeHidden();
+      await page.waitForTimeout(500);
+      await expect(title).toBeVisible();
+      await page.goBack();
+      await expect(page.locator('app-shift-card').first()).toBeVisible();
+      expect(page.url()).toBe(schedule);
+      await expect(list(page)).toBeHidden();
+    });
+  }
+
+  test('TC-SCRUM-83-01 at 320 px the warning that a member covers often is read whole, at 200% text and with the widest letters', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openWithNotifications(page, 'Synthetic Supervisor', SUPERVISOR_TOLD);
+    const warning = item(page, 'A member is covering often');
+    for (const text of ['100%', '200%', '200%, widest letters']) {
+      if (text === '200%, widest letters') {
+        await widestLetters(page);
+      }
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text.slice(0, 4));
+      await bell(page).click();
+      await expect(warning.locator('.row-detail')).toHaveText(
+        "Inês Moreira has covered 5 shifts in December, more than twice the corps' average (2). Consider asking other members.",
+      );
+      await expect(warning.locator('.cover')).toHaveCount(0);
+      await fits(page, PANEL, `Warning, ${text}`);
+      // No line of it is hidden either, in its row or in the list
+      const hidden = await warning.locator('.row, .row-text, .row-title, .row-detail').evaluateAll((parts) =>
+        parts.filter((part) => part.scrollHeight > part.clientHeight + 1 && getComputedStyle(part).overflowY !== 'visible').map((part) => part.className),
+      );
+      expect(hidden, text).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(list(page)).toBeHidden();
+    }
+    await bell(page).click();
+    expect(await axe(page, 'What the supervisor is told')).toEqual([]);
   });
 
   test('TC-SCRUM-184-06 a swap is asked for, and accepted, in the dialog as before', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe } from './axe';
-import { cut, small } from './layout-checks';
+import { cut, small, widestLetters } from './layout-checks';
 import { openWeek, SEVEN_OPEN, WEEK } from './made-up-week';
 import { account, signIn } from './sign-in';
 
@@ -325,22 +325,6 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     });
   }
 });
-
-/**
- * Makes every letter as wide as in Verdana and DejaVu Sans, the widest fonts the app is read in (Windows and the CI's
- * Linux have other ones), so what fits here fits in all of them, whatever this machine has.
- */
-async function widestLetters(page: Page): Promise<void> {
-  const missing = await page.evaluate(() => {
-    const sample = document.body.appendChild(document.createElement('span'));
-    sample.style.cssText = 'position: absolute; font-size: 100px; font-weight: 600; white-space: nowrap';
-    sample.textContent = "Schedule When I can't Extra hours Members Settings";
-    const each = sample.getBoundingClientRect().width / 100 / sample.textContent.length;
-    sample.remove();
-    return Math.max(0, 0.6 - each);
-  });
-  await page.addStyleTag({ content: `*:not(mat-icon) { letter-spacing: ${missing}em !important; }` });
-}
 
 /**
  * The words on the cards of the hour grid that are not whole on their card, and the circles that are cut. The circles

@@ -91,6 +91,31 @@ const SUPERVISOR_LIST = [
   },
 ];
 
+const EXTRA = { extraHoursId: 'extra-1', startsAt: '2026-12-23T20:00:00Z', endsAt: '2026-12-23T22:30:00Z' };
+
+/** What the supervisor is told about extra hours (SCRUM-84) and about a member who covers often (SCRUM-83), newest first. */
+export const SUPERVISOR_TOLD: MadeUpNotification[] = [
+  { id: 'extra', type: 'EXTRA_HOURS_REQUESTED', ...EXTRA, createdAt: '2026-12-24T09:55:00Z', read: false },
+  {
+    id: 'overload',
+    type: 'COVER_OVERLOAD',
+    shiftCount: 5,
+    // The API writes the sentence
+    note: "Inês Moreira has covered 5 shifts in December, more than twice the corps' average (2). Consider asking other members.",
+    createdAt: '2026-12-24T09:40:00Z',
+    read: false,
+  },
+  { ...SUPERVISOR_LIST[1], id: 'approve-swap' },
+  {
+    id: 'contested',
+    type: 'EXTRA_HOURS_CONTESTED',
+    ...EXTRA,
+    extraHoursId: 'extra-2',
+    createdAt: '2026-12-23T18:00:00Z',
+    read: true,
+  },
+];
+
 const SWAP = {
   id: 'swap-1',
   status: 'PENDING',
