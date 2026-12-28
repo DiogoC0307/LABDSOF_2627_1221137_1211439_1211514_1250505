@@ -370,7 +370,7 @@ export function shiftMinutes(
  * supervisor saw it: then it is as published (SCRUM-202)
  *
  * seen is who they saw on each published shift, left out by a draft saved before SCRUM-202. A shift missing from it was
- * published after they saved the draft, so they did not delete it.
+ * published after they saved the draft, so they did not delete it; it can be a new shift of the draft itself.
  */
 export function restoredWeek(
   published: DraftShift[],
@@ -390,9 +390,20 @@ export function restoredWeek(
 
   return {
     published,
-    shifts: [...published.filter((shift) => shift.dutyDate < today), ...kept, ...neverSeen],
+    shifts: [...published.filter((shift) => shift.dutyDate < today), ...withShown(kept, neverSeen)],
     deleted: left.filter((shift) => !neverSeen.includes(shift)).map((shift) => shift.id),
   };
+}
+
+/**
+ * The draft's shifts and those published that the supervisor had not seen. A new shift of theirs that is one of these
+ * was published after the page stopped waiting for the checks: it is the published one, not a second shift.
+ */
+export function withShown(shifts: DraftShift[], published: DraftShift[]): DraftShift[] {
+  return [
+    ...shifts.filter((shift) => shift.change !== 'new' || !published.some((each) => sameShift(shift, each))),
+    ...published,
+  ];
 }
 
 // The members on a saved shift, by role, and those on the slots that require TAS
@@ -453,7 +464,7 @@ function fromSaved(
   return sameShift(shift, original) ? shift : { ...shift, change: 'edited' };
 }
 
-function sameShift(a: DraftShift, b: DraftShift): boolean {
+export function sameShift(a: DraftShift, b: DraftShift): boolean {
   const sorted = (list: string[]) => [...list].sort((x, y) => x.localeCompare(y)).join(',');
   return (
     a.dutyDate === b.dutyDate &&

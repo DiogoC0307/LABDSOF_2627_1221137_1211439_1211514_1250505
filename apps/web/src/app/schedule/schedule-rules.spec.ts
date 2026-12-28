@@ -414,6 +414,23 @@ describe('schedule-rules', () => {
       expect(week.deleted).toEqual(['b']);
     });
 
+    it('a new shift of the draft that was published meanwhile is not there twice', () => {
+      const sent = { ...saved('new-1', 'm-ana'), id: null };
+      const other = { ...saved('new-2', 'm-ines'), id: null };
+      const week = restoredWeek(
+        [...published, shift({ id: 'c', crew, assigned: driver('m-ana') })],
+        [saved('a', 'm-rui'), saved('b', 'm-rui'), sent, other],
+        '2026-11-25',
+        seen,
+      );
+      expect(week.shifts.map((each) => [each.id, each.change])).toEqual([
+        ['a', 'published'],
+        ['b', 'published'],
+        ['new-2', 'new'],
+        ['c', 'published'],
+      ]);
+    });
+
     it('a draft saved before SCRUM-202 does not say who they saw: another person on a shift is still an edit', () => {
       const week = restoredWeek([...published, shift({ id: 'c' })], [saved('a', 'm-rui')], '2026-11-25');
       expect(week.shifts.map((each) => [each.id, each.change, each.assigned.DRIVER])).toEqual([

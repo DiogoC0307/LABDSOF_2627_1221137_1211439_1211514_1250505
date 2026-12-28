@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DraftShift, emptyAssigned } from './schedule-model';
+import { SlotRole } from './piquete';
 import {
   PublicationConflict,
   PublicationOutcome,
@@ -217,7 +218,7 @@ describe('Schedule publication', () => {
           changed('p-leave', ana, rui, joao),
           changed('p-empty'),
           changed('p-deleted', joao),
-          changed('p-gone', joao),
+          changed('p-new', joao),
         ],
         [
           shift({ id: 'p-stay', assigned: kept }),
@@ -233,13 +234,49 @@ describe('Schedule publication', () => {
         'On this shift now: Ana Costa (Crew chief), Rui Almeida (Driver) and João Pereira (Crew member). If you publish again, your changes take Rui Almeida and João Pereira off it.',
         'Nobody is on this shift now.',
         'On this shift now: João Pereira (Crew member). You deleted it: if you publish again, it is cancelled for them.',
-        'On this shift now: João Pereira (Crew member). You deleted it: if you publish again, it is cancelled for them.',
+        'On this shift now: João Pereira (Crew member). It was published while you were editing: if you publish again, it stays.',
       ]);
-      // One deleted has no shift to show; one no longer on the page still says its day
+      // One deleted has no shift to show; one that is not on the page yet still says its day
       expect(lines.map((line) => line.shiftKey)).toEqual(['p-stay', 'p-leave', 'p-empty', null, null]);
       expect(lines[3].shift).toBe('Wednesday 2 December, 08:00 – 20:00');
       expect(lines[4].shift).toBe('Wednesday 2 December');
       expect(lines.every((line) => line.changed)).toBe(true);
+    });
+
+    it('TC-SCRUM-202-05 says who comes back to the shift, or changes role on it, when publishing again', () => {
+      const conflict = (id: string, ...onShift: [SlotRole, string, string][]) => ({
+        type: 'SHIFT_CHANGED' as const,
+        shiftKey: id,
+        shiftId: id,
+        dutyDate: '2026-12-02',
+        onShift: onShift.map(([role, memberId, memberName]) => ({ role, memberId, memberName })),
+      });
+      const drafted = (id: string, on: Partial<Record<SlotRole, string[]>>) =>
+        shift({ id, assigned: { CREW_CHIEF: [], DRIVER: [], CREW_MEMBER: [], ...on } });
+
+      const lines = conflictLines(
+        [
+          // Marta covered Ana as the driver, and the supervisor has Ana as the driver and Marta as crew member
+          conflict('p-back', ['DRIVER', 'm-marta', 'Marta Silva']),
+          conflict('p-both', ['DRIVER', 'm-marta', 'Marta Silva'], ['CREW_MEMBER', 'm-rui', 'Rui Almeida']),
+          conflict('p-added', ['DRIVER', 'm-marta', 'Marta Silva']),
+          conflict('p-nobody'),
+        ],
+        [
+          drafted('p-back', { DRIVER: ['m-ana'], CREW_MEMBER: ['m-marta'] }),
+          drafted('p-both', { DRIVER: ['m-ana'], CREW_MEMBER: ['m-rui'] }),
+          drafted('p-added', { DRIVER: ['m-marta'], CREW_MEMBER: ['m-unknown'] }),
+          drafted('p-nobody', { DRIVER: ['m-ana'] }),
+        ],
+        members,
+      );
+
+      expect(lines.map((line) => line.problem.replace(/^.* now(: .*\))?\. /, ''))).toEqual([
+        'If you publish again, your changes put Ana Costa (Driver) and Marta Silva (Crew member) on it.',
+        'If you publish again, your changes take Marta Silva off it and put Ana Costa (Driver) on it.',
+        'If you publish again, they stay on it and your changes put a member (Crew member) on it.',
+        'If you publish again, your changes put Ana Costa (Driver) on it.',
+      ]);
     });
 
     it('TC-SCRUM-168-02 says when a member has no valid TAS for the shift (RN02)', () => {

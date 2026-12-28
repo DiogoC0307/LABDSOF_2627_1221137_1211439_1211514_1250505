@@ -12,7 +12,7 @@ import {
   assignedTo,
   publicationRequest,
 } from './schedule-publication';
-import { changeCount, restoredWeek } from './schedule-rules';
+import { changeCount, restoredWeek, sameShift, withShown } from './schedule-rules';
 import {
   Crew,
   DraftShift,
@@ -268,7 +268,8 @@ export class ScheduleDraftService {
   /**
    * The published week read again (a member confirmed their presence, or accepted a cover or a swap)
    *
-   * A shift the supervisor changed keeps their edits; any other is as members now see it, also one published meanwhile.
+   * A shift the supervisor changed keeps their edits, unless it is published just so; any other is as members now see it,
+   * also one published meanwhile.
    */
   refresh(monday: string, published: DraftShift[]): void {
     const draft = this.weeks()[monday];
@@ -277,22 +278,17 @@ export class ScheduleDraftService {
       return;
     }
     const byId = new Map(published.map((shift) => [shift.id, shift]));
-    this.set(monday, {
-      ...draft,
-      published,
-      shifts: [
-        ...draft.shifts.flatMap((shift) => {
-          const now = byId.get(shift.id);
-          if (shift.change === 'published') {
-            return now ? [now] : [];
-          }
-          return [now ? { ...shift, slots: now.slots } : shift];
-        }),
-        ...published.filter(
-          (shift) => !draft.deleted.includes(shift.id) && !draft.shifts.some((each) => each.id === shift.id),
-        ),
-      ],
+    const mine = draft.shifts.flatMap((shift) => {
+      const now = byId.get(shift.id);
+      if (shift.change === 'published' || (now && sameShift(shift, now))) {
+        return now ? [now] : [];
+      }
+      return [now ? { ...shift, slots: now.slots } : shift];
     });
+    const notShown = published.filter(
+      (shift) => !draft.deleted.includes(shift.id) && !draft.shifts.some((each) => each.id === shift.id),
+    );
+    this.set(monday, { ...draft, published, shifts: withShown(mine, notShown) });
   }
 
   /**
@@ -442,7 +438,8 @@ export class ScheduleDraftService {
   }
 }
 
-// Who the supervisor has seen on each published shift. One they changed that is not in before is left out: not known.
+// Who the supervisor has seen on each published shift. When it is not known (a draft saved before SCRUM-202), one they
+// changed is left out, and one they deleted has nobody: left out, it would be one published after the draft was saved.
 function seenOn(week: WeekDraft, before: SeenByShift): SeenByShift {
   const unchanged = new Map(
     week.shifts.filter((shift) => shift.change === 'published').map((shift) => [shift.id, shift]),
@@ -450,7 +447,7 @@ function seenOn(week: WeekDraft, before: SeenByShift): SeenByShift {
   const seen: Record<string, AssignedMember[]> = {};
   for (const { id } of week.published) {
     const shown = unchanged.get(id);
-    const people = shown ? assignedTo(shown) : before[id];
+    const people = shown ? assignedTo(shown) : (before[id] ?? (week.deleted.includes(id) ? [] : undefined));
     if (people) {
       seen[id] = people;
     }

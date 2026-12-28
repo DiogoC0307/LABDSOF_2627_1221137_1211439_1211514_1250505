@@ -193,7 +193,7 @@ const RULE_PROBLEMS: Record<string, string> = {
 };
 
 // Given a list of conflicts, the shifts and the members, returns a list of lines to show in the dialog.
-// published has the shifts the supervisor deleted, which are no longer in the draft.
+// published is the week as the page last showed it: it has the shifts the supervisor deleted, no longer in the draft.
 export function conflictLines(
   conflicts: PublicationConflict[],
   shifts: DraftShift[],
@@ -202,12 +202,14 @@ export function conflictLines(
 ): ConflictLine[] {
   return conflicts.map((conflict) => {
     const drafted = shifts.find((each) => each.id === conflict.shiftKey);
-    const shift = drafted ?? published.find((each) => each.id === conflict.shiftKey);
+    const deleted = drafted ? undefined : published.find((each) => each.id === conflict.shiftKey);
+    const shift = drafted ?? deleted;
     const when = shift
       ? `${longDay(shift.dutyDate)}, ${rangeLabel(shift.start, shift.end)}`
       : longDay(conflict.dutyDate);
     if (conflict.type === 'SHIFT_CHANGED') {
-      const problem = `${onItNow(conflict)} ${ifPublishedAgain(conflict, drafted)}`.trim();
+      const after = drafted ? ifPublishedAgain(conflict, drafted, members) : NOT_IN_THE_DRAFT[deleted ? 'deleted' : 'new'];
+      const problem = `${onItNow(conflict)} ${after}`.trim();
       return { shiftKey: drafted ? drafted.id : null, shift: when, problem, changed: true };
     }
     return { shiftKey: conflict.shiftKey, shift: when, problem: problemOf(conflict, members) };
@@ -229,21 +231,38 @@ function onItNow(conflict: PublicationConflict): string {
   return `On this shift now: ${listed(people)}.`;
 }
 
-// What publishing the draft as it now is does to the people on that shift; drafted is undefined when it was deleted
-function ifPublishedAgain(conflict: PublicationConflict, drafted: DraftShift | undefined): string {
+// What publishing again does to a changed shift that is not in the draft: deleted, or not on the page yet
+const NOT_IN_THE_DRAFT = {
+  deleted: 'You deleted it: if you publish again, it is cancelled for them.',
+  new: 'It was published while you were editing: if you publish again, it stays.',
+};
+
+// What publishing the draft as it now is does to the people on that shift
+function ifPublishedAgain(conflict: PublicationConflict, drafted: DraftShift, members: ScheduleMember[]): string {
   const now = conflict.onShift ?? [];
-  if (now.length === 0) {
-    return '';
+  const mine = assignedTo(drafted);
+  const same = (a: AssignedMember, b: AssignedMember) => a.memberId === b.memberId && a.role === b.role;
+  const leaving = now
+    .filter((each) => !mine.some((one) => one.memberId === each.memberId))
+    .map((each) => each.memberName);
+  // Who the supervisor put on it, and also who comes back to it or changes role
+  const placed = mine
+    .filter((each) => !now.some((one) => same(one, each)))
+    .map((each) => {
+      const name =
+        now.find((one) => one.memberId === each.memberId)?.memberName ??
+        members.find((one) => one.id === each.memberId)?.name;
+      return `${name ?? 'a member'} (${ROLE_LABELS[each.role]})`;
+    });
+
+  const changes = [
+    ...(leaving.length > 0 ? [`take ${listed(leaving)} off it`] : []),
+    ...(placed.length > 0 ? [`put ${listed(placed)} on it`] : []),
+  ].join(' and ');
+  if (now.length > 0 && now.every((each) => mine.some((one) => same(one, each)))) {
+    return `If you publish again, they stay on it ${changes ? `and your changes ${changes}` : 'with your changes'}.`;
   }
-  if (!drafted) {
-    return 'You deleted it: if you publish again, it is cancelled for them.';
-  }
-  const staying = new Set(assignedTo(drafted).map((each) => each.memberId));
-  const leaving = now.filter((each) => !staying.has(each.memberId)).map((each) => each.memberName);
-  if (leaving.length === 0) {
-    return 'If you publish again, they stay on it with your changes.';
-  }
-  return `If you publish again, your changes take ${listed(leaving)} off it.`;
+  return changes ? `If you publish again, your changes ${changes}.` : '';
 }
 
 function problemOf(conflict: PublicationConflict, members: ScheduleMember[]): string {

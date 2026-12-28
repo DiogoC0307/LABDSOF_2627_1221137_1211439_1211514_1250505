@@ -391,6 +391,28 @@ describe('ScheduleDraftService on the server', () => {
       expect(drafts.week(MONDAY)?.deleted).toEqual(['b']);
     });
 
+    it('a new shift published after the page stopped waiting is that shift, not a second one', () => {
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', {})], null);
+      const added = drafts.add(MONDAY, '2026-12-02', 8 * 60, 20 * 60, { CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 0 });
+      drafts.assign(MONDAY, added.id, 'DRIVER', 'm-ines');
+      drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-carlos');
+      drafts.setNeeded(MONDAY, 'b', 'DRIVER', 2);
+      lastSaved();
+
+      // The publication ended after the wait: the new shift has an id now, and a is as the supervisor had it
+      drafts.refresh(MONDAY, [
+        onShift('a', { CREW_CHIEF: ['m-carlos'], DRIVER: ['m-rui'] }),
+        onShift('b', {}),
+        { ...shift(added.id), id: 'c', change: 'published' },
+      ]);
+
+      expect(drafts.shifts(MONDAY).map((each) => [each.id, each.change])).toEqual([
+        ['a', 'published'],
+        ['b', 'edited'],
+        ['c', 'published'],
+      ]);
+    });
+
     it('TC-SCRUM-202-03 saves who the supervisor saw with the draft, and reads it back', () => {
       drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', { DRIVER: ['m-ana'] })], null);
       drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-carlos');
@@ -489,6 +511,19 @@ describe('ScheduleDraftService on the server', () => {
       expect(lastSaved().seen).toEqual([
         { shiftId: 'a', assigned: [{ role: 'DRIVER', memberId: 'm-marta' }] },
       ]);
+    });
+
+    it('a shift deleted in a draft saved before SCRUM-202 stays deleted after another edit', () => {
+      const week = [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', { DRIVER: ['m-ana'] })];
+      drafts.load(MONDAY, week, saved(savedShift('a', 'a', [{ role: 'DRIVER', memberId: 'm-rui' }])));
+      expect(drafts.week(MONDAY)?.deleted).toEqual(['b']);
+      drafts.setNeeded(MONDAY, 'a', 'CREW_MEMBER', 2);
+      const sent = lastSaved();
+      expect(sent.seen).toContainEqual({ shiftId: 'b', assigned: [] }); // Not known: the API asks once
+
+      drafts.forget(MONDAY);
+      drafts.load(MONDAY, week, { ...sent, updatedAt: '2026-11-25T09:00:00Z' });
+      expect(drafts.week(MONDAY)?.deleted).toEqual(['b']);
     });
 
     it('other conflicts, or a week that is not loaded, change nothing', () => {
