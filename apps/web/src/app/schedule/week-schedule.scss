@@ -163,6 +163,7 @@
   z-index: 10;
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap; // With the text enlarged, the buttons go under the status
   gap: 8px;
   align-items: center;
   justify-content: space-between;
@@ -180,10 +181,10 @@
     margin-top: 16px;
   }
 
-  // Words only, on two lines when they do not fit
+  // Words only, on two lines when they do not fit, and never under the buttons
   .week-status {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
     padding: 0;
     background: transparent;
     border: 0;
