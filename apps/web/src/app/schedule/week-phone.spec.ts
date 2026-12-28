@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
-import { flushDraftRequests, http, signInAs, testProviders, weekRequest } from '../testing/test-support';
+import { MyServiceType } from '../extra-hours/my-service-type';
+import { flushDraftRequests, http, serviceType, signInAs, testProviders, weekRequest } from '../testing/test-support';
 import { RosterChanges } from './roster-changes';
 import { WeekSchedule } from './week-schedule';
 
 const ME = '00000000-0000-4000-8000-000000000001';
+const SUPERVISOR = '00000000-0000-4000-8000-000000000002';
 
 const MEMBERS = [
   { id: ME, fullName: 'Synthetic Member', active: true, functions: ['CREW_MEMBER'] },
@@ -210,6 +212,65 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       fixture.detectChanges();
       expect(titles(fixture)).toEqual(['Today']);
       expect(answersIn(page(fixture))).toEqual([]);
+    });
+  });
+
+  describe('TC-SCRUM-184-10 "Register extension" is at the bottom of the shift (SCRUM-84)', () => {
+    const ended = shift('p-tue', '2026-11-24', [rita, me('COMING')]);
+    const bar = (fixture: ComponentFixture<WeekSchedule>) => page(fixture).querySelector('app-shift-panel footer');
+    const actions = (fixture: ComponentFixture<WeekSchedule>) =>
+      Array.from(bar(fixture)?.querySelectorAll('button') ?? []).map(words);
+
+    function openEnded(fixture: ComponentFixture<WeekSchedule>, earlier = 'Show Tuesday 24 November') {
+      press(fixture, earlier);
+      openShift(fixture);
+    }
+
+    it('for a professional whose own shift has ended, and it opens the form for that shift', async () => {
+      TestBed.overrideProvider(MyServiceType, serviceType(true));
+      const fixture = open('MEMBER', [ended]);
+      openEnded(fixture);
+      expect(actions(fixture)).toEqual(['Register extension']);
+
+      press(fixture, 'Register extension', bar(fixture)!);
+      await fixture.whenStable();
+      expect(words(document.querySelector('app-register-extra-hours-dialog'))).toContain(
+        'Your shift: Tue 24 Nov, 08:00 – 20:00.',
+      );
+    });
+
+    it("for a supervisor too, also while today's shift is being changed", () => {
+      TestBed.overrideProvider(MyServiceType, serviceType(true));
+      const mine = { ...me('COMING'), memberId: SUPERVISOR, memberName: 'Synthetic Supervisor' };
+      const fixture = open('SUPERVISOR', [
+        shift('p-early', '2026-11-25', [rita, mine], '2026-11-25T00:00:00Z', '2026-11-25T08:00:00Z'),
+      ]);
+      openShift(fixture);
+      expect(actions(fixture)).toContain('Register extension');
+
+      press(fixture, 'Edit schedule');
+      expect(actions(fixture)).toEqual(['Edit times and places', 'Register extension']);
+    });
+
+    it('not for a volunteer', () => {
+      const fixture = open('MEMBER', [ended]);
+      openEnded(fixture);
+      expect(actions(fixture)).toEqual([]);
+    });
+
+    it('not before the shift ends', () => {
+      TestBed.overrideProvider(MyServiceType, serviceType(true));
+      const fixture = open('MEMBER', [shift('p-now', '2026-11-25', [rita, me('COMING')])]);
+      openShift(fixture);
+      expect(actions(fixture)).toEqual(['Ask to swap', "I can't come"]);
+    });
+
+    it("not on a colleague's shift", () => {
+      TestBed.overrideProvider(MyServiceType, serviceType(true));
+      const fixture = open('SUPERVISOR', [shift('p-tue', '2026-11-24', [rita])]);
+      openEnded(fixture, 'Show 2 earlier days');
+      expect(page(fixture).querySelector('app-shift-panel')).not.toBeNull();
+      expect(actions(fixture)).toEqual([]);
     });
   });
 

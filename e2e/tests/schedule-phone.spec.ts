@@ -15,7 +15,8 @@ async function nothingCut(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   // The week, and the rows of a shift, go past the margins of what is around them
   const past = 'app-schedule, app-week-schedule, .crew, :has(> .crew), .cdk-focus-trap-anchor';
-  expect(await cut(page, past)).toEqual([]);
+  // The ripple of the button just pressed is wider than it, until it fades
+  await expect.poll(() => cut(page, past)).toEqual([]);
 }
 
 test.describe('Schedule on a phone (SCRUM-184)', () => {
@@ -203,6 +204,52 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     await expect(page.getByText("You said you can't come. Saturday 26 December, 08:00 – 20:00.")).toBeVisible();
     await expect(page.locator('[data-shift-id="sat"]')).toHaveCount(0);
     expect(sent).toEqual(['sat-3 CANNOT_COME']);
+  });
+
+  for (const size of [{ width: 320, height: 740 }, PHONE, { width: 1280, height: 900 }]) {
+    test(`TC-SCRUM-184-10 "Register extension" (SCRUM-84) is at the bottom of one's own shift that has ended, at ${size.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      const sent = await openWeek(page, 'Synthetic Member', { professional: true });
+      const register = details(page).getByRole('button', { name: 'Register extension' });
+      const earlier = page.getByRole('button', { name: 'Show Monday 21 December' });
+
+      // not on one still to come
+      await page.locator('[data-shift-id="sat"]').first().click();
+      await expect(details(page).getByRole('button', { name: "I'm coming" })).toBeVisible();
+      await expect(register).toHaveCount(0);
+      await page.getByRole('button', { name: 'Close shift details' }).click();
+
+      if (size.width < 1024) {
+        await earlier.click();
+      }
+      await page.locator('[data-shift-id="mon"]').first().click();
+      await expect(register).toBeInViewport({ ratio: 1 });
+      expect((await register.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      if (size.width < 1024) {
+        await nothingCut(page);
+        expect(await small(page)).toEqual([]);
+      }
+      expect(await axe(page, 'a shift that has ended')).toEqual([]);
+
+      await register.click();
+      const form = page.getByRole('dialog', { name: 'Register extension' });
+      await expect(form).toContainText('Your shift: Mon 21 Dec, 08:00 – 20:00.');
+      await form.getByRole('button', { name: 'Cancel' }).click();
+      await expect(form).toHaveCount(0);
+      await expect(register).toBeFocused();
+      expect(sent).toEqual([]);
+    });
+  }
+
+  test('TC-SCRUM-184-10 a volunteer has no "Register extension", and no empty bar at the bottom of the shift', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await openWeek(page, 'Synthetic Member');
+    await page.getByRole('button', { name: 'Show Monday 21 December' }).click();
+    await page.locator('[data-shift-id="mon"]').click();
+    await expect(details(page).getByRole('listitem')).toHaveCount(3);
+    await expect(details(page).locator('footer')).toBeHidden();
   });
 
   test('TC-SCRUM-184-09 the shift works with the keyboard only: the focus stays in it, and Escape goes back to the card', async ({

@@ -34,6 +34,18 @@ The notice of an out-of-date fire risk is shown whole, by decision of the Produc
 | 9 | TC-SCRUM-184-09 | A shift with the keyboard only; axe in every state below | The focus stays in the shift, and Escape goes back to its card; nothing serious or critical | Pass |
 | 10 | TC-SCRUM-100-01 to 06 | The principal journey, against the API of the stack | As before, with the question before "I can't come" | Pass (automated) |
 
+## Again on 2026-12-28, with `main` at `a17f498`
+
+`main` brought the extra hours (SCRUM-84), whose "Register extension" was a button in the row of the person in the old shift panel. In the new one it is in the bar at the bottom, with the other things a person can do about their own shift. All the steps above ran again in the browser and passed.
+
+| # | TC | Step | Expected | Result |
+|---|---|---|---|---|
+| 11 | TC-SCRUM-184-01, 05 | My Shifts and a shift not answered, at 320, 360 and 1280 px | As in steps 1 and 4, with "Extra hours" in the menu | Pass ([11](11-with-main-320-360.png), [12](12-with-main-1280.png)) |
+| 12 | TC-SCRUM-184-10 | A professional opens their own shift of Monday, which has ended, at 320, 360 and 1280 px, and presses "Register extension" | The button is on the screen without scrolling, 48 px high; the form opens for that shift, and "Cancel" goes back to the button. Nothing cut, no sideways scroll, nothing serious in axe | Pass ([13](13-register-extension-320-360.png), [14](14-register-extension-1280.png)) |
+| 13 | TC-SCRUM-184-10 | The same shift as a volunteer, and a professional's shift still to come | No "Register extension"; for the volunteer, no empty bar at the bottom | Pass |
+
+At 1280 px, with a shift open beside the week, the columns are narrow and "You said you're coming" does not fit at the end of a card of the week; the open shift says it ([14](14-register-extension-1280.png)).
+
 A phone that already had the old copy of the week still has it the first time the app is opened after the update. It is gone the next time.
 
 ## axe, for each state (TC-SCRUM-184-09)
