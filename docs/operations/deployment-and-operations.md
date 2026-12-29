@@ -63,7 +63,7 @@ The first build takes several minutes. It works when:
   ```
 
   Without the `Authorization` header both calls answer `401`; with the token of the synthetic member (`…0001`) or admin (`…0003`), the `POST` answers `403`. The PWA at http://localhost:8000 opens on the sign-in screen; "Synthetic Supervisor" sees the same list and the form to create a piquete.
-- optional, Grafana at http://localhost:3000 (user `admin`) with the Compose profile `observability`, see [Observability](#observability) [TODO: Grafana dashboard for Escala (RF39) does not exist yet, Diogo Costa]
+- optional, Grafana at http://localhost:3000 (user `admin`) with the Compose profile `observability`, see [Observability](#observability); the dashboard **Escala - operations** (RF39) is in the folder *Escala*
 
 Stop: `docker compose down`. Stop and delete all local data: `docker compose down -v`.
 
@@ -157,7 +157,7 @@ Spring profiles select the settings of a service:
 | `local` | Docker Compose | `SPRING_PROFILES_ACTIVE` in `compose.yaml` |
 | `dev`, `qa`, `prod` | Kubernetes | the ConfigMap of each service |
 
-Compose has one profile, `observability`: it adds Tempo and Grafana. To try tracing on your machine:
+Compose has three profiles: `observability` adds Tempo, Prometheus and Grafana; `evaluation` adds the IPMA simulator (`ipma-sim`); `ai-eval` adds the runner of the AI evaluation (SCRUM-38). To try tracing on your machine:
 
 ```powershell
 $env:JAVA_TOOL_OPTIONS = "-javaagent:/otel/opentelemetry-javaagent.jar"
@@ -262,7 +262,7 @@ Not rehearsed: the SQL and the order come from the code of both versions, not fr
 
 - **Dashboard:** Grafana at https://escala-grafana.duckdns.org shows traces and logs for all environments (log in as `admin`; the password is in the Secret `grafana-admin`). The dashboard **Escala - operations** (folder *Escala*, RF39, SCRUM-97) shows SLI 1 and SLI 2, evaluations requested and completed, outbox rows not published, the dead-letter queues, the checks waiting for the worker (SCRUM-98), HTTP requests and 5xx of `escala-api`, and JVM heap. It is kept in Git, `infra/observability/dashboards/escala-operations.json`, and is read-only in Grafana.
 - **Metrics:** Prometheus (namespace `observability`, one for dev, QA and prod; Compose: profile `observability`, http://localhost:9090) scrapes `/actuator/prometheus` of both services every 30 s and keeps 7 days, at most 2GB. Only `/api/actuator/health` is forwarded by the web proxy: every other Actuator endpoint answers 404 from outside (SCRUM-97).
-- **Traces:** the OpenTelemetry Java agent in both Java images records HTTP requests, database queries and RabbitMQ publish and consume. Tempo keeps them 7 days. The trace continues across the outbox (SCRUM-93): each outbox row stores the `traceparent` of the request or message that wrote it, and the relay publishes it in that trace, so a request and its evaluation are one trace with spans from both services. Rows written outside a span (the IPMA poller) start a new trace. When bumping `OTEL_AGENT_VERSION` in the Dockerfiles, bump `opentelemetry.version` in both poms to the API version the agent bundles. In Grafana: Explore, Tempo, Search by service name (`escala-api` or `elegibilidade-worker`).
+- **Traces:** the OpenTelemetry Java agent in both Java images records HTTP requests, database queries and RabbitMQ publish and consume. Tempo keeps them 3 days on Kubernetes and 7 days with Docker Compose. The trace continues across the outbox (SCRUM-93): each outbox row stores the `traceparent` of the request or message that wrote it, and the relay publishes it in that trace, so a request and its evaluation are one trace with spans from both services. Rows written outside a span (the IPMA poller) start a new trace. When bumping `OTEL_AGENT_VERSION` in the Dockerfiles, bump `opentelemetry.version` in both poms to the API version the agent bundles. In Grafana: Explore, Tempo, Search by service name (`escala-api` or `elegibilidade-worker`).
 - **Logs:** Grafana Alloy collects the logs of every pod in the `escala-*` namespaces and sends them to Loki, which keeps them 90 days. Log lines carry `[trace_id,span_id]`, so Grafana jumps from a log line to its trace. With Docker Compose, read them with `docker compose logs -f escala-api` (or any other service name); they rotate at 10 Mi and 5 files per container.
 - **Log levels:** the libraries (root) log at `INFO` in dev and qa and `WARN` in prod; the team's own code (`pt.isep.escala`) at `DEBUG` in dev and Compose and `INFO` in qa and prod, so the lines with the event type, IDs and trace ID stay in prod. Both are in each ConfigMap (`LOGGING_LEVEL_ROOT`, `LOGGING_LEVEL_PT_ISEP_ESCALA`) and in `compose.yaml` (SCRUM-94).
 - **What never reaches the logs:** request bodies, message bodies, SQL values and the free text or contacts they may carry (threat model T-07: free text is never logged; Loki keeps logs 90 days). Our own log lines carry only the event type, IDs and trace ID. Three things in the code enforce it, and the tests TC-SCRUM-94-01 to 06 check them:
