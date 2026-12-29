@@ -45,7 +45,7 @@ Severity: **stops** when someone can't do what they came for, **delays** when th
 
 | # | Severity | Problem | Now | Test | Before and after |
 |---|---|---|---|---|---|
-| C1 | Delays | After "I can't come" nothing said that somebody was told | "The supervisor was told, and colleagues are being asked to cover." On the real stack, the supervisor had it at once | TC-SCRUM-182-29 | [02](02-i-cant-come-before-after-360.png) |
+| C1 | Delays | After "I can't come" nothing said that somebody was told | "The supervisor was told. Escala is now looking for someone to cover it." It does not say that colleagues were asked: when nobody has the function, or the rules refuse everyone, only the supervisor is told. On the real stack, the supervisor had it at once | TC-SCRUM-182-29 | [02](02-i-cant-come-before-after-360.png) |
 | C2 | Delays | The swap did not say which shift I give, and explained the functions in a sentence that is hard to follow | "You give: Crew member, Saturday 26 December, 08:00 – 20:00. Choose the shift you want instead. The rules are checked when they accept." | TC-SCRUM-182-30 | [03](03-ask-to-swap-before-after-360.png) |
 | C3 | Delays | "Asked." did not say who, or what happens to my shift | "Asked Filipe Simões. … You keep your shift until the swap is done." | TC-SCRUM-182-30 | [04](04-swap-asked-before-after-360.png) |
 | C4 | Delays | On a computer the bar of the week was as wide as its dates, so the arrow moved up to 45 px from one week to the next | One width, 344 px | TC-SCRUM-182-34 | [09](09-week-arrows-before-after-1280.png). Nothing changes at 360 px |
@@ -60,11 +60,13 @@ C8 is a correction of the code and not of a text, an order or a space. It is sma
 
 "My shifts", in Extra hours, is now "My Shifts", as in the button; that word has no test.
 
-In 01 to 10, "Before" and "After" are the same week, made up in the browser, with the same font and window. 13 is the real stack with the data of the command, and shows two volunteers, F and G, who both have shifts only in the next week. 11, 12 and 14 are also the real stack. The new texts were also seen at [320 px](10-after-320.png) and at 1280 px: nothing is cut.
+In 01 to 10, "Before" and "After" are the same week, made up in the browser, with the same font and window. In 02 and in the first part of 10 the member is only on Saturday's shift, so nothing is left in My Shifts after "I can't come". 13 is the real stack with the data of the command, and shows two volunteers, F and G, who both have shifts only in the next week. 11, 12 and 14 are also the real stack. The new texts were also seen at [320 px](10-after-320.png) and at 1280 px: nothing is cut.
 
 ## Left
 
 Not small, or in a file that this review can't touch: the API, `members/`, `settings/`, and the windows for publishing and the week (`schedule-dialogs.ts`, `week-schedule.ts` and its tests), which #168 and #172 are changing.
+
+In Jira since 29 December: L1 is SCRUM-219, L3 is SCRUM-218, L15 is part of SCRUM-217, and the others are in SCRUM-221. L13 is corrected in the pull request that follows this one.
 
 | # | Severity | Problem | Proposal |
 |---|---|---|---|
