@@ -4,7 +4,7 @@ import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { http, signInAs, testProviders } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
-import { coverAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
+import { coverAnswer, decisionAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
 import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
 
 /** The member's notifications: what they say, when they arrived, how they are grouped, and the bell. */
@@ -886,6 +886,12 @@ describe('Notifications', () => {
         fixture.detectChanges();
       }
 
+      // A second tap: the notification is already read
+      function acceptedAgain(answer: object): void {
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-1/accept').flush(answer);
+        fixture.detectChanges();
+      }
+
       function note(): string | undefined {
         return document.querySelector('.panel .cover-note')?.textContent?.trim();
       }
@@ -944,6 +950,49 @@ describe('Notifications', () => {
 
         expect(button('Yes, I can').disabled).toBe(false);
         expect(note()).toBe('Could not accept. Try again.');
+      });
+
+      it('TC-SCRUM-204-11 while the member is checked again, says to try again in a moment and keeps "Yes, I can"', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, message: 'Check pending' }, 409, 'Conflict');
+
+        expect(note()).toBe('Escala is checking your shifts again. Try again in a moment.');
+        expect(button('Yes, I can').disabled).toBe(false);
+
+        // The check is back: the slot is theirs
+        accept();
+        acceptedAgain({ coverRequestId: 'c-1', slotId: 's-1', assignmentId: 'a-1' });
+        expect(note()).toBe('You are covering this shift.');
+      });
+
+      it('TC-SCRUM-204-12 says which rule refuses the member, and takes both answers away', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, message: 'Not enough rest between this shift and another one.' }, 409, 'Conflict');
+
+        expect(note()).toBe("You can't take it. Not enough rest between this shift and another one.");
+        expect(button('Yes, I can')).toBeUndefined();
+        expect(button('Not this time')).toBeUndefined();
+      });
+
+      it.each<[string, unknown]>([
+        ['nothing', null],
+        ['an empty sentence', { status: 409, message: '' }],
+        ['a code it does not know', { status: 409, code: 'something_new' }],
+        ['a sentence that is not text', { status: 409, message: { en: 'No' } }],
+      ])('TC-SCRUM-204-15 keeps "Yes, I can" when the answer has %s', (_, body) => {
+        answer([]);
+        expect(coverAnswer(409, body)).toEqual({ note: 'Could not accept. Try again.', done: false });
+      });
+
+      it('TC-SCRUM-204-15 has words for a rule that the API only names', () => {
+        answer([]);
+        expect(coverAnswer(409, { message: 'Unavailable then. RN99' }).note).toBe(
+          "You can't take it. Unavailable then. A rule refuses it (RN99).",
+        );
       });
 
       it('shows no answer once the shift is covered', () => {
@@ -1334,6 +1383,93 @@ describe('Notifications', () => {
         sent.flush({});
         fixture.detectChanges();
         expect(note()).toBe('Rejected.');
+      });
+
+      describe('a cover that the rules check again (SCRUM-204)', () => {
+        beforeEach(() => {
+          answer([coverApproval]);
+          openList();
+          http()
+            .expectOne('/api/v1/cover-requests/c-7')
+            .flush({ status: 'AWAITING', vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-rui', awaitingMemberName: 'Rui Costa' });
+          fixture.detectChanges();
+        });
+
+        function approve(body: object | null, status = 409): void {
+          button('Approve').click();
+          fixture.detectChanges();
+          http()
+            .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-7/approve')
+            .flush(body, { status, statusText: status === 200 ? 'OK' : 'Conflict' });
+          fixture.detectChanges();
+        }
+
+        it('TC-SCRUM-204-13 while the member is checked again, says to try again in a moment and keeps both answers', () => {
+          approve({ status: 409, message: 'Check pending' });
+
+          expect(note()).toBe("Escala is checking this member's shifts again. Try again in a moment.");
+          expect(button('Reject').disabled).toBe(false);
+          approve({}, 200);
+          expect(note()).toBe('Approved.');
+        });
+
+        it('TC-SCRUM-204-14 says which rule refuses the member, and leaves only Reject, which still works', () => {
+          approve({ status: 409, message: 'Over the weekly hours limit with this shift.' });
+
+          expect(note()).toBe("Can't be approved. Over the weekly hours limit with this shift.");
+          expect(button('Approve')).toBeUndefined();
+          button('Reject').click();
+          fixture.detectChanges();
+          const reason = document.querySelector<HTMLTextAreaElement>('.panel textarea.reject-reason')!;
+          reason.value = 'Too many hours that week.';
+          reason.dispatchEvent(new Event('input'));
+          document.querySelector<HTMLButtonElement>('.panel button.send-reject')!.click();
+          fixture.detectChanges();
+          const sent = http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-7/reject');
+          expect(sent.request.body).toEqual({ reason: 'Too many hours that week.', memberId: 'm-rui' });
+          sent.flush({});
+          fixture.detectChanges();
+          expect(note()).toBe('Rejected.');
+        });
+
+        it.each<[string, object | null]>([
+          ['nothing', null],
+          ['a code it does not know', { status: 409, code: 'something_new' }],
+        ])('TC-SCRUM-204-15 keeps both answers when the refusal has %s', (_, body) => {
+          approve(body);
+
+          expect(note()).toBe('Could not send. Try again.');
+          expect(button('Approve').disabled).toBe(false);
+          expect(button('Reject').disabled).toBe(false);
+        });
+
+        it.each(['not_awaiting', 'closed'])('TC-SCRUM-204-15 has no answers left once the cover is %s', (code) => {
+          approve({ status: 409, code, reason: null });
+
+          expect(note()).toBe('This is no longer waiting for approval.');
+          expect(button('Approve')).toBeUndefined();
+          expect(button('Reject')).toBeUndefined();
+        });
+
+        it('TC-SCRUM-204-16 says when the rules accepted the member, not that they still do', () => {
+          const detail = () => document.querySelector('.panel .row-detail')?.textContent;
+          expect(detail()).toBe(
+            'Driver, Sat 5 Dec, 20:00 – 08:00 (next day). The member passed the rules check when asked.',
+          );
+          expect(notificationCopy(swapApproval).detail).toBe(
+            'Driver, Sat 5 Dec, 20:00 – 08:00 (next day) and Driver, Tue 1 Dec, 08:00 – 20:00. Both passed the rules check when it was accepted.',
+          );
+        });
+      });
+
+      it('TC-SCRUM-204-15 has no answers left once a swap is closed, and says why', () => {
+        answer([]);
+        expect(
+          decisionAnswer('approve', 409, {
+            message: 'This swap is no longer waiting for approval.',
+            errors: [{ field: 'id', code: 'already_closed' }],
+          }),
+        ).toEqual({ note: 'This swap is no longer waiting for approval.', done: true });
       });
 
       it('keeps Reject when a swap can no longer be approved', () => {
