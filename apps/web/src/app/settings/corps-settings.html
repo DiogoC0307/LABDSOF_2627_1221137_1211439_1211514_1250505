@@ -96,6 +96,33 @@
         </div>
       </div>
     </section>
+
+    <!-- SCRUM-81: how early the admin sees, on the Members page, a certification to renew -->
+    <section class="rounded-2xl border border-line bg-surface p-4" aria-labelledby="certifications-title">
+      <h2 id="certifications-title" class="m-0 text-[18px] font-bold text-ink">Certifications to renew</h2>
+      <p id="certifications-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
+        The Members page lists, for you only, the certifications that expire within this many days, and those
+        already expired.
+      </p>
+      <div class="field mt-3 max-w-[50%]">
+        <label for="certificationWarningDays">Days before they expire</label>
+        <input
+          id="certificationWarningDays"
+          name="certificationWarningDays"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          class="w-full min-w-0 text-[18px] font-bold aria-invalid:border-error"
+          [value]="warningDays()"
+          [attr.aria-invalid]="warningDaysError() ? true : null"
+          [attr.aria-describedby]="(warningDaysError() ? 'certificationWarningDays-error ' : '') + 'certifications-hint'"
+          (input)="setWarningDays($any($event.target).value)"
+        />
+        @if (warningDaysError(); as error) {
+          <p class="m-0 text-[15px] font-semibold text-error" id="certificationWarningDays-error">{{ error }}</p>
+        }
+      </div>
+    </section>
   }
 
   <app-hour-limits #limits (edited)="saved.set(false)" (loadFailed)="error.set(loadError)" />

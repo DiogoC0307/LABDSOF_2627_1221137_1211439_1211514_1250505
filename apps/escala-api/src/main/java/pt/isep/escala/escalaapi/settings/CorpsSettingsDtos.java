@@ -10,13 +10,14 @@ import pt.isep.escala.escalaapi.member.Rank;
  * about (SCRUM-83).
  */
 record CorpsSettingsResponse(boolean approvalRequired, Rank approvingRank, BigDecimal overloadMultiple,
-		int overloadMinimum, UUID updatedBy, Instant updatedAt) {
+		int overloadMinimum, int certificationWarningDays, UUID updatedBy, Instant updatedAt) {
 }
 
 /**
  * approvalRequired is required; approvingRank is optional (null: any supervisor may approve). overloadMultiple (1.0 to
- * 10.0, one decimal) and overloadMinimum (1 to 31) are optional: left out, they stay as they are.
+ * 10.0, one decimal), overloadMinimum (1 to 31) and certificationWarningDays (1 to 365, SCRUM-81) are optional: left
+ * out, they stay as they are.
  */
 record CorpsSettingsChange(Boolean approvalRequired, Rank approvingRank, BigDecimal overloadMultiple,
-		Integer overloadMinimum) {
+		Integer overloadMinimum, Integer certificationWarningDays) {
 }

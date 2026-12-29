@@ -84,6 +84,7 @@ describe('Corps settings', () => {
       approvingRank: 'FIREFIGHTER_1ST_CLASS',
       overloadMultiple: 2,
       overloadMinimum: 3,
+      certificationWarningDays: 30,
     });
     saved.flush({ ...saved.request.body, updatedAt: '2026-12-23T23:30:00Z' });
     await settle();
@@ -165,6 +166,7 @@ describe('Corps settings', () => {
       approvingRank: null,
       overloadMultiple: 2.5,
       overloadMinimum: 4,
+      certificationWarningDays: 30,
     });
     saved.flush({ ...saved.request.body, updatedAt: '2026-12-26T10:00:00Z' });
     await settle();
@@ -187,6 +189,50 @@ describe('Corps settings', () => {
     expect(page.querySelector(`#${field}-error`)?.textContent?.trim()).toBe(error);
     expect(page.querySelector(`#${field}`)?.getAttribute('aria-invalid')).toBe('true');
     expect(page.querySelector(`#${field}`)?.getAttribute('aria-describedby')).toBe(`${field}-error overload-hint`);
+  });
+
+  it('SCRUM-81 shows how early a certification to renew is listed, labelled, and saves a change', async () => {
+    render({ approvalRequired: false, approvingRank: null, certificationWarningDays: 30 });
+    const days = page.querySelector<HTMLInputElement>('#certificationWarningDays')!;
+    expect(page.querySelector('label[for="certificationWarningDays"]')?.textContent).toContain('Days before');
+    expect(days.value).toBe('30');
+    expect(days.getAttribute('aria-describedby')).toBe('certifications-hint');
+
+    // nothing changed: nothing is sent
+    await save();
+    http().expectNone((request) => request.method === 'PUT');
+
+    setValue(days, '45');
+    await save();
+    const saved = put(APPROVAL);
+    expect(saved.request.body).toEqual({
+      approvalRequired: false,
+      approvingRank: null,
+      overloadMultiple: 2,
+      overloadMinimum: 3,
+      certificationWarningDays: 45,
+    });
+    saved.flush({ ...saved.request.body, updatedAt: '2026-12-26T10:00:00Z' });
+    await settle();
+    expect(status()).toBe('Saved.');
+  });
+
+  it.each(['0', '366', '7.5', 'thirty'])('SCRUM-81 refuses %s days under the field, and saves nothing', async (value) => {
+    render();
+    const days = page.querySelector<HTMLInputElement>('#certificationWarningDays')!;
+    setValue(days, value);
+    await save();
+
+    http().expectNone((request) => request.method === 'PUT');
+    expect(page.querySelector('#certificationWarningDays-error')?.textContent?.trim()).toBe(
+      'Write a whole number of days from 1 to 365.',
+    );
+    expect(days.getAttribute('aria-invalid')).toBe('true');
+
+    // typing again clears the message
+    setValue(days, '30');
+    fixture.detectChanges();
+    expect(page.querySelector('#certificationWarningDays-error')).toBeNull();
   });
 
   it.each([
