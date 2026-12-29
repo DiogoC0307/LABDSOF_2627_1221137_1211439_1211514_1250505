@@ -159,9 +159,40 @@ class CoverApprovalServiceTest {
 		// Free again, but another decision was stored first
 		when(assignments.findByMemberIdAndStatusAndStartsAtBeforeAndEndsAtAfter(TAKER, Assignment.Status.CONFIRMED, ENDS,
 				STARTS)).thenReturn(List.of());
+		offer.evaluated(CoverOffer.ELIGIBLE, "", "REGRAS_V6", NOW, true);
+		offer.accept(NOW);
 		when(requests.approve(id, TAKER, BOSS, NOW, CoverRequest.Status.AWAITING, CoverRequest.Status.FILLED))
 				.thenReturn(0);
 		assertRefused(id, CoverAcceptService.Refusal.NOT_AWAITING, null);
+		verify(assignments, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-204-04 a cover is not approved while its member is checked again, nor when the rules refuse them")
+	void approveWaitsForTheNewCheck() {
+		CoverRequest request = stored(awaiting(STARTS));
+		UUID id = request.getId();
+		CoverOffer before = new CoverOffer(UUID.randomUUID(), id, TAKER, NOW);
+		before.evaluated(CoverOffer.ELIGIBLE, "", "REGRAS_V6", NOW, true);
+		before.accept(NOW);
+		when(offers.findByCoverRequestIdAndMemberId(id, TAKER)).thenReturn(Optional.of(before));
+		when(covers.checkAgainIfShiftsChanged(request, before)).thenReturn(true);
+		assertBlocked(id, "Check pending");
+
+		// The check is asked, and the acceptance still waits: before the answer, and after it
+		CoverOffer again = before.checkedAgain(UUID.randomUUID(), request.isOpen(), NOW);
+		when(offers.findByCoverRequestIdAndMemberId(id, TAKER)).thenReturn(Optional.of(again));
+		assertBlocked(id, "Check pending");
+		again.evaluated(CoverOffer.INELIGIBLE, "RN07,RN12", "REGRAS_V6", NOW, false);
+		assertBlocked(id, "Not enough rest between this shift and another one. Over the weekly hours limit with this shift.");
+		assertThat(again.isAccepted()).isTrue();
+
+		// A check that could not be made refuses too
+		CoverOffer failed = before.checkedAgain(UUID.randomUUID(), request.isOpen(), NOW);
+		failed.failed(NOW);
+		when(offers.findByCoverRequestIdAndMemberId(id, TAKER)).thenReturn(Optional.of(failed));
+		assertBlocked(id, "The eligibility rules refuse this assignment.");
+		assertThat(failed.isAccepted()).isTrue();
 		verify(assignments, never()).save(any());
 	}
 
@@ -282,6 +313,10 @@ class CoverApprovalServiceTest {
 					assertThat(((CoverAcceptService.Refused) e).refusal()).isEqualTo(refusal);
 					assertThat(((CoverAcceptService.Refused) e).reason()).isEqualTo(reason);
 				});
+	}
+
+	private void assertBlocked(UUID id, String why) {
+		assertThatThrownBy(() -> service.approve(BOSS, id)).isInstanceOf(CoverAcceptService.CheckBlocked.class).hasMessage(why);
 	}
 
 	private void assertRefusedReject(UUID id) {
