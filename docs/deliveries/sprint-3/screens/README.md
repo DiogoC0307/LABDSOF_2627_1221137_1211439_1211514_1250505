@@ -12,7 +12,7 @@ Pictures for the slides, the pitch and the README. All at 2x: the member's are o
 | Picture | What it shows | Issue |
 |---|---|---|
 | [01-my-shifts.png](01-my-shifts.png) | The member's week: the shift that needs an answer first, then today and the rest | SCRUM-67, redesigned in SCRUM-184 |
-| [02-shift-to-answer.png](02-shift-to-answer.png) | A shift: who is on it, who is missing, and "I'm coming", "Ask to swap" and "I can't come" | SCRUM-67, redesigned in SCRUM-184 |
+| [02-shift-to-answer.png](02-shift-to-answer.png) | A shift: who is on it, who is missing, and "I'm coming", "Ask to swap" and "I can't come" | SCRUM-70, redesigned in SCRUM-184 |
 | [03-notifications.png](03-notifications.png) | The notifications: what needs an answer comes first, with its buttons | SCRUM-184 |
 | [04-cover-accepted.png](04-cover-accepted.png) | A cover: the member said "Yes, I can" and is now on the shift | SCRUM-73, redesigned in SCRUM-184 |
 | [05-swap.png](05-swap.png) | A swap: the shift the member gives and the one they take, before accepting | SCRUM-68 and SCRUM-69, redesigned in SCRUM-184 |
@@ -21,7 +21,7 @@ Pictures for the slides, the pitch and the README. All at 2x: the member's are o
 | [08-extra-hours.png](08-extra-hours.png) | The member's extra hours: waiting, approved, and rejected with the reason | SCRUM-84 |
 | [09-week.png](09-week.png) | The supervisor's week, with the two shifts that still need someone in yellow | SCRUM-65, redesigned in SCRUM-184 |
 | [10-add-someone.png](10-add-someone.png) | Adding a driver: who can come, and the reason of each one who can't | SCRUM-171 and SCRUM-161, redesigned in SCRUM-184 |
-| [11-publish.png](11-publish.png) | Publishing the week: the app asks first, and says how many changes the members will see | SCRUM-65, redesigned in SCRUM-184 |
+| [11-publish.png](11-publish.png) | Publishing the week: the app asks first, and says how many changes the members will see | SCRUM-66, redesigned in SCRUM-184 |
 | [12-settings.png](12-settings.png) | The admin's settings: approval of swaps and covers, members who cover often, and the hour limits | SCRUM-74, SCRUM-83 and SCRUM-177 |
 
 ## Before and after
