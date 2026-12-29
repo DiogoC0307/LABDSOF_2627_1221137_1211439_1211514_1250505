@@ -9,7 +9,7 @@
 
 **Source of truth**
 
-- This file in Git. Confluence **07 · Technical Design** is the same content, with the PlantUML exports below (Confluence does not render Mermaid).
+- This file in Git. Confluence **07 · Technical Design** is a copy, updated by hand, with the PlantUML exports below (Confluence does not render Mermaid).
 - PlantUML: [`c4-system-context.puml`](c4-system-context.puml), [`c4-containers.puml`](c4-containers.puml), [`c4-deployment.puml`](c4-deployment.puml), [`domain_model.puml`](domain_model.puml), [`high_level_system_architecture.puml`](high_level_system_architecture.puml). The pictures are in [`images/`](images/); [Where each box comes from](#where-each-box-comes-from) has the file that proves each box and arrow, and how to draw them again
 - Contracts: [`contracts/`](../../contracts/)
 - ADR numbers: [ADR index](../adr/README.md) and **08 · Architecture Decision Records**
@@ -342,6 +342,9 @@ A box or an arrow is in a C4 diagram only if a file of this repository proves it
 | Box | File | Proof |
 |---|---|---|
 | Member, Supervisor, Commander | `apps/escala-api/src/main/java/pt/isep/escala/escalaapi/auth/SecurityConfig.java`, `member/AccessRole.java` | Declared |
+| Teaching staff or developer; one machine with Docker | `docs/operations/deployment-and-operations.md` ("Environments"), ADR 0018 | Referenced |
+| Team | `docs/operations/deployment-and-operations.md` ("Deploy") | Referenced |
+| Profiles `evaluation` and `observability` | `compose.yaml` | Declared |
 | Dispatch and incident systems (no arrow) | `README.md`, "Out of scope" | Declared as out of scope |
 | `web` | `apps/web/Dockerfile`, `compose.yaml`, `infra/k8s/*/web/deployment.yaml` | Declared |
 | `escala-api` | `apps/escala-api/Dockerfile`, `compose.yaml`, `infra/k8s/*/escala-api/deployment.yaml` | Declared |

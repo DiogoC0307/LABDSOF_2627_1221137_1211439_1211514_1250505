@@ -474,6 +474,9 @@ class UnavailabilityMessage {
   latencyMs: Integer
   createdAt, answeredAt, closedAt: Instant
   --
+  status: PENDING, PROPOSED, CONFIRMED,
+  DISCARDED or EXPIRED
+  method: MODEL, BASELINE or FALLBACK
   The text is deleted on confirmation,
   on discard or 24 h after the message
 }
