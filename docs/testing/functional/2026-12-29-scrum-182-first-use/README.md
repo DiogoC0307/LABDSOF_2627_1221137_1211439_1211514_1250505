@@ -60,7 +60,7 @@ C8 is a correction of the code and not of a text, an order or a space. It is sma
 
 "My shifts", in Extra hours, is now "My Shifts", as in the button; that word has no test.
 
-"Before" and "After" are the same week, made up in the browser, with the same font and window. The new texts were also seen at [320 px](10-after-320.png) and at 1280 px: nothing is cut.
+In 01 to 10, "Before" and "After" are the same week, made up in the browser, with the same font and window. 13 is the real stack with the data of the command, and shows two volunteers, F and G, who both have shifts only in the next week. 11, 12 and 14 are also the real stack. The new texts were also seen at [320 px](10-after-320.png) and at 1280 px: nothing is cut.
 
 ## Left
 
