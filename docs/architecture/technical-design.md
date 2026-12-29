@@ -301,7 +301,7 @@ Source: [`c4-deployment.puml`](c4-deployment.puml). There are two ways to run Es
 
 ![Escala — Deployment on Kubernetes, inside one environment](images/c4-deployment-environment.png)
 
-- `web`, `escala-api` and `elegibilidade-worker` are Deployments (one pod in dev and QA, up to two in prod). The two PostgreSQL and RabbitMQ are StatefulSets with a volume; the databases have a backup every night, kept 7 days.
+- `web`, `escala-api` and `elegibilidade-worker` are Deployments (one pod in dev and QA, up to two in prod). The two PostgreSQL and RabbitMQ are StatefulSets with a volume; the databases have a backup every night, kept 7 days in the cluster and copied to Azure Blob Storage, also for 7 days (SCRUM-91).
 - The AI is on in dev and QA and off in prod.
 - One namespace, `observability`, watches the three environments.
 
@@ -357,7 +357,7 @@ A box or an arrow is in a C4 diagram only if a file of this repository proves it
 | GitHub Actions, container registry | `.github/workflows/build-images.yml`, `deploy-dev.yml`, `deploy-qa.yml`, `deploy-prod.yml` | Declared |
 | Branches `deploy/dev`, `deploy/qa`, `deploy/prod` | `.github/workflows/deploy.yml` | Declared |
 | Environments dev, QA and prod | `infra/k8s/dev`, `infra/k8s/qa`, `infra/k8s/prod` | Declared |
-| Nightly backup | `infra/k8s/*/escala-api/backup.yaml`, `infra/k8s/*/elegibilidade-worker/backup.yaml` | Declared |
+| Nightly backup, with a copy in Azure Blob Storage (SCRUM-91) | `infra/k8s/*/escala-api/backup.yaml`, `infra/k8s/*/elegibilidade-worker/backup.yaml`, `infra/backup/` | Declared |
 | Alloy, Loki, Tempo, Prometheus, Grafana (Kubernetes) | `infra/k8s/observability/` | Declared |
 | Tempo, Prometheus, Grafana (Compose) | `compose.yaml` (profile `observability`), `infra/observability/` | Declared |
 | Let's Encrypt | `infra/cluster/cluster-issuer.yaml` | External |
