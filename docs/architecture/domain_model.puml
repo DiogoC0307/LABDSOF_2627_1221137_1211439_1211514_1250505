@@ -1,746 +1,692 @@
-@startuml
-' Escala domain model.
-' Packages are bounded contexts; the colour shows the service that owns the data.
-' Associations that cross from escala-api data into elegibilidade-worker data are ID references
-' carried by events, never foreign keys: they are drawn dashed.
-' Technical tables (outbox, processed events) are infrastructure and are not shown here.
+' Escala domain model: the entities that exist today, with the names they have in the code.
+' Compared with the @Entity classes and with the migrations up to V30 (escala-api) and V5 (elegibilidade-worker).
+' One picture with every entity, then one per part with the fields:
+'   domain_model           every entity and how they relate
+'   domain_model_members   members, qualifications, extra hours and the settings of the corps
+'   domain_model_roster    shifts, publication, assignments and the risk shown
+'   domain_model_changes   unavailability, swaps, covers and notifications
+'   domain_model_worker    what elegibilidade-worker stores, and what asks for it
+' Lines: full = foreign key; dashed = the ID is stored, with no foreign key; orange dashed = an event between the services.
+' Status and State are nested enums in the code; here they carry the name of their class, as in Assignment.Status.
+' Technical tables (outbox_event, processed_event) are infrastructure and are not drawn.
+' What is not built is not drawn: see "Data model" in technical-design.md.
 
-skinparam classAttributeIconSize 0
-skinparam packageStyle rectangle
-skinparam linetype ortho
-skinparam maxClassWidth 280
-skinparam dpi 100
-scale 0.85
-hide methods
-hide empty members
+@startuml domain_model
+!include domain_model_style.iuml
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 60
+title Escala — Domain model: every entity
 
-title Escala — Domain model
+package "Members and settings" {
+  class Member
+  class MemberCertification
+  class CertificationType
+  class DrivingLicence
+  class ExtraHoursRequest
+  class CorpsSettings
+  class HourLimitSettings
+  class HourLimitChange
+  class CoverBalancePreference
+  class cover_overload_warning <<table>>
+}
+package "Roster" {
+  class ScheduleDraft
+  class WeekPublication
+  class Piquete
+  class Slot
+  class Assignment
+  class AssignmentConfirmation
+  class CandidateCheck
+  class DailyRisk
+}
+package "Unavailability, swaps and covers" {
+  class Unavailability
+  class UnavailabilityMessage
+  class SwapRequest
+  class SwapCheck
+  class CoverRequest
+  class CoverOffer
+  class Notification
+}
+package "elegibilidade-worker" {
+  class Evaluation <<worker>>
+  class RiskObservation <<worker>>
+}
 
-legend bottom left
-  |= Colour |= Owned by |
-  |<#E3F2FD> | escala-api / escala-db |
-  |<#FFF3E0> | elegibilidade-worker / elegibilidade-db |
-  Dashed line: reference by ID through an event, no foreign key.
-  <<Sprint 3>>: planned, not built yet.
+Member *-- "0..*" MemberCertification
+MemberCertification "0..*" --> "1" CertificationType
+Member *-- "0..*" DrivingLicence
+Member -- "0..*" ExtraHoursRequest
+Member -- "0..1" CorpsSettings : changed
+Member -- "0..1" HourLimitSettings : changed
+Member -- "0..*" HourLimitChange : made
+Member -- "0..1" CoverBalancePreference
+Member -- "0..*" cover_overload_warning
+
+Member -- "0..*" ScheduleDraft
+Member -- "0..*" WeekPublication
+Member -- "0..*" Assignment
+Member -- "0..*" CandidateCheck
+WeekPublication "0..1" -- "0..*" Assignment
+Piquete "1" *-- "0..*" Slot
+Slot "1" .. "0..*" Assignment
+Assignment "1" -- "0..*" AssignmentConfirmation
+Assignment "0..1" -- "0..*" ExtraHoursRequest
+
+Member -- "0..*" Unavailability
+Member -- "0..*" UnavailabilityMessage
+Member -- "0..*" SwapRequest
+Member -- "0..*" CoverOffer
+Member -- "0..*" Notification
+SwapRequest "0..*" .. "2" Assignment
+SwapRequest "1" -- "0..2" SwapCheck
+Slot "1" -- "0..*" CoverRequest
+CoverRequest "1" -- "0..*" CoverOffer
+CoverRequest "0..1" .. "0..1" Assignment
+
+Assignment .[#B26A00].> Evaluation
+CandidateCheck .[#B26A00].> Evaluation
+SwapCheck .[#B26A00].> Evaluation
+CoverOffer .[#B26A00].> Evaluation
+RiskObservation .[#B26A00].> DailyRisk
+
+skinparam legendBackgroundColor #FFFFFF
+skinparam legendBorderColor #B0BEC5
+legend bottom right
+  Blue: escala-api and escala-db. <color:#B26A00>Orange: elegibilidade-worker and elegibilidade-db.</color>
+  Full line: foreign key. Dashed: the ID only. <color:#B26A00>Orange dashed: an event between the services.</color>
+  On the lines from Member, the number is how many each member has. CoverRequest, SwapCheck and
+  AssignmentConfirmation also point to Member; those lines are in the detailed pictures.
 endlegend
+@enduml
 
-' =====================================================================
-' escala-api — published roster and its changes (D-00)
-' =====================================================================
+@startuml domain_model_members
+!include domain_model_style.iuml
+skinparam nodesep 18
+skinparam ranksep 28
+title Escala — Domain model: members, qualifications, extra hours and settings (escala-api)
 
-package "Personnel & Qualifications" #E3F2FD {
-    class Member {
-        + id: UUID
-        + fullName: String
-        + rank: Rank
-        + serviceType: ServiceType
-        + rosterStatus: RosterStatus
-        + accessRole: AccessRole
-        + functions: Set<SlotRole>
-        + withinAgeLimit: Boolean
-        + contact: String
-        + active: Boolean
-        --
-        only ACTIVE_ROSTER can be scheduled
-        RN13 and RN14 apply only to volunteers
-        age limit stored as yes/no, no date of birth
-        contact shown only to roles that need it
-    }
-
-    enum ServiceType {
-        PROFESSIONAL
-        VOLUNTEER
-    }
-
-    enum RosterStatus {
-        COMMAND_ROSTER
-        ACTIVE_ROSTER
-        RESERVE_ROSTER
-        HONORARY_ROSTER
-    }
-
-    enum Rank {
-        CADET
-        TRAINEE
-        FIREFIGHTER_3RD_CLASS
-        FIREFIGHTER_2ND_CLASS
-        FIREFIGHTER_1ST_CLASS
-        SUB_CHIEF
-        CHIEF
-        OFFICER
-        COMMANDER
-        --
-        career category,
-        does not grant permissions
-    }
-
-    enum AccessRole {
-        MEMBER
-        SUPERVISOR
-        ADMIN
-        --
-        ADR 0006, SCRUM-63
-    }
-
-    class CertificationType {
-        + code: String
-        + name: String
-        --
-        e.g. TAS, TAT
-    }
-
-    class Certification {
-        + id: UUID
-        + issuedOn: Date
-        + expiresOn: Date
-        --
-        expired at slot start = does not count
-    }
-
-    class DrivingLicence {
-        + id: UUID
-        + licenceClass: String
-        + expiresOn: Date
-        --
-        must match the vehicle class
-    }
-
-    class ServiceHoursEntry <<Sprint 3>> {
-        + id: UUID
-        + date: Date
-        + hours: Decimal
-        + category: HoursCategory
-        --
-        created from confirmed
-        assignments, never self-declared
-    }
-
-    class ExtraHoursRequest {
-        + id: UUID
-        + kind: ExtraHoursKind
-        + status: ExtraHoursStatus
-        + shiftStartsAt: Instant
-        + startsAt: Instant
-        + endsAt: Instant
-        + reason: String
-        + createdAt: Instant
-        + submittedAt: Instant
-        + rejectedAt: Instant
-        + rejectionReason: String
-        + contestedAt: Instant
-        + contestComment: String
-        + decidedAt: Instant
-        + finalRejectionReason: String
-        + version: Long
-        --
-        declared by a professional, counts only
-        when a supervisor approves it (SCRUM-84)
-        an extension starts when its shift ended
-        no rule counts these hours
-    }
-
-    enum ExtraHoursKind {
-        EXTENSION
-        CALL_OUT
-    }
-
-    enum ExtraHoursStatus {
-        IN_PROGRESS
-        WAITING
-        APPROVED
-        REJECTED
-        CONTESTED
-        REJECTED_AGAIN
-    }
-
-    enum HoursCategory <<Sprint 3>> {
-        EMERGENCY_STANDBY
-        TRAINING
-        OTHER
-    }
+class Member {
+  id: UUID
+  fullName: String
+  rank: Rank
+  accessRole: AccessRole
+  rosterStatus: RosterStatus
+  serviceType: ServiceType
+  functions: Set<ServiceFunction>
+  withinAgeLimit: boolean
+  contact: String
+  active: boolean
+  createdAt: Instant
+  --
+  Only ACTIVE_ROSTER can be scheduled
+  Age limit kept as yes or no, no date of birth
+}
+class MemberCertification {
+  id: UUID
+  type: CertificationType
+  issuedOn: LocalDate
+  expiresOn: LocalDate
+  --
+  One per member and type
+}
+class CertificationType {
+  code: String
+  name: String
+}
+class DrivingLicence {
+  id: UUID
+  licenceClass: LicenceClass
+  expiresOn: LocalDate
+  --
+  One per member and class
+}
+class ExtraHoursRequest {
+  id: UUID
+  memberId: UUID
+  kind: Kind
+  status: Status
+  assignmentId: UUID
+  shiftStartsAt, startsAt, endsAt: Instant
+  reason: String
+  createdAt, submittedAt: Instant
+  rejectedBy, rejectedAt, rejectionReason
+  contestedAt, contestComment
+  decidedBy, decidedAt, finalRejectionReason
+  version: long
+  --
+  Counts only when a supervisor approves it
+  No eligibility rule counts these hours
+}
+class CorpsSettings {
+  id: short = 1
+  approvalRequired: boolean
+  approvingRank: Rank
+  overloadMultiple: BigDecimal
+  overloadMinimum: short
+  updatedBy, updatedAt
+  --
+  One row
+}
+class HourLimitSettings {
+  id: int = 1
+  weeklyProfessional: int
+  weeklyVolunteer: int
+  extraProfessional: int
+  extraVolunteer: int
+  changedBy, changedAt
+  --
+  One row, table hour_limits
+}
+class HourLimitChange {
+  id: UUID
+  limitName: LimitName
+  oldValue, newValue: int
+  changedBy: UUID
+  changedAt: Instant
+}
+class CoverBalancePreference {
+  memberId: UUID
+  hidden: boolean
+  updatedAt: Instant
+}
+class cover_overload_warning <<table>> {
+  member_id: uuid
+  month: character(7)
+  covers: integer
+  warned_at: timestamp
+  --
+  One per member and month, as 2026-12
+  Written with SQL, no class
 }
 
-package "Roster & Slots" #E3F2FD {
-    class Vehicle <<Sprint 3>> {
-        + id: UUID
-        + code: String
-        + type: VehicleType
-        + requiredLicenceClass: String
-    }
-
-    class VehicleType <<Sprint 3>> {
-        + code: String
-        + name: String
-        --
-        e.g. ambulance, fire engine
-    }
-
-    class CompositionRule <<Sprint 3>> {
-        + id: UUID
-        + riskLevel: RiskLevel
-        + role: SlotRole
-        + minimumCount: Integer
-        + version: String
-        --
-        configuration, not code
-        RN10 default off: unused
-        for slot counts in MVP
-    }
-
-    class ScheduleDraft {
-        + id: UUID
-        + week: String
-        + plan: JSON
-        + updatedAt: Instant
-        --
-        the week a supervisor is building,
-        one per week and supervisor
-    }
-
-    class WeekPublication {
-        + id: UUID
-        + week: String
-        + status: PublicationStatus
-        + plan: JSON
-        + createdAt: Instant
-        + completedAt: Instant
-        --
-        CHECKING while the rules evaluate
-        its assignments; BLOCKED changes nothing
-    }
-
-    enum PublicationStatus {
-        CHECKING
-        PUBLISHED
-        BLOCKED
-        SUPERSEDED
-    }
-
-    class Piquete {
-        + id: UUID
-        + dutyDate: Date
-        + period: ShiftPeriod
-        + startsAt: Instant
-        + endsAt: Instant
-        + minimumCrew: Integer
-        + driverLicenceClass: String
-        --
-        instants in UTC
-        driverLicenceClass: B, C1, C, C1E or CE,
-        null when no licence is required (RN03)
-    }
-
-    enum ShiftPeriod {
-        DAY
-        NIGHT
-    }
-
-    class Slot {
-        + id: UUID
-        + role: SlotRole
-        + status: SlotStatus
-        + shiftStartsAt: Instant
-        + requiresTas: Boolean
-        + presenceStatus: PresenceStatus
-        + confirmationPromptSentAt: Instant
-        --
-        open when no confirmed assignment
-        CANNOT_COME or NO_ANSWER opens a cover request
-    }
-
-    enum SlotRole {
-        CREW_CHIEF
-        DRIVER
-        CREW_MEMBER
-    }
-
-    enum SlotStatus {
-        OPEN
-        PENDING
-        ELIGIBLE
-        PROPOSED
-        FILLED
-        EVALUATION_FAILED
-    }
-
-    enum PresenceStatus {
-        UNCONFIRMED
-        COMING
-        CANNOT_COME
-        NO_ANSWER
-        --
-        asked ahead of the shift (24 h by default)
-    }
-
-    class CandidateCheck {
-        + id: UUID
-        + requestId: UUID
-        + role: SlotRole
-        + startsAt: Instant
-        + endsAt: Instant
-        + evaluationState: EvaluationState
-        + result: EligibilityResult
-        + violatedRuleCodes: List<String>
-        + engineVersion: String
-        + createdAt: Instant
-        + evaluatedAt: Instant
-        --
-        a member checked for a shift the supervisor
-        is building, before anyone is assigned
-        requestId groups the checks of one request
-    }
-
-    class Assignment {
-        + id: UUID
-        + role: SlotRole
-        + startsAt: Instant
-        + endsAt: Instant
-        + status: AssignmentStatus
-        + evaluationState: EvaluationState
-        + result: EligibilityResult
-        + violatedRuleCodes: List<String>
-        + engineVersion: String
-        + evaluationEventId: UUID
-        + exceptionalReason: String <<Sprint 3>>
-        + proposedAt: Instant
-        + evaluatedAt: Instant
-        + confirmedAt: Instant
-        + changedAt: Instant
-        --
-        from a publication or a cover request, never both
-        no overlap for the same member
-        never inside a declared unavailability
-        confirm only when ELIGIBLE and newer
-        than the last change
-    }
-
-    enum AssignmentStatus {
-        PROPOSED
-        CONFIRMED
-        CANCELLED
-        --
-        EXCEPTIONAL: Sprint 3 (D-02)
-    }
-
-    enum EvaluationState {
-        PENDING
-        EVALUATED
-        FAILED
-        --
-        outdated is not stored: an evaluation
-        older than the last change does not count
-    }
-
-    class AssignmentConfirmation {
-        + id: UUID
-        + evaluationId: UUID
-        + engineVersion: String
-        + confirmedAt: Instant
-        --
-        the supervisor's confirmation and the
-        evaluation it relied on (RF24)
-    }
-
-    class DailyRisk {
-        + dico: String
-        + rcm: RiskLevel
-        + forecastDate: Date
-        + fetchedAt: Instant
-        + source: RiskSource
-        + assumedHigher: Boolean
-        + updatedAt: Instant
-        --
-        display read model only, one row per municipality
-        never adds or removes slots
-    }
+enum AccessRole {
+  MEMBER
+  SUPERVISOR
+  ADMIN
+}
+enum Rank {
+  CADET
+  TRAINEE
+  FIREFIGHTER_3RD_CLASS
+  FIREFIGHTER_2ND_CLASS
+  FIREFIGHTER_1ST_CLASS
+  SUB_CHIEF
+  CHIEF
+  OFFICER
+  COMMANDER
+}
+enum RosterStatus {
+  COMMAND_ROSTER
+  ACTIVE_ROSTER
+  RESERVE_ROSTER
+  HONORARY_ROSTER
+}
+enum ServiceType {
+  PROFESSIONAL
+  VOLUNTEER
+}
+enum ServiceFunction {
+  CREW_CHIEF
+  DRIVER
+  CREW_MEMBER
+}
+enum LicenceClass {
+  B
+  C1
+  C
+  C1E
+  CE
+}
+enum "ExtraHoursRequest.Kind" as Kind {
+  EXTENSION
+  CALL_OUT
+}
+enum "ExtraHoursRequest.Status" as Status {
+  IN_PROGRESS
+  WAITING
+  APPROVED
+  REJECTED
+  CONTESTED
+  REJECTED_AGAIN
+}
+enum LimitName {
+  WEEKLY_PROFESSIONAL
+  WEEKLY_VOLUNTEER
+  EXTRA_PROFESSIONAL
+  EXTRA_VOLUNTEER
 }
 
-package "Unavailability & Coverage" #E3F2FD {
-    class Unavailability {
-        + id: UUID
-        + startsAt: Instant
-        + endsAt: Instant
-        + source: DeclarationSource
-        + createdAt: Instant
-        --
-        no reason stored (may be health data)
-        end exclusive; deleted 30 days after it ends
-    }
+AccessRole -[hidden]right- Rank
+Rank -[hidden]right- RosterStatus
+RosterStatus -[hidden]right- ServiceType
+ServiceType -[hidden]right- ServiceFunction
+ServiceFunction -[hidden]right- LicenceClass
+RosterStatus -[hidden]down- Member
 
-    enum DeclarationSource {
-        FORM
-        FREE_TEXT
-    }
+Member "1" *-- "0..*" MemberCertification : holds
+MemberCertification "0..*" --> "1" CertificationType : of type
+Member "1" *-- "0..*" DrivingLicence : holds
+Member "1" -- "0..*" ExtraHoursRequest : asks, rejects or decides
+Member "0..1" -- "0..1" CorpsSettings : last changed
+Member "0..1" -- "0..1" HourLimitSettings : last changed
+Member "1" -- "0..*" HourLimitChange : made
+Member "1" -- "0..1" CoverBalancePreference : chooses
+Member "1" -- "0..*" cover_overload_warning : is the subject of
+ExtraHoursRequest -[hidden]down- Kind
+Kind -[hidden]right- Status
+HourLimitChange -[hidden]down- LimitName
+@enduml
 
-    class UnavailabilityMessage {
-        + id: UUID
-        + freeText: String
-        + referenceDate: Date
-        + status: MessageStatus
-        + requestEventId: UUID
-        + proposal: JSON
-        + method: ExtractionMethod
-        + model: String
-        + latencyMs: Integer
-        + createdAt: Instant
-        + answeredAt: Instant
-        + closedAt: Instant
-        --
-        text deleted on confirmation, on discard
-        or 24 h after the message
-        confirming creates Unavailability rows
-        (source FREE_TEXT); no link is kept
-    }
+@startuml domain_model_roster
+!include domain_model_style.iuml
+skinparam nodesep 18
+skinparam ranksep 28
+title Escala — Domain model: shifts, publication and assignments (escala-api)
 
-    enum MessageStatus {
-        PENDING
-        PROPOSED
-        CONFIRMED
-        DISCARDED
-        EXPIRED
-    }
-
-    class SwapRequest {
-        + id: UUID
-        + status: SwapStatus
-        + week: String
-        + createdAt: Instant
-        + declinedAt: Instant
-        + acceptedAt: Instant
-        --
-        D-01: supervisors are informed, no approval
-        applied only when both swap checks are ELIGIBLE
-    }
-
-    enum SwapStatus {
-        PENDING
-        DECLINED
-        ACCEPTED
-    }
-
-    class SwapCheck {
-        + id: UUID
-        + evaluationState: EvaluationState
-        + result: EligibilityResult
-        + violatedRuleCodes: List<String>
-        + engineVersion: String
-        + evaluationEventId: UUID
-        + evaluatedAt: Instant
-        --
-        one per member: may they take
-        the other's shift?
-    }
-
-    class CoverRequest {
-        + id: UUID
-        + role: SlotRole
-        + startsAt: Instant
-        + endsAt: Instant
-        + reason: CoverReason
-        + status: CoverRequestStatus
-        + escalation: CoverEscalation
-        + openedAt: Instant
-        + escalatedAt: Instant
-        + filledAt: Instant
-        + version: Long
-        --
-        at most one OPEN per slot
-        first acceptance wins (ADR 0021)
-        CLOSED once the shift has started
-    }
-
-    enum CoverRequestStatus {
-        OPEN
-        FILLED
-        CLOSED
-    }
-
-    enum CoverReason {
-        CANNOT_COME
-        NO_ANSWER
-    }
-
-    enum CoverEscalation {
-        NO_CANDIDATES
-        NO_ACCEPTANCE
-    }
-
-    class CoverOffer {
-        + id: UUID
-        + status: CoverOfferStatus
-        + evaluationState: EvaluationState
-        + result: EligibilityResult
-        + violatedRuleCodes: List<String>
-        + engineVersion: String
-        + withdrawnReason: WithdrawnReason
-        + createdAt: Instant
-        + evaluatedAt: Instant
-        + offeredAt: Instant
-        + acceptedAt: Instant
-        + withdrawnAt: Instant
-        --
-        one per member and request; asked only if ELIGIBLE
-        withdrawn when the member's facts change
-    }
-
-    enum CoverOfferStatus {
-        CHECKING
-        OFFERED
-        NOT_OFFERED
-        ACCEPTED
-    }
-
-    enum WithdrawnReason {
-        UNAVAILABLE
-        ON_DUTY
-    }
-
-    class Application <<Sprint 3>> {
-        + id: UUID
-        + appliedAt: Instant
-        + status: ApplicationStatus
-        --
-        never confirmed by the applicant
-    }
-
-    enum ApplicationStatus <<Sprint 3>> {
-        SUBMITTED
-        SELECTED
-        NOT_SELECTED
-        WITHDRAWN
-    }
-
-    class Notification {
-        + id: UUID
-        + type: NotificationType
-        + createdAt: Instant
-        + readAt: Instant
-        --
-        in the app only (RF20); the PWA writes the text
-        context: week, shift times, role, reason;
-        IDs of piquete, slot, cover request, swap request,
-        extra hours request
-        (no foreign keys)
-    }
-
-    enum NotificationType {
-        WEEKLY_SCHEDULE_PUBLISHED
-        ADDED_TO_SHIFT
-        REMOVED_FROM_SHIFT
-        SHIFT_TIMES_CHANGED
-        SHIFT_CANCELLED
-        SLOT_OPENED
-        COVER_REQUESTED
-        COVER_ESCALATED
-        COVER_FILLED
-        SHIFT_CONFIRMATION_REQUESTED
-        SHIFT_CONFIRMATION_EXPIRED
-        SWAP_REQUESTED
-        SWAP_DECLINED
-        SWAP_APPLIED
-        EXTRA_HOURS_REQUESTED
-        EXTRA_HOURS_CONTESTED
-        EXTRA_HOURS_APPROVED
-        EXTRA_HOURS_REJECTED
-        EXTRA_HOURS_REJECTED_AGAIN
-        --
-        CERTIFICATION_EXPIRING: Sprint 3 (SCRUM-81)
-    }
+class Member <<elsewhere>>
+class ScheduleDraft {
+  id: UUID
+  week: String
+  supervisorId: UUID
+  plan: String (JSON)
+  updatedAt: Instant
+  --
+  One per week and supervisor
+}
+class WeekPublication {
+  id: UUID
+  week: String
+  status: Status
+  requestedBy: UUID
+  plan: String (JSON)
+  createdAt, completedAt: Instant
+  --
+  BLOCKED changes nothing
+}
+class Piquete {
+  id: UUID
+  dutyDate: LocalDate
+  period: ShiftPeriod
+  startsAt, endsAt: Instant
+  minimumCrew: Integer
+  driverLicenceClass: LicenceClass
+}
+class Slot {
+  id: UUID
+  role: SlotRole
+  status: SlotStatus
+  requiresTas: boolean
+  assignmentId: UUID
+  shiftStartsAt: Instant
+  presenceStatus: PresenceStatus
+  confirmationPromptSentAt: Instant
+  --
+  CANNOT_COME or NO_ANSWER
+  opens a cover request
+}
+class Assignment {
+  id: UUID
+  publicationId, coverRequestId: UUID
+  piqueteId, slotId, memberId: UUID
+  role: SlotRole
+  startsAt, endsAt: Instant
+  status: Status
+  evaluationState: EvaluationState
+  result, violatedRules: String
+  engineVersion: String
+  evaluationEventId: UUID
+  proposedAt, changedAt: Instant
+  evaluatedAt, confirmedAt: Instant
+  --
+  From a publication or a cover, never both
+  Never inside a declared unavailability
+  Confirmed only when ELIGIBLE and with an
+  evaluation newer than the last change
+}
+class AssignmentConfirmation {
+  id: UUID
+  assignmentId: UUID
+  evaluationId: UUID
+  engineVersion: String
+  confirmedBy: UUID
+  confirmedAt: Instant
+  --
+  Who confirmed, and the
+  evaluation it relied on
+}
+class CandidateCheck {
+  id, requestId: UUID
+  memberId: UUID
+  role: SlotRole
+  startsAt, endsAt: Instant
+  evaluationState: State
+  result, violatedRules: String
+  engineVersion: String
+  createdAt, evaluatedAt: Instant
+  --
+  A member checked for a shift that
+  is being built, before the assignment
+}
+class DailyRisk {
+  dico: String
+  rcm: int
+  forecastDate: LocalDate
+  fetchedAt: Instant
+  source: String
+  assumedHigher: boolean
+  updatedAt: Instant
+  --
+  One per municipality, shown only:
+  adds or removes no slots
 }
 
-package "Audit" #E3F2FD {
-    class AuditRecord <<Sprint 3>> {
-        + id: UUID
-        + action: AuditAction
-        + occurredAt: Instant
-        + entityType: String
-        + entityId: UUID
-        + oldValue: JSON
-        + newValue: JSON
-        + engineVersion: String
-        + reason: String
-        --
-        append-only
-    }
-
-    enum AuditAction <<Sprint 3>> {
-        ASSIGNMENT_CONFIRMED
-        EXCEPTIONAL_ASSIGNMENT
-        CERTIFICATION_CHANGED
-        UNAVAILABILITY_CONFIRMED
-        ROLE_CHANGED
-    }
+enum "WeekPublication.Status" as PubStatus {
+  CHECKING
+  PUBLISHED
+  BLOCKED
+  SUPERSEDED
+}
+enum ShiftPeriod {
+  DAY
+  NIGHT
+}
+enum SlotRole {
+  CREW_CHIEF
+  DRIVER
+  CREW_MEMBER
+}
+enum SlotStatus {
+  OPEN
+  PENDING
+  ELIGIBLE
+  PROPOSED
+  FILLED
+  EVALUATION_FAILED
+}
+enum PresenceStatus {
+  UNCONFIRMED
+  COMING
+  CANNOT_COME
+  NO_ANSWER
+}
+enum "Assignment.Status" as AStatus {
+  PROPOSED
+  CONFIRMED
+  CANCELLED
+}
+enum "Assignment.EvaluationState\nCandidateCheck.State" as EState {
+  PENDING
+  EVALUATED
+  FAILED
 }
 
-' =====================================================================
-' elegibilidade-worker — function checks, extraction, observed risk
-' =====================================================================
+Member "1" -- "0..*" ScheduleDraft : builds
+Member "1" -- "0..*" WeekPublication : asks for
+Member "1" -- "0..*" CandidateCheck : is checked in
+Member "1" -- "0..*" Assignment : is given
+WeekPublication "0..1" -- "0..*" Assignment : publishes
+Piquete "1" *-- "0..*" Slot : is made of
+Slot "1" .. "0..*" Assignment : is filled by
+Assignment "1" -- "0..*" AssignmentConfirmation : is confirmed by
+Member "1" -- "0..*" AssignmentConfirmation : confirms
 
-package "Eligibility" #FFF3E0 {
-    class EligibilityEvaluation {
-        + id: UUID
-        + requestEventId: UUID
-        + assignmentId: UUID
-        + result: EligibilityResult
-        + violatedRuleCodes: List<String>
-        + engineVersion: String
-        + traceId: String
-        + createdAt: Instant
-        --
-        deterministic rules, no AI
-        requestEventId unique = idempotency
-        assignmentId: the assignment, cover offer,
-        swap check or candidate check that asked
-        purpose and member travel on AvaliacaoPedida,
-        not stored
-        rule codes only: escala-api writes the
-        sentence for each code (RF22)
-    }
+ScheduleDraft -[hidden]right- WeekPublication
+Piquete -[hidden]left- DailyRisk
+DailyRisk -[hidden]down- SlotStatus
+SlotStatus -[hidden]down- PresenceStatus
+Slot -[hidden]down- SlotRole
+SlotRole -[hidden]down- ShiftPeriod
+CandidateCheck -[hidden]down- EState
+EState -[hidden]down- AStatus
+AStatus -[hidden]right- PubStatus
+@enduml
 
-    enum CheckPurpose {
-        SWAP
-        COVER
-        ASSIGNMENT
-        CANDIDATE
-        --
-        on AvaliacaoPedida
-    }
+@startuml domain_model_changes
+!include domain_model_style.iuml
+skinparam nodesep 18
+skinparam ranksep 28
+title Escala — Domain model: unavailability, swaps, covers and notifications (escala-api)
 
-    enum EligibilityResult {
-        ELIGIBLE
-        INELIGIBLE
-        --
-        FAILED is only sent on AvaliacaoConcluida
-        when no evaluation could be made
-    }
+class Member <<elsewhere>>
+class Slot <<elsewhere>>
+class Assignment <<elsewhere>>
+
+class Unavailability {
+  id, memberId: UUID
+  startsAt, endsAt: Instant
+  source: String
+  createdAt: Instant
+  --
+  source: FORM or FREE_TEXT
+  No reason stored
+  Deleted 30 days after it ends
+}
+class UnavailabilityMessage {
+  id, memberId: UUID
+  freeText: String
+  referenceDate: LocalDate
+  status: String
+  requestEventId: UUID
+  proposal: String (JSON)
+  method, model: String
+  latencyMs: Integer
+  createdAt, answeredAt, closedAt: Instant
+  --
+  The text is deleted on confirmation,
+  on discard or 24 h after the message
+}
+class SwapRequest {
+  id: UUID
+  requesterId, colleagueId: UUID
+  requesterAssignmentId, colleagueAssignmentId
+  requesterSlotId, colleagueSlotId
+  requesterPiqueteId: UUID
+  requesterRole, colleagueRole: SlotRole
+  start and end of both shifts: Instant
+  week: String
+  status: Status
+  createdAt, declinedAt, acceptedAt: Instant
+  approvalRequestedAt: Instant
+  decidedBy, decidedAt, rejectionReason
+  version: long
+  --
+  Applied only when both checks are ELIGIBLE
+}
+class SwapCheck {
+  id, swapRequestId: UUID
+  memberId, slotId: UUID
+  evaluationState: EvaluationState
+  result, violatedRules: String
+  engineVersion: String
+  evaluatedAt: Instant
+  evaluationEventId: UUID
+  --
+  One per member
+}
+class CoverRequest {
+  id: UUID
+  slotId, piqueteId: UUID
+  role: SlotRole
+  startsAt, endsAt: Instant
+  vacatedMemberId: UUID
+  reason: Reason
+  status: Status
+  escalation: Escalation
+  openedAt, escalatedAt: Instant
+  filledByMemberId, filledAt
+  awaitingMemberId, awaitingSince
+  decidedBy, decidedAt, rejectionReason
+  version: long
+  --
+  At most one OPEN or AWAITING per slot
+  The first acceptance wins (ADR 0021)
+}
+class CoverOffer {
+  id, coverRequestId: UUID
+  memberId: UUID
+  status: Status
+  evaluationState: EvaluationState
+  result, violatedRules: String
+  engineVersion: String
+  createdAt, evaluatedAt, offeredAt: Instant
+  acceptedAt, withdrawnAt: Instant
+  withdrawnReason: Withdrawal
+  --
+  One per member and request
+  Asked only when ELIGIBLE
+}
+class Notification {
+  id, memberId: UUID
+  type: NotificationType
+  week, role, counterpartRole, reason, note
+  startsAt, endsAt: Instant
+  previousStartsAt, previousEndsAt: Instant
+  shiftCount: Integer
+  piqueteId, slotId: UUID
+  coverRequestId, swapRequestId: UUID
+  extraHoursId: UUID
+  createdAt, readAt: Instant
+  --
+  In the app only; the PWA writes the text
 }
 
-package "AI Extraction" #FFF3E0 {
-    class UnavailabilityExtraction <<Sprint 3>> {
-        + id: UUID
-        + requestEventId: UUID
-        + unavailabilityRequestId: UUID
-        + proposedType: ExtractionType
-        + proposedStart: Instant
-        + proposedEnd: Instant
-        + method: ExtractionMethod
-        + latencyMs: Integer
-        + extractedAt: Instant
-        --
-        only a proposal, confirmed by the member
-    }
-
-    enum ExtractionType <<Sprint 3>> {
-        UNAVAILABLE
-        PARTIAL
-        NOT_AN_UNAVAILABILITY
-    }
-
-    enum ExtractionMethod {
-        MODEL
-        BASELINE
-        FALLBACK
-    }
+enum NotificationType {
+  WEEKLY_SCHEDULE_PUBLISHED, SLOT_OPENED
+  ADDED_TO_SHIFT, REMOVED_FROM_SHIFT
+  SHIFT_TIMES_CHANGED, SHIFT_CANCELLED
+  SHIFT_CONFIRMATION_REQUESTED
+  SHIFT_CONFIRMATION_EXPIRED
+  COVER_REQUESTED, COVER_ESCALATED
+  COVER_FILLED, COVER_OVERLOAD
+  COVER_APPROVAL_REQUESTED
+  COVER_APPROVED, COVER_REJECTED
+  SWAP_REQUESTED, SWAP_DECLINED
+  SWAP_APPROVAL_REQUESTED
+  SWAP_APPLIED, SWAP_REJECTED
+  EXTRA_HOURS_REQUESTED
+  EXTRA_HOURS_CONTESTED
+  EXTRA_HOURS_APPROVED
+  EXTRA_HOURS_REJECTED
+  EXTRA_HOURS_REJECTED_AGAIN
+}
+enum "SwapRequest.Status" as SwStatus {
+  PENDING
+  AWAITING_APPROVAL
+  ACCEPTED
+  DECLINED
+  REJECTED
+}
+enum "CoverRequest.Status" as CrStatus {
+  OPEN
+  AWAITING
+  FILLED
+  CLOSED
+}
+enum "CoverRequest.Reason" as CrReason {
+  CANNOT_COME
+  NO_ANSWER
+}
+enum "CoverRequest.Escalation" as CrEsc {
+  NO_CANDIDATES
+  NO_ACCEPTANCE
+}
+enum "CoverOffer.Status" as CoStatus {
+  CHECKING
+  OFFERED
+  NOT_OFFERED
+  ACCEPTED
+}
+enum "CoverOffer.Withdrawal" as CoWith {
+  UNAVAILABLE
+  ON_DUTY
+  REJECTED
 }
 
-package "Fire Risk" #FFF3E0 {
-    class RiskObservation {
-        + dico: String
-        + rcm: RiskLevel
-        + forecastDate: Date
-        + validAt: Instant
-        + source: RiskSource
-        + assumedHigher: Boolean
-        + lastOutcome: RiskOutcome
-        + lastPolledAt: Instant
-        --
-        hourly poll; one row per municipality with
-        the last valid value and the last outcome
-    }
+Member "1" -- "0..*" Unavailability : declares
+Member "1" -- "0..*" UnavailabilityMessage : writes
+Member "1" -- "0..*" Notification : receives
+Member "1" -- "0..*" SwapRequest : asks, answers or decides
+Slot "1" -- "0..*" CoverRequest : is covered through
+Member "1" -- "0..*" CoverRequest : leaves, fills or decides
+Member "1" -- "0..*" CoverOffer : is asked in
+SwapRequest "0..*" .. "2" Assignment : exchanges
+SwapRequest "1" -- "0..2" SwapCheck : is checked by
+Member "1" -- "0..*" SwapCheck : is checked in
+CoverRequest "1" -- "0..*" CoverOffer : asks through
+CoverRequest "0..1" .. "0..1" Assignment : ends in
 
-    enum RiskOutcome {
-        OK
-        UNAVAILABLE
-        DELAYED
-        INCOMPLETE
-        INVALID
-    }
+SwapCheck -[hidden]right- SwStatus
+CoverRequest -[hidden]down- NotificationType
+CoverOffer -[hidden]down- CoStatus
+CoStatus -[hidden]right- CoWith
+SwapCheck -[hidden]down- CrStatus
+CrStatus -[hidden]right- CrReason
+CrReason -[hidden]right- CrEsc
+@enduml
 
-    class WeatherWarning <<Sprint 3>> {
-        + id: UUID
-        + areaCode: String
-        + type: String
-        + level: String
-        + start: Instant
-        + end: Instant
-    }
+@startuml domain_model_worker
+!include domain_model_style.iuml
+left to right direction
+skinparam nodesep 30
+skinparam ranksep 90
+title Escala — Domain model: what elegibilidade-worker stores, and what asks for it
 
-    enum RiskLevel {
-        REDUCED = 1
-        MODERATE = 2
-        HIGH = 3
-        VERY_HIGH = 4
-        MAXIMUM = 5
-    }
-
-    enum RiskSource {
-        IPMA
-        SIMULATOR
-    }
+package "escala-api (escala-db)" {
+  class Assignment <<elsewhere>>
+  class CandidateCheck <<elsewhere>>
+  class CoverOffer <<elsewhere>>
+  class SwapCheck <<elsewhere>>
+  class DailyRisk <<elsewhere>>
+}
+package "elegibilidade-worker (elegibilidade-db)" {
+  class Evaluation <<worker>> {
+    id: UUID
+    requestEventId: UUID
+    assignmentId: UUID
+    result: String
+    violatedRules: String
+    engineVersion: String
+    weeklyLimitProfessional: Integer
+    weeklyLimitVolunteer: Integer
+    extraLimitProfessional: Integer
+    extraLimitVolunteer: Integer
+    traceId: String
+    createdAt: Instant
+    --
+    One per request: requestEventId is unique
+    assignmentId is the ID of what asked for it
+    result: ELIGIBLE or INELIGIBLE
+    violatedRules: the codes, as RN05
+  }
+  class RiskObservation <<worker>> {
+    dico: String
+    rcm: Integer
+    forecastDate: LocalDate
+    validAt: Instant
+    source: String
+    assumedHigher: boolean
+    lastOutcome: String
+    lastPolledAt: Instant
+    --
+    One per municipality
+    source: IPMA or SIMULATOR
+    lastOutcome: a RiskOutcome
+  }
+  enum RiskOutcome <<worker>> {
+    OK
+    UNAVAILABLE
+    DELAYED
+    INCOMPLETE
+    INVALID
+  }
 }
 
-' =====================================================================
-' Relationships — escala-api (foreign keys inside escala-db)
-' =====================================================================
-
-Member "1" *-- "0..*" Certification : holds >
-Certification "0..*" --> "1" CertificationType : of type >
-Member "1" *-- "0..*" DrivingLicence : holds >
-Member "1" *-- "0..*" ServiceHoursEntry : accumulates >
-Member "1" -- "0..*" ExtraHoursRequest : registers or decides >
-Member "1" *-- "0..*" Unavailability : declares >
-Member "1" -- "0..*" UnavailabilityMessage : sends >
-Member "1" -- "0..*" Application : submits >
-Member "1" -- "0..*" SwapRequest : requests or answers >
-Member "1" -- "0..*" Assignment : receives >
-Member "1" -- "0..*" CandidateCheck : checked in >
-Member "1" -- "0..*" CoverOffer : asked through >
-Member "1" -- "0..*" ScheduleDraft : builds >
-Member "1" -- "0..*" WeekPublication : requests >
-Member "1" -- "0..*" AssignmentConfirmation : confirms >
-Member "1" -- "0..*" Notification : receives >
-Member "1" -- "0..*" AuditRecord : authors >
-
-Vehicle "0..*" --> "1" VehicleType : of type >
-CompositionRule "0..*" --> "1" VehicleType : for >
-
-Piquete "1" *-- "1..*" Slot : composed of >
-Piquete "0..*" --> "0..1" DailyRisk : shows risk of >
-Slot "0..*" --> "1" Vehicle : crews >
-Slot "1" -- "0..*" Assignment : filled by >
-Slot "1" -- "0..*" CoverRequest : opened for >
-
-WeekPublication "0..1" -- "0..*" Assignment : publishes >
-Assignment "1" *-- "0..*" AssignmentConfirmation : confirmed by >
-SwapRequest "0..*" --> "2" Assignment : exchanges >
-SwapRequest "1" *-- "0..2" SwapCheck : checked by >
-CoverRequest "1" *-- "0..*" CoverOffer : asks through >
-CoverRequest "0..1" -- "0..1" Assignment : filled through >
-
-CoverRequest "1" -- "0..*" Application : receives >
-Application "0..1" -- "0..1" Assignment : leads to >
-Assignment "0..1" -- "0..*" ExtraHoursRequest : extended by >
-Assignment "0..1" -- "0..*" ServiceHoursEntry : counts as >
-
-' =====================================================================
-' Cross-service references (IDs carried by events, no foreign keys)
-' =====================================================================
-
-Assignment "1" ..> "0..*" EligibilityEvaluation : ASSIGNMENT >
-CandidateCheck "1" ..> "0..1" EligibilityEvaluation : CANDIDATE >
-CoverOffer "1" ..> "0..1" EligibilityEvaluation : COVER >
-SwapCheck "1" ..> "0..1" EligibilityEvaluation : SWAP >
-UnavailabilityMessage "1" ..> "0..1" UnavailabilityExtraction : ExtracaoPedida / ExtracaoConcluida >
-RiskObservation "0..*" ..> "0..1" DailyRisk : RiscoAtualizado >
-
+Assignment .[#B26A00].> Evaluation : purpose ASSIGNMENT
+CandidateCheck .[#B26A00].> Evaluation : purpose CANDIDATE
+CoverOffer .[#B26A00].> Evaluation : purpose COVER
+SwapCheck .[#B26A00].> Evaluation : purpose SWAP
+DailyRisk <.[#B26A00]. RiskObservation : RiscoAtualizado
+RiskObservation -[hidden]- RiskOutcome
 @enduml
