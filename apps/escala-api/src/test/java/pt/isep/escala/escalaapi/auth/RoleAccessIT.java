@@ -7,17 +7,25 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -28,6 +36,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -43,6 +54,13 @@ import tools.jackson.databind.ObjectMapper;
 class RoleAccessIT {
 
 	static final UUID INACTIVE_ID = UUID.fromString("00000000-0000-4000-8000-0000000000ff");
+
+	/** The access table of the security documentation is the expected result: a new endpoint needs a line there. */
+	static final Path ACCESS_TABLE = Path.of("../../docs/security/README.md");
+
+	// | GET | `/api/v1/members` | no token | member | supervisor | admin | ...
+	private static final Pattern ACCESS_LINE = Pattern.compile(
+			"\\| ([A-Z]+) \\| `([^`]+)` \\| ([✅❌]) \\| ([✅❌]) \\| ([✅❌]) \\| ([✅❌]) \\|.*");
 
 	@Container
 	@ServiceConnection
@@ -60,6 +78,10 @@ class RoleAccessIT {
 
 	@Autowired
 	ObjectMapper objectMapper;
+
+	@Autowired
+	@Qualifier("requestMappingHandlerMapping")
+	RequestMappingHandlerMapping mappings;
 
 	@BeforeEach
 	void inactiveMember() {
@@ -127,6 +149,79 @@ class RoleAccessIT {
 		for (String token : List.of(MockTokens.supervisor(), MockTokens.admin())) {
 			mockMvc.perform(get("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, token))
 					.andExpect(status().isOk());
+		}
+	}
+
+	/** Who SecurityConfig lets through to an endpoint; without a token the answer is 401 and not 403. */
+	record Access(String method, String path, boolean noToken, boolean member, boolean supervisor, boolean admin) {
+
+		String endpoint() {
+			return method + " " + path;
+		}
+
+		@Override
+		public String toString() {
+			return endpoint();
+		}
+	}
+
+	static List<Access> accessTable() throws IOException {
+		return Files.readAllLines(ACCESS_TABLE).stream().map(ACCESS_LINE::matcher).filter(Matcher::matches)
+				.map(line -> new Access(line.group(1), line.group(2), "✅".equals(line.group(3)), "✅".equals(line.group(4)),
+						"✅".equals(line.group(5)), "✅".equals(line.group(6))))
+				.toList();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("accessTable")
+	@DisplayName("TC-SCRUM-195-03 only the roles of the access table reach the endpoint: the others get 403, no token 401, and nothing changes")
+	void onlyTheRolesOfTheTableReachTheEndpoint(Access access) throws Exception {
+		Map<String, String> before = databaseContents();
+		expectReached(access.noToken(), access, "no token", null);
+		expectReached(access.member(), access, "the member", MockTokens.member());
+		expectReached(access.supervisor(), access, "the supervisor", MockTokens.supervisor());
+		expectReached(access.admin(), access, "the admin", MockTokens.admin());
+		assertThat(databaseContents()).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-195-04 every endpoint the API serves has one line in the access table, and every line is an endpoint")
+	void everyEndpointHasALineInTheTable() throws Exception {
+		List<String> served = mappings.getHandlerMethods().keySet().stream()
+				.flatMap(info -> info.getPatternValues().stream()
+						.filter(path -> !"/error".equals(path))
+						.flatMap(path -> info.getMethodsCondition().getMethods().stream().map(method -> method + " " + path)))
+				.toList();
+
+		assertThat(accessTable()).extracting(Access::endpoint).containsExactlyInAnyOrderElementsOf(served);
+	}
+
+	@ParameterizedTest(name = "{0} {1}")
+	@CsvSource({
+			"GET, /api/v1/not-an-endpoint",
+			"DELETE, /api/v1/members/{id}",
+			"GET, /actuator/env"})
+	@DisplayName("TC-SCRUM-195-05 an address without a rule is closed to every role: 403, and 401 without a token")
+	void anAddressWithoutARuleIsClosed(String method, String path) throws Exception {
+		onlyTheRolesOfTheTableReachTheEndpoint(new Access(method, path, false, false, false, false));
+	}
+
+	/**
+	 * Refused means that no controller was reached, so nothing could change. A caller who gets through may still be
+	 * refused by the service (their own data only, professionals only), which has its own tests.
+	 */
+	private void expectReached(boolean allowed, Access access, String caller, String token) throws Exception {
+		String uri = access.path().replace("{id}", UUID.randomUUID().toString()).replace("{week}", "2027-W10");
+		MockHttpServletRequestBuilder request = request(HttpMethod.valueOf(access.method()), uri)
+				.contentType(MediaType.APPLICATION_JSON).content("{}");
+		if (token != null) {
+			request.header(HttpHeaders.AUTHORIZATION, token);
+		}
+		MvcResult result = mockMvc.perform(request).andReturn();
+		assertThat(result.getHandler() != null).as("%s reaches %s", caller, access).isEqualTo(allowed);
+		if (!allowed) {
+			assertThat(result.getResponse().getStatus()).as("%s calls %s", caller, access)
+					.isEqualTo(token == null ? 401 : 403);
 		}
 	}
 
@@ -247,7 +342,7 @@ class RoleAccessIT {
 		assertThat(output.getAll()).doesNotContain(token.substring("mock.".length()));
 	}
 
-	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder createPiquete() {
+	private static MockHttpServletRequestBuilder createPiquete() {
 		return post("/api/v1/piquetes").contentType(MediaType.APPLICATION_JSON).content("{\"dutyDate\":\"2026-12-01\"}");
 	}
 
@@ -256,6 +351,19 @@ class RoleAccessIT {
 				"piquete", count("piquete"),
 				"slot", count("slot"),
 				"outbox_event", count("outbox_event"));
+	}
+
+	/** The rows of every table, so a changed value shows too; of the outbox only their number, as its relay marks them. */
+	private Map<String, String> databaseContents() {
+		Map<String, String> contents = new LinkedHashMap<>();
+		for (String table : jdbc.queryForList("""
+				SELECT table_name FROM information_schema.tables
+				WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name
+				""", String.class)) {
+			contents.put(table, "outbox_event".equals(table) ? String.valueOf(count(table)) : jdbc.queryForObject(
+					"SELECT coalesce(string_agg(r::text, chr(10) ORDER BY r::text), '') FROM " + table + " r", String.class));
+		}
+		return contents;
 	}
 
 	private long count(String table) {
