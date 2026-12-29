@@ -520,9 +520,7 @@ export class NotificationBell {
       return;
     }
     this.rejecting.update((all) => new Set([...all, item.id]));
-    if (this.byKeyboard()) {
-      this.keepFocus(item.id, 'textarea'); // With a finger it would open the keyboard of the phone
-    }
+    this.keepFocus(item.id, 'textarea');
   }
 
   protected cancelReject(item: Row): void {
@@ -613,10 +611,13 @@ export class NotificationBell {
         const panel = this.panel()?.nativeElement;
         if (panel && this.dialog.openDialogs.length === 0 && !panel.contains(panel.ownerDocument.activeElement)) {
           const row = panel.querySelector<HTMLElement>(`[data-notification="${id}"]`);
+          const keyboard = this.byKeyboard();
           const control = next ? row?.parentElement?.querySelector<HTMLElement>(next) : null;
-          const target = control ?? row;
+          // With a finger, the box of the reason would open the keyboard of the phone
+          const target = control && (keyboard || !control.matches('textarea')) ? control : row;
           if (target) {
-            this.focusMonitor.focusVia(target, this.byKeyboard() ? 'keyboard' : 'mouse'); // No ring with a finger
+            const preventScroll = !keyboard && next !== undefined; // What was pressed is on the screen already
+            this.focusMonitor.focusVia(target, keyboard ? 'keyboard' : 'mouse', { preventScroll }); // No ring with a finger
           }
         }
       },

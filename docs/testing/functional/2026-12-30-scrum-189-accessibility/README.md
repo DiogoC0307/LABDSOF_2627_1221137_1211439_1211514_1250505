@@ -147,7 +147,7 @@ The rule, everywhere: the focus goes to the next control of the same block; if t
 | | "Show … more" | The first person that was not shown |
 | A swap | "Ask", "Accept", "Decline", "Ask someone else" | The title, "Swap a shift" |
 | Notifications | "Yes, I can", "Not this time", "I'm coming", "Accept", "Decline", "Approve", and "Reject" when it is sent | The notification that was answered |
-| | "Reject" | With the keyboard, the box of the reason. With the mouse or a finger it stays on "Reject", as going to the box would open the keyboard of the phone |
+| | "Reject" | With the keyboard, the box of the reason. With the mouse or a finger, the notification, as going to the box would open the keyboard of the phone |
 | | "Cancel" of the reason | "Reject" |
 | | "Try again" | The title, "Notifications" |
 | When I can't | "Save", "Yes, save it" and "Remove" | The title "Dates I can't serve", over what was saved. With the mouse or a finger "Save" keeps it |
@@ -163,7 +163,7 @@ The rule, everywhere: the focus goes to the next control of the same block; if t
 
 - **While the answer is coming**, the button is `aria-disabled` and no longer `disabled`: it keeps the focus, a screen reader says that it is off, and pressing it again sends nothing.
 - **The answer is announced once.** It is in one `status`, and what takes the focus does not have its words (TC-SCRUM-189-08 to 13). Whether a screen reader stops one to say the other is for a person to hear: lines 3, 5, 6, 10 and 13 of [the script](#the-part-for-a-person).
-- **With the mouse and a finger nothing new is drawn**: no ring, no colour, and the page does not scroll to where the focus went.
+- **With the mouse and a finger nothing new is drawn**: no ring, no colour, and the page does not scroll to where the focus went. A button that already had the ring of the keyboard, and is then pressed with a finger, passes the ring on: that is how the browser does it.
 
 ## What is left
 
@@ -239,7 +239,7 @@ For the focus when the pressed button goes away, on the same day and on branch `
 | `npx ng build` | Passed; the first download is 765 kB |
 | `npx playwright test`, on Docker Compose | 130 passed, 6 of them new (TC-SCRUM-189-08 to 13), in 4.3 minutes. The limit is 5 |
 | The six new tests on the version from before, served beside this one | The six fail |
-| The six new tests, 8 times each, 4 at the same time | 48 passed |
+| The six new tests, 6 times each, 3 at the same time | 36 passed |
 | 39 presses at 360 px, with the keyboard, the mouse and a finger, by a script that is not in the branch | With the keyboard the focus is never lost. With the mouse and a finger there is no new ring or colour |
 | "Add shift" at 360 px, from the box to the edge of the part that scrolls | 8 px, for a ring of 4 px; it was 0 |
 

@@ -166,12 +166,15 @@ async function saidOnce(page: Page, words: string): Promise<void> {
   expect(focused).not.toContain(words);
 }
 
-/** After a mouse or a finger nothing on the screen says where the focus went: no ring, and no colour of Material's buttons. */
+/** After a mouse or a finger the focus is somewhere, and nothing on the screen says where: no ring, no colour of Material's. */
 async function noMark(page: Page): Promise<void> {
   await settled(page);
   const marked = await page.evaluate(() => {
     const at = document.activeElement!;
-    return at !== document.body && at.matches(':focus-visible, .cdk-keyboard-focused, .cdk-program-focused') ? at.outerHTML.slice(0, 120) : null;
+    if (at === document.body) {
+      return 'the focus is on nothing';
+    }
+    return at.matches(':focus-visible, .cdk-keyboard-focused, .cdk-program-focused') ? at.outerHTML.slice(0, 120) : null;
   });
   expect(marked).toBeNull();
 }
@@ -692,15 +695,19 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await bell(page).click();
       const swap = item(page, 'Approve swap?');
       const reject = swap.locator('.reject');
+      const cancel = swap.getByRole('button', { name: 'Cancel' });
+      for (const how of ['tap', 'click'] as const) {
+        await reject[how](); // Not to the reason, which would open the keyboard of the phone
+        await expect(page.locator('[data-notification="approve-swap"]')).toBeFocused();
+        await noMark(page);
+        await cancel[how]();
+        await expect(reject).toBeFocused();
+        await noMark(page);
+      }
       await press(page, reject);
       await expect(swap.getByLabel('Reason (required)')).toBeFocused();
-      await press(page, swap.getByRole('button', { name: 'Cancel' }));
+      await press(page, cancel);
       await expect(reject).toBeFocused();
-      await reject.tap(); // It does not go to the reason, which would open the keyboard of the phone
-      await noMark(page);
-      await swap.getByRole('button', { name: 'Cancel' }).tap();
-      await expect(reject).toBeFocused();
-      await noMark(page);
       await reject.click();
       await swap.getByLabel('Reason (required)').fill('Synthetic reason');
       await pressTwice(page, swap.locator('.send-reject'), '**/reject');
@@ -810,6 +817,12 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await expect(save).toBeFocused();
 
       const message = { id: 'm1', status: 'PROPOSED', method: 'MODEL', periods: [{ startDate: '2031-02-05', endDate: '2031-02-05' }] };
+      const posted: string[] = [];
+      page.on('request', (request) => {
+        if (request.method() === 'POST') {
+          posted.push(request.url().split('/api/v1/')[1]);
+        }
+      });
       await answers(page, /unavailability-messages$/, { ...message, status: 'PENDING', periods: [] });
       await answers(page, /unavailability-messages\/m1$/, message);
       await answers(page, /unavailability-messages\/m1\/confirm$/, {});
@@ -818,6 +831,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await expect(page.locator('.proposal')).toBeFocused();
       await pressTwice(page, button(page, 'Yes, save it'), /confirm$/);
       await expect(dates).toBeFocused();
+      expect(posted).toEqual(['unavailability-messages', 'unavailability-messages/m1/confirm']);
     });
 
     test('TC-SCRUM-189-12 editing the week: the button in its place, or the week; and room for the ring in "Add shift"', async ({ page }) => {
@@ -864,11 +878,13 @@ test.describe('Accessibility review (SCRUM-189)', () => {
 
     test('TC-SCRUM-189-13 in and out of the app, and in My Shifts: the title or what is shown now', async ({ page }) => {
       await openWeek(page, 'Synthetic Member');
-      await page.route('**/cover-balance', (route) => route.fulfill({ status: 503, body: '' }));
+      let asked = 0;
+      await page.route('**/cover-balance', (route) => route.fulfill({ status: 503, body: '' }).then(() => asked++));
       const hide = button(page, 'Hide');
-      await press(page, hide);
+      await pressTwice(page, hide, '**/cover-balance');
       await saidOnce(page, 'Could not save. Try again.');
       await expect(hide).toBeFocused();
+      expect(asked).toBe(1);
       await button(page, 'Next week').click();
       await press(page, button(page, 'See the weekly schedule'));
       await expect(page.locator('.week-grid')).toBeFocused();
