@@ -20,7 +20,7 @@ It takes a few seconds, and says what it did. You now have:
 |---|---|
 | 12 members | 2 crew chiefs, 3 drivers with a class C licence and 7 crew members. 7 are professionals and 5 are volunteers. Five hold a TAS |
 | Next week | Published, with 9 shifts and every place taken |
-| The week after it | Being prepared by *Synthetic Supervisor*, **not published**: *Demo Member A* on Tuesday, *Demo Member B* on Friday, and **nobody yet on Sunday** |
+| The week after it | Being prepared by *Synthetic Supervisor*, **not published**: *Demo Member A* on Tuesday, *Demo Member B* on Friday, and **nobody yet on Sunday**. *Demo Member D* said they can't come that Sunday |
 
 The weeks count from the day you run it, so no shift is in the past. Everything goes through the API, so the eligibility rules check it as they check a real week.
 
@@ -31,7 +31,7 @@ On http://localhost:8000. There is no password. To change user, open the circle 
 | # | Who | Do | You see |
 |---|---|---|---|
 | 1 | Synthetic Supervisor | Go to the next week with the arrow | A published week, with every shift full |
-| 2 | Synthetic Supervisor | Go to the week after it, and open the shift of Sunday | Who can be assigned, after the rules check every crew member. The volunteers are not there: 12 hours is too long for them |
+| 2 | Synthetic Supervisor | Go to the week after it, and open the shift of Sunday | Who can be assigned, after the rules check every crew member: *Demo Member A*, *B* and *C*. *Demo Member D* said they can't come, and 12 hours is too long for the volunteers |
 | 3 | Synthetic Supervisor | "Assign" *Demo Member A*, then "Publish schedule" and "Publish" | "Published", after the rules check the week again |
 | 4 | Demo Member A | Open the bell, then go to that week | "Schedule published", and their two shifts: Tuesday and Sunday |
 | 5 | Demo Member A | Open the shift of Tuesday, "Ask to swap", and ask *Demo Member B*, the last one in the list | "Asked." |

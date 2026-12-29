@@ -15,9 +15,9 @@ const TUESDAY = new Date('2026-12-29T10:00:00Z');
 const quiet = { now: TUESDAY, log: () => {} };
 const servers = [];
 
-/** Members, published weeks and drafts, and a list of every request. `refuse` makes the rules refuse a member. */
+/** Members, published weeks, drafts and who can't come, and a list of every request. `refuse` makes the rules refuse a member. */
 async function escala({ refuse } = {}) {
-  const state = { members: [], weeks: {}, drafts: {}, requests: [], refuse };
+  const state = { members: [], weeks: {}, drafts: {}, away: [], requests: [], refuse };
   const seeded = ['Synthetic Admin', 'Synthetic Supervisor'].map((fullName) => ({ id: fullName, fullName }));
   const publications = [];
   const slots = (shift) => shift.crew.map((_, i) => ({ memberId: shift.assigned[i]?.memberId ?? null }));
@@ -33,6 +33,8 @@ async function escala({ refuse } = {}) {
       case 'GET /piquetes': return [200, (state.weeks[week] ?? []).map((shift) => ({ slots: slots(shift) }))];
       case 'GET /schedule-drafts': return state.drafts[id] ? [200, state.drafts[id]] : [404, {}];
       case 'PUT /schedule-drafts': return [200, (state.drafts[id] = body)];
+      case 'GET /unavailabilities': return [200, state.away.filter(({ memberId }) => memberId === who)];
+      case 'POST /unavailabilities': return [201, state.away[state.away.push({ memberId: who, ...body }) - 1]];
       case 'POST /schedule-publications': return [202, { id: publications.push(body) - 1, status: 'CHECKING' }];
       case 'GET /schedule-publications': {
         const asked = publications[id];
@@ -82,6 +84,11 @@ test('TC-SCRUM-217-01 one run gives twelve members, a published week and the nex
   const free = (shifts) => shifts.flatMap(({ crew, assigned }) => crew.slice(assigned.length)).length;
   assert.equal(free(state.weeks['2027-W01']), 0);
   assert.equal(free(state.drafts['2027-W02'].shifts), 1);
+  // for that place, somebody said they can't come; the volunteers can't either, because of the 12 h
+  const [sunday] = state.drafts['2027-W02'].shifts.filter(({ assigned }) => assigned.length === 0);
+  assert.equal(state.away.length, 1);
+  assert.equal(state.away[0].memberId, 'id-Demo Member D');
+  assert.ok(state.away[0].startsAt <= sunday.startsAt && state.away[0].endsAt >= sunday.endsAt);
   // the PWA publishes a prepared shift as a new one only with such a key; with another, the API answers 400
   assert.deepEqual(state.drafts['2027-W02'].shifts.map(({ key }) => key), ['new-1', 'new-2', 'new-3']);
 });
@@ -94,7 +101,8 @@ test('TC-SCRUM-217-02 a second run writes nothing', async () => {
 
   assert.deepEqual(await fill(address, quiet), { created: 0, published: '2027-W01', prepared: '2027-W02' });
   assert.deepEqual(written(state), []);
-  assert.deepEqual([state.members, state.weeks, state.drafts], [before.members, before.weeks, before.drafts]);
+  const all = ({ members, weeks, drafts, away }) => [members, weeks, drafts, away];
+  assert.deepEqual(all(state), all(before));
 });
 
 test('TC-SCRUM-217-03 a run that stopped halfway is finished by the next one, and a week in use is left alone', async () => {
@@ -107,6 +115,11 @@ test('TC-SCRUM-217-03 a run that stopped halfway is finished by the next one, an
   const others = structuredClone(state.weeks['2027-W01']);
   assert.deepEqual(await fill(address, quiet), { created: 0, published: '2027-W02', prepared: '2027-W03' });
   assert.deepEqual(state.weeks['2027-W01'], others);
+
+  // stopped after the member said they can't come and before the draft was saved: they do not say it twice
+  state.drafts = {};
+  assert.equal((await fill(address, quiet)).prepared, '2027-W03');
+  assert.equal(state.away.length, 1);
 });
 
 test('TC-SCRUM-217-04 an address that is not this computer is refused before anything is sent', async () => {

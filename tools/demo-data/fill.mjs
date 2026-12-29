@@ -66,11 +66,17 @@ const PUBLISHED_WEEK = [
   })),
 ];
 
-/** The week of the principal journey: Sunday has nobody yet, and the week cannot be published until it has. */
+/**
+ * The week of the principal journey: Sunday has nobody yet, and the week cannot be published until it has. For that
+ * place some people can and some can't, for different reasons: the volunteers because of the 12 h, and AWAY because
+ * they said so.
+ */
 const PREPARED_WEEK = [[1, 'Demo Member A'], [4, 'Demo Member B'], [6, null]].map(([day, name]) => ({
   day, period: 'DAY', from: 8, to: 20,
   places: [place(CREW, name)],
 }));
+
+const AWAY = 'Demo Member D';
 
 // ---- Dates: days as "2027-01-04", hours as the clock shows them in Lisbon -------------------------------------------
 
@@ -91,7 +97,7 @@ export function isoWeek(monday) {
   return `${year}-W${String(number).padStart(2, '0')}`;
 }
 
-/** The instant a day's hour starts in Lisbon, in winter or in summer. No shift starts or ends near midnight. */
+/** The instant a day's hour starts in Lisbon, in winter or in summer. For the hours used here: 0 to 20. */
 function at(day, hour) {
   const utc = Date.parse(day) + hour * HOUR;
   const shown = Number(new Intl.DateTimeFormat('en-GB', { timeZone: LISBON, hour: '2-digit', hourCycle: 'h23' }).format(utc));
@@ -184,17 +190,13 @@ function api(origin) {
     }
   }
 
-  /** Requests as one of the seeded synthetic users. */
-  async function as(everyone, fullName) {
-    const user = everyone.find((each) => each.fullName === fullName);
-    if (!user) {
-      throw new Stop(`There is no "${fullName}" on the sign-in screen of ${origin}, so nothing was changed.`);
-    }
-    const { token } = await send(null, 'POST', '/auth/mock-sign-in', { memberId: user.id });
+  /** Requests as this person. */
+  async function signIn(memberId) {
+    const { token } = await send(null, 'POST', '/auth/mock-sign-in', { memberId });
     return (method, path, body) => send(token, method, path, body);
   }
 
-  return { users, as };
+  return { users, signIn };
 }
 
 // ---- What it adds ---------------------------------------------------------------------------------------------------
@@ -242,6 +244,15 @@ function request({ week, monday }, shifts, ids) {
   };
 }
 
+/** Says, as the member would, that they can't come on that day, unless they already did. */
+async function cantCome(member, day) {
+  const startsAt = at(day, 0);
+  const said = await member('GET', '/unavailabilities');
+  if (!said.some((period) => Date.parse(period.startsAt) === Date.parse(startsAt))) {
+    await member('POST', '/unavailabilities', { startsAt, endsAt: at(addDays(day, 1), 0) });
+  }
+}
+
 /** Publishes the week and waits for elegibilidade-worker to check every member on it. */
 async function publish(supervisor, week, ids) {
   let publication = await supervisor('POST', '/schedule-publications', request(week, PUBLISHED_WEEK, ids));
@@ -267,10 +278,17 @@ async function publish(supervisor, week, ids) {
  * after it is prepared. A week with any shift or any draft is never written to: publishing a week replaces it whole.
  */
 export async function fill(address, { allowHost, now = new Date(), log = console.log } = {}) {
-  const { users, as } = api(checkAddress(address, allowHost));
+  const { users, signIn } = api(checkAddress(address, allowHost));
   const everyone = await users(log);
-  const admin = await as(everyone, 'Synthetic Admin');
-  const supervisor = await as(everyone, 'Synthetic Supervisor');
+  const [admin, supervisor] = await Promise.all(
+    ['Synthetic Admin', 'Synthetic Supervisor'].map((fullName) => {
+      const user = everyone.find((each) => each.fullName === fullName);
+      if (!user) {
+        throw new Stop(`There is no "${fullName}" on the sign-in screen, so nothing was changed.`);
+      }
+      return signIn(user.id);
+    }),
+  );
   const thisMonday = mondayOf(now);
 
   const { ids, created } = await register(admin, thisMonday);
@@ -314,8 +332,9 @@ export async function fill(address, { allowHost, now = new Date(), log = console
     log(`Week being prepared: already there (${days(prepared)}).`);
   } else {
     prepared = firstEmpty(published.monday);
+    await cantCome(await signIn(ids.get(AWAY)), addDays(prepared.monday, 6));
     await supervisor('PUT', `/schedule-drafts/${prepared.week}`, request(prepared, PREPARED_WEEK, ids));
-    log(`Week being prepared: ${days(prepared)}. Sunday has nobody yet.`);
+    log(`Week being prepared: ${days(prepared)}. Sunday has nobody yet, and ${AWAY} can't come.`);
   }
   log('Done. Open Escala and choose "Synthetic Supervisor".');
   return { created, published: published.week, prepared: prepared.week };
