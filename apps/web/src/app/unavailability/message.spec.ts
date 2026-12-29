@@ -240,6 +240,26 @@ describe('Unavailability in my own words', () => {
     http().expectNone({ method: 'POST', url: '/api/v1/unavailabilities' });
   });
 
+  it.each([
+    ['the AI gave no answer', 'PROPOSED', 'FALLBACK'],
+    ['the message had expired', 'EXPIRED', null],
+  ])('TC-SCRUM-182-10 when %s, Escala says that it could not read the message, and not that it has no dates', async (_, status, method) => {
+    const fixture = await start();
+    await send(fixture, 'não posso sábado de manhã');
+    http().expectOne({ method: 'POST', url: MESSAGES }).flush(PENDING_VIEW, { status: 202, statusText: 'Accepted' });
+    http().expectOne(`${MESSAGES}/${id}`).flush({ ...PENDING_VIEW, status, method });
+    fixture.detectChanges();
+    http().expectOne({ method: 'DELETE', url: `${MESSAGES}/${id}` }).flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(page(fixture).querySelector('.message output')?.textContent?.trim()).toBe(
+      'Escala could not read your message this time. Your text is still here. Pick the dates below.',
+    );
+    expect(textBox(fixture)?.value).toBe('não posso sábado de manhã');
+    expect(page(fixture).querySelector('form[aria-label="Unavailability"]'), 'the form is open').not.toBeNull();
+  });
+
   it('TC-SCRUM-185-02 the proposal is in words, the text stays beside it, and the words follow "Change dates"', async () => {
     const fixture = await start();
     const far = { startDate: '2031-01-04', endDate: '2031-01-31', weekdays: ['SAT', 'SUN'] };

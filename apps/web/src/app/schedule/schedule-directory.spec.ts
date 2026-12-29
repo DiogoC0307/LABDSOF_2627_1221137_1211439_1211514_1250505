@@ -62,10 +62,13 @@ describe('ScheduleDirectory', () => {
   it('says so when the members cannot be loaded, and asks again the next time', () => {
     directory.load();
     http().expectOne('/api/v1/members').flush(null, { status: 500, statusText: 'Server Error' });
-    expect(directory.error()).toBe('Could not load the members.');
+    expect(directory.error()).toBe('Could not load the members. Escala is not answering. Try again in a moment.');
+    expect(directory.loaded()).toBe(false);
 
     directory.load();
+    expect(directory.error()).toBeNull();
     http().expectOne('/api/v1/members').flush([]);
     expect(directory.error()).toBeNull();
+    expect(directory.loaded()).toBe(true);
   });
 });

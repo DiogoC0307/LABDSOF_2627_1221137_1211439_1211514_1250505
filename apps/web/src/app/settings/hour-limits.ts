@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { Observable, tap } from 'rxjs';
+import { LoadError, whyNot } from '../shared/load-error';
 
 type ServiceType = 'volunteer' | 'professional';
 
@@ -102,7 +103,7 @@ export function changedText(at: string | null | undefined, by?: string | null): 
  */
 @Component({
   selector: 'app-hour-limits',
-  imports: [MatButton],
+  imports: [LoadError, MatButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hour-limits.html',
 })
@@ -125,7 +126,7 @@ export class HourLimits implements OnInit {
 
   protected readonly historyOpen = signal(false);
   protected readonly history = signal<{ text: string; when: string }[] | null>(null);
-  protected readonly historyFailed = signal(false);
+  protected readonly historyError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.http.get<HourLimitsView>('/api/v1/hour-limits').subscribe({
@@ -198,8 +199,8 @@ export class HourLimits implements OnInit {
     }
   }
 
-  private loadHistory(): void {
-    this.historyFailed.set(false);
+  protected loadHistory(): void {
+    this.historyError.set(null);
     this.http.get<HourLimitChange[]>('/api/v1/hour-limits/history').subscribe({
       next: (changes) =>
         this.history.set(
@@ -211,7 +212,7 @@ export class HourLimits implements OnInit {
             };
           }),
         ),
-      error: () => this.historyFailed.set(true),
+      error: (error: unknown) => this.historyError.set(`Could not load the history. ${whyNot(error)}`),
     });
   }
 

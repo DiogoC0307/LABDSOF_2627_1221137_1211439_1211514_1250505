@@ -61,9 +61,12 @@
   </form>
 }
 
-<h2 class="saved-title mt-6! text-lg!" tabindex="-1">Dates I can't serve</h2>
-@if (loadError()) {
-  <p class="error" role="alert">{{ loadError() }}</p>
+<h2 #savedTitle class="saved-title mt-6! text-lg!" tabindex="-1">Dates I can't serve</h2>
+@if (removeError()) {
+  <p class="error" role="alert">{{ removeError() }}</p>
+}
+@if (loadError(); as text) {
+  <app-load-error class="mb-4" [text]="text" [title]="savedTitle" (retry)="reload()" />
 }
 <ul class="card-rows periods">
   @for (period of saved(); track period.id) {

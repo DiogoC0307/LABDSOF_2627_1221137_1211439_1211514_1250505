@@ -134,6 +134,53 @@ describe('SwapDialog', () => {
     expect(text(missing)).toContain('Could not open this swap.');
   });
 
+  it('TC-SCRUM-182-14 when the colleagues do not load it says so, not that the swap was refused, and "Try again" asks again', async () => {
+    const fixture = await open({ kind: 'ask', slotId: 'slot-mine' });
+    const options = () => http().expectOne((req) => req.url === '/api/v1/swaps/options');
+    options().flush('fail', { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toBe(
+      "Could not load your colleagues' shifts. Escala is not answering. Try again in a moment.",
+    );
+    expect(text(fixture)).not.toContain('Nobody with the right function');
+
+    fixture.nativeElement.querySelector('app-load-error button').click();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Loading…');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    options().flush([]);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Nobody with the right function');
+  });
+
+  it('TC-SCRUM-182-14 a swap that does not open can be tried again', async () => {
+    const fixture = await open({ kind: 'request', requestId: 'swap-1' });
+    http().expectOne('/api/v1/swaps/swap-1').error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toBe(
+      'Could not open this swap. There is no network. Check it, then try again.',
+    );
+    fixture.nativeElement.querySelector('app-load-error button').click();
+    http().expectOne('/api/v1/swaps/swap-1').flush(swap('PENDING'));
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Waiting for an answer.');
+  });
+
+  it.each([
+    ['accept', 'Could not accept this swap.'],
+    ['decline', 'Could not decline this swap.'],
+  ])('TC-SCRUM-182-14 when "%s" does not reach Escala, the sentence is about that', async (answer, sentence) => {
+    const fixture = await open({ kind: 'request', requestId: 'swap-2' });
+    http().expectOne('/api/v1/swaps/swap-2').flush({ ...swap('PENDING'), id: 'swap-2', requesterId: 'other', colleagueId: ME });
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector(`button.${answer}-swap`).click();
+    http().expectOne({ method: 'POST', url: `/api/v1/swaps/swap-2/${answer}` }).error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toBe(
+      `${sentence} There is no network. Check it, then try again.`,
+    );
+  });
+
   it.each([
     ['before the first of the two shifts starts', '2026-12-01T07:59:00Z', true],
     ['not once it has started', '2026-12-01T08:00:00Z', false],

@@ -1,7 +1,9 @@
-<h2 mat-dialog-title>Swap a shift</h2>
+<h2 #title mat-dialog-title tabindex="-1">Swap a shift</h2>
 <mat-dialog-content>
   @if (loading()) {
     <p>Loading…</p>
+  } @else if (loadError(); as text) {
+    <app-load-error [text]="text" [title]="title" (retry)="load()" />
   } @else if (asked()) {
     <p>Asked. They'll see both shifts in their notifications.</p>
   } @else if (request(); as swap) {

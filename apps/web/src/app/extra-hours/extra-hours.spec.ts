@@ -100,24 +100,24 @@ describe('Extra hours', () => {
       return { type, read: http().expectOne('/api/v1/members/00000000-0000-4000-8000-000000000001') };
     }
 
-    it('TC-SCRUM-84-06 is read from their own record, and is no until then and after sign-out', () => {
+    it('TC-SCRUM-84-06 is read from their own record, and is not known until then and after sign-out', () => {
       const { type, read } = own();
-      expect(type.professional()).toBe(false);
+      expect(type.professional()).toBeNull();
       read.flush({ serviceType: 'PROFESSIONAL' });
       expect(type.professional()).toBe(true);
       TestBed.inject(AuthService).signOut();
       TestBed.tick();
-      expect(type.professional()).toBe(false);
+      expect(type.professional()).toBeNull();
     });
 
-    it('TC-SCRUM-84-06 is no for a volunteer, and when it cannot be read', () => {
+    it('TC-SCRUM-84-06 is no for a volunteer, and still not known when it cannot be read', () => {
       const { type, read } = own();
       read.flush({ serviceType: 'VOLUNTEER' });
       expect(type.professional()).toBe(false);
       TestBed.inject(AuthService).session.update((session) => ({ ...session!, memberId: 'other' }));
       TestBed.tick();
       http().expectOne('/api/v1/members/other').error(new ProgressEvent('error'));
-      expect(type.professional()).toBe(false);
+      expect(type.professional()).toBeNull();
     });
   });
 
@@ -471,7 +471,87 @@ describe('Extra hours', () => {
     http().expectOne(REVIEWS).flush('fail', { status: 503, statusText: 'Service Unavailable' });
     fixture.detectChanges();
     expect(lists().sort()).toEqual(['', 'Nothing registered yet.']);
-    expect(element(fixture).querySelector('[role="alert"]')!.textContent).toBe('Could not load the extra hours to decide.');
+    expect(element(fixture).querySelector('[role="alert"]')!.textContent).toBe(
+      'Could not load the extra hours to decide. Escala is not answering. Try again in a moment.',
+    );
+  });
+
+  describe('TC-SCRUM-182-09 until their own record is here, nobody is told that they are not a professional', () => {
+    const OWN = '/api/v1/members/00000000-0000-4000-8000-000000000001';
+
+    // With the real MyServiceType: the other tests of the page say who is a professional
+    function opening(role: string) {
+      signInAs(role);
+      TestBed.configureTestingModule({ imports: [ExtraHoursPage], providers: [...testProviders, MyServiceType] });
+      const fixture = TestBed.createComponent(ExtraHoursPage);
+      document.body.append(element(fixture));
+      fixture.detectChanges();
+      return fixture;
+    }
+    const says = (fixture: ComponentFixture<unknown>) =>
+      Array.from(element(fixture).querySelectorAll('h1, h2, p, li'), (each) => each.textContent!.trim()).join(' | ');
+
+    afterEach(() => document.querySelectorAll('body > div').forEach((each) => each.remove()));
+
+    it('"Loading…", then an error that can be tried again, and then their extra hours', () => {
+      const fixture = opening('MEMBER');
+      expect(says(fixture)).toBe('Extra hours | Loading…');
+
+      http().expectOne(OWN).flush('fail', { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+      expect(element(fixture).querySelector('[role="alert"]')!.textContent).toBe(
+        'Could not check if you register extra hours. Escala is not answering. Try again in a moment.',
+      );
+      expect(says(fixture)).not.toContain('Only professionals');
+
+      press(fixture, 'Try again');
+      expect(says(fixture)).toBe('Extra hours | Loading…');
+      expect(document.activeElement).toBe(element(fixture).querySelector('h1'));
+      http().expectOne(OWN).flush({ serviceType: 'PROFESSIONAL' });
+      fixture.detectChanges();
+      http().expectOne(MINE).flush([]);
+      fixture.detectChanges();
+      expect(says(fixture)).toContain('Nothing registered yet.');
+    });
+
+    it('a volunteer is told only once it is known', () => {
+      const fixture = opening('MEMBER');
+      http().expectOne(OWN).flush({ serviceType: 'VOLUNTEER' });
+      fixture.detectChanges();
+      expect(says(fixture)).toBe('Extra hours | Only professionals register extra hours.');
+    });
+
+    it('a supervisor decides the others while theirs is not known, and is told when it does not come', () => {
+      const fixture = opening('SUPERVISOR');
+      http().expectOne(REVIEWS).flush({ toDecide: [], decided: [] });
+      http().expectOne((req) => req.url.startsWith('/api/v1/members/')).error(new ProgressEvent('error'));
+      fixture.detectChanges();
+      expect(says(fixture)).toContain('Nothing waiting for you.');
+      expect(element(fixture).querySelector('[role="alert"]')!.textContent).toBe(
+        'Could not check if you register extra hours. There is no network. Check it, then try again.',
+      );
+    });
+  });
+
+  it('TC-SCRUM-182-17 "Try again" loads each list again, and the error goes when it comes', () => {
+    const fixture = openPage('SUPERVISOR', true);
+    const alerts = () => Array.from(element(fixture).querySelectorAll('[role="alert"]'), (each) => each.textContent);
+    http().expectOne(MINE).error(new ProgressEvent('error'));
+    http().expectOne(REVIEWS).error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(alerts()).toEqual([
+      'Could not load the extra hours to decide. There is no network. Check it, then try again.',
+      'Could not load your extra hours. There is no network. Check it, then try again.',
+    ]);
+
+    for (const [url, empty] of [[REVIEWS, { toDecide: [], decided: [] }], [MINE, []]] as const) {
+      press(fixture, 'Try again');
+      http().expectOne(url).flush(empty as never);
+      fixture.detectChanges();
+    }
+    expect(alerts()).toEqual([]);
+    expect(element(fixture).textContent).toContain('Nothing waiting for you.');
+    expect(element(fixture).textContent).toContain('Nothing registered yet.');
   });
 
   it('an answer that is not from the API is a failure to try again', () => {

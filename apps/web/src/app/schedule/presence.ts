@@ -12,6 +12,7 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { Subject, finalize } from 'rxjs';
+import { whyNot } from '../shared/load-error';
 import { PresenceStatus, Slot } from './piquete';
 import { scheduleDialogConfig } from './schedule-dialogs';
 
@@ -138,7 +139,7 @@ export class PresenceAnswers {
             message:
               failure.status === 403
                 ? 'Only the member on this shift can confirm it.'
-                : 'Could not update shift confirmation.',
+                : `Could not update shift confirmation. ${whyNot(failure)}`,
           }),
       });
   }

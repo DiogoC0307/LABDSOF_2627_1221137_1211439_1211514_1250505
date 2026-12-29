@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChi
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
+import { LoadError, whyNot } from '../shared/load-error';
 import { STATUS_LABELS } from './extra-hours-text';
 import { reloadOnNotice } from './reload-on-notice';
 import { ExtraHours, ExtraHoursService } from './extra-hours.service';
@@ -11,7 +12,7 @@ import { RegisterExtraHoursDialog } from './register-dialog';
 /** The professional's own extra hours: register a call-out, and follow each request (SCRUM-84). */
 @Component({
   selector: 'app-my-extra-hours',
-  imports: [MatButton, MyRequest],
+  imports: [LoadError, MatButton, MyRequest],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="my-extra-hours">
@@ -21,8 +22,8 @@ import { RegisterExtraHoursDialog } from './register-dialog';
       </div>
       <p class="lead">To extend a shift, open the shift in My shifts and choose "Register extension".</p>
       <output class="m-0! font-semibold" [class.mb-3!]="done()">{{ done() }}</output>
-      @if (failed()) {
-        <p class="error" role="alert">Could not load your extra hours.</p>
+      @if (error(); as text) {
+        <app-load-error class="mb-4" [text]="text" [title]="heading" (retry)="load()" />
       }
       <ul class="m-0 flex list-none flex-col gap-3 p-0">
         @for (request of requests(); track request.id) {
@@ -32,7 +33,7 @@ import { RegisterExtraHoursDialog } from './register-dialog';
         } @empty {
           @if (requests()) {
             <li class="text-ink-muted">Nothing registered yet.</li>
-          } @else if (!failed()) {
+          } @else if (!error()) {
             <li class="text-ink-muted">Loading…</li>
           }
         }
@@ -45,9 +46,9 @@ export class MyExtraHours {
   private readonly dialog = inject(MatDialog);
 
   protected readonly requests = signal<ExtraHours[] | null>(null);
-  protected readonly failed = signal(false);
+  protected readonly error = signal<string | null>(null);
   protected readonly done = signal('');
-  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   constructor() {
     reloadOnNotice(() => this.load());
@@ -69,16 +70,14 @@ export class MyExtraHours {
   protected show(saved: ExtraHours): void {
     this.requests.update((all) => all?.map((each) => (each.id === saved.id ? saved : each)) ?? null);
     this.done.set(`Sent: ${STATUS_LABELS[saved.status].toLowerCase()}.`);
-    this.heading().nativeElement.focus();
+    this.title().nativeElement.focus();
   }
 
-  private load(): void {
+  protected load(): void {
+    this.error.set(null);
     this.extraHours.mine().subscribe({
-      next: (requests) => {
-        this.failed.set(false);
-        this.requests.set(requests);
-      },
-      error: () => this.failed.set(true),
+      next: (requests) => this.requests.set(requests),
+      error: (error: unknown) => this.error.set(`Could not load your extra hours. ${whyNot(error)}`),
     });
   }
 }

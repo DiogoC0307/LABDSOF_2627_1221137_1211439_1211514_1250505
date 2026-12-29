@@ -7,7 +7,12 @@
     <p class="m-0 text-[1.0625rem] text-ink-muted">Your shifts, always up to date.</p>
   </header>
 
-  <h2>Who are you?</h2>
+  <h2 #title class="outline-none" tabindex="-1">Who are you?</h2>
+  @if (loadError(); as text) {
+    <app-load-error [text]="text" [title]="title" (retry)="load()" />
+  } @else if (!users()) {
+    <p class="m-0 text-ink-muted">Loading…</p>
+  }
   @for (group of groups(); track $index) {
     <ul class="users">
       @for (user of group; track user.id) {

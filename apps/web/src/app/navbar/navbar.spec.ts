@@ -1,5 +1,7 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { MyServiceType } from '../extra-hours/my-service-type';
 import { serviceType, signInAs, testProviders } from '../testing/test-support';
 import { Navbar } from './navbar';
 
@@ -85,6 +87,15 @@ describe('Navbar', () => {
     await render('ADMIN');
     expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Members', 'Settings']);
     expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Members', 'Settings']);
+  });
+
+  it('TC-SCRUM-182-09 Extra hours stays in the menu when Escala could not check if they are a professional', async () => {
+    TestBed.overrideProvider(MyServiceType, {
+      useValue: { professional: signal(null), error: signal('Could not check.') },
+    });
+    await render('MEMBER');
+    expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Extra hours']);
+    expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Extra hours']);
   });
 
   it('TC-SCRUM-84-06 Extra hours is for supervisors and professionals: a volunteer has no entry', async () => {

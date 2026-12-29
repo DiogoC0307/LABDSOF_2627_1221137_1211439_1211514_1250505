@@ -21,6 +21,7 @@ import { AuthService } from '../auth/auth.service';
 import { RegisterExtension } from '../extra-hours/register-extension';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
 import { PRESENCE_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
+import { LoadError } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
 import { PersonCircle } from '../shared/person-circle';
 import { longDay, todayInLisbon } from './iso-week';
@@ -56,21 +57,38 @@ import { ShiftTimes, endLabel } from './shift-times';
 const NUM_CANDIDATES = 3;
 
 /** Why a member the worker refused is listed under "Can't come during this shift", by rule (RF22, SCRUM-161). */
-function cantComeReason(rule: string, licence: LicenceClass | null): string | null {
+function cantComeReason(rule: string, licence: LicenceClass | null): string {
   switch (rule) {
+    case 'RN01':
+      return 'Not on the active roster.';
+    case 'RN02':
+      return 'No valid TAS on the day of this shift.';
     case 'RN03':
       return licence
         ? `No valid class ${licence} driving licence on the day of this shift.`
         : 'No valid driving licence of the class this vehicle needs on the day of this shift.';
+    case 'RN05':
+      return 'Already on another shift then.';
+    case 'RN06':
+      return "Said they can't come during this shift.";
+    case 'RN07':
+      return 'Not enough rest between this shift and another one.';
     case 'RN08':
       return 'Past the active-roster age limit.';
-    default:
-      return null;
+    case 'RN12':
+      return 'Over the weekly hours limit with this shift.';
+    case 'RN13':
+      return 'On a night shift the night before or after.';
+    case 'RN14':
+      return 'Shift too long for a volunteer.';
+    default: // A rule the worker has and this page does not know yet
+      return `Can't be assigned (${rule}).`;
   }
 }
 
-// The refusals listed under "Can't come during this shift": unavailable then (RN06), or not allowed to (RN03, RN08)
-const CANT_COME_RULES = ['RN03', 'RN06', 'RN08'];
+// Refused only by these, a member is not listed under "can't come": they are never asked for this place (RN01, not on the
+// active roster; RN02, no TAS for one that needs it), or the week shows it already (RN05, on another shift then)
+const NOT_LISTED = ['RN01', 'RN02', 'RN05'];
 
 /** A place on the shift as a row: who holds it, or nobody yet. */
 interface PlaceRow extends ShiftPlace {
@@ -118,7 +136,16 @@ function groupName(group: Group): string {
  */
 @Component({
   selector: 'app-shift-panel',
-  imports: [MatButton, MatIcon, MatIconButton, NgTemplateOutlet, PersonCircle, RegisterExtension, ShiftTimes],
+  imports: [
+    LoadError,
+    MatButton,
+    MatIcon,
+    MatIconButton,
+    NgTemplateOutlet,
+    PersonCircle,
+    RegisterExtension,
+    ShiftTimes,
+  ],
   templateUrl: './shift-panel.html',
   styleUrl: './shift-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -128,11 +155,10 @@ export class ShiftPanel {
   private readonly dialog = inject(MatDialog);
   protected readonly auth = inject(AuthService);
   private readonly draft = inject(ScheduleDraftService);
-  private readonly directory = inject(ScheduleDirectory);
   private readonly checks = inject(CandidateChecks);
   protected readonly presence = inject(PresenceAnswers);
   private readonly now = nowEveryMinute();
-  protected readonly directoryError = this.directory.error; // The members could not be loaded
+  protected readonly directory = inject(ScheduleDirectory);
   private readonly injector = inject(Injector);
 
   readonly monday = input.required<string>();
@@ -303,13 +329,18 @@ export class ShiftPanel {
       ...group,
       name: groupName(group),
       title: `Add a ${groupName(group).charAt(0).toLowerCase()}${groupName(group).slice(1)}`,
-      check: check?.state ?? 'checking',
+      check: this.directory.loaded() ? (check?.state ?? 'checking') : 'checking', // Without the members nobody is free
       count: all.length,
       shown: shown.map((candidate: Candidate) => ({
         ...candidate,
         serviceType: candidate.member.serviceType ? inWords(SERVICE_TYPE_LABELS, candidate.member.serviceType) : null,
       })),
       hidden: all.length - shown.length,
+      // Whom the worker could not check: they may be free (SCRUM-182)
+      notChecked:
+        check?.state === 'done'
+          ? check.answers.filter(({ result }) => result === 'NOT_CHECKED').map(({ memberId }) => this.directory.name(memberId))
+          : [],
     };
   });
 
@@ -331,25 +362,21 @@ export class ShiftPanel {
 
   /**
    * Who the worker found can't come for some or all of the shift's time (RN06, from "When I can't"), or can't take
-   * it: no valid licence of the class the Driver role needs (RN03) or past the age limit (RN08), with the rule's
-   * sentence (RF22, SCRUM-161).
+   * it, with the sentence of every rule they break (RF22, SCRUM-161, SCRUM-182).
    */
   protected readonly cantCome = computed(() => {
     const group = this.filling();
     const question = group ? this.questions().get(groupKey(group)) : undefined;
     const check = question ? this.checks.checks()[question.key] : undefined;
-    if (check?.state !== 'done') {
+    if (check?.state !== 'done' || !this.directory.loaded()) {
       return [];
     }
     return check.answers
-      .filter((answer) => answer.rules.some((rule) => CANT_COME_RULES.includes(rule)))
+      .filter((answer) => answer.rules.some((rule) => !NOT_LISTED.includes(rule)))
       .map((answer) => ({
         id: answer.memberId,
         name: this.directory.name(answer.memberId),
-        reason: answer.rules
-          .map((rule) => cantComeReason(rule, this.licence()))
-          .filter((reason) => reason !== null)
-          .join(' '),
+        reason: answer.rules.map((rule) => cantComeReason(rule, this.licence())).join(' '),
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
   });
@@ -524,6 +551,11 @@ export class ShiftPanel {
       this.draft.unassign(this.monday(), this.shift().id, row.role, row.memberId);
       this.showCrew();
     }
+  }
+
+  protected loadMembers(): void {
+    this.directory.load();
+    this.focusHeading();
   }
 
   /** Asks the worker again about a place whose check failed. */

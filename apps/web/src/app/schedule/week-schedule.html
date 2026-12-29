@@ -11,7 +11,7 @@
         [today]="today"
         (weekChange)="goTo($event)"
       >
-        @if (!wide() && auth.isSupervisor()) {
+        @if (!wide() && auth.isSupervisor() && !notLoaded()) {
           <app-day-strip [days]="strip()" [known]="!!drafts.week(monday())" (chosen)="goToDay($event)" />
         }
       </app-week-selector>
@@ -32,12 +32,17 @@
   </div>
 
   <!-- Notes on the week, as wide as the week. With "!", as the global .notice, .error and output rules are in no layer -->
-  @if (offline()) {
-    <p class="notice mx-4! mb-2! lg:mx-6!">{{ offlineNote() }}</p>
+  @if (tryingAgain()) {
+    <output class="notice mx-4! mb-2! lg:mx-6!">Loading…</output>
+  } @else if (keptNote(); as note) {
+    <div class="mx-4 mb-2 flex items-center gap-3 lg:mx-6">
+      <p class="notice m-0!" role="status">{{ note }}</p>
+      <button mat-stroked-button type="button" class="btn-outline-primary shrink-0" (click)="tryAgain()">Try again</button>
+    </div>
   }
 
-  @if (error()) {
-    <p class="error mx-4! mb-2! lg:mx-6!" role="alert">{{ error() }}</p>
+  @if (error(); as text) {
+    <app-load-error class="mx-4 mb-2 lg:mx-6" [text]="text" [title]="grid" (retry)="tryAgain()" />
   }
 
   @if (publishNote()) {
@@ -57,7 +62,7 @@
   <div class="flex flex-col gap-4 px-4 lg:pb-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:px-6">
     <div #grid tabindex="-1" class="week-grid min-w-0 flex-1 lg:flex lg:flex-col lg:min-h-0">
       <!-- Desktop: week grid -->
-      @if (wide()) {
+      @if (wide() && !notLoaded()) {
         <div
           class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface"
         >
@@ -141,7 +146,7 @@
             }
           </ul>
         </div>
-      } @else {
+      } @else if (!wide()) {
         <!-- Phone. A supervisor's status is in the bar at the bottom -->
         @if (!auth.isSupervisor()) {
           <!-- Over a card, and not beside a title, it needs its own space under it -->
