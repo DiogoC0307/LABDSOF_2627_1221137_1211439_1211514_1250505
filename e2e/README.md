@@ -82,6 +82,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-05 | At 320 px, with the text at 200%, a long name in the swap dialog breaks and is not cut |
 | TC-SCRUM-182-06 | The weeks of the calendar and the "+" of each day are 44 px or more; on a low screen the calendar scrolls to its last button. "Licence class" is beside its list |
 | TC-SCRUM-182-07 | Every page, for each role, at 320, 360, 768, 1024 and 1280 px: nothing cut, no sideways scroll, and titles of one size |
+| TC-SCRUM-182-08 | With the widest letters, the dates of the week are not cut in their bar at 320, 360, 390 and 1280 px, also in a week of two years |
 
 ## Run it locally
 

@@ -42,12 +42,18 @@ async function look(first: Locator, second: Locator): Promise<object> {
   for (const button of [first, second]) {
     styles.push(
       await button.evaluate((each) => {
-        const { height, color, backgroundColor, borderTopColor, borderTopWidth, borderRadius, fontSize, fontWeight } = getComputedStyle(each);
+        const style = getComputedStyle(each);
+        const { height, color, backgroundColor, borderTopColor, borderTopWidth, borderRadius, fontSize, fontWeight } = style;
         return { height, color, backgroundColor, borderTopColor, borderTopWidth, borderRadius, fontSize, fontWeight };
       }),
     );
   }
-  return { styles, sameLine: left.y === right.y, gap: Math.round(right.x - left.x - left.width), halves: Math.abs(left.width - right.width) <= 2 };
+  return {
+    styles,
+    sameLine: left.y === right.y,
+    gap: Math.round(right.x - left.x - left.width),
+    halves: Math.abs(left.width - right.width) <= 2,
+  };
 }
 
 /** The words of the free slots of the hour grid that are cut: neither all in their slot nor all out of it, not drawn. */
@@ -82,7 +88,9 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     await page.getByRole('button', { name: 'Weekly Schedule' }).click();
     for (const width of [320, 360, 768]) {
       await page.setViewportSize({ width, height: 740 });
-      const cards = await page.locator('.day-list app-shift-card').evaluateAll((all) => all.map((each) => each.getBoundingClientRect().width));
+      const cards = await page
+        .locator('.day-list app-shift-card')
+        .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().width));
       expect(cards.length).toBe(4);
       expect(new Set(cards), `at ${width} px`).toEqual(new Set([width - 32]));
       // The status is still beside the first title, and not over it
@@ -97,19 +105,40 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     await openWithNotifications(page, 'Synthetic Supervisor');
     await bell(page).click();
     const asked = item(page, 'Approve swap?');
+    const answer = (name: string) => asked.getByRole('button', { name, exact: true });
     await animationsDone(page);
-    const inList = await look(asked.getByRole('button', { name: 'Approve', exact: true }), asked.getByRole('button', { name: 'Reject', exact: true }));
+    const inList = await look(answer('Approve'), answer('Reject'));
     expect(inList).toMatchObject({ sameLine: true, gap: 8, halves: true });
-    await asked.getByRole('button', { name: 'Reject', exact: true }).click();
+    await answer('Reject').click();
     await expect(asked.getByRole('textbox')).toBeVisible(); // The answers are now those of the form
-    const inListForm = await look(asked.getByRole('button', { name: 'Reject', exact: true }), asked.getByRole('button', { name: 'Cancel' }));
+    const inListForm = await look(answer('Reject'), answer('Cancel'));
 
     await openExtraHours(page);
     const card = page.locator('app-review-card');
-    expect(await look(card.getByRole('button', { name: 'Approve' }), card.getByRole('button', { name: 'Reject' }))).toEqual(inList);
-    await card.getByRole('button', { name: 'Reject' }).click();
+    const button = (name: string) => card.getByRole('button', { name });
+    expect(await look(button('Approve'), button('Reject'))).toEqual(inList);
+    await button('Reject').click();
     await expect(card.getByRole('textbox')).toBeVisible();
-    expect(await look(card.getByRole('button', { name: 'Reject' }), card.getByRole('button', { name: 'Cancel' }))).toEqual(inListForm);
+    expect(await look(button('Reject'), button('Cancel'))).toEqual(inListForm);
+  });
+
+  test('TC-SCRUM-182-08 the dates of the week are not cut in their bar, also with the widest letters', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openWeek(page, 'Synthetic Member');
+    await widestLetters(page);
+    for (const week of ['this week', 'the week of two years']) {
+      if (week !== 'this week') {
+        await page.getByRole('button', { name: 'Next week' }).click();
+        await expect(page.locator('#week-range')).toHaveText('28 Dec 2026 – 3 Jan 2027');
+      }
+      for (const width of [320, 360, 390, 1280]) {
+        await page.setViewportSize({ width, height: 740 });
+        const [text, bar] = await page
+          .locator('.week-toggle')
+          .evaluate((toggle) => [toggle.scrollHeight, toggle.clientHeight]);
+        expect(text, `${week}, ${width} px`).toBeLessThanOrEqual(bar + 1); // Both are rounded
+      }
+    }
   });
 
   test('TC-SCRUM-182-04 at 1024 and 1280 px no words of a free slot are cut, also beside an open shift', async ({ page }) => {
