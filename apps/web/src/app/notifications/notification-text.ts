@@ -31,6 +31,9 @@ const SHORT_DAY_WITH_YEAR = new Intl.DateTimeFormat('en-GB', {
 });
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' });
 
+// Also read days later, when the place may be covered
+const LOOKING = 'Escala started looking for someone to cover it.';
+
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
@@ -98,9 +101,10 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'COVER_REQUESTED':
       return { title: 'Can you cover a shift?', detail: slotWords(notification) };
     case 'SLOT_OPENED':
+      // Never that others were asked: when nobody has the function, or the rules refuse everyone, nobody is (SCRUM-221)
       return {
         title: 'A place is open',
-        detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}; others are being asked.`,
+        detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}. ${LOOKING}`,
       };
     case 'COVER_FILLED':
       return { title: 'Shift covered', detail: `${slotWords(notification)}. Someone accepted it.` };
@@ -194,7 +198,7 @@ export function answeredPresenceNote(status: string | null | undefined): string 
     return "Thanks, you're coming.";
   }
   if (status === 'CANNOT_COME') {
-    return "Thanks, you can't come. Others are being asked to cover.";
+    return `Thanks, you can't come. The supervisor was told, and ${LOOKING}`;
   }
   if (status === 'NO_ANSWER') {
     return 'You did not confirm in time.';

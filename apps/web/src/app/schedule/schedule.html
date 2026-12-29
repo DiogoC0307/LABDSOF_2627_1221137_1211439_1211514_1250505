@@ -1,5 +1,10 @@
 <h1 class="sr-only">Schedule</h1>
-<app-week-schedule [mine]="view() === 'mine'" (showWeek)="show('week')">
+<app-week-schedule
+  [mine]="view() === 'mine'"
+  [startOn]="monday()"
+  (weekChange)="keepWeek($event)"
+  (showWeek)="show('week')"
+>
   <!-- My Shifts or Weekly Schedule, on the right of the week selector -->
   @if (!auth.isSupervisor()) {
     <fieldset week-view class="view-switch" aria-label="Schedule view">

@@ -9,7 +9,7 @@
         [monday]="monday()"
         [currentMonday]="currentMonday"
         [today]="today"
-        (weekChange)="goTo($event)"
+        (weekChange)="choose($event)"
       >
         @if (!wide() && auth.isSupervisor() && !notLoaded()) {
           <app-day-strip [days]="strip()" [known]="!!drafts.week(monday())" (chosen)="goToDay($event)" />
@@ -64,7 +64,9 @@
       @if (wide() && noneMine()) {
         <!-- In the place of an empty grid, which looks the same as one that did not load (PO, 29 December 2026) -->
         <ng-container *ngTemplateOutlet="noShifts" />
-      } @else if (wide() && !notLoaded()) {
+      } @else if (noGrid()) {
+        <ng-container *ngTemplateOutlet="emptyWeek" />
+      } @else if (wide()) {
         <!-- Desktop: week grid -->
         <div
           class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface"
@@ -149,7 +151,7 @@
             }
           </ul>
         </div>
-      } @else if (!wide()) {
+      } @else {
         <!-- Phone. A supervisor's status is in the bar at the bottom -->
         @if (!auth.isSupervisor()) {
           <!-- Over a card, and not beside a title, it needs its own space under it -->
@@ -161,14 +163,7 @@
         @if (noneMine()) {
           <ng-container *ngTemplateOutlet="noShifts" />
         }
-        @if (emptyNote(); as note) {
-          <div class="empty-week card clear-both">
-            <p class="m-0 text-[1.0625rem] font-semibold text-ink">{{ note }}</p>
-            @if (canAddFirst()) {
-              <button mat-flat-button type="button" class="add-first mt-3!" (click)="addFirst()">Add shift</button>
-            }
-          </div>
-        }
+        <ng-container *ngTemplateOutlet="emptyWeek" />
 
         <!-- My Shifts: what needs an answer, today, and the other days -->
         @if (needAnswer().length > 0) {
@@ -288,6 +283,18 @@
       See the weekly schedule
     </button>
   </div>
+</ng-template>
+
+<!-- A week with no shifts at all. There is no note when it did not load: the error says it -->
+<ng-template #emptyWeek>
+  @if (emptyNote(); as note) {
+    <div class="empty-week card clear-both">
+      <p class="m-0 text-[1.0625rem] font-semibold text-ink">{{ note }}</p>
+      @if (canAddFirst()) {
+        <button mat-flat-button type="button" class="add-first mt-3!" (click)="addFirst()">Add shift</button>
+      }
+    </div>
+  }
 </ng-template>
 
 <!-- Edit schedule / Stop editing / Discard changes, and Publish schedule. Shorter on a phone, and only what can be done -->
