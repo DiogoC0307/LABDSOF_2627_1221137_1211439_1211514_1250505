@@ -304,22 +304,7 @@
 <!-- Edit times and places -->
 <ng-template #editor>
   <!-- End and start times input fields -->
-  <div class="grid grid-cols-2 items-start gap-3">
-    <app-time-field
-      label="Start"
-      example="08:30"
-      [value]="startShown()"
-      [options]="startOptions"
-      [accept]="takeStart"
-    />
-    <app-time-field
-      label="End"
-      example="20:30"
-      [value]="endShown()"
-      [options]="endOptions()"
-      [accept]="takeEnd"
-    />
-  </div>
+  <app-shift-times [start]="shift().start" [end]="shift().end" [takeStart]="takeStart" [takeEnd]="takeEnd" />
 
   <!-- Choose the roles for this shift -->
   <fieldset class="roles-fieldset flex flex-col gap-2">

@@ -12,31 +12,9 @@ import { MatAutocomplete, MatAutocompleteSelectedEvent, MatAutocompleteTrigger }
 import { ErrorStateMatcher, MatOption } from '@angular/material/core';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { MINUTES_IN_DAY, timeLabel } from './schedule-rules';
-
-// Start and End time boxes, used in the shift side panel and in the Add shift dialog
-
-// "00:00" to "23:00": the list of a Start box
-export const WHOLE_HOURS: readonly string[] = Array.from({ length: 24 }, (_, hour) => timeLabel(hour * 60));
-
-// An end time in format "HH:MM", with "(next day)" after midnight
-export function endLabel(value: number): string {
-  return value > MINUTES_IN_DAY ? `${timeLabel(value)} (next day)` : timeLabel(value);
-}
-
-// The list of an End box: from the hour after the start to 24 hours after it
-export function endHours(start: number): string[] {
-  const hours: string[] = [];
-
-  for (let value = Math.floor(start / 60) * 60 + 60; value <= start + MINUTES_IN_DAY; value += 60) {
-    hours.push(endLabel(value));
-  }
-
-  return hours;
-}
 
 /**
- * A Start or End box: pick a whole hour from the list, or write any time ("8:30").
+ * A Start or End box (shift-times.ts): pick a whole hour from the list, or write any time ("8:30").
  *
  * What was written is taken on Enter, on picking from the list or on leaving the box. `accept` returns how the time
  * reads, or null when it is not a time, and the box then shows its error.
