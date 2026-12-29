@@ -19,11 +19,11 @@
     </div>
 
     <!-- Today's fire risk (projected by the Schedule page), then the status and buttons; on a phone these are below -->
-    <div class="flex w-full flex-col items-center gap-2 lg:w-auto lg:items-end">
+    <div class="flex w-full flex-col items-center gap-2 lg:ml-auto lg:w-auto lg:items-end">
       <ng-content select="[week-risk]" />
 
       @if (wide()) {
-        <div class="flex flex-row flex-wrap items-center gap-3">
+        <div class="flex flex-row flex-wrap items-center justify-end gap-3">
           <ng-container *ngTemplateOutlet="weekStatus" />
           <ng-container *ngTemplateOutlet="weekActions" />
         </div>

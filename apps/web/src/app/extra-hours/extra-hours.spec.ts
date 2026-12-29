@@ -80,7 +80,8 @@ describe('Extra hours', () => {
     });
 
     it('gives a length in hours and minutes', () => {
-      expect([0, 45, 60, 150].map(duration)).toEqual(['0 h', '45 min', '1 h', '2 h 30 min']);
+      // Its spaces do not break, so "6 h 30 min" is never on two lines (TC-SCRUM-182-21)
+      expect([0, 45, 60, 150].map(duration)).toEqual(['0\u00a0h', '45\u00a0min', '1\u00a0h', '2\u00a0h\u00a030\u00a0min']);
     });
 
     it("TC-SCRUM-84-02 adds the request to the week's approved hours, next to the limit", () => {

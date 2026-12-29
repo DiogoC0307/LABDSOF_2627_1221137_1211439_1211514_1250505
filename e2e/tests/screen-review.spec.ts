@@ -210,4 +210,101 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     expect(words.top).toBeGreaterThan(list.top);
     expect(words.bottom).toBeLessThan(list.bottom);
   });
+
+  test('TC-SCRUM-182-21 at 320 px "6 h 30 min" is on one line in Extra hours', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openWeek(page, 'Synthetic Supervisor');
+    await openExtraHours(page);
+    await expect(page.locator('app-review-card')).toContainText('(6 h 30 min)');
+    for (const letters of ['of this machine', 'the widest']) {
+      if (letters === 'the widest') {
+        await widestLetters(page);
+      }
+      const lines = await page.locator('app-review-card').evaluate((card) => {
+        const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        const found: number[] = [];
+        while (texts.nextNode()) {
+          for (const { index } of texts.currentNode.textContent!.matchAll(/6\sh\s30\smin/g)) {
+            const range = document.createRange();
+            range.setStart(texts.currentNode, index);
+            range.setEnd(texts.currentNode, index + 10);
+            found.push(new Set(Array.from(range.getClientRects(), (each) => Math.round(each.top))).size);
+          }
+        }
+        return found;
+      });
+      expect(lines.length, letters).toBeGreaterThan(0);
+      expect(new Set(lines), letters).toEqual(new Set([1]));
+    }
+  });
+
+  test('TC-SCRUM-182-22 "Close" is the X at the top of the swap dialog, and the answers are together under it', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openWithNotifications(page, 'Synthetic Member');
+    await bell(page).click();
+    await item(page, /^.*Swap with/).getByRole('button').first().click();
+    const dialog = page.locator(DIALOG);
+    const close = dialog.getByRole('button', { name: 'Close' });
+    await expect(dialog.getByRole('button', { name: 'Accept' })).toBeVisible();
+    for (const width of [320, 360, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      await animationsDone(page);
+      const [all, title, x] = [await box(dialog), await box(dialog.getByRole('heading')), await box(close)];
+      expect(Math.min(x.width, x.height), `${width} px`).toBeGreaterThanOrEqual(44);
+      expect(x.y + x.height / 2, `${width} px`).toBeLessThan(title.y + title.height);
+      expect(all.x + all.width - x.x - x.width, `${width} px`).toBeLessThanOrEqual(24);
+      const [accept, decline] = [await box(dialog.getByRole('button', { name: 'Accept' })), await box(dialog.getByRole('button', { name: 'Decline' }))];
+      expect(Math.abs(accept.y + accept.height / 2 - decline.y - decline.height / 2), `${width} px`).toBeLessThanOrEqual(1);
+    }
+    await close.click();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('TC-SCRUM-182-23 at 320 px what someone answered goes under their name, and the arrow stays at the end of the row', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openWeek(page, 'Synthetic Supervisor');
+    await widestLetters(page);
+    await page.locator('[data-shift-id="sun"]').click();
+    const row = page.getByRole('button', { name: /^Filipe Simões/ });
+    await expect(row).toContainText('Not answered');
+    const [all, name, answer, arrow] = await Promise.all([box(row), box(row.locator('strong')), box(row.locator('.answer')), box(row.locator('.expand'))]);
+    expect(answer.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(Math.abs(answer.x - name.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(arrow.y + arrow.height / 2 - all.y - all.height / 2)).toBeLessThanOrEqual(2);
+    expect(await cut(page, '', 'app-shift-panel .row')).toEqual([]);
+  });
+
+  test('TC-SCRUM-182-24 a chosen role is light blue with its tick, and there is no empty space under "Requires TAS"', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openWeek(page, 'Synthetic Supervisor');
+    await page.getByRole('button', { name: 'Edit schedule' }).click();
+    await page.locator('[data-shift-id="sat"]').click();
+    await page.getByRole('button', { name: 'Edit times and places' }).click();
+    const role = page.getByRole('button', { name: 'Driver', exact: true });
+    await expect(role).toHaveAttribute('aria-pressed', 'true');
+    await expect(role).toHaveCSS('background-color', 'rgb(214, 231, 250)');
+    await expect(role.locator('svg')).toBeVisible();
+    const section = page.locator('.role-section').first();
+    const [frame, tas] = [await box(section), await box(section.locator('.tas-switch'))];
+    expect(frame.y + frame.height - tas.y - tas.height).toBeLessThanOrEqual(16);
+  });
+
+  test('TC-SCRUM-182-25 at 1024 px the status and the buttons of the week stay on the right when they take two lines', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openWeek(page, 'Synthetic Supervisor');
+    await widestLetters(page);
+    await page.getByRole('button', { name: 'Edit schedule' }).click();
+    const status = page.locator('output.week-status');
+    const publish = page.getByRole('button', { name: /^Publish/ });
+    const [first, last] = [await box(status), await box(publish)];
+    expect(Math.abs(first.x + first.width - last.x - last.width)).toBeLessThanOrEqual(first.y + first.height <= last.y ? 1 : 1024);
+    expect(1024 - last.x - last.width).toBeLessThanOrEqual(24);
+    expect(1024 - first.x - first.width).toBeLessThanOrEqual(first.y + first.height <= last.y ? 24 : 1024);
+  });
 });

@@ -1,5 +1,22 @@
 /* The swap dialog (SCRUM-68), in the look of the shift's sheet: colours from styles.scss (SCRUM-184). */
 
+:host {
+  position: relative; /* For the X, at the top on the right, as on a shift */
+  display: block;
+
+  --mat-dialog-content-padding: 0 28px 28px; /* With no answers under it */
+}
+
+h2 {
+  padding-right: 72px;
+}
+
+.btn-close {
+  position: absolute;
+  top: 20px;
+  right: 16px;
+}
+
 /* The two shifts, in one card */
 .swap-shifts {
   margin: 0;

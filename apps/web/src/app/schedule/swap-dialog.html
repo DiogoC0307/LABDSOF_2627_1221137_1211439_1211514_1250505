@@ -1,4 +1,8 @@
 <h2 #title mat-dialog-title tabindex="-1">Swap a shift</h2>
+<button mat-icon-button type="button" class="btn-close" [mat-dialog-close]="false">
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  <span class="sr-only">Close</span>
+</button>
 <mat-dialog-content>
   @if (loading()) {
     <p>Loading…</p>
@@ -47,24 +51,24 @@
     <p class="error m-0" role="alert">{{ message }}</p>
   }
 </mat-dialog-content>
-<mat-dialog-actions>
-  <!-- The answers together, first; Close alone after them -->
-  @if (canAccept()) {
-    <button mat-flat-button type="button" class="accept-swap" [disabled]="asking()" (click)="accept()">Accept</button>
-  }
-  @if (canDecline()) {
-    <button
-      mat-stroked-button
-      type="button"
-      class="decline-swap btn-outline-primary"
-      [disabled]="asking()"
-      (click)="decline()"
-    >
-      Decline
-    </button>
-  }
-  @if (canAskSomeoneElse()) {
-    <button mat-flat-button type="button" class="ask-someone-else" (click)="askSomeoneElse()">Ask someone else</button>
-  }
-  <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">Close</button>
-</mat-dialog-actions>
+@if (canAccept() || canDecline() || canAskSomeoneElse()) {
+  <mat-dialog-actions>
+    @if (canAccept()) {
+      <button mat-flat-button type="button" class="accept-swap" [disabled]="asking()" (click)="accept()">Accept</button>
+    }
+    @if (canDecline()) {
+      <button
+        mat-stroked-button
+        type="button"
+        class="decline-swap btn-outline-primary"
+        [disabled]="asking()"
+        (click)="decline()"
+      >
+        Decline
+      </button>
+    }
+    @if (canAskSomeoneElse()) {
+      <button mat-flat-button type="button" class="ask-someone-else" (click)="askSomeoneElse()">Ask someone else</button>
+    }
+  </mat-dialog-actions>
+}

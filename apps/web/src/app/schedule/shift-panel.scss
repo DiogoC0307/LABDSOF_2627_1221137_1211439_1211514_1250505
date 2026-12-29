@@ -29,8 +29,8 @@
 .row {
   box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap; // Large text: the answer goes under the name
-  gap: 4px 12px;
+  flex-wrap: nowrap;
+  gap: 12px;
   align-items: center;
   width: 100%;
   min-height: 60px;

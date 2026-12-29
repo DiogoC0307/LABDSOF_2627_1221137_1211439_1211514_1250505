@@ -186,24 +186,27 @@
 
 <ng-template #rowBody let-row>
   <app-person-circle [name]="row.name" [you]="row.me" [past]="isPast()" />
-  <span class="flex min-w-0 flex-1 basis-24 flex-col">
-    <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name }}</strong>&ngsp;
-    <span class="text-[0.9375rem] text-ink-muted"
-      >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{ row.memberId === null ? 'Nobody yet' : row.roleName }}</span
-    >
-  </span>&ngsp;
-  @if (row.memberId === null) {
-    @if (!isPast()) {
-      <span class="tag tag--short">Needed</span>
-    }
-  } @else if (row.answer) {
-    <span class="answer" [class.answer--coming]="row.coming" [class.answer--mine]="row.me && !row.coming">
-      @if (row.coming) {
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
+  <!-- With no room for both, the answer goes under the name, and the arrow stays at the end of the row -->
+  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+    <span class="flex min-w-0 flex-1 basis-24 flex-col">
+      <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name }}</strong>&ngsp;
+      <span class="text-[0.9375rem] text-ink-muted"
+        >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{ row.memberId === null ? 'Nobody yet' : row.roleName }}</span
+      >
+    </span>&ngsp;
+    @if (row.memberId === null) {
+      @if (!isPast()) {
+        <span class="tag tag--short">Needed</span>
       }
-      {{ row.answer }}
-    </span>
-  }
+    } @else if (row.answer) {
+      <span class="answer" [class.answer--coming]="row.coming" [class.answer--mine]="row.me && !row.coming">
+        @if (row.coming) {
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
+        }
+        {{ row.answer }}
+      </span>
+    }
+  </span>
 </ng-template>
 
 <!-- The members the eligibility worker found can take the open place (SCRUM-171, SCRUM-168), and who can't come -->
@@ -418,7 +421,7 @@
         }
       </div>
       <!-- Always in the page, so a new error is announced; linked to the boxes only while there is one -->
-      <p [id]="'tas-error-' + section.role" class="error m-0 text-[15px]" aria-live="polite">{{ section.error }}</p>
+      <p [id]="'tas-error-' + section.role" class="error mb-0! text-[15px] empty:-mt-3!" aria-live="polite">{{ section.error }}</p>
     </section>
   } @empty {
     <p class="m-0 text-[1rem] text-ink-muted">Choose the roles this shift needs.</p>

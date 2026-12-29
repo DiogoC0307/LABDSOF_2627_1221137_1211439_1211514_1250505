@@ -831,7 +831,7 @@ describe('Notifications', () => {
         const pending = { id: 'swap-1', status: 'PENDING', requesterName: 'Rui Costa', colleagueName: 'Synthetic Member' };
         http().expectOne({ method: 'GET', url: '/api/v1/swaps/swap-1' }).flush(pending);
         TestBed.tick();
-        document.querySelector<HTMLButtonElement>('app-swap-dialog .dialog-secondary')!.click();
+        document.querySelector<HTMLButtonElement>('app-swap-dialog .btn-close')!.click();
         vi.advanceTimersByTime(500);
         swapNow('DECLINED');
         expect(noteOf('swap')).toBe('You declined this swap.');

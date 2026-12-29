@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
   MatDialogActions,
@@ -95,7 +95,7 @@ export function swapRefusal(error: HttpErrorResponse, otherwise = 'Could not ask
  */
 @Component({
   selector: 'app-swap-dialog',
-  imports: [LoadError, MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, PersonCircle],
+  imports: [LoadError, MatButton, MatIconButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, PersonCircle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './swap-dialog.html',
   styleUrl: './swap-dialog.css',

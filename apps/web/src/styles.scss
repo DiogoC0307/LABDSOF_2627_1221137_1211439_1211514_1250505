@@ -298,7 +298,8 @@ app-root {
   }
 }
 
-// Role buttons (Add shift dialog and shift side panel), blue with a tick when chosen
+// Role buttons (Add shift dialog and shift side panel), light blue with a tick when chosen: only what is done next is
+// filled (SCRUM-182)
 .role-choice {
   box-sizing: border-box;
   display: inline-flex;
@@ -333,8 +334,8 @@ app-root {
 .role-choice--on,
 .role-choice--on:hover,
 .role-choice:has(> input:checked) {
-  color: var(--mat-sys-on-primary);
-  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary-container);
+  background: var(--mat-sys-primary-container);
   border-color: var(--mat-sys-primary);
 }
 
