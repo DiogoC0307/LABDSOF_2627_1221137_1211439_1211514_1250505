@@ -15,6 +15,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { FieldError, focusFirstInvalid } from '../shared/field-error';
+import { LoadError, whyNot } from '../shared/load-error';
 import { FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
 import {
   CertificationType,
@@ -70,7 +71,7 @@ const MESSAGES: Record<string, string> = {
  */
 @Component({
   selector: 'app-member-form',
-  imports: [FieldError, FormsModule, MatButtonModule, MatIconModule, RouterLink],
+  imports: [FieldError, FormsModule, LoadError, MatButtonModule, MatIconModule, RouterLink],
   templateUrl: './member-form.html',
   styleUrl: './member-form.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -99,12 +100,15 @@ export class MemberForm implements OnInit {
   protected readonly formError = computed(() =>
     this.errors().some(({ field }) => !OWN_FIELD.test(field)) ? 'The member was not saved. Try again.' : null,
   );
-  protected readonly loadError = signal<string | null>(null);
+  /** What did not load: the member, and the types a certification can have. Without the member there is no form. */
+  private readonly memberError = signal<string | null>(null);
+  private readonly typesError = signal<string | null>(null);
+  protected readonly loadError = computed(() => this.memberError() ?? this.typesError());
   /** True while the save is in flight: the button is disabled, so a second click sends nothing (SCRUM-158). */
   protected readonly saving = signal(false);
   /**
-   * False while the member being edited loads, and for good if loading fails: Save is disabled, so an empty form is
-   * never saved over the member. Setting it after the fields are filled is also what renders them: the app is
+   * False until the member being edited is here: the form is not shown and Save is disabled, so an empty form is never
+   * saved over the member. Setting it after the fields are filled is also what renders them: the app is
    * zoneless and the fields are not signals, so without it the form stayed empty when the member arrived last.
    */
   protected readonly ready = signal(this.memberId === null);
@@ -121,11 +125,20 @@ export class MemberForm implements OnInit {
   protected certifications: CertificationRow[] = [];
 
   ngOnInit(): void {
-    this.members.certificationTypes().subscribe({
-      next: (types) => this.types.set(types),
-      error: () => this.loadError.set('Could not load the certification types.'),
-    });
-    if (this.memberId) {
+    this.load();
+  }
+
+  /** Loads what is not here yet, and never what the admin is writing over: "Try again" keeps the form. */
+  protected load(): void {
+    if (this.types().length === 0) {
+      this.typesError.set(null);
+      this.members.certificationTypes().subscribe({
+        next: (types) => this.types.set(types),
+        error: (error: unknown) => this.typesError.set(`Could not load the certification types. ${whyNot(error)}`),
+      });
+    }
+    if (this.memberId && !this.ready()) {
+      this.memberError.set(null);
       this.members.get(this.memberId).subscribe({
         next: (member) => {
           this.fullName = member.fullName;
@@ -139,7 +152,7 @@ export class MemberForm implements OnInit {
           this.certifications = member.certifications.map(({ type, issuedOn, expiresOn }) => ({ type, issuedOn, expiresOn }));
           this.ready.set(true);
         },
-        error: () => this.loadError.set('Could not load the member.'),
+        error: (error: unknown) => this.memberError.set(`Could not load the member. ${whyNot(error)}`),
       });
     }
   }

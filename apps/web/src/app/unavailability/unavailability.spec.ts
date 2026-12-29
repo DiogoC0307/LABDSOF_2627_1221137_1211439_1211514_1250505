@@ -229,7 +229,17 @@ describe('Unavailability', () => {
     http().expectOne('/api/v1/unavailabilities').flush('fail', { status: 503, statusText: 'Service Unavailable' });
     fixture.detectChanges();
     expect(dates()).toBe('');
-    expect(page(fixture).textContent).toContain('Could not load your dates.');
+    expect(page(fixture).querySelector('[role="alert"]')!.textContent).toBe(
+      'Could not load your dates. Escala is not answering. Try again in a moment.',
+    );
+
+    page(fixture).querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    fixture.detectChanges();
+    expect(dates()).toBe('Loading…');
+    http().expectOne('/api/v1/unavailabilities').flush([]);
+    fixture.detectChanges();
+    expect(dates()).toBe('No dates yet.');
+    expect(page(fixture).querySelector('[role="alert"]')).toBeNull();
   });
 
   it('a member removes a period, and the list is loaded again', async () => {

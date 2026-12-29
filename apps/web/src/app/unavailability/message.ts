@@ -40,7 +40,10 @@ interface InvalidField {
   code: string;
 }
 
-type State = 'idle' | 'reading' | 'proposed' | 'nothing' | 'late';
+type State = 'idle' | 'reading' | 'proposed' | 'nothing' | 'unread' | 'late';
+
+/** The methods that did read the text: only then can Escala say that it has no dates. FALLBACK is no reading (ADR 0011). */
+const READ = new Set(['MODEL', 'BASELINE']);
 
 const WEEKDAYS = Object.keys(WEEKDAY_LABELS);
 
@@ -271,8 +274,9 @@ export class UnavailabilityMessage implements OnDestroy {
           }
           return;
         }
-        // No dates in the text (SCRUM-89 AC1): its copy on the server is deleted now; the box keeps it for the form.
-        this.state.set('nothing');
+        // No dates in the text (SCRUM-89 AC1), or nobody read it (SCRUM-182): its copy on the server is deleted now; the
+        // box keeps it for the form.
+        this.state.set(READ.has(message.method ?? '') ? 'nothing' : 'unread');
         this.forget(id);
         this.byHand.emit();
       },

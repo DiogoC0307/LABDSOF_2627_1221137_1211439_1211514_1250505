@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { todayInLisbon } from '../schedule/iso-week';
 import { FieldError, focusFirstInvalid } from '../shared/field-error';
+import { LoadError, whyNot } from '../shared/load-error';
 import { lisbonToUtc, nextDay } from './lisbon-time';
 import { UnavailabilityMessage } from './message';
 import { savedPeriodWords } from './period-words';
@@ -46,7 +47,7 @@ const REQUIRED: Record<string, string> = { startsAt: 'Choose the first day.', en
  */
 @Component({
   selector: 'app-unavailability',
-  imports: [FormsModule, FieldError, UnavailabilityMessage],
+  imports: [FormsModule, FieldError, LoadError, UnavailabilityMessage],
   templateUrl: './unavailability.html',
   styleUrl: './unavailability.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -72,6 +73,7 @@ export class Unavailability implements OnInit {
     this.errors().some(({ field }) => !(field in REQUIRED)) ? 'The dates were not saved. Try again.' : null,
   );
   protected readonly loadError = signal<string | null>(null);
+  protected readonly removeError = signal<string | null>(null);
   /** True while the period is being saved: the button is disabled, so a second click sends nothing (SCRUM-158). */
   protected readonly saving = signal(false);
 
@@ -139,9 +141,10 @@ export class Unavailability implements OnInit {
   }
 
   protected remove(id: string): void {
+    this.removeError.set(null);
     this.http.delete(`/api/v1/unavailabilities/${id}`).subscribe({
       next: () => this.changed(),
-      error: () => this.loadError.set('Could not remove the dates. Try again.'),
+      error: (error: unknown) => this.removeError.set(`Could not remove the dates. ${whyNot(error)}`),
     });
   }
 
@@ -151,14 +154,14 @@ export class Unavailability implements OnInit {
     this.reload();
   }
 
-  private reload(): void {
+  protected reload(): void {
+    this.loadError.set(null);
     this.http.get<Period[]>('/api/v1/unavailabilities').subscribe({
       next: (list) => {
-        this.loadError.set(null);
         this.periods.set(list);
         this.loaded.set(true);
       },
-      error: () => this.loadError.set('Could not load your dates.'),
+      error: (error: unknown) => this.loadError.set(`Could not load your dates. ${whyNot(error)}`),
     });
   }
 

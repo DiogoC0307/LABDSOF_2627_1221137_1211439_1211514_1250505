@@ -93,7 +93,7 @@
             }
           </div>
           <!-- Always in the page, so a new error is announced; linked to the box only while there is one -->
-          <p [id]="'tas-error-' + role.role" class="error m-0 text-[15px]" aria-live="polite">{{ role.tasError }}</p>
+          <p [id]="'tas-error-' + role.role" class="error text-[15px] empty:-mt-2!" aria-live="polite">{{ role.tasError }}</p>
         </div>
       } @empty {
         <p class="text-[16px] text-ink-muted">Choose at least one role.</p>

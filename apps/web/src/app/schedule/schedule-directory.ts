@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { whyNot } from '../shared/load-error';
 import { SLOT_ROLES, SlotRole } from './piquete';
 import { ScheduleMember } from './schedule-model';
 
@@ -29,36 +30,37 @@ export class ScheduleDirectory {
   private readonly loadedFor = signal<string | null | undefined>(undefined);
   private readonly current = computed(() => this.loadedFor() === this.owner());
 
-  private readonly loadedMembers = signal<ScheduleMember[]>([]);
+  private readonly loadedMembers = signal<ScheduleMember[] | null>(null); // Null until they are here
   private readonly membersError = signal<string | null>(null);
-  private membersLoaded = false;
+  private membersAsked = false;
 
-  readonly members = computed(() => (this.current() ? this.loadedMembers() : [])); // Members with a role, by name
+  readonly loaded = computed(() => this.current() && this.loadedMembers() !== null);
+  readonly members = computed(() => (this.current() ? (this.loadedMembers() ?? []) : [])); // Members with a role, by name
   readonly error = computed(() => (this.current() ? this.membersError() : null)); // Shown in the shift side panel
 
-  // Loads the members, if not loaded yet
+  // Loads the members, if not loaded yet; again when they could not be loaded
   load(): void {
     const owner = this.owner();
     if (this.loadedFor() !== owner) {
       this.forget(owner);
     }
-    if (this.membersLoaded) {
+    if (this.membersAsked) {
       return;
     }
 
-    this.membersLoaded = true;
+    this.membersAsked = true;
+    this.membersError.set(null);
     this.http.get<ApiMember[]>('/api/v1/members').subscribe({
       next: (list) => {
         if (this.loadedFor() === owner) {
-          this.membersError.set(null);
           this.loadedMembers.set(toScheduleMembers(list));
         }
       },
-      error: () => {
+      error: (error: unknown) => {
         if (this.loadedFor() === owner) {
-          // Tried again the next time a shift is opened
-          this.membersLoaded = false;
-          this.membersError.set('Could not load the members.');
+          // Tried again with "Try again", or the next time a shift is opened
+          this.membersAsked = false;
+          this.membersError.set(`Could not load the members. ${whyNot(error)}`);
         }
       },
     });
@@ -71,9 +73,9 @@ export class ScheduleDirectory {
   // Drops what was loaded for the person signed in before
   private forget(owner: string | null): void {
     this.loadedFor.set(owner);
-    this.loadedMembers.set([]);
+    this.loadedMembers.set(null);
     this.membersError.set(null);
-    this.membersLoaded = false;
+    this.membersAsked = false;
   }
 }
 

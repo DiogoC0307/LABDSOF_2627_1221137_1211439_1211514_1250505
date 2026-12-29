@@ -83,6 +83,21 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-06 | The weeks of the calendar and the "+" of each day are 44 px or more; on a low screen the calendar scrolls to its last button. "Licence class" is beside its list |
 | TC-SCRUM-182-07 | Every page, for each role, at 320, 360, 768, 1024 and 1280 px: nothing cut, no sideways scroll, and titles of one size |
 | TC-SCRUM-182-08 | With the widest letters, the dates of the week are not cut in their bar at 320, 360, 390 and 1280 px, also in a week of two years |
+| TC-SCRUM-182-21 | At 320 px "6 h 30 min" is on one line in Extra hours, also with the widest letters |
+| TC-SCRUM-182-22 | At 320, 360 and 1280 px "Close" is the X at the top of the swap dialog, 44 px, with "Accept" and "Decline" on one line under it |
+| TC-SCRUM-182-23 | At 320 px, with the widest letters, what someone answered is under their name and the arrow stays at the end of the row |
+| TC-SCRUM-182-24 | A chosen role is light blue with its tick, and there is no empty space under "Requires TAS" |
+| TC-SCRUM-182-25 | At 1024 px, with the widest letters, the status and the buttons of the week are on the right |
+| TC-SCRUM-182-26 | The second button is the same on the Schedule, in a dialog, in Extra hours and in "When I can't", and as high as the first |
+
+`tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the history of the hour limits, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
+| TC-SCRUM-182-19 | When the AI gives no answer, Escala says so, and not that the message has no dates; the text stays and the form opens |
+| TC-SCRUM-182-20 | With the service worker and no network, the page says that there is no network, and "Try again" works once it is back |
+| TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths. "Discard" then brings the draft on the server |
 
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 

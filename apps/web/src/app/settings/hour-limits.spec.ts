@@ -192,8 +192,20 @@ describe('Hour limits', () => {
 
   it('says when the history could not be loaded', () => {
     page.querySelector<HTMLButtonElement>('.history-toggle')!.click();
+    fixture.detectChanges();
+    const history = () => page.querySelector('#hour-limits-history')!.textContent!.trim();
+    expect(history()).toBe('Loading…');
     http().expectOne(HISTORY).flush(null, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
-    expect(page.querySelector('[role="alert"]')?.textContent).toBe('Could not load the history.');
+    expect(page.querySelector('[role="alert"]')?.textContent).toBe(
+      'Could not load the history. Escala is not answering. Try again in a moment.',
+    );
+
+    page.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    fixture.detectChanges();
+    expect(history()).toBe('Loading…');
+    http().expectOne(HISTORY).flush([]);
+    fixture.detectChanges();
+    expect(history()).toBe('No changes yet.');
   });
 });
