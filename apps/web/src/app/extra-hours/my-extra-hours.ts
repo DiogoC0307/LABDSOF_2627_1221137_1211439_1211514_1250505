@@ -32,6 +32,8 @@ import { RegisterExtraHoursDialog } from './register-dialog';
         } @empty {
           @if (requests()) {
             <li class="text-ink-muted">Nothing registered yet.</li>
+          } @else if (!failed()) {
+            <li class="text-ink-muted">Loading…</li>
           }
         }
       </ul>

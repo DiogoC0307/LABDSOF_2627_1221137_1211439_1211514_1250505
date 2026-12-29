@@ -127,7 +127,7 @@ export interface Answers {
  */
 export async function openWeek(
   page: Page,
-  who: 'Synthetic Member' | 'Synthetic Supervisor',
+  who: 'Synthetic Member' | 'Synthetic Supervisor' | 'Synthetic Admin',
   { week = WEEK, staleRisk = false, professional = false }: Answers = {},
 ): Promise<string[]> {
   const shifts = structuredClone(week);
@@ -138,7 +138,7 @@ export async function openWeek(
   await page.route('**/api/v1/auth/mock-sign-in', async (route) => {
     const response = await route.fetch();
     const session = (await response.json()) as { memberId: string };
-    me = who === 'Synthetic Member' ? { id: session.memberId, name: who } : COLLEAGUE;
+    me = who === 'Synthetic Supervisor' ? COLLEAGUE : { id: session.memberId, name: who };
     await route.fulfill({ response });
   });
   await page.route('**/api/v1/piquetes?week=*', (route) =>

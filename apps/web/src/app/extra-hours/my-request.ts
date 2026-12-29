@@ -22,7 +22,9 @@ import { ExtraHoursDetails } from './request-details';
     }
     @if (action(); as offered) {
       @if (!open()) {
-        <button matButton="outlined" type="button" class="start self-start" (click)="start()">{{ offered }}</button>
+        <div class="answer-pair">
+          <button matButton="outlined" type="button" class="start" (click)="start()">{{ offered }}</button>
+        </div>
       } @else {
         <form class="mb-0!" novalidate [attr.aria-label]="offered" (submit)="$event.preventDefault(); send()">
           @if (request().status === 'IN_PROGRESS') {
@@ -35,9 +37,9 @@ import { ExtraHoursDetails } from './request-details';
               [error]="error()"
             />
           }
-          <div class="flex flex-wrap gap-3">
+          <div class="answer-pair">
             <button matButton="filled" type="submit" class="send" [disabled]="sending()">{{ offered }}</button>
-            <button matButton type="button" (click)="cancel()">Cancel</button>
+            <button matButton="outlined" type="button" (click)="cancel()">Cancel</button>
           </div>
         </form>
       }

@@ -70,11 +70,17 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     };
   }
 
-  function open(role: string, week: object[], mine = role !== 'SUPERVISOR'): ComponentFixture<WeekSchedule> {
+  // The page as it is before escala-api answers
+  function opening(role: string, mine = role !== 'SUPERVISOR'): ComponentFixture<WeekSchedule> {
     signInAs(role);
     const fixture = TestBed.createComponent(WeekSchedule);
     fixture.componentRef.setInput('mine', mine);
     fixture.detectChanges();
+    return fixture;
+  }
+
+  function open(role: string, week: object[], mine = role !== 'SUPERVISOR'): ComponentFixture<WeekSchedule> {
+    const fixture = opening(role, mine);
     weekRequest().flush(week);
     flushDraftRequests();
     fixture.detectChanges();
@@ -520,6 +526,36 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       expect(page(fixture).querySelector('.publish-bar')).toBeNull();
       expect(days(fixture)).toEqual([]);
       expect(page(fixture).querySelectorAll('output.week-status').length).toBe(1);
+    });
+  });
+
+  describe('TC-SCRUM-182-03 until the week is here, nobody is told that it has no shifts', () => {
+    const status = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('output.week-status'));
+
+    for (const [role, mine] of [
+      ['SUPERVISOR', false],
+      ['MEMBER', false],
+      ['MEMBER', true],
+    ] as const) {
+      it(`${role}, ${mine ? 'My Shifts' : 'the whole week'}: "Loading…", then the week`, () => {
+        const fixture = opening(role, mine);
+        expect(status(fixture)).toBe('Loading…');
+        expect(words(page(fixture))).not.toMatch(/no shifts/i);
+
+        weekRequest().flush([shift('p-fri', '2026-11-27', [rita])]);
+        flushDraftRequests();
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('Published');
+      });
+    }
+
+    it('and when it cannot be loaded, "Not loaded"', () => {
+      const fixture = opening('SUPERVISOR');
+      weekRequest().flush('fail', { status: 503, statusText: 'Service Unavailable' });
+      flushDraftRequests();
+      fixture.detectChanges();
+      expect(status(fixture)).toBe('Not loaded');
+      expect(words(page(fixture))).not.toMatch(/no shifts/i);
     });
   });
 

@@ -12,7 +12,7 @@
         (weekChange)="goTo($event)"
       >
         @if (!wide() && auth.isSupervisor()) {
-          <app-day-strip [days]="strip()" (chosen)="goToDay($event)" />
+          <app-day-strip [days]="strip()" [known]="!!drafts.week(monday())" (chosen)="goToDay($event)" />
         }
       </app-week-selector>
       <ng-content select="[week-view]" />
@@ -70,7 +70,7 @@
             @for (day of days(); track day.date) {
               <!-- In a narrow column, the "+" goes under the day name -->
               <div
-                class="flex flex-wrap items-center justify-center gap-1 border-l border-divider px-1 py-1"
+                class="flex flex-wrap items-center justify-center gap-0.5 border-l border-divider px-1 py-1"
               >
                 <span
                   class="day-header rounded-full px-3 py-1 text-[16px] font-bold"
@@ -133,8 +133,8 @@
                     [attr.aria-label]="slot.label"
                     (click)="addShift(slot)"
                   >
-                    <span class="block text-[15px] font-bold">+ Add shift</span>&ngsp;
-                    <span class="block text-[13px]">{{ slot.range }}</span>
+                    <span class="slot-label font-bold">+<span class="slot-words"> Add shift</span></span>&ngsp;
+                    <span class="text-[13px]">{{ slot.range }}</span>
                   </button>
                 }
               </li>
@@ -144,11 +144,14 @@
       } @else {
         <!-- Phone. A supervisor's status is in the bar at the bottom -->
         @if (!auth.isSupervisor()) {
-          <div class="float-right ml-3"><ng-container *ngTemplateOutlet="weekStatus" /></div>
+          <!-- Over a card, and not beside a title, it needs its own space under it -->
+          <div class="float-right ml-3" [class.mb-3]="noneMine() || emptyNote()">
+            <ng-container *ngTemplateOutlet="weekStatus" />
+          </div>
         }
 
         @if (noneMine()) {
-          <div class="none-mine card clear-both mt-3!">
+          <div class="none-mine card clear-both">
             <p class="m-0 text-[1.0625rem] font-semibold text-ink">You have no shifts this week.</p>
             <button mat-stroked-button type="button" class="btn-outline-primary mt-3!" (click)="showWeek.emit()">
               See the weekly schedule
@@ -253,8 +256,10 @@
   }
 </section>
 
-<!-- The week's status (an output is announced like role="status"); in the page once -->
+<!-- The week's status (an output is announced like role="status"); in the page once. Until the week is here nobody knows
+     whether it has shifts -->
 <ng-template #weekStatus>
+  @let unknown = weekKind() !== 'past' && drafts.week(monday()) === undefined;
   <output
     class="week-status text-[1rem] font-semibold rounded-full"
     [class.week-status--green]="status().tone === 'green'"
@@ -266,7 +271,7 @@
       [class.status-dot--amber]="status().tone === 'amber'"
       aria-hidden="true"
     ></span>
-    {{ status().text }}
+    {{ !unknown ? status().text : error() ? 'Not loaded' : 'Loading…' }}
   </output>
 </ng-template>
 
@@ -322,7 +327,9 @@
       @for (card of day.starting; track card.key) {
         <ng-container *ngTemplateOutlet="phoneCard; context: { $implicit: card, showDay: false }" />
       } @empty {
-        <p class="m-0 text-[1rem] text-ink-muted">No shifts yet.</p>
+        @if (drafts.week(monday())) {
+          <p class="m-0 text-[1rem] text-ink-muted">No shifts yet.</p>
+        }
       }
     </div>
   </li>

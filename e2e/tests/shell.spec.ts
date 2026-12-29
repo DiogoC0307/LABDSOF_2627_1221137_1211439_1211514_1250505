@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { axe } from './axe';
+import { cut } from './layout-checks';
 import { appKeptOffline } from './service-worker';
 import { account, signIn } from './sign-in';
 
@@ -345,6 +346,24 @@ test.describe('App shell (SCRUM-183)', () => {
     });
   }
 
+  test('TC-SCRUM-182-07 from 320 to 1280 px nothing is cut or scrolls sideways on any page, and every title has the same size', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+    await atEveryWidth(page, 'Sign in');
+    for (const { user, views } of VIEWS) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await signIn(page, user);
+      for (const view of views) {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await view.open(page);
+        await atEveryWidth(page, `${view.name}, ${user}`);
+      }
+      await signOut(page);
+    }
+  });
+
   test('TC-SCRUM-183-05, TC-SCRUM-163-02 a select and a text box have the same height, 48 px or more', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await signIn(page, 'Synthetic Admin');
@@ -438,6 +457,31 @@ test.describe('App shell (SCRUM-183)', () => {
     });
   });
 });
+
+/**
+ * Wider than their box on purpose: the week, which goes to the edges of the screen; the hour grid, where what does not
+ * fit goes whole to a second column, out of the card (TC-SCRUM-184-12, TC-SCRUM-182-04 look into it); the rows of a
+ * shift, whose colour goes past the text; and what Material draws around its fields, its switch and a press.
+ */
+const WIDER_ON_PURPOSE = [
+  'app-schedule, app-week-schedule, .week-grid *, .week-heading, .week-toggle',
+  '.crew, :has(> .crew)',
+  'mat-slide-toggle, mat-slide-toggle *, :has(> mat-slide-toggle), .mdc-notched-outline *',
+  '.mat-ripple, .mat-ripple-element, .cdk-focus-trap-anchor, .mat-mdc-dialog-component-host',
+].join();
+
+async function atEveryWidth(page: Page, where: string): Promise<void> {
+  for (const width of [320, 360, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: width < 768 ? 640 : 900 });
+    const seen = `${where}, ${width} px`;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), seen).toBe(0);
+    for (const part of ['main', '.cdk-overlay-container']) {
+      expect(await cut(page, WIDER_ON_PURPOSE, part), `cut: ${seen}`).toEqual([]);
+    }
+    const titles = await page.locator('h1:visible').evaluateAll((all) => all.map((each) => parseFloat(getComputedStyle(each).fontSize)));
+    expect(titles.filter((size) => size < 26 || size > 30), `title: ${seen}`).toEqual([]);
+  }
+}
 
 /** The entries of the phone's menu with an icon or a word that is not all inside its part of the bar. */
 async function menuEntriesCut(page: Page): Promise<(string | null)[]> {

@@ -29,7 +29,7 @@ export interface StripDay {
       >
         <span class="weekday">{{ day.weekday }}</span
         >&ngsp;<span class="number">{{ day.day }}</span
-        ><span class="sr-only">&ngsp;{{ day.month }}, {{ words[day.state] }}</span>
+        ><span class="sr-only">&ngsp;{{ day.month }}{{ known() ? ', ' + words[day.state] : '' }}</span>
         <span class="mark" [class.mark--full]="day.state === 'full'" [class.mark--short]="day.state === 'short'"></span>
       </button>
     }
@@ -40,6 +40,7 @@ export interface StripDay {
 })
 export class DayStrip {
   readonly days = input.required<StripDay[]>();
+  readonly known = input(true); // False until the week is here: nobody knows then which days have shifts (SCRUM-182)
   readonly chosen = output<string>();
 
   protected readonly words = { none: 'no shifts', full: 'full', short: 'needs people' } as const;

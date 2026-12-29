@@ -1,0 +1,183 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { animationsDone } from './axe';
+import { cut, small, widestLetters } from './layout-checks';
+import { bell, item, openWithNotifications } from './made-up-notifications';
+import { openWeek } from './made-up-week';
+
+/**
+ * What the review of every screen found and corrected (SCRUM-182), so that it does not come back: see
+ * docs/testing/functional/2026-12-29-scrum-182-screen-review. In a browser, because jsdom has no layout. TC-SCRUM-182-07,
+ * every page at five widths, is in shell.spec.ts, and TC-SCRUM-182-03, what is said while it loads, in the unit tests.
+ */
+
+const DIALOG = 'mat-dialog-container';
+const box = async (part: Locator) => (await part.boundingBox())!;
+
+/** One request of extra hours to decide, made up: the page asks for nothing else about it. */
+async function openExtraHours(page: Page): Promise<void> {
+  const request = {
+    id: 'extra-1',
+    kind: 'CALL_OUT',
+    status: 'WAITING',
+    shiftStartsAt: null,
+    startsAt: '2026-12-22T20:00:00Z',
+    endsAt: '2026-12-23T02:30:00Z',
+    reason: 'Synthetic reason',
+    rejectionReason: null,
+    contestComment: null,
+    finalRejectionReason: null,
+    decidedAt: null,
+  };
+  const weeks = [{ week: '2026-W52', approvedMinutes: 0, requestMinutes: 390, limitHours: 10, overLimit: false }];
+  await page.route('**/api/v1/extra-hours/reviews', (route) =>
+    route.fulfill({ json: { toDecide: [{ memberName: 'Tiago Vaz', version: 0, request, weeks }], decided: [] } }),
+  );
+  await page.goto('/extra-hours');
+}
+
+/** What makes two buttons look the same, and where the second one is from the first. */
+async function look(first: Locator, second: Locator): Promise<object> {
+  const [left, right] = [await box(first), await box(second)];
+  const styles = [];
+  for (const button of [first, second]) {
+    styles.push(
+      await button.evaluate((each) => {
+        const { height, color, backgroundColor, borderTopColor, borderTopWidth, borderRadius, fontSize, fontWeight } = getComputedStyle(each);
+        return { height, color, backgroundColor, borderTopColor, borderTopWidth, borderRadius, fontSize, fontWeight };
+      }),
+    );
+  }
+  return { styles, sameLine: left.y === right.y, gap: Math.round(right.x - left.x - left.width), halves: Math.abs(left.width - right.width) <= 2 };
+}
+
+/** The words of the free slots of the hour grid that are cut: neither all in their slot nor all out of it, not drawn. */
+const slotsCut = (page: Page) =>
+  page.locator('.add-slot').evaluateAll((slots) =>
+    slots.flatMap((slot) => {
+      const inside = slot.getBoundingClientRect();
+      const texts = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      while (texts.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        for (const line of Array.from(range.getClientRects()).filter((each) => each.width > 0)) {
+          const out = line.left >= inside.right - 1;
+          const whole =
+            line.left >= inside.left && line.right <= inside.right && line.top >= inside.top && line.bottom <= inside.bottom;
+          if (!whole && !out) {
+            found.push(`${slot.getAttribute('aria-label')}: ${texts.currentNode.textContent}`);
+          }
+        }
+      }
+      return found;
+    }),
+  );
+
+test.describe('What the review of every screen corrected (SCRUM-182)', () => {
+  test('TC-SCRUM-182-01 in the weekly schedule of a phone or a tablet, every shift is as wide as the page, under "Published"', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openWeek(page, 'Synthetic Member');
+    await page.getByRole('button', { name: 'Weekly Schedule' }).click();
+    for (const width of [320, 360, 768]) {
+      await page.setViewportSize({ width, height: 740 });
+      const cards = await page.locator('.day-list app-shift-card').evaluateAll((all) => all.map((each) => each.getBoundingClientRect().width));
+      expect(cards.length).toBe(4);
+      expect(new Set(cards), `at ${width} px`).toEqual(new Set([width - 32]));
+      // The status is still beside the first title, and not over it
+      const [status, title] = [await box(page.locator('output.week-status')), await box(page.locator('.day-title').first())];
+      expect(status.y).toBeLessThan(title.y + title.height);
+      expect(status.x).toBeGreaterThanOrEqual(title.x + title.width);
+    }
+  });
+
+  test('TC-SCRUM-182-02 "Approve" and "Reject" look the same in the notifications and in Extra hours', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openWithNotifications(page, 'Synthetic Supervisor');
+    await bell(page).click();
+    const asked = item(page, 'Approve swap?');
+    await animationsDone(page);
+    const inList = await look(asked.getByRole('button', { name: 'Approve', exact: true }), asked.getByRole('button', { name: 'Reject', exact: true }));
+    expect(inList).toMatchObject({ sameLine: true, gap: 8, halves: true });
+    await asked.getByRole('button', { name: 'Reject', exact: true }).click();
+    await expect(asked.getByRole('textbox')).toBeVisible(); // The answers are now those of the form
+    const inListForm = await look(asked.getByRole('button', { name: 'Reject', exact: true }), asked.getByRole('button', { name: 'Cancel' }));
+
+    await openExtraHours(page);
+    const card = page.locator('app-review-card');
+    expect(await look(card.getByRole('button', { name: 'Approve' }), card.getByRole('button', { name: 'Reject' }))).toEqual(inList);
+    await card.getByRole('button', { name: 'Reject' }).click();
+    await expect(card.getByRole('textbox')).toBeVisible();
+    expect(await look(card.getByRole('button', { name: 'Reject' }), card.getByRole('button', { name: 'Cancel' }))).toEqual(inListForm);
+  });
+
+  test('TC-SCRUM-182-04 at 1024 and 1280 px no words of a free slot are cut, also beside an open shift', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openWeek(page, 'Synthetic Supervisor');
+    await page.getByRole('button', { name: 'Edit schedule' }).click();
+    for (const letters of ['of this machine', 'the widest']) {
+      if (letters === 'the widest') {
+        await widestLetters(page);
+      }
+      for (const size of [{ width: 1024, height: 768 }, { width: 1280, height: 800 }]) {
+        await page.setViewportSize(size);
+        const where = `${size.width} px, letters ${letters}`;
+        await expect(page.locator('.add-slot')).toHaveCount(6);
+        expect(await slotsCut(page), where).toEqual([]);
+        await page.locator('.in-grid [data-shift-id="sat"]').click();
+        const close = page.getByRole('button', { name: 'Close shift details' });
+        await expect(close).toBeVisible();
+        expect(await slotsCut(page), `${where}, beside a shift`).toEqual([]);
+        // The times that are not drawn are still in the name of the button
+        await expect(page.getByRole('button', { name: 'Add shift 20:00 – 24:00 on Saturday' })).toBeVisible();
+        await close.click();
+      }
+    }
+  });
+
+  test('TC-SCRUM-182-05 at 320 px with the text at 200%, a long name in the swap dialog breaks and is not cut', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const name = 'Maria do Rosário Vasconcelos de Albuquerque';
+    await openWithNotifications(page, 'Synthetic Member', undefined, name);
+    await bell(page).click();
+    await item(page, `Swap with ${name}?`).getByRole('button').first().click();
+    await expect(page.getByText(`Theirs (${name})`)).toBeVisible();
+    await page.addStyleTag({ content: ':root { font-size: 200% !important; }' });
+    await animationsDone(page);
+    expect(await cut(page, '', `${DIALOG} .swap-shifts`)).toEqual([]);
+  });
+
+  test('TC-SCRUM-182-06 "Choose a week" and the "+" of each day are 44 px or more, and "Licence class" is beside its list', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openWeek(page, 'Synthetic Supervisor');
+    await page.getByRole('button', { name: 'Edit schedule' }).click();
+    await expect(page.locator('.day-add')).toHaveCount(4);
+    expect(await small(page, '.week-grid')).toEqual([]);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByRole('button', { name: /Choose week/ }).click();
+    const calendar = page.getByRole('dialog', { name: 'Choose a week' });
+    await expect(calendar).toBeInViewport({ ratio: 1 });
+    expect(await small(page, '#week-calendar')).toEqual([]);
+    await page.setViewportSize({ width: 320, height: 480 }); // On a low screen it scrolls, down to its last button
+    await calendar.getByRole('button', { name: 'Go to this week' }).scrollIntoViewIfNeeded();
+    await expect(calendar.getByRole('button', { name: 'Go to this week' })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.locator('[data-shift-id="sat"]').click();
+    await page.getByRole('button', { name: 'Edit times and places' }).click();
+    const licence = page.getByLabel('Licence class');
+    const [words, list] = await licence.evaluate((each) => {
+      const range = document.createRange();
+      range.selectNodeContents(each.parentElement!.firstChild!);
+      return [range.getBoundingClientRect().toJSON(), each.getBoundingClientRect().toJSON()] as DOMRect[];
+    });
+    expect(words.right).toBeLessThan(list.left);
+    expect(words.top).toBeGreaterThan(list.top);
+    expect(words.bottom).toBeLessThan(list.bottom);
+  });
+});
