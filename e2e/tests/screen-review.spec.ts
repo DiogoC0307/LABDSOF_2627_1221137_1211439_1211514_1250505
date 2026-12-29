@@ -11,7 +11,6 @@ import { openWeek } from './made-up-week';
  */
 
 const DIALOG = 'mat-dialog-container';
-const box = async (part: Locator) => (await part.boundingBox())!;
 
 /** Where each part is, all at the same moment: something that loads can still move the page between two measures. */
 async function boxes(...parts: Locator[]): Promise<DOMRect[]> {
@@ -325,25 +324,31 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
         return { color, backgroundColor, borderTopColor, borderTopWidth, borderRadius: parseFloat(borderRadius) > 20, fontSize, fontWeight };
       });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const sameHeight = async (second: string, first: string) => {
+      const [a, b] = await boxes(button(second), button(first));
+      expect(a.height, second).toBe(b.height);
+    };
     const blue = 'rgb(11, 92, 171)';
     const edit = await style(button('Edit schedule'));
     expect(edit).toMatchObject({ color: blue, borderTopColor: blue, borderTopWidth: '2px' });
 
     await button('Edit schedule').click();
     await page.getByRole('button', { name: 'Add shift on Friday 25 December' }).click();
+    // Its code comes with the first tap, and it has the focus once it is open: until then it is still growing
+    await expect(page.getByRole('heading', { name: 'Add shift' })).toBeFocused();
     await animationsDone(page);
     expect(await style(button('Cancel')), 'a dialog').toMatchObject({ ...edit, backgroundColor: expect.anything() });
-    expect((await box(button('Cancel'))).height).toBe((await box(button('Create shift'))).height);
+    await sameHeight('Cancel', 'Create shift');
     await button('Cancel').click();
 
     await openExtraHours(page);
     expect(await style(button('Reject')), 'Extra hours').toMatchObject({ ...edit, backgroundColor: expect.anything() });
-    expect((await box(button('Reject'))).height).toBe((await box(button('Approve'))).height);
+    await sameHeight('Reject', 'Approve');
 
     // A native one
     await page.route('**/api/v1/unavailability-messages/settings', (route) => route.fulfill({ json: { aiEnabled: true } }));
     await page.goto('/unavailability');
     expect(await style(button('Pick the dates myself')), "When I can't").toMatchObject({ ...edit, backgroundColor: expect.anything() });
-    expect((await box(button('Pick the dates myself'))).height).toBe((await box(button('Send'))).height);
+    await sameHeight('Pick the dates myself', 'Send');
   });
 });
