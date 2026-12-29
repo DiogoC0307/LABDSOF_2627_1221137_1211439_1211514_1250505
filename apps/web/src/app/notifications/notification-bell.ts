@@ -195,10 +195,10 @@ export class NotificationBell {
 
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
-  protected readonly label = computed(() => {
-    const unread = this.notifications.unread();
-    return unread === 0 ? 'Notifications' : `Notifications, ${unread} unread`;
-  });
+  /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
+  protected readonly label = computed(() =>
+    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+  );
 
   protected readonly view = computed(() => {
     const empty = this.notifications.list().length === 0;

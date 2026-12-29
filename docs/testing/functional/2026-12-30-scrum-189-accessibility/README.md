@@ -128,6 +128,7 @@ Severity: **high** when someone cannot do what they came for; **medium** when it
 | C11 | Medium | When the button that was pressed went away, the focus was on nothing. It was L1 | 2.4.3 | It goes to the next control of the same block, or to its title: [the table is below](#the-focus-when-the-pressed-button-goes-away). Publishing is still L1; Members and Settings were [corrected later](../2026-12-29-scrum-182-members-settings/README.md) |
 | C12 | Low | On a computer, with no notifications or before they load, Tab stopped on a point that nobody sees. It was L3 | 2.4.3 | "Close notifications" is there too, as on a phone ([05](05-close-notifications-at-1280.png)) |
 | C13 | Low | In "Add shift", at 360 px, the number of drivers with TAS took the focus with a third of its box under the buttons of the dialog. It was L9 | 2.4.7 | What takes the focus in a dialog of the Schedule stops 16 px before its edges, so the ring is whole |
+| C14 | Low | With ten or more unread notifications the bell shows "9+", but its name said the real number, "Notifications, 10 unread". Found by SCRUM-224, as the browser tests never had more than nine | 2.5.3 | The name has what is seen: "Notifications, 9+ unread" (TC-SCRUM-189-15) |
 
 [03](03-now-at-320-and-360.png) and [04](04-now-at-1280.png) are the screens that changed, as they are now.
 
