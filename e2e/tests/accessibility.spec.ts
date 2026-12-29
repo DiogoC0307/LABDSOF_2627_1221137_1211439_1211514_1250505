@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { animationsDone, axeAtBothWidths } from './axe';
+import { PEOPLE, signInAsAdmin } from './made-up-admin';
 import { bell, item, list, openWithNotifications } from './made-up-notifications';
 import { WEEK, openWeek } from './made-up-week';
 import { signIn } from './sign-in';
@@ -134,7 +135,7 @@ async function tabTo(page: Page, control: Locator): Promise<void> {
  * Pressed with the keyboard, and again while its answer comes: the button has the focus until then, and the answer is
  * asked for once (what was sent is checked by who calls).
  */
-async function pressTwice(page: Page, control: Locator, address: string | RegExp): Promise<void> {
+async function pressTwice(page: Page, control: Locator, address: string | RegExp | ((url: URL) => boolean)): Promise<void> {
   let answer!: () => void;
   const asked = new Promise<void>((done) => (answer = done));
   await page.route(address, async (route) => {
@@ -609,8 +610,20 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     await bell(page).click();
     await expect(list(page)).toBeVisible();
     // Two frames, so that what would move has started
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    expect(await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual([]);
+    const moved = () =>
+      page.evaluate(async () => {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return (window as unknown as { moved: string[] }).moved;
+      });
+    expect(await moved()).toEqual([]);
+
+    // Material's switch, which moved for 75 ms (L6)
+    await page.evaluate(() => localStorage.clear());
+    await signInAsAdmin(page);
+    await page.goto('/settings');
+    await page.getByRole('switch').click();
+    await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+    expect(await moved()).toEqual([]);
   });
 
   test.describe('the focus when the pressed button goes away', () => {
@@ -874,6 +887,72 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await expect(page.locator('[data-shift-id]').last()).toBeFocused();
       await press(page, button(page, 'Discard'));
       await expect(page.locator('.week-grid')).toBeFocused();
+    });
+
+    test('TC-SCRUM-182-40, 42 Members and Settings with the keyboard only: the focus is never lost, and who was added is said', async ({
+      page,
+    }) => {
+      await signInAsAdmin(page);
+      await page.route(`**/api/v1/members/${PEOPLE[1].id}`, (route) => route.fulfill({ json: PEOPLE[1] }));
+      await answers(page, '**/api/v1/certification-types', [{ code: 'TAS', name: 'Tripulante de Ambulância de Socorro' }]);
+      let asked = 0;
+      await page.route(
+        (url) => url.pathname === '/api/v1/members',
+        async (route) => {
+          if (route.request().method() === 'POST' && ++asked === 1) {
+            return route.fulfill({ status: 503, body: '' });
+          }
+          return route.fallback();
+        },
+      );
+
+      // Straight to the form: the files of the list come only after "Save member", and its message is not lost with them
+      await page.goto('/members/new');
+      await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
+      await tabTo(page, page.getByLabel('Name', { exact: true }));
+      await page.keyboard.type('Demo Newcomer');
+      await tabTo(page, page.getByLabel('Professional or volunteer'));
+      await page.keyboard.type('Vol');
+      for (const what of ['licence', 'certification']) {
+        const add = button(page, `Add ${what}`);
+        await tabTo(page, add);
+        await page.keyboard.press('Enter');
+        await press(page, button(page, `Remove ${what} 1`));
+        await expect(button(page, `Remove ${what} 1`)).toHaveCount(0);
+        await expect(add).toBeFocused();
+      }
+      const save = button(page, 'Save member');
+      await pressTwice(page, save, (url) => url.pathname === '/api/v1/members');
+      await expect(page.getByRole('alert').filter({ hasText: 'The member was not saved. Try again.' })).toBeVisible();
+      await expect(save).toBeFocused();
+      expect(asked).toBe(1);
+      await page.keyboard.press('Enter');
+      const said = page.getByText('Demo Newcomer was added.');
+      await expect(said).toBeFocused();
+      await expect(said).toBeInViewport();
+      await tabTo(page, page.getByRole('link', { name: /^Bruno Lopes/ }));
+      await tabTo(page, page.getByLabel('Search by name'));
+      await page.keyboard.type('bruno');
+      await tabTo(page, button(page, /^Bruno Lopes/));
+      await page.keyboard.press('Enter');
+      await tabTo(page, page.getByRole('link', { name: 'Edit Bruno Lopes' }));
+      await page.keyboard.press('Enter');
+      await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Bruno Lopes');
+
+      await page.goto('/settings');
+      const approval = page.getByRole('switch');
+      await expect(approval).toBeVisible();
+      await tabTo(page, approval);
+      await page.keyboard.press('Space');
+      await expect(approval).toHaveAttribute('aria-checked', 'false');
+      await page.keyboard.press('Space');
+      await tabTo(page, page.getByLabel('Who may approve'));
+      await page.keyboard.type('Chief');
+      await expect(page.getByLabel('Who may approve')).toHaveValue('CHIEF');
+      const changes = button(page, 'Save changes');
+      await pressTwice(page, changes, '**/api/v1/corps-settings');
+      await saidOnce(page, 'Saved.');
+      await expect(changes).toBeFocused();
     });
 
     test('TC-SCRUM-189-13 in and out of the app, and in My Shifts: the title or what is shown now', async ({ page }) => {

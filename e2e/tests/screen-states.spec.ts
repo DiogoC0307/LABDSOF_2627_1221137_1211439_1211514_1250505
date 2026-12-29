@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { animationsDone, axeAtBothWidths } from './axe';
 import { cut, small, widestLetters } from './layout-checks';
+import { PEOPLE, signInAsAdmin } from './made-up-admin';
 import { bell, openWithNotifications } from './made-up-notifications';
-import { openWeek } from './made-up-week';
+import { WEEK as MADE_UP, openWeek } from './made-up-week';
 import { appKeptOffline } from './service-worker';
 import { account, signIn } from './sign-in';
 
@@ -35,7 +36,8 @@ async function hold(page: Page, address: Address) {
 /** Nothing cut, no sideways scroll and nothing to touch under 44 px, at the five widths. */
 async function fits(page: Page, state: string, root: string): Promise<void> {
   const found: string[] = [];
-  const { height } = page.viewportSize()!;
+  const before = page.viewportSize()!;
+  const { height } = before;
   await animationsDone(page);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height });
@@ -44,7 +46,7 @@ async function fits(page: Page, state: string, root: string): Promise<void> {
     const parts = [...(await cut(page, '', inError)), ...(await small(page, inError))];
     found.push(...parts.map((part) => `${state}, ${width} px: ${part}`), ...(wider > 0 ? [`${state}, ${width} px: +${wider}`] : []));
   }
-  await page.setViewportSize({ width: 360, height });
+  await page.setViewportSize(before);
   expect(found).toEqual([]);
 }
 
@@ -114,6 +116,26 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
       });
     });
   }
+
+  test('TC-SCRUM-182-39 on a computer, a member with no shifts in the week reads it, and only once the week is here', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const withoutMe = MADE_UP.map((shift) => ({ ...shift, places: shift.places.filter(({ name }) => name !== 'me') }));
+    await openWeek(page, 'Synthetic Member', { week: withoutMe });
+    const week = await hold(page, WEEK);
+    await page.evaluate(() => localStorage.removeItem('escala.lastPiquetes'));
+    await page.reload();
+    const none = page.getByText('You have no shifts this week.');
+    const days = page.locator('.day-column');
+    await goesThrough(page, week, { what: "Could not load the week's schedule.", then: none, never: /no shifts/i });
+    await expect(days).toHaveCount(0); // Not over an empty grid
+    expect(await axeAtBothWidths(page, 'no shifts')).toEqual([]);
+
+    await page.getByRole('button', { name: 'See the weekly schedule' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(days).toHaveCount(7);
+    await expect(page.locator('.week-grid')).toBeFocused();
+    await expect(none).toBeHidden();
+  });
 
   test('TC-SCRUM-182-18 the Schedule, with the week kept on the device', async ({ page }) => {
     await openWeek(page, 'Synthetic Member');
@@ -329,6 +351,26 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await types.answers();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(name).toHaveValue('Synthetic Lopes');
+  });
+
+  test('TC-SCRUM-182-38 Members, with what expires, and Settings', async ({ page }) => {
+    await signInAsAdmin(page);
+    const members = await hold(page, (url) => /^\/api\/v1\/(members|expiring-certifications)$/.test(url.pathname));
+    await page.goto('/members');
+    await goesThrough(page, members, {
+      what: 'Could not load the members.',
+      then: page.locator('[data-member-id]').nth(PEOPLE.length - 1),
+      never: /No members|Search by name/,
+    });
+    await expect(page.getByRole('region', { name: /^Expiring soon/ }).getByRole('link')).toHaveCount(2);
+
+    const settings = await hold(page, /\/api\/v1\/(corps-settings|hour-limits)$/);
+    await page.goto('/settings');
+    await goesThrough(page, settings, {
+      what: 'Could not load the settings.',
+      then: page.getByRole('button', { name: 'Save changes' }),
+      never: /Save changes/,
+    });
   });
 
   test('TC-SCRUM-182-18 Settings: the history of the hour limits', async ({ page }) => {

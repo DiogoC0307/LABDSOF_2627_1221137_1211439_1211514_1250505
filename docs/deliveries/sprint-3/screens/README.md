@@ -22,7 +22,7 @@ Pictures for the slides, the pitch and the README. All at 2x: the member's are o
 | [09-week.png](09-week.png) | The supervisor's week, with the two shifts that still need someone in yellow | SCRUM-65, redesigned in SCRUM-184 |
 | [10-add-someone.png](10-add-someone.png) | Adding a driver: who can come, and the reason of each one who can't | SCRUM-171, with the reasons of SCRUM-160, SCRUM-169 and SCRUM-179, redesigned in SCRUM-184 |
 | [11-publish.png](11-publish.png) | Publishing the week: the app asks first, and says how many changes the members will see | SCRUM-66, redesigned in SCRUM-184 |
-| [12-settings.png](12-settings.png) | The admin's settings: approval of swaps and covers, members who cover often, and the hour limits | SCRUM-74, SCRUM-83 and SCRUM-177 |
+| [12-settings.png](12-settings.png) | The admin's settings: approval of swaps and covers, members who cover often, certifications to renew, and the hour limits. Taken again with branch `fix/SCRUM-182-members-settings`, which has PR #165 | SCRUM-74, SCRUM-83, SCRUM-81 and SCRUM-177 |
 
 ## Before and after
 
@@ -57,6 +57,6 @@ From the root of the repository, with the version to show checked out, after `np
 
 | When this goes into `main` | Take again |
 |---|---|
-| PR #165 (SCRUM-81) | 12: Settings gets one more card, "Certifications to renew" |
+| PR #165 (SCRUM-81) | 12: Settings has one more card, "Certifications to renew". Done on 29 December 2026 |
 
 PRs #168 and #172 change what happens when a publication finds conflicts, which is in none of these pictures.

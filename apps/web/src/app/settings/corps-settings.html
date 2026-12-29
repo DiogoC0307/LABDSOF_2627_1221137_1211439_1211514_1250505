@@ -41,15 +41,18 @@
           <select
             id="approvingRank"
             name="approvingRank"
+            aria-describedby="approvingRank-help"
             (change)="setRank($any($event.target).value)"
           >
             <option value="" [selected]="current.approvingRank === null">Any supervisor</option>
             @for (rank of ranks; track rank) {
               <option [value]="rank" [selected]="current.approvingRank === rank">
-                Supervisors ranked {{ words(rankLabels, rank) }} or above
+                {{ words(rankLabels, rank) }}
               </option>
             }
           </select>
+          <!-- Not in the options: on a phone they would be cut before the rank -->
+          <p id="approvingRank-help" class="field-help">With a rank, only supervisors of that rank or above.</p>
         </div>
       }
 

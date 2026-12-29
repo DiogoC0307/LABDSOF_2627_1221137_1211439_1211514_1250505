@@ -9,7 +9,8 @@
 </header>
 
 @if (saved) {
-  <output class="saved notice" tabindex="-1">{{ saved }}</output>
+  <!-- It has the focus, so it is read; as an output it would be read twice -->
+  <p class="saved notice" tabindex="-1">{{ saved }}</p>
 }
 
 @if (error(); as text) {

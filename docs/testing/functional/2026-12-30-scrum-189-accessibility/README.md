@@ -65,7 +65,7 @@ Each state is opened by a test that runs in CI, with axe at 360 and 1280 px. In 
 | | | **Not decided, as the server failed** | TC-SCRUM-189-03 |
 | | | Not loaded | TC-SCRUM-182-18 |
 | Members | supervisor, admin | The list; one open; nobody found; none yet | TC-SCRUM-183-08, TC-SCRUM-185-06 |
-| | admin | **Not loaded** | TC-SCRUM-189-03 |
+| | admin | **Not loaded** | TC-SCRUM-189-03, TC-SCRUM-182-38 |
 | Register member, Edit member | admin | New, with errors; a member with everything | TC-SCRUM-185-06 |
 | | | Not loaded | TC-SCRUM-182-18 |
 | Settings | admin | As it opens, and with the approval on | TC-SCRUM-183-08 |
@@ -105,7 +105,7 @@ Checked on the same states at the two widths, except where it says so.
 | Zoom at 400% | 1.4.10 | No page scrolls sideways. **Failed:** the last buttons of the dialogs, of the calendar and of a shift were off the screen, with no way to see them | Passed: every control comes to the screen with the focus |
 | Messages are announced and the focus stays | 4.1.3 | Every answer and every error was. **Failed:** "Asked. They'll see both shifts…" and most "Loading…" were not | They are in an `<output>`, which is a `status` for a screen reader, but for L7. Whether each one is really spoken is for a person to hear: lines 5 and 6 of [the script](#the-part-for-a-person) |
 | The name of each button has the words that are seen | 2.5.3 | **Failed:** the weeks of the calendar | Passed |
-| "Reduce motion" is respected | asked by the issue; 2.3.3 is level AAA | The arrow of the calendar and the one of a person turned, in 150 ms | Nothing of the app moves. The switch of Settings does: L6 |
+| "Reduce motion" is respected | asked by the issue; 2.3.3 is level AAA | The arrow of the calendar and the one of a person turned, in 150 ms | Nothing of the app moves. The switch of Settings did (L6), until it was [corrected](../2026-12-29-scrum-182-members-settings/README.md) |
 | Answering a shift, with the keyboard only | 2.1.1 | Passed | Passed (TC-SCRUM-189-05) |
 | Saying when one can't, with the keyboard only | 2.1.1 | Passed | Passed (TC-SCRUM-189-06) |
 
@@ -125,7 +125,7 @@ Severity: **high** when someone cannot do what they came for; **medium** when it
 | C8 | Medium | "Asked. They'll see both shifts…" and "Loading…" were plain text, which a screen reader does not announce | 4.1.3 | They are in a `status`, as the other answers of the app |
 | C9 | Low | The Schedule had no main heading, and the list of notifications was a second banner | 1.3.1, best practice | A heading that only a screen reader finds, and no second banner |
 | C10 | Low | Two arrows turned with "reduce motion" on | 2.3.3 | They do not |
-| C11 | Medium | When the button that was pressed went away, the focus was on nothing. It was L1 | 2.4.3 | It goes to the next control of the same block, or to its title: [the table is below](#the-focus-when-the-pressed-button-goes-away). Members, Settings and publishing are still L1 |
+| C11 | Medium | When the button that was pressed went away, the focus was on nothing. It was L1 | 2.4.3 | It goes to the next control of the same block, or to its title: [the table is below](#the-focus-when-the-pressed-button-goes-away). Publishing is still L1; Members and Settings were [corrected later](../2026-12-29-scrum-182-members-settings/README.md) |
 | C12 | Low | On a computer, with no notifications or before they load, Tab stopped on a point that nobody sees. It was L3 | 2.4.3 | "Close notifications" is there too, as on a phone ([05](05-close-notifications-at-1280.png)) |
 | C13 | Low | In "Add shift", at 360 px, the number of drivers with TAS took the focus with a third of its box under the buttons of the dialog. It was L9 | 2.4.7 | What takes the focus in a dialog of the Schedule stops 16 px before its edges, so the ring is whole |
 
@@ -158,6 +158,9 @@ The rule, everywhere: the focus goes to the next control of the same block; if t
 | | "Hide" and "Show" | It stays on the button |
 | Schedule, supervisor | "Edit schedule" | "Stop editing", in its place |
 | | "Stop editing", "Discard" | "Edit schedule", in its place; in a week with nothing published, where it is not there, the week |
+| Members, the form | "Save member" | "… was added.", over the list. It stays on "Save member" when it was not saved |
+| | "Remove" of a licence or of a certification | The button that adds one, or the next "Remove" |
+| Settings | "Save changes" | It stays on the button. With something wrong, the first field to correct |
 | Sign in | The person | The title of the page |
 | Your account | "Sign out" | The title, "Who are you?" |
 
@@ -167,16 +170,16 @@ The rule, everywhere: the focus goes to the next control of the same block; if t
 
 ## What is left
 
-L3 and L9 are corrected (C12 and C13), and the others keep their numbers. No Jira issue was created: this list is for the team to decide which ones deserve one (AC3). **Small** is under half a day, **medium** about a day.
+L3 and L9 are corrected (C12 and C13), and the others keep their numbers. L6, L7 and the part of L1 in Members and Settings were [corrected later](../2026-12-29-scrum-182-members-settings/README.md), once PR #165 was in. No Jira issue was created: this list is for the team to decide which ones deserve one (AC3). **Small** is under half a day, **medium** about a day.
 
 | # | Severity | Rule | Screen | Problem | Proposal | Size |
 |---|---|---|---|---|---|---|
-| L1 | Medium | 2.4.3 | Where the button that was pressed goes away, or is off for a moment: "Save member", and "Remove" of a licence or of a certification; "Save changes" in Settings; "Publish" | The focus is on nothing. The answer is announced, and in Chromium the next Tab nearly always goes on from the same place, but a screen reader may go back to the top | `keepFocus()` of `shared/focus.ts` and `disabledInteractive`, as in the other screens now. Members and Settings once PR #165 is in, and publishing once #168 is | Small |
+| L1 | Medium | 2.4.3 | Where the button that was pressed goes away, or is off for a moment: "Save member", and "Remove" of a licence or of a certification; "Save changes" in Settings; "Publish" | The focus is on nothing. The answer is announced, and in Chromium the next Tab nearly always goes on from the same place, but a screen reader may go back to the top | `keepFocus()` of `shared/focus.ts` and `disabledInteractive`, as in the other screens now. Done in [Members and Settings](../2026-12-29-scrum-182-members-settings/README.md); publishing once #168 is in | Small |
 | L2 | Medium | 2.4.3 | Schedule, supervisor | Closing "The week changed while you were editing" leaves the focus on no button. It comes with PR #168, which is not in `main` yet | Give the focus back to "Publish" when it closes, once #168 is in | Small |
 | L4 | Low | 1.4.12 | Schedule on a computer, being edited, beside an open shift | With more space between letters, the times of a short free slot are cut. The name of its button has them | Accept, or only the "+" there | Small |
 | L5 | Low | 1.4.12 | The top bar, on a computer | With more space between letters, a long name ends in "…". "Your account" has all of it | Accept | – |
-| L6 | Low | 2.3.3 (AAA) | Settings | The switch of Angular Material moves for 75 ms with "reduce motion" on | Accept, or turn it off in `corps-settings`, which PR #165 is changing | Small |
-| L7 | Low | 4.1.3 | Settings | "Loading…" of the hour limits is not announced | An `<output>`, as in the other screens; its tests look for the first one of the page | Small |
+| L6 | Low | 2.3.3 (AAA) | Settings | The switch of Angular Material moves for 75 ms with "reduce motion" on | [Corrected](../2026-12-29-scrum-182-members-settings/README.md): off in `corps-settings` | – |
+| L7 | Low | 4.1.3 | Settings | "Loading…" of the hour limits is not announced | [Corrected](../2026-12-29-scrum-182-members-settings/README.md): an `<output>`, as in the other screens | – |
 | L8 | Low | 2.4.7 | Every page and dialog | A title that takes the focus when its page opens has no ring around it. It cannot be pressed, so it is not a failure | Accept | – |
 | L10 | Low | 2.4.3 | Schedule, supervisor: closing "The schedule has conflicts", and when publishing fails | Now and then (6 times in 24; the version from before does it too) the focus does not go back to "Publish", which is off while the week is being published | `disabledInteractive` on "Publish", so that it can always take the focus | Small |
 

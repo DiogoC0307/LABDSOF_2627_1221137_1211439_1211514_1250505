@@ -39,6 +39,7 @@ export interface MemberSaved {
 export class MembersList implements OnInit {
   private readonly members = inject(MemberService);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
   protected readonly filters = FILTERS;
   protected readonly words = inWords;
@@ -46,8 +47,12 @@ export class MembersList implements OnInit {
   protected readonly rosters = ROSTER_LABELS;
   protected readonly roles = ACCESS_ROLE_LABELS;
 
-  /** What "Save member" did, said here because its form is gone. It comes with the navigation: a reload forgets it. */
-  protected readonly saved = (inject(Router).currentNavigation()?.extras.info as MemberSaved | undefined)?.saved;
+  /**
+   * What "Save member" did, said here because its form is gone. It comes with the navigation: a reload forgets it. That
+   * navigation is already over when the files of this page had to be downloaded first (SCRUM-190).
+   */
+  private readonly arrival = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+  protected readonly saved = (this.arrival?.extras.info as MemberSaved | undefined)?.saved;
   private readonly keepFocus = keepFocus();
 
   /** Null until the members are loaded. */

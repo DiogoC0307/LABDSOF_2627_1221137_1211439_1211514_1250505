@@ -65,7 +65,7 @@ function answer(version, who, options, method, path, search) {
   if (path === 'unavailability-messages/settings') return { aiEnabled: !!options.ai };
   if (path === 'unavailability-messages') return { ...READ, status: 'PENDING', periods: [] };
   if (path === 'unavailability-messages/msg-1') return READ;
-  if (path === 'corps-settings') return { approvalRequired: false, approvingRank: null, overloadMultiple: 2, overloadMinimum: 3, updatedBy: 'Luís Prata', updatedAt: '2027-01-02T11:20:00Z' };
+  if (path === 'corps-settings') return { approvalRequired: false, approvingRank: null, overloadMultiple: 2, overloadMinimum: 3, certificationWarningDays: 30, updatedBy: 'Luís Prata', updatedAt: '2027-01-02T11:20:00Z' };
   if (path === 'hour-limits') return { weeklyHours: { professional: 40, volunteer: 24 }, extraHours: { professional: 10, volunteer: 8 }, changedBy: 'Luís Prata', changedAt: '2027-01-02T11:20:00Z' };
   return undefined;
 }

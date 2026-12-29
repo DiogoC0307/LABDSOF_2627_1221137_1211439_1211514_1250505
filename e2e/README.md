@@ -98,6 +98,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-26 | The second button is the same on the Schedule, in a dialog, in Extra hours and in "When I can't", and as high as the first |
 | TC-SCRUM-182-34 | At 1024 and 1280 px the arrows of the week stay where they are in four weeks with dates of different lengths |
 | TC-SCRUM-182-35 | At 320 and 360 px an open place says "Nobody yet. Add someone" while the supervisor edits, its words are not cut, and a tap shows who can come |
+| TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, the rank that may approve is read whole, nothing is cut or under 44 px; axe |
 
 `tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
 
@@ -106,6 +107,8 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the history of the hour limits, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
 | TC-SCRUM-182-19 | When the AI gives no answer, Escala says so, and not that the message has no dates; the text stays and the form opens |
 | TC-SCRUM-182-20 | With the service worker and no network, the page says that there is no network, and "Try again" works once it is back |
+| TC-SCRUM-182-38 | The same for Members, with the box of what expires, and for Settings |
+| TC-SCRUM-182-39 | The same at 1280 px for a member with no shifts in the week: "You have no shifts this week." only once the week is here, in the place of the empty grid; with the keyboard, "See the weekly schedule" shows the seven days and has the focus there |
 | TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths. "Discard" then brings the draft on the server |
 
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
@@ -128,8 +131,9 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-189-04 | At 360 and 1280 px, going down with Tab and up with Shift+Tab, what has the focus is never under the top bar, the tabs or "Publish" |
 | TC-SCRUM-189-05 | With the keyboard only, at 360 and 1280 px: a member opens a shift, says they are coming, then that they can't, and hears each answer |
 | TC-SCRUM-189-06 | With the keyboard only, at 360 and 1280 px: a member goes to "When I can't" and saves a day |
-| TC-SCRUM-189-07 | With "reduce motion" on, nothing moves in the week, the calendar, a shift and the notifications |
+| TC-SCRUM-189-07 | With "reduce motion" on, nothing moves in the week, the calendar, a shift, the notifications and the switch of Settings |
 | TC-SCRUM-189-08 to 13 | When the button that was pressed goes away, the focus goes to the next control or to the title, never to the top of the page: on a shift (08), in the notifications (09, with "Close" on a computer), in a swap (10), in "When I can't" (11), editing the week (12, with the room for the ring in "Add shift"), and signing in and out and My Shifts (13). The button keeps the focus while its answer comes, pressing it again sends nothing, the answer is in one `status`, and after a mouse or a finger there is no ring |
+| TC-SCRUM-182-40, 42 | With the keyboard only, the admin registers a member (the first time the server fails), adds and removes a licence and a certification, finds a member and opens their form, and changes the settings. The focus is never lost, and "Demo Newcomer was added." is seen and has it |
 
 `tests/axe.ts` is what every spec calls. It fails a test for what is serious or critical in WCAG 2.1 A and AA; what is moderate or minor, and axe's best practices, are written as annotations of the test in the HTML report.
 

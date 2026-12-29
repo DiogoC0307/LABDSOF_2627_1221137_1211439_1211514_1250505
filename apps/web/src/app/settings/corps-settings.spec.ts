@@ -251,17 +251,20 @@ describe('Corps settings', () => {
     const rank = page.querySelector<HTMLSelectElement>('#approvingRank')!;
     expect(Array.from(rank.options, (option) => option.text.trim())).toEqual([
       'Any supervisor',
-      'Supervisors ranked Cadet or above',
-      'Supervisors ranked Trainee or above',
-      'Supervisors ranked Firefighter, 3rd class or above',
-      'Supervisors ranked Firefighter, 2nd class or above',
-      'Supervisors ranked Firefighter, 1st class or above',
-      'Supervisors ranked Sub-chief or above',
-      'Supervisors ranked Chief or above',
-      'Supervisors ranked Officer or above',
-      'Supervisors ranked Commander or above',
+      'Cadet',
+      'Trainee',
+      'Firefighter, 3rd class',
+      'Firefighter, 2nd class',
+      'Firefighter, 1st class',
+      'Sub-chief',
+      'Chief',
+      'Officer',
+      'Commander',
     ]);
     expect(rank.value).toBe('SUB_CHIEF');
+    expect(page.querySelector(`#${rank.getAttribute('aria-describedby')}`)?.textContent).toBe(
+      'With a rank, only supervisors of that rank or above.',
+    );
   });
 
   describe('TC-SCRUM-182-38 while it loads, and when it does not', () => {
