@@ -224,14 +224,19 @@ class CoverRequestService {
 		withdrawOffers(memberId, from, to, why);
 	}
 
-	/**
-	 * Members now on these shifts are no longer asked to cover another at the same time (ON_DUTY, ADR 0021), and are
-	 * checked again for those near them (SCRUM-204). In the order of the members, whose offers are held one after another.
-	 */
+	/** Members now on these shifts, from a published week (see {@link #nowOnDuty}). */
 	@EventListener
 	@Transactional
 	public void onDuty(Assignment.Confirmed confirmed) {
-		confirmed.assignments().stream().sorted(Comparator.comparing(Assignment::getMemberId))
+		nowOnDuty(confirmed.assignments());
+	}
+
+	/**
+	 * They are no longer asked to cover another shift at the same time (ON_DUTY, ADR 0021), and are checked again for
+	 * those near them (SCRUM-204). In the order of the members, whose offers are held one after another.
+	 */
+	private void nowOnDuty(List<Assignment> given) {
+		given.stream().sorted(Comparator.comparing(Assignment::getMemberId))
 				.forEach(assignment -> withdrawOffers(assignment.getMemberId(), assignment.getStartsAt(),
 						assignment.getEndsAt(), CoverOffer.Withdrawal.ON_DUTY));
 	}
@@ -243,7 +248,7 @@ class CoverRequestService {
 	@Scheduled(fixedDelayString = "${escala.cover.check-ms:60000}", initialDelayString = "${escala.cover.check-ms:60000}")
 	@Transactional
 	public void checkAfterSwaps() {
-		onDuty(new Assignment.Confirmed(offers.findShiftsGivenSinceChecked(UNDECIDED)));
+		nowOnDuty(offers.findShiftsGivenSinceChecked(UNDECIDED));
 	}
 
 	/** A new unavailability withdraws the member's cover offers at that time (SCRUM-73, ADR 0021). */
