@@ -28,6 +28,11 @@ public class CorpsSettingsService {
 	private static final BigDecimal MIN_MULTIPLE = BigDecimal.ONE;
 	private static final BigDecimal MAX_MULTIPLE = BigDecimal.TEN;
 	private static final int MAX_MINIMUM = 31;
+	private static final int MAX_WARNING_DAYS = 365;
+
+	// The codes of the spec for a number out of its range
+	private static final String TOO_SMALL = "too_small";
+	private static final String TOO_LARGE = "too_large";
 
 	private final CorpsSettingsRepository settings;
 	private final MemberRepository members;
@@ -77,6 +82,12 @@ public class CorpsSettingsService {
 		return new OverloadRule(found.getOverloadMultiple(), found.getOverloadMinimum());
 	}
 
+	/** SCRUM-81: the admin is warned about certifications that expire within this many days. */
+	@Transactional(readOnly = true)
+	public int certificationWarningDays() {
+		return current().getCertificationWarningDays();
+	}
+
 	@Transactional(readOnly = true)
 	CorpsSettingsResponse get() {
 		return view(current());
@@ -95,9 +106,15 @@ public class CorpsSettingsService {
 		}
 		Integer minimum = change.overloadMinimum();
 		if (minimum != null && minimum < 1) {
-			errors.add(new InvalidField("overloadMinimum", "too_small"));
+			errors.add(new InvalidField("overloadMinimum", TOO_SMALL));
 		} else if (minimum != null && minimum > MAX_MINIMUM) {
-			errors.add(new InvalidField("overloadMinimum", "too_large"));
+			errors.add(new InvalidField("overloadMinimum", TOO_LARGE));
+		}
+		Integer warningDays = change.certificationWarningDays();
+		if (warningDays != null && warningDays < 1) {
+			errors.add(new InvalidField("certificationWarningDays", TOO_SMALL));
+		} else if (warningDays != null && warningDays > MAX_WARNING_DAYS) {
+			errors.add(new InvalidField("certificationWarningDays", TOO_LARGE));
 		}
 		if (!errors.isEmpty()) {
 			throw new InvalidRequestException(errors);
@@ -106,6 +123,9 @@ public class CorpsSettingsService {
 		found.change(change.approvalRequired(), change.approvingRank(), adminId, clock.instant());
 		found.changeOverload(multiple == null ? found.getOverloadMultiple() : multiple.setScale(1, RoundingMode.UNNECESSARY),
 				minimum == null ? found.getOverloadMinimum() : minimum);
+		if (warningDays != null) {
+			found.changeCertificationWarningDays(warningDays);
+		}
 		log.info("corps settings changed approvalRequired={} approvingRank={} overloadMultiple={} overloadMinimum={} by={}",
 				change.approvalRequired(), change.approvingRank(), found.getOverloadMultiple(),
 				found.getOverloadMinimum(), adminId);
@@ -121,9 +141,9 @@ public class CorpsSettingsService {
 			return "invalid";
 		}
 		if (multiple.compareTo(MIN_MULTIPLE) < 0) {
-			return "too_small";
+			return TOO_SMALL;
 		}
-		return multiple.compareTo(MAX_MULTIPLE) > 0 ? "too_large" : null;
+		return multiple.compareTo(MAX_MULTIPLE) > 0 ? TOO_LARGE : null;
 	}
 
 		private CorpsSettings current() {
@@ -132,6 +152,7 @@ public class CorpsSettingsService {
 
 	private static CorpsSettingsResponse view(CorpsSettings found) {
 		return new CorpsSettingsResponse(found.isApprovalRequired(), found.getApprovingRank(),
-				found.getOverloadMultiple(), found.getOverloadMinimum(), found.getUpdatedBy(), found.getUpdatedAt());
+				found.getOverloadMultiple(), found.getOverloadMinimum(), found.getCertificationWarningDays(),
+				found.getUpdatedBy(), found.getUpdatedAt());
 	}
 }
