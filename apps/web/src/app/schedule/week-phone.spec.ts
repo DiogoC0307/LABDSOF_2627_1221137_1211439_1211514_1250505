@@ -685,7 +685,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         fail(status);
         fixture.detectChanges();
         expect(note(fixture)).toBe(`${start} Showing the last loaded roster, last updated at 10:00.`);
-        expect(page(fixture).querySelector('p.notice')!.getAttribute('role')).toBe('status');
+        expect(words(page(fixture).querySelector('p.notice > output'))).toBe(note(fixture)); // An output is a status
         expect(ids(page(fixture))).toEqual(['p-fri']);
 
         press(fixture, 'Try again');
@@ -696,7 +696,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         press(fixture, 'Try again');
         weekRequest().flush([friday]);
         fixture.detectChanges();
-        expect(page(fixture).querySelector('.notice[role], output.notice')).toBeNull();
+        expect(page(fixture).querySelector('.notice')).toBeNull();
       });
     }
 
