@@ -159,8 +159,6 @@ export class ShiftPanel {
   protected readonly openRow = signal<string | null>(null); // The person whose actions are shown, by place
   private readonly chosen = signal<Group | null>(null); // The open place pressed
 
-  // Start and end time input fields values and dropdown options
-
   // A new start keeps the end time; when the end is then at or before the start, it is the next day's.
   protected readonly takeStart = (text: string): string | null => {
     const start = parseTime(text);

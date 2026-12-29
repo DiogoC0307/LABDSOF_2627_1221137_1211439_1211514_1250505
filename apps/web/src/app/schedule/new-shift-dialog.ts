@@ -87,7 +87,6 @@ export class NewShiftDialog {
   private readonly startWrong = signal(false);
   private readonly endWrong = signal(false);
 
-
   protected readonly choices = computed(() =>
     SLOT_ROLES.map((role) => ({ role, name: ROLE_LABELS[role], chosen: this.crew()[role] > 0 })),
   );
