@@ -3,7 +3,7 @@
 Pictures for the slides, the pitch and the README. All at 2x: the member's are of a 360 px wide window, the supervisor's and the admin's of a 1280 px wide one.
 
 - **Date:** 2026-12-29.
-- **Version:** branch `fix/SCRUM-189-keep-focus` (PR #180, at `e0efc221`), which has the whole redesign. It is **not released yet**.
+- **Version:** branch `fix/SCRUM-189-keep-focus` (PR #180, at `e0efc221`), which has the whole redesign. 09 to 12 and the pair of the week are of branch `fix/SCRUM-182-members-settings`, at `2d72146d`, which has PR #184 and PR #165 too. It is **not released yet**.
 - **Data:** synthetic only. The people do not exist, and the week is the same in every picture: 4 to 10 January 2027, seen on Tuesday at 10:00.
 - **How:** the web app of that version in Chromium on Windows 11, headless, not a real phone. The answers of the API were made up in the browser, in the shapes of [the contract](../../../../contracts/openapi.yaml). The scripts are in [capture/](capture/).
 
@@ -22,7 +22,7 @@ Pictures for the slides, the pitch and the README. All at 2x: the member's are o
 | [09-week.png](09-week.png) | The supervisor's week, with the two shifts that still need someone in yellow | SCRUM-65, redesigned in SCRUM-184 |
 | [10-add-someone.png](10-add-someone.png) | Adding a driver: who can come, and the reason of each one who can't | SCRUM-171, with the reasons of SCRUM-160, SCRUM-169 and SCRUM-179, redesigned in SCRUM-184 |
 | [11-publish.png](11-publish.png) | Publishing the week: the app asks first, and says how many changes the members will see | SCRUM-66, redesigned in SCRUM-184 |
-| [12-settings.png](12-settings.png) | The admin's settings: approval of swaps and covers, members who cover often, certifications to renew, and the hour limits. Taken again with branch `fix/SCRUM-182-members-settings`, which has PR #165 | SCRUM-74, SCRUM-83, SCRUM-81 and SCRUM-177 |
+| [12-settings.png](12-settings.png) | The admin's settings: approval of swaps and covers, members who cover often, certifications to renew, and the hour limits | SCRUM-74, SCRUM-83, SCRUM-81 and SCRUM-177 |
 
 ## Before and after
 
@@ -31,7 +31,7 @@ Pictures for the slides, the pitch and the README. All at 2x: the member's are o
 | [before-after-1-my-shifts.png](before-after-1-my-shifts.png) | v0.4.0, 29 November 2026 | 01: `e0efc221`, 29 December 2026 |
 | [before-after-2-shift.png](before-after-2-shift.png) | v0.4.0, 29 November 2026 | 02: `e0efc221`, 29 December 2026 |
 | [before-after-3-when-i-cant.png](before-after-3-when-i-cant.png) | v0.4.0, 29 November 2026 | 07: `e0efc221`, 29 December 2026 |
-| [before-after-4-week.png](before-after-4-week.png) | v0.4.0, 29 November 2026 | 09: `e0efc221`, 29 December 2026 |
+| [before-after-4-week.png](before-after-4-week.png) | v0.4.0, 29 November 2026 | 09: `2d72146d`, 29 December 2026 |
 
 "Before" is the real web app, built from the tag `v0.4.0`, in a window of the same size and with the same week. It got only what the API of v0.4.0 sent, so:
 
@@ -58,5 +58,6 @@ From the root of the repository, with the version to show checked out, after `np
 | When this goes into `main` | Take again |
 |---|---|
 | PR #165 (SCRUM-81) | 12: Settings has one more card, "Certifications to renew". Done on 29 December 2026 |
+| PR #184 (SCRUM-182) | 09, 10, 11 and the pair of the week: the bar with the dates is wider. Done on 29 December 2026. In 08 one letter changes, "My Shifts", and it was not taken again |
 
 PRs #168 and #172 change what happens when a publication finds conflicts, which is in none of these pictures.

@@ -113,7 +113,7 @@ const SHOTS = {
     await page.locator('.btn-publish').click();
     await expect(page.getByRole('dialog', { name: /^Publish/ })).toBeVisible();
   }],
-  '12-settings': ['new', 'admin', { width: 1280, height: 1000 }, {}, async (page) => { await page.goto(page.base + '/settings'); await expect(page.locator('#weekly-volunteer')).toBeVisible(); }],
+  '12-settings': ['new', 'admin', { width: 1280, height: 1240 }, {}, async (page) => { await page.goto(page.base + '/settings'); await expect(page.locator('#weekly-volunteer')).toBeVisible(); }],
   'before-my-shifts': ['old', 'member', { width: 360, height: 880 }, {}, async () => {}],
   'before-when-i-cant': ['old', 'member', PHONE, {}, async (page) => { await page.goto(page.base + '/unavailability'); await page.locator('[name="startDate"]').fill('2027-01-16'); await page.locator('[name="endDate"]').fill('2027-01-17'); }],
   'before-week': ['old', 'supervisor', COMPUTER, {}, async () => {}],
