@@ -22,8 +22,9 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
 /**
  * The supervisor approves or rejects a cover a member accepted, when the corps requires it (SCRUM-74 AC4, RN11). An
  * approval fills the request as an acceptance does without approval (SCRUM-73), and only if the member is still free:
- * no unavailability and no other shift at that time since they accepted (RNF04). A rejection sends the request back to
- * the other free and qualified members asked (UC05 3a). Deciding twice has one effect (RNF05).
+ * no unavailability and no other shift at that time since they accepted (RNF04), and the rules accept them with the
+ * shifts they have now (SCRUM-204). A rejection sends the request back to the other free and qualified members asked
+ * (UC05 3a). Deciding twice has one effect (RNF05).
  */
 @Service
 class CoverApprovalService {
@@ -74,10 +75,12 @@ class CoverApprovalService {
 
 	/**
 	 * Approves the acceptance waiting for the supervisor: the member now holds the slot, and the member who couldn't
-	 * come, the others asked and the supervisors are told it is covered.
+	 * come, the others asked and the supervisors are told it is covered. When their shifts near this one changed since the
+	 * check, they are checked again first, and the approval waits for the answer (409, SCRUM-204).
 	 */
-	@Transactional
+	@Transactional(noRollbackFor = CoverAcceptService.CheckBlocked.class)
 	CoverAcceptService.Accepted approve(UUID supervisorId, UUID id) {
+		offers.findAwaitingMember(id).ifPresent(member -> offers.holdRequests(id, member));
 		CoverRequest request = requests.findById(id).orElseThrow(CoverAcceptService.NotAsked::new);
 		approver(supervisorId, request);
 		if (request.getStatus() == CoverRequest.Status.FILLED && supervisorId.equals(request.getDecidedBy())) {
@@ -91,10 +94,15 @@ class CoverApprovalService {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.CLOSED, null);
 		}
 		UUID memberId = request.getAwaitingMemberId();
+		offers.holdOffersOf(memberId);
 		CoverOffer offer = offers.findByCoverRequestIdAndMemberId(id, memberId).orElseThrow();
 		CoverOffer.Withdrawal changed = changedSince(request, memberId);
 		if (changed != null) {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NO_LONGER_ELIGIBLE, changed);
+		}
+		String refusal = covers.checkAgainIfShiftsChanged(request, offer) ? AssignmentBlock.CHECK_PENDING : offer.refusal();
+		if (refusal != null) {
+			throw new CoverAcceptService.CheckBlocked(refusal);
 		}
 		if (requests.approve(id, memberId, supervisorId, now, CoverRequest.Status.AWAITING,
 				CoverRequest.Status.FILLED) == 0) {

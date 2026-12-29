@@ -6,12 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +36,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import pt.isep.escala.escalaapi.auth.MockTokens;
 import pt.isep.escala.escalaapi.contract.Contracts;
+import pt.isep.escala.escalaapi.notification.Notifications;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -95,6 +99,12 @@ class SwapRequestIT {
 	@Autowired
 	SwapChecks swapChecks;
 
+	@Autowired
+	CoverRequestService covers;
+
+	@Autowired
+	Notifications notifications;
+
 	@Test
 	@DisplayName("TC-SCRUM-68-01 member A asks member B to swap Saturday and Tuesday, and B is told about both shifts")
 	void askNotifiesTheColleagueWithBothShifts() throws Exception {
@@ -126,14 +136,7 @@ class SwapRequestIT {
 		Pair pair = drivers();
 		String swapId = ask(pair.asker(), pair.saturdaySlot(), pair.tuesdaySlot());
 
-		mockMvc.perform(post("/api/v1/swaps/" + swapId + "/accept")
-						.header(HttpHeaders.AUTHORIZATION, token(pair.colleague())))
-				.andExpect(status().isAccepted())
-				.andExpect(jsonPath("$.status").value("PENDING"));
-		// The worker finds each of them eligible for the shift they take (SCRUM-187)
-		jdbc.queryForList("SELECT id FROM swap_check WHERE swap_request_id = ?", UUID.class, UUID.fromString(swapId))
-				.forEach(check -> swapChecks.onEvaluated(check, "ELIGIBLE", List.of(), "REGRAS_V4", Instant.now(),
-						UUID.randomUUID()));
+		acceptAndCheck(pair, swapId);
 
 		assertThat(holder(pair.saturdaySlot())).isEqualTo(pair.colleague());
 		assertThat(holder(pair.tuesdaySlot())).isEqualTo(pair.asker());
@@ -141,6 +144,56 @@ class SwapRequestIT {
 		assertThat(notification(pair.colleague(), "SWAP_APPLIED", swapId).path("type").asString()).isEqualTo("SWAP_APPLIED");
 		assertThat(notification(MockTokens.SUPERVISOR_ID, "SWAP_APPLIED", swapId).path("type").asString())
 				.isEqualTo("SWAP_APPLIED");
+	}
+
+	// The colleague accepts, and the worker finds each of them eligible for the shift they take (SCRUM-187)
+	private void acceptAndCheck(Pair pair, String swapId) throws Exception {
+		mockMvc.perform(post("/api/v1/swaps/" + swapId + "/accept")
+						.header(HttpHeaders.AUTHORIZATION, token(pair.colleague())))
+				.andExpect(status().isAccepted())
+				.andExpect(jsonPath("$.status").value("PENDING"));
+		jdbc.queryForList("SELECT id FROM swap_check WHERE swap_request_id = ?", UUID.class, UUID.fromString(swapId))
+				.forEach(check -> swapChecks.onEvaluated(check, "ELIGIBLE", List.of(), "REGRAS_V4", Instant.now(),
+						UUID.randomUUID()));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-218-04 after a swap neither member is asked about the shift they gave, nor told that they come to it; the swap is there")
+	void aSwapWithdrawsTheConfirmationOfTheShiftGiven() throws Exception {
+		Pair pair = drivers();
+		askToConfirm(SATURDAY_20);
+		askToConfirm(TUESDAY_08);
+		mockMvc.perform(post("/api/v1/slots/" + pair.saturdaySlot() + "/presence")
+						.header(HttpHeaders.AUTHORIZATION, token(pair.asker()))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"COMING\"}"))
+				.andExpect(status().isAccepted());
+		assertThat(confirmations(pair.asker())).containsExactly(pair.saturdaySlot() + " COMING");
+		assertThat(confirmations(pair.colleague())).containsExactly(pair.tuesdaySlot() + " asked");
+
+		String swapId = ask(pair.asker(), pair.saturdaySlot(), pair.tuesdaySlot());
+		acceptAndCheck(pair, swapId);
+
+		assertThat(confirmations(pair.asker())).isEmpty();
+		assertThat(confirmations(pair.colleague())).isEmpty();
+		assertThat(notification(pair.asker(), "SWAP_APPLIED", swapId)).isNotNull();
+		assertThat(notification(pair.colleague(), "SWAP_APPLIED", swapId)).isNotNull();
+	}
+
+	// The confirmation job, 12 h before a shift that starts then
+	private void askToConfirm(Instant shiftStart) {
+		new ShiftConfirmationService(slots, assignments, notifications,
+				Clock.fixed(shiftStart.minus(Duration.ofHours(12)), ZoneOffset.UTC), 24, covers, 4).dispatchDuePrompts();
+	}
+
+	// The member's confirmations, newest first: the slot, and "asked" or their answer
+	private List<String> confirmations(UUID memberId) throws Exception {
+		List<String> found = new ArrayList<>();
+		for (JsonNode each : notifications(token(memberId))) {
+			if ("SHIFT_CONFIRMATION_REQUESTED".equals(each.path("type").asString())) {
+				found.add(each.path("slotId").asString("") + " " + each.path("presenceStatus").asString("asked"));
+			}
+		}
+		return found;
 	}
 
 	@Test
@@ -314,19 +367,22 @@ class SwapRequestIT {
 	private JsonNode notification(UUID memberId, String type, String swapId) throws Exception {
 		// The seeded supervisor is only signed in with the supervisor role. A member token for that id stays anonymous.
 		String authorization = MockTokens.SUPERVISOR_ID.equals(memberId) ? MockTokens.supervisor() : token(memberId);
-		String body = mockMvc.perform(get("/api/v1/notifications").header(HttpHeaders.AUTHORIZATION, authorization))
-				.andExpect(status().isOk())
-				.andReturn().getResponse().getContentAsString();
-		assertThat(Contracts.responseErrors("GET", "/api/v1/notifications", 200, "application/json", body)).isEmpty();
-		JsonNode all = objectMapper.readTree(body);
 		JsonNode found = null;
-		for (JsonNode each : all) {
+		for (JsonNode each : notifications(authorization)) {
 			if (type.equals(each.path("type").asString()) && swapId.equals(each.path("swapRequestId").asString())) {
 				found = each;
 			}
 		}
 		assertThat(found).isNotNull();
 		return found;
+	}
+
+	private JsonNode notifications(String authorization) throws Exception {
+		String body = mockMvc.perform(get("/api/v1/notifications").header(HttpHeaders.AUTHORIZATION, authorization))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		assertThat(Contracts.responseErrors("GET", "/api/v1/notifications", 200, "application/json", body)).isEmpty();
+		return objectMapper.readTree(body);
 	}
 
 	private static String token(UUID memberId) {

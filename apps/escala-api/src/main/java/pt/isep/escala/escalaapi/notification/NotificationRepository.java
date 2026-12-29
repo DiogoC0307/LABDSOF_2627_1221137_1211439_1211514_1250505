@@ -13,9 +13,20 @@ interface NotificationRepository extends JpaRepository<Notification, UUID> {
 	// Newest notification first, up to 50.
 	List<Notification> findTop50ByMemberIdOrderByCreatedAtDesc(UUID memberId);
 
-	/** Presence stored on those slots, so a confirmation that was answered is not asked again. */
-	@Query("select s.id, s.presenceStatus from Slot s where s.id in :ids")
-	List<Object[]> findPresenceBySlotIdIn(Collection<UUID> ids);
+	/** The slot the member holds now on each of those shifts, and its presence: shift, slot, presence. */
+	@Query("""
+			SELECT a.piqueteId, s.id, s.presenceStatus FROM Assignment a JOIN Slot s ON s.id = a.slotId
+			WHERE a.memberId = :memberId AND a.piqueteId IN :shiftIds
+			AND a.status = pt.isep.escala.escalaapi.piquete.Assignment.Status.CONFIRMED
+			""")
+	List<Object[]> findSlotsHeld(UUID memberId, Collection<UUID> shiftIds);
+
+	/** When and why the member left each of those slots, the first time first: slot, moment, reason (SCRUM-218). */
+	@Query("""
+			SELECT r.slotId, r.openedAt, r.reason FROM CoverRequest r
+			WHERE r.vacatedMemberId = :memberId AND r.slotId IN :slotIds ORDER BY r.openedAt
+			""")
+	List<Object[]> findSlotsLeft(UUID memberId, Collection<UUID> slotIds);
 
 	@Modifying
 	@Query("UPDATE Notification n SET n.readAt = :readAt WHERE n.memberId = :memberId AND n.readAt IS NULL")
