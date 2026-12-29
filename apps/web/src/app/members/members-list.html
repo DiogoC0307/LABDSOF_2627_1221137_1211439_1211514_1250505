@@ -12,6 +12,32 @@
   <p class="error" role="alert">{{ error() }}</p>
 }
 
+@if (expiring(); as expiring) {
+  @if (expiring.certifications.length > 0) {
+    <!-- SCRUM-81: for the admin only, the certifications to renew, the expired ones first -->
+    <section class="expiring" aria-labelledby="expiring-title">
+      <h2 id="expiring-title" class="m-0 text-[18px] font-bold text-ink">
+        Expiring soon (next {{ expiring.withinDays }} days)
+      </h2>
+      <ul class="m-0 mt-2 list-none p-0">
+        @for (certification of expiring.certifications; track certification.memberId + certification.certificationCode) {
+          <li [class.expired]="certification.expired">
+            <a [routerLink]="['/members', certification.memberId, 'edit']">
+              <span class="flex min-w-0 flex-1 flex-col">
+                <strong class="font-semibold">{{ certification.memberName }}</strong>
+                <span class="text-[0.9375rem] text-ink-muted" [title]="certification.certificationName">
+                  {{ certification.certificationCode }}, until {{ day(certification.expiresOn) }}
+                </span>
+              </span>
+              <span class="when">{{ whenExpires(certification) }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}
+
 @if (list(); as members) {
   <label class="search">
     <span class="sr-only">Search by name</span>
