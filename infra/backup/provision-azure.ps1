@@ -27,10 +27,22 @@ $ErrorActionPreference = 'Stop'
 $base = Join-Path $PSScriptRoot '..\k8s'
 $utf8 = New-Object Text.UTF8Encoding $false
 
+# Windows PowerShell 5.1 turns any line a native command writes to stderr (az warnings, "not found") into a
+# terminating error when $ErrorActionPreference is Stop, so native commands run with Continue and are judged by
+# their exit code. stdout and stderr are kept apart: stdout is the result (a key or a token), stderr is shown.
+function Invoke-Native([string]$exe, [object[]]$exeArgs, $stdin) {
+  $ErrorActionPreference = 'Continue'
+  $all = if ($null -ne $stdin) { $stdin | & $exe @exeArgs 2>&1 } else { & $exe @exeArgs 2>&1 }
+  $code = $LASTEXITCODE
+  $out = @($all | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] })
+  $err = @($all | Where-Object { $_ -is [Management.Automation.ErrorRecord] })
+  [pscustomobject]@{ Code = $code; Out = $out; Err = ($err | ForEach-Object { $_.ToString() }) -join "`n" }
+}
+
 function Invoke-Az {
-  $out = & az @args
-  if ($LASTEXITCODE -ne 0) { throw "az $($args[0..2] -join ' ') failed" }
-  $out
+  $r = Invoke-Native 'az' $args $null
+  if ($r.Code -ne 0) { Write-Host $r.Err; throw "az $($args[0..2] -join ' ') failed" }
+  $r.Out
 }
 
 function New-Sealed([string]$namespace, [string]$containerUrl, [string]$sas) {
@@ -47,16 +59,16 @@ data:
   sas: $(& $b64 $sas)
 "@
   $kargs = if ($Cert) { @('--cert', $Cert) } else { @('--controller-name', 'sealed-secrets', '--controller-namespace', 'kube-system') }
-  $yaml = $secret | & kubeseal @kargs --format yaml
-  if ($LASTEXITCODE -ne 0) { throw "kubeseal failed for $namespace" }
-  ($yaml -join "`n")
+  $r = Invoke-Native 'kubeseal' ($kargs + @('--format', 'yaml')) $secret
+  if ($r.Code -ne 0) { Write-Host $r.Err; throw "kubeseal failed for $namespace" }
+  ($r.Out -join "`n")
 }
 
 if ($Cert) { $Cert = (Resolve-Path $Cert).Path }
 Invoke-Az account show --query '{subscription:name, user:user.name}' -o table
 Invoke-Az group create -n $ResourceGroup -l $Location -o none | Out-Null
-& az storage account show -n $StorageAccount -g $ResourceGroup -o none 2>$null
-if ($LASTEXITCODE -ne 0) {
+$found = Invoke-Az storage account list -g $ResourceGroup --query "[?name=='$StorageAccount'] | length(@)" -o tsv
+if ("$found".Trim() -ne '1') {
   Invoke-Az storage account create -n $StorageAccount -g $ResourceGroup -l $Location `
     --sku Standard_LRS --kind StorageV2 --access-tier Hot `
     --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false -o none | Out-Null
