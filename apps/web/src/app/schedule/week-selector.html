@@ -13,7 +13,8 @@
     </button>
 
     <!-- Week label ("This week" over "23 – 29 November 2026"), opens the calendar below the whole bar -->
-    <h2 class="week-heading flex flex-1 min-w-0">
+    <!-- A notification that opens a week takes the focus here (SCRUM-221) -->
+    <h2 class="week-heading flex flex-1 min-w-0" tabindex="-1">
       <button
         #pickerToggle
         type="button"

@@ -288,7 +288,7 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
         }
       };
       await openWeek(page, 'Synthetic Supervisor', { staleRisk: true });
-      await expect(page.getByText('This fire risk may be out of date')).toBeVisible();
+      await expect(page.getByText('so it may be out of date')).toBeVisible();
       await check('the week, published');
       await page.locator('[data-shift-id="sat"]').first().click();
       await details(page).getByRole('button', { name: /^Ana Rocha/ }).click();

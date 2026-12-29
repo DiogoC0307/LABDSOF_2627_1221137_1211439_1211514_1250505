@@ -136,7 +136,8 @@ interface CachedWeek {
   templateUrl: './week-schedule.html',
   styleUrl: './week-schedule.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'schedule-theme flex flex-col lg:flex-1 lg:min-h-0' }, // Takes the height left under the menu
+  // Takes the height left under the menu, for the grid
+  host: { class: 'schedule-theme flex flex-col lg:min-h-0', '[class.lg:flex-1]': '!noGrid()' },
 })
 export class WeekSchedule implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
@@ -159,6 +160,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   readonly mine = input(false); // Shows the shifts of the signed in member only
   readonly showWeek = output<void>(); // Shows the weekly schedule
+  /** The Monday of the week to show; another one while the page is open shows that week (SCRUM-221). */
+  readonly startOn = input<string>();
+  readonly weekChange = output<string>(); // Another week, chosen here
 
   protected readonly today = todayInLisbon();
   private readonly now = nowEveryMinute();
@@ -186,6 +190,13 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly selectedId = signal<string | null>(null);
   protected readonly publishing = signal(false); // While the members on the week are checked (SCRUM-66)
   protected readonly publishNote = signal<string | null>(null);
+
+  private readonly showStartOn = effect(() => {
+    const monday = this.startOn();
+    if (monday) {
+      untracked(() => this.goTo(monday));
+    }
+  });
 
   // The members, loaded for the supervisor when a shift is opened; who can take a role is the worker's (SCRUM-171)
   private readonly loadDirectory = effect(() => {
@@ -334,7 +345,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
     return days.length === 1 ? `Show ${days[0].title}` : `Show ${days.length} earlier days`;
   });
 
-  // Phone, a week with no shifts, and what to do next. My Shifts has its own (noneMine)
+  // A week with no shifts, and what to do next. My Shifts has its own (noneMine), and so has the supervisor on a computer:
+  // the empty grid, where they add the shifts
   protected readonly emptyNote = computed(() => {
     if (this.mineOnly() || this.loadedWeek() !== this.monday() || this.error() !== null || this.shifts().length > 0) {
       return null;
@@ -347,6 +359,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
     return 'No shifts yet. Add the first one.';
   });
+
+  // On a computer, what is said in the place of the grid is short, and the page goes on right under it (SCRUM-221)
+  protected readonly noGrid = computed(
+    () => this.wide() && (this.noneMine() || this.notLoaded() || (this.emptyNote() !== null && !this.auth.isSupervisor())),
+  );
 
   protected readonly canAddFirst = computed(() => this.emptyNote() !== null && this.auth.isSupervisor() && this.weekKind() !== 'past');
 
@@ -500,6 +517,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.media.addEventListener('change', this.onMediaChange);
     }
 
+    this.monday.set(this.startOn() ?? this.currentMonday);
     this.load();
   }
 
@@ -510,8 +528,13 @@ export class WeekSchedule implements OnInit, OnDestroy {
     this.rosterChanged.unsubscribe();
   }
 
-  // Shows another week, chosen in the week selector
-  protected goTo(monday: string): void {
+  // Another week chosen in the week selector
+  protected choose(monday: string): void {
+    this.goTo(monday);
+    this.weekChange.emit(monday);
+  }
+
+  private goTo(monday: string): void {
     if (monday !== this.monday()) {
       this.selectedId.set(null);
       this.showEarlier.set(false);

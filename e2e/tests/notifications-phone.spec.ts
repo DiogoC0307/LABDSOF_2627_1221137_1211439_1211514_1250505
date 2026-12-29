@@ -303,7 +303,7 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
     await cannot.click();
     await question(page).getByRole('button', { name: "I can't come" }).click();
     await expect(item(page, 'Confirm your shift').getByRole('status')).toHaveText(
-      "Thanks, you can't come. Others are being asked to cover.",
+      "Thanks, you can't come. The supervisor was told, and Escala started looking for someone to cover it.",
     );
     expect(sent).toEqual(['POST notifications/presence/read', 'sat-3 CANNOT_COME']);
     // The button pressed is gone: the focus is on its notification, in the list

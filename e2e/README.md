@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190, SCRUM-189)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190, SCRUM-189, SCRUM-221)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -110,6 +110,16 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-38 | The same for Members, with the box of what expires, and for Settings |
 | TC-SCRUM-182-39 | The same at 1280 px for a member with no shifts in the week: "You have no shifts this week." only once the week is here, in the place of the empty grid; with the keyboard, "See the weekly schedule" shows the seven days and has the focus there |
 | TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths. "Discard" then brings the draft on the server |
+
+`tests/notification-week.spec.ts`, and two tests of `tests/screen-states.spec.ts`, check the way from a notification to its week, and what is said when there is nothing (SCRUM-221), on the made-up week and notifications:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-221-01 | At 360 px, one tap on "Schedule published" opens that week in My Shifts, two weeks from now, with the list closed; Back returns to the week, the view or the page it was opened from, and a reload stays; axe |
+| TC-SCRUM-221-03 | On the week that is on the screen, the notification loads it again and adds no step to the history; after the arrows it returns to it |
+| TC-SCRUM-221-04 | At 1280 px, with the keyboard only, the focus goes from the bell to the name of the week, with its ring; axe |
+| TC-SCRUM-221-05 | "Could not send your answer. There is no network." goes away when it is back, and the answer is not sent by itself |
+| TC-SCRUM-221-07, 08 | At 1280 px, the weekly schedule with nothing published says so in the place of the empty grid; "My covers" is right under a week with nothing to show or that did not load; the grid is there while a week loads; axe |
 
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 

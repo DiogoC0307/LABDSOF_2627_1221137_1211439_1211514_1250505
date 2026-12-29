@@ -1661,7 +1661,7 @@ describe('WeekSchedule', () => {
       fixture.detectChanges();
 
       expect(panel(fixture)?.querySelector('[role="alert"]')?.textContent).toContain(
-        'Could not update shift confirmation.',
+        'Could not send your answer.',
       );
     });
 
@@ -1904,6 +1904,27 @@ describe('WeekSchedule', () => {
       expect(element(fixture).querySelector('.none-mine')).toBeNull();
       flushWeek(fixture, '2026-W48', [theirs]);
       expect(element(fixture).querySelector('.none-mine')).not.toBeNull();
+    });
+
+    it('TC-SCRUM-221-07 on a desktop, the weekly schedule with nothing published says so, and never before it is here', () => {
+      const fixture = render('MEMBER');
+      expect(columns(fixture)).toHaveLength(7); // As before, while it loads
+      expect(element(fixture).querySelector('.empty-week')).toBeNull();
+
+      flushWeek(fixture, '2026-W48', []);
+      expect(words(element(fixture).querySelector('.empty-week'))).toBe('No shifts are published for this week yet.');
+      expect(columns(fixture)).toHaveLength(0);
+
+      click(fixture, '[aria-label="Previous week"]');
+      flushWeek(fixture, '2026-W47', []);
+      expect(words(element(fixture).querySelector('.empty-week'))).toBe('There were no shifts in this week.');
+    });
+
+    it('TC-SCRUM-221-07 the supervisor keeps the empty grid, where the shifts are added', () => {
+      const fixture = render('SUPERVISOR');
+      flushWeek(fixture, '2026-W48', []);
+      expect(columns(fixture)).toHaveLength(7);
+      expect(element(fixture).querySelector('.empty-week')).toBeNull();
     });
 
     it('never filters the week for the supervisor', () => {

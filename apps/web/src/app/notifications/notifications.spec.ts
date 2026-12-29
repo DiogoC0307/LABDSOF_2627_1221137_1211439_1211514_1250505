@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
+import { RosterChanges } from '../schedule/roster-changes';
 import { http, signInAs, testProviders } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
 import { coverAnswer, decisionAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
@@ -114,11 +115,11 @@ describe('Notifications', () => {
       const slot = { role: 'CREW_CHIEF' as const, startsAt: '2026-12-05T20:00:00Z', endsAt: '2026-12-06T08:00:00Z' };
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'CANNOT_COME', ...slot }))).toEqual({
         title: 'A place is open',
-        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member can't come; others are being asked.",
+        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member can't come. Escala started looking for someone to cover it.",
       });
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'NO_ANSWER', ...slot }))).toEqual({
         title: 'A place is open',
-        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member didn't confirm; others are being asked.",
+        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member didn't confirm. Escala started looking for someone to cover it.",
       });
       expect(notificationCopy(notification({ type: 'COVER_ESCALATED', reason: 'NO_CANDIDATES', ...slot }))).toEqual({
         title: 'Nobody can cover',
@@ -345,6 +346,16 @@ describe('Notifications', () => {
       expect(bell().querySelector('.badge')?.textContent).toBe('9+');
     });
 
+    it('TC-SCRUM-189-15 has in its name the number that is seen: "9" with nine unread, "9+" with ten (WCAG 2.5.3)', () => {
+      const unread = (count: number) => Array.from({ length: count }, (_, index) => notification({ id: `n-${index}` }));
+      answer(unread(9));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9 unread');
+
+      vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+      answer(unread(10));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9+ unread');
+    });
+
     it('opens the list without marking anything read, all under "Earlier" when none needs an answer', () => {
       answer([
         notification({ id: 'n-1', shiftCount: 2 }),
@@ -395,6 +406,45 @@ describe('Notifications', () => {
       expect(panel()).toBeNull();
     });
 
+    describe('the week it is about (SCRUM-221)', () => {
+      function openFrom(address: string, each: Partial<AppNotification>) {
+        const router = TestBed.inject(Router);
+        vi.spyOn(router, 'url', 'get').mockReturnValue(address);
+        const go = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+        const changed = vi.fn();
+        TestBed.inject(RosterChanges).changed.subscribe(changed);
+        answer([notification({ id: 'n-1', ...each })]);
+        openList();
+        rows()[0].click();
+        fixture.detectChanges();
+        return { go, changed };
+      }
+
+      it.each(['WEEKLY_SCHEDULE_PUBLISHED', 'ADDED_TO_SHIFT', 'REMOVED_FROM_SHIFT', 'SHIFT_TIMES_CHANGED', 'SHIFT_CANCELLED'] as const)(
+        'TC-SCRUM-221-01 %s opens its week in My Shifts, with the list closed, and is marked read',
+        (type) => {
+          const { go, changed } = openFrom('/?view=week', { type, week: '2027-W01' });
+          http().expectOne({ method: 'POST', url: '/api/v1/notifications/n-1/read' }).flush(null);
+          expect(go).toHaveBeenCalledExactlyOnceWith('/?week=2027-W01', { replaceUrl: false });
+          expect(panel()).toBeNull();
+          expect(changed).not.toHaveBeenCalled(); // Another week is loaded as it opens
+        },
+      );
+
+      it('TC-SCRUM-221-03 of the week on the screen, that week is loaded again: it may be from before the notification', () => {
+        const { go, changed } = openFrom('/', { week: '2026-W48', read: true });
+        expect(go).toHaveBeenCalledExactlyOnceWith('/', { replaceUrl: false });
+        expect(changed).toHaveBeenCalledOnce();
+      });
+
+      it.each(['', '2026-W54', 'next'])('TC-SCRUM-221-02 with "%s" for a week, it is only marked read', (week) => {
+        const { go } = openFrom('/', { type: 'ADDED_TO_SHIFT', week });
+        http().expectOne({ method: 'POST', url: '/api/v1/notifications/n-1/read' }).flush(null);
+        expect(go).not.toHaveBeenCalled();
+        expect(panel()).not.toBeNull();
+      });
+    });
+
     it('leaves out "Mark all as read" when nothing is unread', () => {
       answer([notification({ read: true })]);
       openList();
@@ -402,8 +452,9 @@ describe('Notifications', () => {
       expect(button('Mark all as read')).toBeUndefined();
     });
 
-    it('marks one read when it is opened, and keeps the list open', () => {
-      answer([notification({ id: 'n-1' }), notification({ id: 'n-2', createdAt: '2026-11-25T14:00:00Z' })]);
+    it('marks one read when it is opened, and keeps the list open when it opens no page', () => {
+      const covered = { type: 'COVER_FILLED', coverRequestId: 'c-1' } as const;
+      answer([notification({ id: 'n-1', ...covered }), notification({ id: 'n-2', createdAt: '2026-11-25T14:00:00Z' })]);
       openList();
 
       rows()[0].click();
@@ -563,6 +614,19 @@ describe('Notifications', () => {
         fixture.detectChanges();
         expect(panel()).toBeNull();
         expect(go).toHaveBeenCalledExactlyOnceWith('/extra-hours', { replaceUrl: true });
+        expect(history.go).not.toHaveBeenCalled();
+      });
+
+      it('TC-SCRUM-221-01: a week opens in the place of the list, and Back then leaves the week', () => {
+        const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        answer([notification({ week: '2027-W01', read: true })]);
+        openList();
+        rows()[0].click();
+        vi.advanceTimersByTime(10);
+        fixture.detectChanges();
+        expect(panel()).toBeNull();
+        expect(go).toHaveBeenCalledExactlyOnceWith('/?week=2027-W01', { replaceUrl: true });
         expect(history.go).not.toHaveBeenCalled();
       });
 
@@ -1081,12 +1145,12 @@ describe('Notifications', () => {
         expect(button("I'm coming")).toBeUndefined();
       });
 
-      it("sends I can't come and says others are being asked", () => {
+      it("TC-SCRUM-221-06 sends I can't come and says who was told, and never that others were asked", () => {
         answer([asked]);
         openList();
 
         press("I can't come", 'CANNOT_COME');
-        expect(note()).toBe("Thanks, you can't come. Others are being asked to cover.");
+        expect(note()).toBe("Thanks, you can't come. The supervisor was told, and Escala started looking for someone to cover it.");
       });
 
       it('keeps the buttons when the answer could not be sent', () => {

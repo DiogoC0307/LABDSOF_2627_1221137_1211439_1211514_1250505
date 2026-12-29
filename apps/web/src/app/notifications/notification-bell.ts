@@ -33,6 +33,7 @@ import { RosterChanges } from '../schedule/roster-changes';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
 import { SwapDialog } from '../schedule/swap-dialog';
+import { mondayOfParam, mondayOfWeek, scheduleOn } from '../schedule/week-address';
 import { BackSteps } from '../shared/back-steps';
 import { pressedByKeyboard } from '../shared/focus';
 import {
@@ -60,9 +61,18 @@ import {
   presenceAnswer,
   shiftInFull,
 } from './notification-text';
-import { AppNotification, NotificationService } from './notification.service';
+import { AppNotification, NotificationService, NotificationType } from './notification.service';
 
 const EXTRA_HOURS_PAGE = '/extra-hours';
+
+// What happened to the member's own shifts: they open the week it is about (SCRUM-221)
+const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
+  'WEEKLY_SCHEDULE_PUBLISHED',
+  'ADDED_TO_SHIFT',
+  'REMOVED_FROM_SHIFT',
+  'SHIFT_TIMES_CHANGED',
+  'SHIFT_CANCELLED',
+]);
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
@@ -136,7 +146,8 @@ export class NotificationBell {
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly roster = inject(RosterChanges);
-  private readonly window = inject(DOCUMENT).defaultView!;
+  private readonly document = inject(DOCUMENT);
+  private readonly window = this.document.defaultView!;
   private readonly focusMonitor = inject(FocusMonitor);
   private readonly byKeyboard = pressedByKeyboard();
   protected readonly skeletons = [0, 1, 2];
@@ -184,10 +195,10 @@ export class NotificationBell {
 
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
-  protected readonly label = computed(() => {
-    const unread = this.notifications.unread();
-    return unread === 0 ? 'Notifications' : `Notifications, ${unread} unread`;
-  });
+  /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
+  protected readonly label = computed(() =>
+    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+  );
 
   protected readonly view = computed(() => {
     const empty = this.notifications.list().length === 0;
@@ -338,8 +349,8 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read. A swap opens the request, and extra hours open their page
-  // (SCRUM-84); the others have nowhere to go yet.
+  // Opening a notification marks it read. A swap opens the request, extra hours open their page (SCRUM-84) and what
+  // happened to the member's shifts opens the week (SCRUM-221); the others have nowhere to go yet.
   protected openItem(item: Row): void {
     this.markRead(item);
     const found = this.find(item);
@@ -358,11 +369,38 @@ export class NotificationBell {
       });
     }
     if (found?.extraHoursId) {
-      // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
-      const replaceUrl = this.router.url !== EXTRA_HOURS_PAGE && this.steps.handOver();
-      this.close();
-      void this.router.navigateByUrl(EXTRA_HOURS_PAGE, { replaceUrl });
+      void this.openPage(EXTRA_HOURS_PAGE);
     }
+    const monday = found && OPENS_ITS_WEEK.has(found.type) ? mondayOfWeek(found.week) : null;
+    if (monday) {
+      this.openWeek(monday);
+    }
+  }
+
+  // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
+  private openPage(address: string): Promise<boolean> {
+    const replaceUrl = this.router.url !== address && this.steps.handOver();
+    this.close();
+    return this.router.navigateByUrl(address, { replaceUrl });
+  }
+
+  private openWeek(monday: string): void {
+    const onScreen = mondayOfParam(this.router.parseUrl(this.router.url).queryParamMap.get('week'));
+    if (onScreen === monday) {
+      this.roster.changed.next(); // It may have been loaded before what the notification tells
+    }
+    // The focus went back to the bell with the list: on to the name of the week, which a screen reader then says
+    void this.openPage(scheduleOn(monday)).then(() =>
+      afterNextRender(
+        () => {
+          const week = this.document.querySelector<HTMLElement>('.week-heading');
+          if (week) {
+            this.focusMonitor.focusVia(week, this.byKeyboard() ? 'keyboard' : 'mouse');
+          }
+        },
+        { injector: this.injector },
+      ),
+    );
   }
 
   // One tap takes the slot (SCRUM-73): the answer says whether it is theirs, and why not
