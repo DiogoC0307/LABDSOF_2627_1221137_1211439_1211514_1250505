@@ -5,7 +5,7 @@ Pictures for the slides, the pitch and the README. All at 2x: the member's are o
 - **Date:** 2026-12-29.
 - **Version:** branch `fix/SCRUM-189-keep-focus` (PR #180, at `e0efc221`), which has the whole redesign. It is **not released yet**.
 - **Data:** synthetic only. The people do not exist, and the week is the same in every picture: 4 to 10 January 2027, seen on Tuesday at 10:00.
-- **How:** the web app of that version in Chromium on Windows 11, headless, not a real phone. The answers of the API were made up in the browser, in the shapes of [the contract](../../../../contracts/openapi.yaml). The script was used once and is not in the branch.
+- **How:** the web app of that version in Chromium on Windows 11, headless, not a real phone. The answers of the API were made up in the browser, in the shapes of [the contract](../../../../contracts/openapi.yaml). The scripts are in [capture/](capture/).
 
 ## The pictures
 
@@ -44,6 +44,14 @@ Pictures for the slides, the pitch and the README. All at 2x: the member's are o
 - The member's pictures and the pairs 1 to 3 are readable at a third of the slide's width.
 - The supervisor's and the admin's are readable at a third of the width for the titles, the times and the buttons. For the reasons in 10 and the text in 12, use half the slide or more.
 - `before-after-4-week.png` needs the full width of the slide.
+
+## How to take them
+
+From the root of the repository, with the version to show checked out, after `npm ci` and `npx playwright install chromium` in `e2e/`, and `pip install pillow`:
+
+1. `docker compose -f docs/deliveries/sprint-3/screens/capture/compose.yaml up -d --build --wait` serves that version and v0.4.0, without the API. When you finish, the same command with `down --rmi local` takes them away.
+2. `node docs/deliveries/sprint-3/screens/capture/shoot.cjs` takes the pictures. It has to end with "no problems"; if not, it says what changed in the app or in the API.
+3. `python docs/deliveries/sprint-3/screens/capture/pairs.py "v1.2.3, 2 January 2027"` puts them in this folder and joins the pairs, with that text over "After". Then update the version, the date and the pairs table above.
 
 ## Pictures to take again
 
