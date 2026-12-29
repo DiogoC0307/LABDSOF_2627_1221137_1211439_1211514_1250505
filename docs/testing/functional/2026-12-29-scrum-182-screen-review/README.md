@@ -102,7 +102,7 @@ What each screen says now. "Why" is one of two sentences: **"Escala is not answe
 |---|---|---|---|
 | Sign-in | "Loading…" | No person to choose | "Could not load the people." + why |
 | Schedule, no week kept | "Loading…"; the days say nothing | "No shifts yet", and to a member "You have no shifts this week." | "Could not load the week's schedule." + why, "Not loaded", and no days |
-| Schedule, a week kept on the device | "Loading…" | As above | "Escala is not answering. Showing the last loaded roster, last updated at 10:00." or "You are offline. Showing the last loaded roster, …". A status, not an error. To the supervisor, "Published · draft not checked" |
+| Schedule, a week kept on the device | "Loading…" | As above | "Escala is not answering. Showing the last loaded roster, last updated at 10:00." or "You are offline. Showing the last loaded roster, …". A status, not an error. To the supervisor, "Published · draft not checked", and once they change something, "1 change · draft not checked" |
 | Extra hours, before their own record is here | "Loading…" | To a volunteer: "Only professionals register extra hours." | "Could not check if you register extra hours." + why. The menu keeps "Extra hours" |
 | My extra hours | "Loading…" | "Nothing registered yet." | "Could not load your extra hours." + why |
 | Extra hours to decide | "Loading…" | "Nothing waiting for you." | "Could not load the extra hours to decide." + why |
@@ -131,7 +131,13 @@ What each screen says now. "Why" is one of two sentences: **"Escala is not answe
 | L8, L12, L13, L14, L17 | "6 h 30 min" on one line; "Close" is the X at the top; the answer under the name; the chosen role in light blue, and no space under "Requires TAS"; the week's buttons on the right | [17](17-tidy-before-after-320.png), [18](18-roles-before-after-360.png) |
 | L11 | One second button: blue, a line of 2 px, 48 px high beside a first one of 48 (44 and 44 in a card with two answers) | [18](18-roles-before-after-360.png) |
 
-Found on the way, and corrected as they were the same problem: "Nobody else with this role is free." while the members had not loaded or could not be checked; the error of one week staying on the screen in the next one; and "Published", to a supervisor whose draft on the server was not known, because the week shown was the one kept on the device. It says "Published · draft not checked" until the app is opened again with a network: "Try again" loads the week but, as before, does not ask for the draft. That would be a new request, for the team to decide.
+Found on the way, and corrected as they were the same problem: "Nobody else with this role is free." while the members had not loaded or could not be checked; the error of one week staying on the screen in the next one; and "Published", to a supervisor whose draft on the server was not known, because the week shown was the one kept on the device. It says "Published · draft not checked", and "Try again" asks for the draft too, with the request that the app already had:
+
+- **They changed nothing on the device:** the draft comes with the week, and the status is the right one. It comes also when they go to another page or another week and back.
+- **They changed something with no network, or while the draft was coming:** what they changed stays, nothing on the server is saved over or deleted, and the status says "1 change · draft not checked". "Not published" is left out, so that on a phone it fits beside "Discard" and "Publish".
+- **Not changed:** publishing the week then deletes the draft on the server, as it always did.
+
+[19](19-supervisor-draft-before-after-360.png) has both, before and now.
 
 ## What could not be seen
 
@@ -148,10 +154,10 @@ The second round, on the final code of `fix/SCRUM-182-screen-review-2`:
 
 | Suite | Result |
 |---|---|
-| `npx ng test --watch=false` | 553 passed, in 33 files (581 with PRs #165 and #172 joined) |
+| `npx ng test --watch=false` | 556 passed, in 33 files (576 with PR #168 joined, which changes the same page) |
 | `npx ng build` | Pass: the first download is 759 kB, for a limit of 900 |
-| `npx playwright test`, on the Compose stack | 108 passed in 3.4 minutes, 20 of them new. The limit of the CI is 5 minutes |
-| The new tests on the version from before | They fail, as they should: 72 without a browser for the first group, with those of the lists changed for it, and the 6 of the second group |
+| `npx playwright test`, on the Compose stack | 109 passed in 3.5 minutes, 21 of them new. The limit of the CI is 5 minutes. With PR #168 joined, its API too, the 45 of the Schedule, of the states of each screen and of the principal journey passed |
+| The new tests on the version from before | They fail, as they should: 72 without a browser for the first group, with those of the lists changed for it, and the 6 of the second group. Those of the supervisor's draft fail on `9b50d0f9` |
 
 The first round:
 
