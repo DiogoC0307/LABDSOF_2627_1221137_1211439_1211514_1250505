@@ -206,9 +206,10 @@ export function missingLabel(shift: DraftShift): string {
 /** How many people the shift has and needs: "4 of 5 firefighters". A shift from before roles has none yet. */
 export function peopleLabel(shift: DraftShift): string {
   const required = totalOf(shift.crew);
-  return required === 0
-    ? 'No roles yet'
-    : `${assignedCount(shift)} of ${required} ${required === 1 ? 'firefighter' : 'firefighters'}`;
+  if (required === 0) {
+    return 'No roles yet';
+  }
+  return `${assignedCount(shift)} of ${required} ${required === 1 ? 'firefighter' : 'firefighters'}`;
 }
 
 /** The shift's state in words: no roles yet, full, or who it still needs. */
@@ -242,7 +243,7 @@ export function placesOf(shift: DraftShift): ShiftPlace[] {
       const people = shift.assigned[role].filter((id) => onTas.includes(id) === requiresTas);
       const open = Array.from({ length: Math.max(0, needed - people.length) }, () => null);
       return [...people, ...open].map((memberId, index) => ({
-        key: `${role}-${requiresTas}-${memberId ?? `open-${index}`}`,
+        key: [role, requiresTas, memberId ?? `open-${index}`].join('-'),
         role,
         requiresTas,
         memberId,

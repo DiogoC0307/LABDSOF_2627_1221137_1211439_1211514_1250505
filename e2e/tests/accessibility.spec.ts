@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { animationsDone, axeAtBothWidths } from './axe';
 import { PEOPLE, signInAsAdmin } from './made-up-admin';
-import { bell, item, list, openWithNotifications } from './made-up-notifications';
+import { SUPERVISOR_TOLD, bell, item, list, openWithNotifications } from './made-up-notifications';
 import { WEEK, openWeek } from './made-up-week';
 import { signIn } from './sign-in';
 
@@ -624,6 +624,14 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     await page.getByRole('switch').click();
     await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
     expect(await moved()).toEqual([]);
+  });
+
+  test('TC-SCRUM-189-15 with ten unread notifications, the name of the bell has the "9+" that is seen', async ({ page }) => {
+    const ten = Array.from({ length: 10 }, (_, n) => ({ ...SUPERVISOR_TOLD[0], id: `told-${n}` }));
+    await openWithNotifications(page, 'Synthetic Supervisor', ten);
+    await expect(bell(page)).toHaveText(/9\+$/);
+    await expect(bell(page)).toHaveAccessibleName('Notifications, 9+ unread');
+    expect(await axeAtBothWidths(page, 'ten unread')).toEqual([]);
   });
 
   test.describe('the focus when the pressed button goes away', () => {

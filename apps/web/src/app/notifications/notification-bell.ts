@@ -66,13 +66,13 @@ import { AppNotification, NotificationService, NotificationType } from './notifi
 const EXTRA_HOURS_PAGE = '/extra-hours';
 
 // What happened to the member's own shifts: they open the week it is about (SCRUM-221)
-const OPENS_ITS_WEEK: readonly NotificationType[] = [
+const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
   'WEEKLY_SCHEDULE_PUBLISHED',
   'ADDED_TO_SHIFT',
   'REMOVED_FROM_SHIFT',
   'SHIFT_TIMES_CHANGED',
   'SHIFT_CANCELLED',
-];
+]);
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
@@ -195,10 +195,10 @@ export class NotificationBell {
 
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
-  protected readonly label = computed(() => {
-    const unread = this.notifications.unread();
-    return unread === 0 ? 'Notifications' : `Notifications, ${unread} unread`;
-  });
+  /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
+  protected readonly label = computed(() =>
+    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+  );
 
   protected readonly view = computed(() => {
     const empty = this.notifications.list().length === 0;
@@ -216,90 +216,33 @@ export class NotificationBell {
   protected readonly groups = computed(() => {
     const now = new Date();
     const list = this.notifications.list();
-    // A request whose shift is covered can no longer be accepted
-    const filled = new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId));
-    // What the supervisor said to the member who accepted a cover
-    const coverDecisions = new Map(
-      list.filter(coverDecisionNote).map((each) => [each.coverRequestId, coverDecisionNote(each)]),
-    );
+    const known = knownFrom(list);
     const covers = this.covers();
-    // SCRUM-74: only the newest approval asked for a request can be decided, and none once it was applied
-    const applied = new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId));
-    const newestApproval = new Map<string, AppNotification>();
-    for (const each of list) {
-      const approval = approvalOf(each);
-      const seen = approval ? newestApproval.get(approval.id) : undefined;
-      if (approval && (!seen || Date.parse(each.createdAt) > Date.parse(seen.createdAt))) {
-        newestApproval.set(approval.id, each);
-      }
-    }
     const rejecting = this.rejecting();
     const requests = this.requests();
     const kept = this.kept();
     const rows = new Map<string, Row>();
     const toAnswer = new Set<string>();
     for (const each of list) {
-      const asked = each.type === 'COVER_REQUESTED' && each.coverRequestId != null;
       const state = covers[each.id];
-      const confirming = each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null;
-      const swap = each.type === 'SWAP_REQUESTED' && each.swapRequestId != null;
-      const coverDecision = asked ? coverDecisions.get(each.coverRequestId) : undefined;
-      const covered = asked && !coverDecision && filled.has(each.coverRequestId) && !state?.answer;
       const request = requests[each.id];
-      // Answered before the list opened, or on another device
-      const elsewhere = !state?.answer?.done && isAnswered(each, request);
-      const answered = confirming ? answeredPresenceNote(each.presenceStatus) : null;
-      const approval = approvalOf(each);
-      const decided = approval != null && isDecided(each, approval, newestApproval, applied, filled);
-      const waiting =
-        !state?.answer?.done &&
-        ((asked && !covered && !coverDecision) ||
-          (swap && !applied.has(each.swapRequestId) && !elsewhere) ||
-          (confirming && answered == null) ||
-          (approval != null && !decided && !elsewhere));
-      const late = waiting ? tooLate(each, now) : null;
-      const open = waiting && late === null;
-      const canAccept = open && asked;
-      const canAcceptSwap = open && swap;
-      const canConfirm = open && confirming;
-      const canDecide = open && approval != null;
+      const question = questionOf(each, state?.answer ?? null, request, known, now);
       // A request to cover is only known to be answered by being read: "Not this time" does no more than that
-      const waits = (canAccept && !each.read) || canAcceptSwap || canConfirm || canDecide;
-      const first = waits || (kept.has(each.id) && !elsewhere && !coverDecision && late === null);
+      const waits = question.open && (question.kind !== 'cover' || !each.read);
+      const first = waits || (kept.has(each.id) && !question.settled);
       if (first) {
         toAnswer.add(each.id);
       }
-      const copy = notificationCopy(each);
       rows.set(each.id, {
-        id: each.id,
-        read: each.read,
-        title: swap && request && 'requesterName' in request ? `Swap with ${request.requesterName}?` : copy.title,
-        detail: copy.detail,
+        ...rowOf(each, question, state, request),
         age: notificationAge(each.createdAt, now),
-        ...notificationLook(each.type),
-        coverRequestId: asked ? each.coverRequestId! : null,
-        canAccept,
-        canSayNotNow: canAccept && first && state?.answer?.note !== NOT_THIS_TIME,
-        swapRequestId: swap ? each.swapRequestId! : null,
-        canAcceptSwap,
-        accepting: state?.accepting ?? false,
-        slotId: confirming ? each.slotId! : null,
-        canConfirm,
-        approval,
-        canDecide,
-        canApprove: canDecide && !state?.answer?.rejectOnly,
+        canSayNotNow: question.open && question.kind === 'cover' && first && state?.answer?.note !== NOT_THIS_TIME,
         rejecting: rejecting.has(each.id),
-        who: approval && request ? whoIsIn(request) : null,
-        note: covered
-          ? 'Already covered.'
-          : elsewhere
-            ? answeredNote(each, request)
-            : (coverDecision ?? late ?? state?.answer?.note ?? answered),
       });
     }
     const groups = groupNotifications(list, (each) => toAnswer.has(each.id));
-    const rowOf = (each: AppNotification) => rows.get(each.id)!;
-    return { toAnswer: groups.toAnswer.map(rowOf), earlier: groups.earlier.map(rowOf) };
+    const shown = (each: AppNotification) => rows.get(each.id)!;
+    return { toAnswer: groups.toAnswer.map(shown), earlier: groups.earlier.map(shown) };
   });
 
   // Whenever the dropdown opens or changes: at most 4 notifications show and the rest scroll, and the panel ends above
@@ -374,7 +317,8 @@ export class NotificationBell {
   }
 
   private updateSteps(): void {
-    this.steps.set(this.open() && this.wholeScreen() ? (this.over ? 2 : 1) : 0);
+    const steps = this.over ? 2 : 1;
+    this.steps.set(this.open() && this.wholeScreen() ? steps : 0);
   }
 
   // Over the whole screen Back is followed here, not by the dialog
@@ -427,7 +371,7 @@ export class NotificationBell {
     if (found?.extraHoursId) {
       void this.openPage(EXTRA_HOURS_PAGE);
     }
-    const monday = found && OPENS_ITS_WEEK.includes(found.type) ? mondayOfWeek(found.week) : null;
+    const monday = found && OPENS_ITS_WEEK.has(found.type) ? mondayOfWeek(found.week) : null;
     if (monday) {
       this.openWeek(monday);
     }
@@ -677,14 +621,134 @@ export class NotificationBell {
   }
 }
 
-// An approval can no longer be decided once a newer one was asked for the same request, or the request was applied
-function isDecided(
+// What the whole list says of the requests that its notifications ask about
+interface Known {
+  filled: ReadonlySet<string | null | undefined>; // The covers that someone took
+  applied: ReadonlySet<string | null | undefined>; // The swaps that were done
+  coverDecisions: ReadonlyMap<string | null | undefined, string | null>; // What the supervisor said to who accepted a cover
+  newestApproval: ReadonlyMap<string, AppNotification>; // The last approval asked for each request (SCRUM-74)
+}
+
+function knownFrom(list: readonly AppNotification[]): Known {
+  const newestApproval = new Map<string, AppNotification>();
+  for (const each of list) {
+    const approval = approvalOf(each);
+    const seen = approval ? newestApproval.get(approval.id) : undefined;
+    if (approval && (!seen || Date.parse(each.createdAt) > Date.parse(seen.createdAt))) {
+      newestApproval.set(approval.id, each);
+    }
+  }
+  return {
+    filled: new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId)),
+    applied: new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId)),
+    coverDecisions: new Map(list.filter(coverDecisionNote).map((each) => [each.coverRequestId, coverDecisionNote(each)])),
+    newestApproval,
+  };
+}
+
+// What a notification asks the member, and what became of it
+interface Question {
+  kind: 'cover' | 'swap' | 'presence' | 'approval' | null;
+  /** It still waits for an answer, and it can be answered. */
+  open: boolean;
+  /** It does not stay first while the list is open: it was answered elsewhere, or decided, or it is too late. */
+  settled: boolean;
+  note: string | null;
+}
+
+function kindOf(each: AppNotification): Question['kind'] {
+  if (each.type === 'COVER_REQUESTED' && each.coverRequestId != null) {
+    return 'cover';
+  }
+  if (each.type === 'SWAP_REQUESTED' && each.swapRequestId != null) {
+    return 'swap';
+  }
+  if (each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null) {
+    return 'presence';
+  }
+  return approvalOf(each) ? 'approval' : null;
+}
+
+function questionOf(
   each: AppNotification,
-  approval: AskedRequest,
-  newestApproval: Map<string, AppNotification>,
-  applied: Set<string | null | undefined>,
-  filled: Set<string | null | undefined>,
-): boolean {
-  const done = approval.kind === 'swap' ? applied : filled;
-  return newestApproval.get(approval.id)?.id !== each.id || done.has(approval.id);
+  answer: CoverAnswer | null,
+  request: RequestNow | undefined,
+  known: Known,
+  now: Date,
+): Question {
+  const kind = kindOf(each);
+  const decision = kind === 'cover' ? (known.coverDecisions.get(each.coverRequestId) ?? null) : null;
+  // A request whose shift is covered can no longer be accepted
+  const covered = kind === 'cover' && !decision && !answer && known.filled.has(each.coverRequestId);
+  // Answered before the list opened, or on another device
+  const elsewhere = !answer?.done && isAnswered(each, request);
+  const over = [answer?.done, decision, covered, isOver(kind, each, known, elsewhere)].some(Boolean);
+  const late = over ? null : tooLate(each, now);
+  const answered = elsewhere ? request : undefined;
+  return {
+    kind,
+    open: !over && late === null,
+    settled: elsewhere || decision !== null || late !== null,
+    note: covered ? 'Already covered.' : noteOf(each, answered, decision ?? late ?? answer?.note),
+  };
+}
+
+// Nothing is asked, the member answered, or the swap or the approval was answered elsewhere, done or asked again
+function isOver(kind: Question['kind'], each: AppNotification, known: Known, elsewhere: boolean): boolean {
+  switch (kind) {
+    case 'cover':
+      return false;
+    case 'swap':
+      return elsewhere || known.applied.has(each.swapRequestId);
+    case 'presence':
+      return answeredPresenceNote(each.presenceStatus) !== null;
+    case 'approval':
+      return elsewhere || isDecided(each, approvalOf(each)!, known);
+    default:
+      return true;
+  }
+}
+
+// An approval can no longer be decided once a newer one was asked for the same request, or the request was applied
+function isDecided(each: AppNotification, approval: AskedRequest, known: Known): boolean {
+  const done = approval.kind === 'swap' ? known.applied : known.filled;
+  return known.newestApproval.get(approval.id)?.id !== each.id || done.has(approval.id);
+}
+
+// Under the notification: what came of a request answered elsewhere, or what is known here, or the member's answer
+function noteOf(each: AppNotification, answered: RequestNow | undefined, here: string | null | undefined): string | null {
+  if (answered) {
+    return answeredNote(each, answered);
+  }
+  return here ?? (kindOf(each) === 'presence' ? answeredPresenceNote(each.presenceStatus) : null);
+}
+
+function rowOf(
+  each: AppNotification,
+  { kind, open, note }: Question,
+  state: CoverState | undefined,
+  request: RequestNow | undefined,
+): Omit<Row, 'age' | 'canSayNotNow' | 'rejecting'> {
+  const approval = approvalOf(each);
+  const { title, detail } = notificationCopy(each);
+  const canDecide = open && kind === 'approval';
+  return {
+    id: each.id,
+    read: each.read,
+    title: kind === 'swap' && request && 'requesterName' in request ? `Swap with ${request.requesterName}?` : title,
+    detail,
+    ...notificationLook(each.type),
+    coverRequestId: kind === 'cover' ? each.coverRequestId! : null,
+    canAccept: open && kind === 'cover',
+    swapRequestId: kind === 'swap' ? each.swapRequestId! : null,
+    canAcceptSwap: open && kind === 'swap',
+    accepting: state?.accepting ?? false,
+    slotId: kind === 'presence' ? each.slotId! : null,
+    canConfirm: open && kind === 'presence',
+    approval,
+    canDecide,
+    canApprove: canDecide && !state?.answer?.rejectOnly,
+    who: approval && request ? whoIsIn(request) : null,
+    note,
+  };
 }

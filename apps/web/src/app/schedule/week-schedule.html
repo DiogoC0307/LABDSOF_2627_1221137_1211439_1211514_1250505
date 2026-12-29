@@ -36,7 +36,7 @@
     <output class="notice mx-4! mb-2! lg:mx-6!">Loading…</output>
   } @else if (keptNote(); as note) {
     <div class="mx-4 mb-2 flex items-center gap-3 lg:mx-6">
-      <p class="notice m-0!" role="status">{{ note }}</p>
+      <p class="notice m-0!"><output class="m-0!">{{ note }}</output></p>
       <button mat-stroked-button type="button" class="shrink-0" (click)="tryAgain()">Try again</button>
     </div>
   }

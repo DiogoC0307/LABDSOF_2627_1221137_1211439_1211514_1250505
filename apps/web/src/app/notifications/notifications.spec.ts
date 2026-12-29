@@ -346,6 +346,16 @@ describe('Notifications', () => {
       expect(bell().querySelector('.badge')?.textContent).toBe('9+');
     });
 
+    it('TC-SCRUM-189-15 has in its name the number that is seen: "9" with nine unread, "9+" with ten (WCAG 2.5.3)', () => {
+      const unread = (count: number) => Array.from({ length: count }, (_, index) => notification({ id: `n-${index}` }));
+      answer(unread(9));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9 unread');
+
+      vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+      answer(unread(10));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9+ unread');
+    });
+
     it('opens the list without marking anything read, all under "Earlier" when none needs an answer', () => {
       answer([
         notification({ id: 'n-1', shiftCount: 2 }),
