@@ -1,6 +1,6 @@
 # Security
 
-State of `main` at `a17f4983`, checked on 2026-12-29 (SCRUM-195). T-07 and the Jira issues of the open risks were checked again at `9db1037f`, on the same day (SCRUM-197).
+State of `main` at `a17f4983`, checked on 2026-12-29 (SCRUM-195). T-07 and the Jira issues of the open risks were checked again at `9db1037f`, and T-17 at `85b93706`, on the same day (SCRUM-197).
 
 - `escala-threat-model.json` is the threat model (STRIDE): two data-flow diagrams and threats T-01 to T-17. It is edited in OWASP Threat Dragon v2 (open the JSON file there).
 - `escala-threat-model-report.pdf`, `dfd-1-application-data-flow.svg` and `dfd-2-delivery-and-operations.svg` were exported from that model with Threat Dragon 2.6.2 on 2026-12-29. Export them again when the model changes.
@@ -28,7 +28,7 @@ Threat Dragon has only the states Open and Mitigated. A threat that is accepted 
 | T-14 | Backups lost with the cluster | Open | `infra/k8s/*/*/backup.yaml` (same cluster). SCRUM-91. No test yet |
 | T-15 | Health detail written in a reason | Open | No test yet |
 | T-16 | Admin account weakens a safety rule | Partly mitigated | TC-SCRUM-177-03, TC-SCRUM-177-04, TC-SCRUM-177-05 |
-| T-17 | Schedule stays on the phone after sign-out | Open | `apps/web/ngsw-config.json`. Mitigated once pull request #166 is merged (TC-SCRUM-184-08) |
+| T-17 | Schedule stays on the phone after sign-out | Mitigated | The service worker keeps no answer of the API (TC-SCRUM-184-08a, `service-worker-config.spec.ts`). The app keeps the last week that was read, and signing out deletes it (`app.spec.ts`) |
 
 What the later features brought:
 
@@ -128,13 +128,14 @@ Open without a token, and not in the table because they are not endpoints of a c
 | T-14 Backups in the same cluster | Medium: the data and its copies are lost together | A backup every night, kept 7 days | A copy outside the cluster and a tested restore | SCRUM-91 | TODO: team |
 | T-15 Health detail in a reason | Medium: colleagues or supervisors read it, and it is never deleted | At most 500 characters; the reason of extra hours is not logged | A hint on the screens; a date to delete the reasons | SCRUM-211 | TODO: team |
 | T-16 Admin weakens a rule | Medium: tired or unsuitable members on a shift | Hour limits from 1 to 168 h, and each change is kept | Keep each change of the approval and overload settings | SCRUM-207 | TODO: team |
-| T-17 Schedule on the phone | Medium: the next person on the phone reads names and shifts | The copy lasts 7 days at most | Merge pull request #166 | SCRUM-184 | TODO: team |
 | A member who left stays in the app | High with real data, none today | Synthetic data only | Deactivate the account at once; anonymise the personal data after 12 months, when the command confirms, or on request | SCRUM-214 | TODO: team |
 | OpenTelemetry API 1.60.1 | Medium: a request can use more processor time or memory | The servers limit the size of the headers | Update the API and the Java agent together (see below) | SCRUM-212 | TODO: team |
 
 **T-07, the log of PostgreSQL.** When a row fails a `CHECK` or a `NOT NULL`, PostgreSQL writes `Failing row contains (…)` in its own log, with the first 64 bytes of each value. This was tried on 2026-12-29 with Docker Compose, on `unavailability_message` and `extra_hours_request`: the text of the member was in the log of PostgreSQL, and not in the log of `escala-api`. The log of RabbitMQ did not have the text either, with the message in its queue and then in its dead-letter queue. A repeated key, a missing foreign key and a text that is too long do not write the row. On Kubernetes, Alloy sends the logs of every pod of the `escala-*` namespaces to Loki, which keeps them 90 days. With `log_error_verbosity=terse`, a row refused in a request is not written; SQL typed by hand still is, with its values. It is not set in any environment.
 
 The traces have the same gap: the message of a failed SQL statement, with the refused row, can be in Tempo for 3 days (see [Observability](../operations/deployment-and-operations.md#observability)).
+
+**T-07, a message that is discarded.** If a member discards a message in the same instant that the answer of the AI is stored, the text can come back, and stays until the 24-hour clean-up. It can only happen where AI is on: dev and qa, not prod. Pull request #192 fixes it (SCRUM-226) and is not merged yet.
 
 ## Last security scan
 
