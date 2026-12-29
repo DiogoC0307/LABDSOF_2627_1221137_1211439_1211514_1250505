@@ -53,14 +53,21 @@ Until the sign-in page, for who is not signed in:
 
 ## What it costs the pod
 
-Measured in the container with 64 MiB, on a laptop, which is faster than the VM:
+Measured in the container with 64 MiB, on a laptop, which is faster than the VM. One first visit (7 files) takes 24 ms of CPU, and took 5 ms.
 
-| Measure | Before | After |
+**The memory gets better.** `main-*.js` asked for by many at the same time, each at 20 kB/s, from another container on the same network. What was not read yet waits in the memory of the pod, and compressed it is about a quarter:
+
+| Downloads at the same time | Before: memory at its highest | After: memory at its highest |
 |---|---|---|
-| CPU of one first visit (7 files) | 5 ms | 24 ms |
-| Memory at its highest, up to 200 slow downloads at once | 16 MiB | 20 MiB |
-| Downloads that failed, of 250 | 0 | 0 |
+| 50 | 48 MiB | 22 MiB |
+| 60 | 56 MiB | |
+| 80 | Out of memory: the container was killed | |
+| 100 | Out of memory: the container was killed (3 of 3 times) | 30 MiB |
+| 200 | | 41 MiB |
+| 300 | | 51 MiB |
 
+- In the first two rounds with the new configuration, 4 of 300 downloads were closed before the end. The cause was not found: nginx was not short of memory and none of its processes was killed. It did not happen again in 2,800 more, also with the log of nginx at `info`.
+- In the cluster Traefik is between the phones and nginx, so the numbers there can be different.
 - An app that is already installed takes the files from the phone and asks only for `ngsw.json`, once a minute while it is open. The 24 ms are for a first visit, or for a new version.
 - **Autoscaler.** The pod requests 10m of CPU and the autoscaler aims at 70% of it, 7 ms of CPU a second. On this laptop, one first visit every 3.4 s without a stop reaches it; before it was one every 0.8 s. In dev and qa there is never a second pod (`maxReplicas: 1`). In prod there can be two, so many first visits together, as right after a new version, may start the second one for some minutes.
 - If that is ever a problem, the files can be compressed when the image is built (`gzip_static`, which this nginx has), at no cost for the pod. It changes `apps/web/Dockerfile`, so it is not in this change.
@@ -116,4 +123,5 @@ The whole browser suite passed on the Docker stack (34 tests). With #171 joined 
 
 - The cluster, after the change: nothing was applied there.
 - A real phone and other browsers.
+- The memory with more than 300 slow downloads at the same time.
 - Brotli: the image does not have it.

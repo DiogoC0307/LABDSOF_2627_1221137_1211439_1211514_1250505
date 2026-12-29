@@ -102,9 +102,8 @@ test.describe('The app goes compressed (SCRUM-190)', () => {
     const [compose, ...others] = files.map(locationOfTheApp);
     expect(compose).toContain('gzip on;');
     CONFIGURATIONS.slice(1).forEach((file, index) => expect(others[index], file).toEqual(compose));
-    files.forEach((text, index) => {
-      const directives = (lines: string[]) => lines.filter((line) => /^\s*gzip/.test(line)).length;
-      expect(directives(text.split(/\r?\n/)), CONFIGURATIONS[index]).toBe(directives(compose));
-    });
+    // wherever they are, also after another directive on the same line
+    const directives = (text: string) => text.replace(/#.*/g, '').match(/\bgzip\w*/g)?.length;
+    files.forEach((text, index) => expect(directives(text), CONFIGURATIONS[index]).toBe(directives(compose.join('\n'))));
   });
 });
