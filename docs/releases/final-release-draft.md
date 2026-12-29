@@ -144,8 +144,11 @@ Open on 2026-12-29. None of this is in `main` at `3fbc95f`.
 |---|---|---|
 | **SCRUM-202 Publishing a week undoes a cover or a swap accepted while the supervisor was editing it** | #168 | The bug is in `main`. See [Known problems](#known-problems) |
 | SCRUM-204 A member can accept two covers that together break the minimum rest or the weekly hours | #172 (after #168), #175 (web part, after #173) | The bug is in `main` |
+| SCRUM-218 A member who can't come is asked again, or reads "Thanks, you're coming", once a colleague takes the shift | #185 | The bug is in `main`. `escala-api` only, no migration |
+| SCRUM-222 After a swap or a new publication, a member can lose the shift without ever being asked to confirm | #187 (draft, after #168 and #172, and not without #185) | The bug is in `main`. `escala-api` only, no migration. See [Known problems](#known-problems) |
 | SCRUM-208 An unexpected error is logged with its message, which may hold what a member wrote | #182 | The bug is in `main`. Both services, no migration |
-| SCRUM-182 Improve the design and make the app responsive (feedback) | #169, #173, #181 (after #180), #184 (draft, after #181) | Web only. #181 has only pictures and documents |
+| SCRUM-182 Improve the design and make the app responsive (feedback) | #169, #173, #181 (after #180), #184 (after #181), #186 (after #184) | Web only. #181 has only pictures and documents |
+| SCRUM-221 Correct what still delays a newcomer | #188 (draft, after #186) | Web only, and a part of the issue: a notification of the member's shifts opens its week |
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, then #167 | Web only; changes labels used in the test checklist |
 | SCRUM-189 Accessibility review | #178 (after #175), #180 (after #178) | Web only: ten corrections, and the focus of the keyboard. The part that a person tests is not done yet |
 | SCRUM-190 Performance and scalability evidence | #171, #174, #176 | #174 changes the nginx configuration of the three environments. #176 is the load test, and also changes `escala-api`: opening a week reads its slots in one query, not one for each shift |
@@ -405,6 +408,7 @@ An earlier test the same day put one row of each of the 16 new notification type
 
 - **Publishing undoes a cover or a swap** accepted while the supervisor was editing the week (SCRUM-202, fixed in #168). Until #168 is in, publish a week before anyone accepts a cover or a swap on it, and do not publish it again after that.
 - **Two covers can break the rules together.** A member can accept two covers that break the minimum rest or the weekly hours (SCRUM-204, fixed in #172).
+- **A member can lose a shift without being asked if they are coming.** Whoever gets a shift in a swap or in a week published again, less than 24 hours before it, keeps the answer of the member before them. Nobody asks them, and 4 hours before the shift they can lose it. Until then the supervisor can see them as coming (SCRUM-222, fixed in #187).
 - **A cover request can stay open** after the supervisor fills the slot by publishing, so two members can end up on it (SCRUM-205).
 - **A swap that is waiting is lost without a message** when the supervisor changes one of its shifts (SCRUM-206).
 - **AI turned off while a member is writing:** the member gets the form but loses the text ([record](../operations/rehearsals/2026-12-26-ai-down.md)).

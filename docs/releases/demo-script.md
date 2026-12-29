@@ -32,20 +32,26 @@ The times are a proposal, for 12 minutes. [TODO: correct them after the rehearsa
 
 - [ ] The release is on prod and `/api/actuator/health` answers `200`
 - [ ] The five principal journeys of the [test checklist](qa-checklist.md) passed on dev
-- [ ] The synthetic admin registered *Demo Member A*, *Demo Member B* and *Demo Member C*: professional, "Crew member", "Active roster", "Within the age limit"
+- [ ] The synthetic admin registered *Alfa Demo*, *Bravo Demo* and *Charlie Demo*: professional, "Crew member", "Active roster", "Within the age limit"
 - [ ] *Synthetic Supervisor* prepared the week, **without publishing it**. It starts at least 3 days after the demonstration, and every shift is from 08:00 to 20:00 with one crew member:
-  - Tuesday: *Demo Member A*
-  - Friday: *Demo Member B*
+  - Tuesday: *Alfa Demo*
+  - Friday: *Bravo Demo*
   - Sunday: nobody yet
 
   On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On dev and prod they are made by hand. [TODO: decide if the command may be used on dev, Diogo Pereira and Diogo Costa]
 - [ ] "Supervisor approves swaps and covers" is off in Settings
 - [ ] The whole script was rehearsed with a clock, and every part was recorded
 
+### On the day, on the laptop
+
+- [ ] Escala starts from zero, with the images already built. `docker compose down -v` deletes **everything** in the Escala of the laptop. Start it again, with AI on (see [part 2](#2-degraded-mode-ai-down)), and run the command of #183 before the worker is paused: it needs the worker to publish the weeks
+
+  Why on the day: 4 hours before a shift, Escala opens the place of whoever did not answer, and asks others to cover it. The command publishes shifts from that day on, so an Escala filled the day before has questions in the bells that are not part of this script.
+
 ### 30 minutes before
 
 - [ ] The computer has *Synthetic Supervisor* signed in, on the prepared week
-- [ ] One phone per member, or one browser profile per member at phone size: A, B and C signed in
+- [ ] One phone per member, or one browser profile per member at phone size: *Alfa Demo*, *Bravo Demo* and *Charlie Demo* signed in
 - [ ] The phone is shown on the big screen
 - [ ] Compose runs on the laptop of part 2, with AI on (see [below](#2-degraded-mode-ai-down))
 - [ ] Grafana and GitHub are open and signed in. No password on the big screen
@@ -57,12 +63,12 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 
 | Step | Time | Who | Do | Say |
 |---|---|---|---|---|
-| 1.1 | 1:00 | Supervisor | Open the shift of Sunday. Wait for "Can be assigned", and assign *Demo Member A* | The worker checks every member against the rules: hours, rest, licence, unavailability |
+| 1.1 | 1:00 | Supervisor | Open the shift of Sunday. Wait for "Can be assigned", and assign *Alfa Demo* | The worker checks every member against the rules: hours, rest, licence, unavailability |
 | 1.2 | 0:30 | Supervisor | "Publish schedule", then "Publish". Wait for "Published" | The week is checked again before anyone sees it |
-| 1.3 | 0:45 | Member A, phone | Open the bell: "Schedule published". Then "My Shifts", in that week | The member has the week in the pocket, and no list to look through |
-| 1.4 | 1:00 | Members A and B | A opens the shift of Tuesday, "Ask to swap", and asks B. B opens the bell and presses "Accept". Wait for "Swap done." | Both members are checked for the shift they take. Nobody calls the supervisor |
-| 1.5 | 1:00 | Members A and C | A opens the shift of Sunday and presses "I can't come". C opens the bell, "Can you cover a shift?", "Accept" | Only members who are free and qualified are asked. The first answer wins |
-| 1.6 | 0:45 | Member C | "When I can't", choose a day in another week, "Save" | Only the dates are kept. Nobody sees why |
+| 1.3 | 0:45 | Alfa, phone | Open the bell: "Schedule published". Then "My Shifts", in that week | The member has the week in the pocket, and no list to look through |
+| 1.4 | 1:00 | Alfa and Bravo | Alfa opens the shift of Tuesday, "Ask to swap", and asks Bravo. Bravo opens the bell and presses "Accept". Wait for "Swap done." | Both members are checked for the shift they take. Nobody calls the supervisor |
+| 1.5 | 1:00 | Alfa and Charlie | Alfa opens the shift of Sunday and presses "I can't come". Charlie opens the bell, "Can you cover a shift?", "Accept" | Only members who are free and qualified are asked. The first answer wins |
+| 1.6 | 0:45 | Charlie | "When I can't", choose a day in another week, "Save" | Only the dates are kept. Nobody sees why |
 
 **If a step hangs:** go on with the next one. If two steps hang, go to the recording.
 
