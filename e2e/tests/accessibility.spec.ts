@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { animationsDone, axeAtBothWidths } from './axe';
 import { PEOPLE, signInAsAdmin } from './made-up-admin';
 import { bell, item, list, openWithNotifications } from './made-up-notifications';
@@ -887,6 +887,123 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await expect(page.locator('[data-shift-id]').last()).toBeFocused();
       await press(page, button(page, 'Discard'));
       await expect(page.locator('.week-grid')).toBeFocused();
+    });
+
+    /** The supervisor's week with one change to publish. Returns "Publish", and how to send the week with the keyboard. */
+    async function oneChange(page: Page, answer: (route: Route) => Promise<void>) {
+      await openWeek(page, 'Synthetic Supervisor');
+      await button(page, 'Edit schedule').click();
+      await shift(page, 'sat').click();
+      await button(page, 'Edit times and places').click();
+      await panel(page).getByRole('button', { name: 'Crew chief', exact: true }).click(); // No crew chief needed
+      await button(page, 'Close shift details').click();
+      await expect(shift(page, 'sat')).toBeFocused();
+      await page.route('**/api/v1/schedule-publications', answer);
+      const publish = page.locator('.btn-publish');
+      const resize = async (size: typeof PHONE) => {
+        await page.setViewportSize(size);
+        await expect(publish).toHaveText(size === PHONE ? 'Publish' : 'Publish schedule'); // It is another button there
+      };
+      const confirm = dialog(page).getByRole('button', { name: 'Publish', exact: true });
+      const send = async () => {
+        await press(page, publish);
+        await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused(); // The dialog is ready
+        await press(page, confirm);
+      };
+      return { publish, confirm, send, resize };
+    }
+    const answered = (status: string, ...conflicts: object[]) => ({ json: { id: 'p1', week: '2026-W52', status, conflicts } });
+    /** An answer that comes at once leaves the focus in its place now and then, by chance. */
+    const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    const sunday = { shiftKey: 'sun', shiftId: 'sun', dutyDate: '2026-12-27' };
+
+    test('TC-SCRUM-216-01 closing "The week changed while you were editing": "Publish"', async ({ page }) => {
+      const onShift = [{ role: 'DRIVER', memberId: 'm-tiago-vaz', memberName: 'Tiago Vaz' }];
+      const { publish, send, resize } = await oneChange(page, async (route) => {
+        await later(60);
+        return route.fulfill(answered('BLOCKED', { type: 'SHIFT_CHANGED', ...sunday, onShift }));
+      });
+      for (const size of [PHONE, COMPUTER]) {
+        await resize(size);
+        await send();
+        await expect(page.getByRole('alertdialog', { name: 'The week changed while you were editing' })).toBeVisible();
+        await press(page, button(page, 'Back to the schedule'));
+        await expect(dialog(page)).toHaveCount(0);
+        await expect(publish).toBeFocused();
+      }
+    });
+
+    test('TC-SCRUM-216-02 closing the conflicts, or when publishing fails: "Publish", 24 times in a row', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' }); // With the dialogs moving, 24 times take 10 s more
+      let round = 0;
+      const conflicts = () => round % 2 === 0;
+      const { publish, send, resize } = await oneChange(page, async (route) => {
+        await later([0, 20, 60][Math.floor(round / 2) % 3]);
+        return route.fulfill(conflicts() ? answered('BLOCKED', { type: 'EMPTY_SHIFT', ...sunday }) : { status: 503, body: '' });
+      });
+      const lost: string[] = [];
+      for (; round < 24; round++) {
+        if (round % 12 === 0) {
+          await resize(round === 0 ? PHONE : COMPUTER);
+        }
+        const answer = page.waitForResponse('**/api/v1/schedule-publications');
+        await send();
+        await answer;
+        if (conflicts()) {
+          await expect(page.getByRole('alertdialog', { name: 'The schedule has conflicts' })).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(dialog(page)).toHaveCount(0);
+        } else {
+          await expect(publish).toBeEnabled();
+        }
+        // The browser takes the focus from a button that is off when it draws the page again
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        if (!(await publish.evaluate((each) => each === document.activeElement))) {
+          lost.push(`${round + 1}: ${conflicts() ? 'conflicts' : 'failed'}`);
+        }
+      }
+      expect(lost).toEqual([]);
+    });
+
+    test('TC-SCRUM-216-03 while it publishes: it says so, does nothing when pressed, and is sent once', async ({ page }) => {
+      let sent = 0;
+      let answer!: () => void;
+      const asked = new Promise<void>((done) => (answer = done));
+      const { send } = await oneChange(page, async (route) => {
+        sent++;
+        await asked;
+        return route.fulfill(answered('PUBLISHED'));
+      });
+      await send();
+      const busy = button(page, 'Publishing…');
+      await expect(busy).toHaveAttribute('aria-disabled', 'true');
+      await expect(busy).toBeFocused();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Space');
+      await settled(page);
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(busy).toBeFocused();
+      answer();
+      await expect(page.locator('.week-status')).toHaveText('Published');
+      await expect(button(page, 'Edit schedule')).toBeFocused(); // "Publish" is gone on a phone
+      expect(sent).toBe(1);
+    });
+
+    test('TC-SCRUM-216-04 publishing with a finger or a mouse: nothing on the screen says where the focus is', async ({ page }) => {
+      const { publish, confirm, resize } = await oneChange(page, async (route) => {
+        await later(60);
+        return route.fulfill({ status: 503, body: '' });
+      });
+      for (const [size, act] of [[PHONE, 'tap'], [COMPUTER, 'click']] as const) {
+        await resize(size);
+        await publish[act]();
+        await animationsDone(page);
+        await confirm[act]();
+        await expect(dialog(page)).toHaveCount(0);
+        await expect(publish).toBeEnabled();
+        await expect(publish).toBeFocused();
+        await noMark(page);
+      }
     });
 
     test('TC-SCRUM-182-40, 42 Members and Settings with the keyboard only: the focus is never lost, and who was added is said', async ({
