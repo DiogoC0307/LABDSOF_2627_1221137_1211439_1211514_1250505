@@ -110,6 +110,8 @@ No CI job looks at `infra/k8s` by itself, so TC-SCRUM-190-13 is in this file too
 
 TC-SCRUM-183-03 installs the service worker and opens the app with no network, on this configuration, at every run.
 
+The whole browser suite passed on the Docker stack (34 tests). With #171 joined on the laptop only, its tests of the pages on demand, of the shell and of the app with no network passed too, with these three (29 tests).
+
 ## Not covered here
 
 - The cluster, after the change: nothing was applied there.
