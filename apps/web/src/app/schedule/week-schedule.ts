@@ -31,6 +31,8 @@ import {
   ConflictsDialog,
   DeleteShiftData,
   DeleteShiftDialog,
+  DiscardData,
+  DiscardDialog,
   PublishData,
   PublishDialog,
   conflictsDialogConfig,
@@ -571,8 +573,29 @@ export class WeekSchedule implements OnInit, OnDestroy {
     this.keepFocusOnTheWeek();
   }
 
-  // Back to the week as published, with no dialog; editing ends
+  // Back to the week as published. With more than one change it asks first: a week being prepared was lost with one tap
+  // (SCRUM-221)
   protected discard(): void {
+    if (this.changes() < 2) {
+      this.discardNow();
+      return;
+    }
+    if (this.dialog.openDialogs.length > 0) {
+      return; // A second press, before the dialog has the focus
+    }
+    const data: DiscardData = { range: weekRange(this.monday()), changes: this.changes() };
+    this.dialog
+      .open(DiscardDialog, scheduleDialogConfig(data, 'alertdialog'))
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          this.discardNow();
+        }
+      });
+  }
+
+  // Editing ends
+  private discardNow(): void {
     this.drafts.discard(this.monday());
     this.editing.set(false);
     this.keepFocusOnTheWeek();
