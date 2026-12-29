@@ -646,6 +646,29 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/expiring-certifications:
+    get:
+      tags: [members]
+      summary: The certifications to renew soon (ADMIN, SCRUM-81, RF03)
+      description: >
+        The certifications of active members that expire within the corps' certificationWarningDays (30 by default)
+        and those already expired, earliest expiry first. Days are Lisbon dates, as for RN02: a certification is valid
+        on its expiry date (daysLeft 0) and expired from the next day (daysLeft below 0, expired true). Members and
+        supervisors get 403 (AC3).
+      operationId: listExpiringCertifications
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: The list, empty when there is nothing to renew
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpiringCertifications"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/certification-types:
     get:
       tags: [members]
@@ -3864,6 +3887,42 @@ components:
             code:
               type: string
               enum: [not_in_progress, cannot_contest, time_taken, not_waiting]
+    ExpiringCertifications:
+      type: object
+      required: [today, withinDays, certifications]
+      properties:
+        today:
+          type: string
+          format: date
+          description: Today's Lisbon date, from which the days are counted
+        withinDays:
+          type: integer
+          description: The corps' certificationWarningDays the list was made with
+        certifications:
+          type: array
+          items:
+            type: object
+            required: [memberId, memberName, certificationCode, certificationName, expiresOn, daysLeft, expired]
+            properties:
+              memberId:
+                type: string
+                format: uuid
+              memberName:
+                type: string
+              certificationCode:
+                type: string
+                example: TAS
+              certificationName:
+                type: string
+              expiresOn:
+                type: string
+                format: date
+              daysLeft:
+                type: integer
+                format: int64
+                description: Days from today to the expiry date; 0 on its last valid day, below 0 once expired
+              expired:
+                type: boolean
     CoverBalance:
       type: object
       required: [given, received, hidden, since]
@@ -3912,6 +3971,13 @@ components:
           maximum: 31
           description: >
             SCRUM-83: and at least this many covers in the month. 3 by default. Left out of a PUT, it stays as it is.
+        certificationWarningDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+          description: >
+            SCRUM-81: the admin sees the certifications that expire within this many days. 30 by default. Left out of
+            a PUT, it stays as it is.
         updatedBy:
           type: string
           format: uuid
