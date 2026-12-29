@@ -40,8 +40,8 @@ import tools.jackson.databind.JsonNode;
  */
 class CoverCheckedAgainIT extends CoverITSupport {
 
-	/** A year ahead, each test in weeks of its own: away from the other cover tests, and from the weeks they publish. */
-	private static final AtomicInteger NEXT_WEEKS = new AtomicInteger(52);
+	/** Three years ahead, each test in weeks of its own: away from the weeks the other tests publish. */
+	private static final AtomicInteger NEXT_WEEKS = new AtomicInteger(160);
 
 	private static final String CHECK_PENDING = "Check pending";
 	private static final String REST = "Not enough rest between this shift and another one.";
@@ -159,6 +159,53 @@ class CoverCheckedAgainIT extends CoverITSupport {
 	}
 
 	@Test
+	@DisplayName("TC-SCRUM-204-04 approval on: a shift stored after the driver accepted, which nothing announced: approving finds it, asks for the check, and approves once the rules accept")
+	void approvingComparesTheShifts() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		approval(true);
+		assertThat(accept(night).getStatus()).isEqualTo(202);
+		Instant start = at(saturday.minusDays(2), 8);
+		givenUnannounced(start, at(saturday.minusDays(2), 16));
+
+		refused(decide(night, "approve"), CHECK_PENDING);
+		assertThat(otherShifts(night)).containsExactly(start);
+		answered(night, "ELIGIBLE");
+
+		assertThat(decide(night, "approve").getStatus()).isEqualTo(200);
+		assertThat(shiftsOf(driver)).containsExactly(start, night.start());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-204-04 approval on: the driver gets a shift while a colleague's acceptance of the same cover waits; once it is rejected, the driver is asked again and can accept")
+	void checkedAgainWhileAColleagueWaits() throws Exception {
+		Cover early = offered(at(saturday.minusDays(2), 8), at(saturday.minusDays(2), 16));
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		UUID colleague = offersOf(night.id()).keySet().stream().filter(member -> !member.equals(driver)).findFirst().orElseThrow();
+		UUID theirs = offersOf(night.id()).get(colleague);
+		answer(theirs, "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(10)).until(() -> "OFFERED".equals(offerStatus(theirs)));
+		assertThat(accept(early).getStatus()).isEqualTo(200);
+		approval(true);
+		answered(night, "ELIGIBLE");
+		assertThat(send(night, "accept", MockTokens.bearer(colleague, "MEMBER"), null).getStatus()).isEqualTo(202);
+
+		// Checked again while the colleague waits: not told of it yet
+		Instant start = at(saturday.plusDays(2), 8);
+		givenUnannounced(start, at(saturday.plusDays(2), 16));
+		jdbc.update("UPDATE assignment SET changed_at = now() WHERE member_id = ? AND starts_at = ?", driver, Timestamp.from(start));
+		await().atMost(Duration.ofSeconds(10)).until(() -> otherShifts(night).equals(List.of(early.start(), start)));
+		answered(night, "ELIGIBLE");
+		assertThat(offerStatus(offer(night))).isEqualTo("OFFERED");
+		assertThat(types(notified(driver, "MEMBER", night.id()))).containsExactly("COVER_REQUESTED");
+
+		assertThat(decide(night, "reject").getStatus()).isEqualTo(200);
+		assertThat(types(notified(driver, "MEMBER", night.id()))).containsExactly("COVER_REQUESTED", "COVER_REQUESTED");
+		assertThat(coverOf(night.slot()).get("escalation")).isNull();
+		approval(false);
+		assertThat(accept(night).getStatus()).isEqualTo(200);
+	}
+
+	@Test
 	@DisplayName("TC-SCRUM-204-05 a shift from a week published meanwhile: the cover of the next morning is checked with it and refused")
 	void aPublishedShiftNearACover() throws Exception {
 		LocalDate sunday = saturday.plusDays(1);
@@ -198,10 +245,7 @@ class CoverCheckedAgainIT extends CoverITSupport {
 	void acceptingComparesTheShifts() throws Exception {
 		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
 		Instant start = at(saturday, 8);
-		Slot slot = shift(SlotRole.DRIVER, start, at(saturday, 16));
-		// Dated before the check, as from a transaction that ended after it
-		UUID id = holds(slot, member("Again Other Driver", "DRIVER"), start, at(saturday, 16));
-		jdbc.update("UPDATE assignment SET changed_at = changed_at - interval '1 day', member_id = ? WHERE id = ?", driver, id);
+		givenUnannounced(start, at(saturday, 16));
 
 		refused(accept(night), CHECK_PENDING);
 		assertThat(otherShifts(night)).containsExactly(start);
@@ -293,6 +337,12 @@ class CoverCheckedAgainIT extends CoverITSupport {
 		await().atMost(Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
 				"SELECT count(*) FROM cover_offer WHERE cover_request_id = ? AND status <> 'NOT_OFFERED'", Integer.class,
 				cover.id()) == 1);
+	}
+
+	/** A shift of the driver dated before the checks, as from a transaction that ended after them: nothing announces it. */
+	private void givenUnannounced(Instant start, Instant end) throws Exception {
+		UUID id = holds(shift(SlotRole.DRIVER, start, end), member("Again Other Driver", "DRIVER"), start, end);
+		jdbc.update("UPDATE assignment SET changed_at = changed_at - interval '1 day', member_id = ? WHERE id = ?", driver, id);
 	}
 
 	private UUID offer(Cover cover) {

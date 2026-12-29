@@ -120,7 +120,7 @@ class CoverOffer {
 	 */
 	CoverOffer checkedAgain(UUID newId, boolean stillAsked, Instant at) {
 		CoverOffer again = new CoverOffer(newId, coverRequestId, memberId, at);
-		again.offeredAt = stillAsked ? offeredAt : null;
+		again.offeredAt = stillAsked || isAccepted() ? offeredAt : null;
 		if (isAccepted()) {
 			again.accept(acceptedAt);
 		}
