@@ -65,37 +65,79 @@ Severity: **high** when someone is told something wrong or cannot read what they
 
 ## What is left
 
-Not corrected here: it changes what the app does, is in a file of another open pull request, or was over the ten corrections of this review. **Small** is under half a day, **medium** about a day.
+Not corrected in the first round: it changes what the app does, is in a file of another open pull request, or was over the ten corrections of this review. The last column says what became of it in the [second round](#second-round-the-app-says-only-what-it-knows). **Small** is under half a day, **medium** about a day.
 
-| # | Severity | Width, px | Screen | Problem and rule | Proposal | Size |
-|---|---|---|---|---|---|---|
-| L2 | High | All | Extra hours, professional | While their own record loads, and for good after an error, they read "Only professionals register extra hours." and the menu has no "Extra hours". States | A third state, "not known yet", in `my-service-type.ts`: "Loading…", then an error that can be tried again | Small |
-| L3 | High | All | Settings | "Who may approve" lists the API's codes (`FIREFIGHTER_3RD_CLASS`, `CADET`). No codes shown | The words of `shared/labels.ts`, as in Members. In `corps-settings`, which PR #165 is changing | Small |
-| L1 | Medium | All | Schedule | When the server fails, it says "You are offline". States | Two sentences: no network, and "Escala is not answering. Try again." | Small |
-| L4 | Medium | All | Members, member form, Settings | Nothing while they load. "Edit member" is an empty form after "Could not load the member." Doherty; states | "Loading…", and no form without its member. The list and the settings are in PR #165 | Small |
-| L5 | Medium | All | Ask for a swap | "Could not ask for this swap." when it was the list of colleagues that did not load. States | Its own sentence, with "Try again" | Small |
-| L6 | Medium | 1024, 1280 | Schedule on a computer, member with no shifts in the week | An empty grid with no words. States | The note of the phone, "You have no shifts this week." A test of SCRUM-67 asks for no message, so it is for the team to decide | Small |
-| L7 | Medium | All | Choose a week | The name of a week for a screen reader does not have the numbers that are drawn (axe, `label-content-name-mismatch`). WCAG 2.5.3 | With SCRUM-189 | Small |
-| L8 | Low | 320, 360 | Extra hours | "(6 h 30 min)" can break after the 6. Proximity | A space that does not break | Small |
-| L9 | Low | 320 | Schedule on a phone, supervisor | The seven days are 40 x 59 px at 320 px. Fitts | Accept: seven of 44 px do not fit in 320 | – |
-| L10 | Low | All | Schedule | The "IPMA" link is 37 x 20 px, in a sentence. Fitts | Accept: a link in a text is an exception of WCAG 2.5.8 | – |
-| L11 | Low | All | All | The second button of a pair is blue with 2 px on the Schedule, with 1 px in the notifications and Extra hours, and black in the dialogs and in "Edit" of a member; filled buttons are 48 px beside 44 px ones. Jakob | One outlined button for the whole app | Medium |
-| L12 | Low | 320 | Swap dialog, 320 px | "Close" is alone on a second line. Proximity | "Close" as the X at the top | Small |
-| L13 | Low | 320 | A shift, 320 px | "Carla Antunes, Not answered": its arrow is on a line of its own. Proximity | The state under the name when it does not fit | Small |
-| L14 | Low | All | Edit times and places | Space with nothing under "Requires TAS"; several filled buttons, as the chosen roles are filled too. Von Restorff | A chosen role in light blue with its tick | Small |
-| L15 | Low | All | Add someone | "Eva Couto" can't come and nothing says why, when the rule has no words yet. States | Words for every rule | Small |
-| L16 | Low | All | Add someone | One filled "Assign" for each person who can come. Von Restorff | Accept: each is the main action of its row | – |
-| L17 | Low | 1024 | Schedule being edited, 1024 px, wide letters | The status and the buttons go to a second line, on the left. Proximity | Align them to the right | Small |
-| L18 | Low | 320, 360, 768 | Schedule on a phone, supervisor | With an error and no week kept, the days are titles with nothing under them. States | Hide them, with "Try again" | Small |
-| L19 | Low | All | Members | "All 10" is filled beside the filled "Register member". Von Restorff | The chosen filter in light blue | Small |
-| L20 | Low | 320, 360 | Settings, 360 px | "Times the average" and "At least, covers a month" are not aligned. Proximity | Labels of the same height | Small |
-| L21 | Low | 320 (tab bar); 1024, 1280 (week) | The bars, widest letters | A name of the tab bar is 1 px wider than its place for the admin at 320 px, and the week is slightly wider than its button at 1024 px. Nothing is hidden | Accept | – |
+| # | Severity | Width, px | Screen | Problem and rule | Proposal | Size | Second round |
+|---|---|---|---|---|---|---|---|
+| L2 | High | All | Extra hours, professional | While their own record loads, and for good after an error, they read "Only professionals register extra hours." and the menu has no "Extra hours". States | A third state, "not known yet", in `my-service-type.ts`: "Loading…", then an error that can be tried again | Small | Corrected |
+| L3 | High | All | Settings | "Who may approve" lists the API's codes (`FIREFIGHTER_3RD_CLASS`, `CADET`). No codes shown | The words of `shared/labels.ts`, as in Members. In `corps-settings`, which PR #165 is changing | Small | Waits for PR #165 |
+| L1 | Medium | All | Schedule | When the server fails, it says "You are offline". States | Two sentences: no network, and "Escala is not answering. Try again." | Small | [Corrected](#second-round-the-app-says-only-what-it-knows) |
+| L4 | Medium | All | Members, member form, Settings | Nothing while they load. "Edit member" is an empty form after "Could not load the member." Doherty; states | "Loading…", and no form without its member. The list and the settings are in PR #165 | Small | Corrected in the member form. The list and the settings wait for PR #165 |
+| L5 | Medium | All | Ask for a swap | "Could not ask for this swap." when it was the list of colleagues that did not load. States | Its own sentence, with "Try again" | Small | Corrected |
+| L6 | Medium | 1024, 1280 | Schedule on a computer, member with no shifts in the week | An empty grid with no words. States | The note of the phone, "You have no shifts this week." A test of SCRUM-67 asks for no message, so it is for the team to decide | Small | For the team to decide |
+| L7 | Medium | All | Choose a week | The name of a week for a screen reader does not have the numbers that are drawn (axe, `label-content-name-mismatch`). WCAG 2.5.3 | With SCRUM-189 | Small | With SCRUM-189 |
+| L8 | Low | 320, 360 | Extra hours | "(6 h 30 min)" can break after the 6. Proximity | A space that does not break | Small | Corrected |
+| L9 | Low | 320 | Schedule on a phone, supervisor | The seven days are 40 x 59 px at 320 px. Fitts | Accept: seven of 44 px do not fit in 320 | – | Accepted |
+| L10 | Low | All | Schedule | The "IPMA" link is 37 x 20 px, in a sentence. Fitts | Accept: a link in a text is an exception of WCAG 2.5.8 | – | Accepted |
+| L11 | Low | All | All | The second button of a pair is blue with 2 px on the Schedule, with 1 px in the notifications and Extra hours, and black in the dialogs and in "Edit" of a member; filled buttons are 48 px beside 44 px ones. Jakob | One outlined button for the whole app | Medium | Corrected |
+| L12 | Low | 320 | Swap dialog, 320 px | "Close" is alone on a second line. Proximity | "Close" as the X at the top | Small | Corrected |
+| L13 | Low | 320 | A shift, 320 px | "Carla Antunes, Not answered": its arrow is on a line of its own. Proximity | The state under the name when it does not fit | Small | Corrected |
+| L14 | Low | All | Edit times and places | Space with nothing under "Requires TAS"; several filled buttons, as the chosen roles are filled too. Von Restorff | A chosen role in light blue with its tick | Small | Corrected |
+| L15 | Low | All | Add someone | "Eva Couto" can't come and nothing says why, when the rule has no words yet. States | Words for every rule | Small | Corrected |
+| L16 | Low | All | Add someone | One filled "Assign" for each person who can come. Von Restorff | Accept: each is the main action of its row | – | Accepted |
+| L17 | Low | 1024 | Schedule being edited, 1024 px, wide letters | The status and the buttons go to a second line, on the left. Proximity | Align them to the right | Small | Corrected |
+| L18 | Low | 320, 360, 768 | Schedule on a phone, supervisor | With an error and no week kept, the days are titles with nothing under them. States | Hide them, with "Try again" | Small | Corrected |
+| L19 | Low | All | Members | "All 10" is filled beside the filled "Register member". Von Restorff | The chosen filter in light blue | Small | The chosen filter is light blue, as it shares the style of L14. The rest waits for PR #165 |
+| L20 | Low | 320, 360 | Settings, 360 px | "Times the average" and "At least, covers a month" are not aligned. Proximity | Labels of the same height | Small | Waits for PR #165 |
+| L21 | Low | 320 (tab bar); 1024, 1280 (week) | The bars, widest letters | A name of the tab bar is 1 px wider than its place for the admin at 320 px, and the week is slightly wider than its button at 1024 px. Nothing is hidden | Accept | – | Accepted |
+
+## Second round: the app says only what it knows
+
+- **Date:** 2026-12-29. "Before" is branch `feat/SCRUM-190-lazy-pages` (PR #171, at `28b8844`); "After" is branch `fix/SCRUM-182-screen-review-2`, which starts from it. Same data, font and window.
+- Every screen that asks the API for something was opened with the answer held back, empty, refused by the server (503) and with no network, at 360 px, before and after: 77 states each time.
+
+What each screen says now. "Why" is one of two sentences: **"Escala is not answering. Try again in a moment."** when the server fails, and **"There is no network. Check it, then try again."** when there is none. Each error is announced by a screen reader (`role="alert"`) and has "Try again", which asks again, says "Loading…" meanwhile, and takes away nothing that was written.
+
+| Screen | Loading | Empty | Server error, or no network |
+|---|---|---|---|
+| Sign-in | "Loading…" | No person to choose | "Could not load the people." + why |
+| Schedule, no week kept | "Loading…"; the days say nothing | "No shifts yet", and to a member "You have no shifts this week." | "Could not load the week's schedule." + why, "Not loaded", and no days |
+| Schedule, a week kept on the device | "Loading…" | As above | "Escala is not answering. Showing the last loaded roster, last updated at 10:00." or "You are offline. Showing the last loaded roster, …". A status, not an error |
+| Extra hours, before their own record is here | "Loading…" | To a volunteer: "Only professionals register extra hours." | "Could not check if you register extra hours." + why. The menu keeps "Extra hours" |
+| My extra hours | "Loading…" | "Nothing registered yet." | "Could not load your extra hours." + why |
+| Extra hours to decide | "Loading…" | "Nothing waiting for you." | "Could not load the extra hours to decide." + why |
+| When I can't, the dates | "Loading…" | "No dates yet." | "Could not load your dates." + why |
+| When I can't, the message | "Reading…" | "No dates found in your message", only when it was read | The AI did not answer: "Escala could not read your message this time. Your text is still here. Pick the dates below." |
+| When I can't, whether the AI is on (no change) | Only the list of dates | The form to pick the dates | The form to pick the dates, without the message box |
+| Member form | "Loading…", and no form | – | "Could not load the member." + why, and no form |
+| Member form, certifications | The form, as it is written | – | "Could not load the certification types." + why, over the form |
+| Settings, history of the hour limits | "Loading…" | "No changes yet." | "Could not load the history." + why |
+| Add someone, the members | "Checking who can come…" | "Nobody else with this role is free." | "Could not load the members." + why, and nobody is free or refused |
+| Add someone, the check | "Checking who can come…" | As above | "Couldn't check who can come." and "Check again". If only some could not be checked: "Couldn't check Rui Almeida." and "Check again" |
+| Ask for a swap | "Loading…" | "Nobody with the right function has another shift you can swap." | "Could not load your colleagues' shifts." + why |
+| A swap that is opened | "Loading…" | – | "Could not open this swap." + why |
+| Notifications (no change) | "Loading notifications" | "You're all caught up" | "Couldn't load notifications." and "Try again" |
+| Fire risk, and "My covers" (no change) | Nothing | Nothing | Nothing: ADR 0013 and SCRUM-82 decided it |
+| Members, and the other settings (no change) | Nothing | "No members yet." | "Could not load the members." and "Could not load the settings.", with no "Try again": PR #165 |
+
+| # | Now | Before and after |
+|---|---|---|
+| L1, L18 | Two sentences and "Try again". With no week, no empty days and no "Edit schedule" | [11](11-schedule-not-loaded-before-after-360.png) |
+| L2 | "Loading…", an error, or the page: "Only professionals register extra hours." only to who is known not to be one | [12](12-extra-hours-not-known-before-after-360.png) |
+| AI with no answer | It does not say that there are no dates when nobody read the text | [13](13-ai-no-answer-before-after-360.png) |
+| L4 | No empty "Edit member" | [14](14-member-form-not-loaded-before-after-360.png) |
+| L5 | The colleagues that did not load have their own sentence. "Accept" and "Decline" too, which said "Could not ask for this swap." | [15](15-swap-and-members-not-loaded-before-after-360.png) |
+| L15 | A sentence for each of the ten rules, and "Can't be assigned (RNxx)." for one that this version does not know | [16](16-why-they-cannot-before-after-360.png) |
+| L8, L12, L13, L14, L17 | "6 h 30 min" on one line; "Close" is the X at the top; the answer under the name; the chosen role in light blue, and no space under "Requires TAS"; the week's buttons on the right | [17](17-tidy-before-after-320.png), [18](18-roles-before-after-360.png) |
+| L11 | One second button: blue, a line of 2 px, 48 px high beside a first one of 48 (44 and 44 in a card with two answers) | [18](18-roles-before-after-360.png) |
+
+Found on the way, and corrected as they were the same problem: "Nobody else with this role is free." while the members had not loaded or could not be checked; the error of one week staying on the screen in the next one.
 
 ## What could not be seen
 
 - **Response times** (Doherty): the answers were made up, so only the "Loading…" could be checked, and not the 400 ms.
 - **A real phone**, its keyboard over the page, and other browsers. A screen reader used by a person is part of SCRUM-189.
-- **Offline with the service worker**, on every page: only the Schedule and the icons have a test of it (TC-SCRUM-184-08, TC-SCRUM-183-03). Here the network was cut in the browser.
+- **Offline with the service worker**, on every page: only the Schedule and the icons have a test of it (TC-SCRUM-184-08, TC-SCRUM-183-03). Here the network was cut in the browser. The second round added "When I can't" (TC-SCRUM-182-20).
 - **The text at 200%** was only seen where a test has it: the tab bar, My Shifts, the notifications and the swap dialog.
 - **"Loading…" and the error after "I'm coming" on a card, at 1280 px:** on a computer the answer is in the shift and not on the card.
 - **dev, qa and prod.**
