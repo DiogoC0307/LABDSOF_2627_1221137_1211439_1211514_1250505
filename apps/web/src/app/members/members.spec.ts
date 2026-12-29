@@ -386,11 +386,13 @@ describe('Members', () => {
     fixture.detectChanges();
 
     const post = http().expectOne({ method: 'POST', url: '/api/v1/members' });
-    expect(save.disabled).toBe(true);
+    // Off, but not with "disabled", which would take the focus away from it (TC-SCRUM-182-40)
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    expect(save.disabled).toBe(false);
     post.flush({ status: 400, errors: [{ field: 'fullName', code: 'required' }] }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
 
-    expect(save.disabled).toBe(false);
+    expect(save.getAttribute('aria-disabled')).toBeNull();
     expect(TestBed.inject(Router).url).toBe('/members/new');
   });
 
@@ -408,13 +410,14 @@ describe('Members', () => {
     fixture.detectChanges();
 
     http().expectOne({ method: 'PUT', url: `/api/v1/members/${driver.id}` }).flush(driver);
-    expect(save.disabled).toBe(true);
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    expect(save.disabled).toBe(false);
     http()
       .expectOne({ method: 'PUT', url: `/api/v1/members/${driver.id}/certifications` })
       .flush('fail', { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
 
-    expect(save.disabled).toBe(false);
+    expect(save.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('the admin edits a member: details and certifications are saved, then the list is shown', async () => {
@@ -574,6 +577,110 @@ describe('Members', () => {
     expect(page(fixture).querySelectorAll('.details')).toHaveLength(1);
   });
 
+  const said = (fixture: ComponentFixture<App>) => page(fixture).querySelector<HTMLElement>('.saved');
+
+  it('TC-SCRUM-182-42 after "Save member" the list says who was added, with the focus there, and forgets it', async () => {
+    const fixture = await start('/members/new');
+    document.body.append(page(fixture));
+    await fillDriver(fixture, '2027-03-31');
+    const save = page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+    save.focus();
+    save.click();
+    http().expectOne({ method: 'POST', url: '/api/v1/members' }).flush(driver, { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(said(fixture)?.textContent).toBe('Synthetic Driver One was added.');
+    expect(document.activeElement).toBe(said(fixture));
+    http().expectOne('/api/v1/members').flush([driver]);
+    fixture.detectChanges();
+    expect(said(fixture)).not.toBeNull();
+
+    await TestBed.inject(Router).navigateByUrl('/settings');
+    await TestBed.inject(Router).navigateByUrl('/members');
+    fixture.detectChanges();
+    expect(said(fixture)).toBeNull();
+    http().match(() => true);
+    fixture.destroy();
+  });
+
+  it('TC-SCRUM-182-42 a member that was edited is said as changed, and not as added', async () => {
+    const fixture = await start(`/members/${driver.id}/edit`);
+    http().expectOne('/api/v1/certification-types').flush(types);
+    http().expectOne(`/api/v1/members/${driver.id}`).flush(driver);
+    await fixture.whenStable();
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    http().expectOne({ method: 'PUT', url: `/api/v1/members/${driver.id}` }).flush(driver);
+    http().expectOne({ method: 'PUT', url: `/api/v1/members/${driver.id}/certifications` }).flush(driver);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(said(fixture)?.textContent).toBe('The changes to Synthetic Driver One were saved.');
+    http().expectOne('/api/v1/members').flush([driver]);
+  });
+
+  it('TC-SCRUM-182-42 the licence class starts at "Choose…", and a licence without it is not saved', async () => {
+    const fixture = await start('/members/new');
+    await fillDriver(fixture, '2027-03-31');
+    page(fixture).querySelector<HTMLButtonElement>('button.add-licence')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const licenceClass = field<HTMLSelectElement>(fixture, 'licenceClass-1');
+    expect(licenceClass.selectedOptions[0].text).toBe('Choose…');
+    setValue(field(fixture, 'licenceExpiresOn-1'), '2031-06-30');
+
+    page(fixture).querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    fixture.detectChanges();
+    http().expectNone({ method: 'POST', url: '/api/v1/members' });
+    expect(problem(fixture, 'licences[1].licenceClass')).toBe('Choose the licence class.');
+  });
+
+  it.each(['licence', 'certification'])('TC-SCRUM-182-40 after "Remove" of the last %s, the focus is on the button that adds one', async (what) => {
+    const fixture = await start('/members/new');
+    document.body.append(page(fixture));
+    http().expectOne('/api/v1/certification-types').flush(types);
+    await fixture.whenStable();
+    const add = page(fixture).querySelector<HTMLButtonElement>(`button.add-${what}`)!;
+    add.click();
+    fixture.detectChanges();
+    const remove = page(fixture).querySelector<HTMLButtonElement>(`button[aria-label="Remove ${what} 1"]`)!;
+    remove.focus();
+    remove.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page(fixture).querySelector('.remove')).toBeNull();
+    expect(document.activeElement).toBe(add);
+    page(fixture).remove();
+  });
+
+  it.each([
+    [503, 'Escala is not answering. Try again in a moment.'],
+    [0, 'There is no network. Check it, then try again.'],
+  ])('TC-SCRUM-182-38 "Loading…", then why the members did not load (%i), and "Try again"', async (status, why) => {
+    const fixture = await start('/members');
+    document.body.append(page(fixture));
+    const loading = () => [...page(fixture).querySelectorAll('main output')].map((each) => each.textContent?.trim());
+    expect(loading()).toContain('Loading…');
+    for (const url of ['/api/v1/members', '/api/v1/expiring-certifications']) {
+      http().expectOne(url).flush(status === 0 ? null : 'fail', { status, statusText: 'Failed' });
+    }
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('[role="alert"]')?.textContent).toBe(`Could not load the members. ${why}`);
+    expect(loading()).not.toContain('Loading…');
+
+    page(fixture).querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    fixture.detectChanges();
+    expect(loading()).toContain('Loading…');
+    expect(page(fixture).querySelector('[role="alert"]')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Members');
+    // The box of the admin did not come either, and it says nothing of it: it is asked again with the list
+    http().expectOne('/api/v1/expiring-certifications').flush(expiringSoon);
+    http().expectOne('/api/v1/members').flush([driver]);
+    fixture.detectChanges();
+    expect(loading()).not.toContain('Loading…');
+    expect(page(fixture).querySelector(`[data-member-id="${driver.id}"]`)).not.toBeNull();
+    expect(expiringRows(fixture)).toHaveLength(4);
+    page(fixture).remove();
+  });
+
   it('TC-SCRUM-185-03 "No members yet." is only for a list that was loaded', async () => {
     const fixture = await start('/members');
     expect(page(fixture).textContent).not.toContain('No members');
@@ -598,6 +705,7 @@ describe('Members', () => {
     for (const [name, path, words] of [
       ['fullName', 'fullName', 'Enter the name.'],
       ['serviceType', 'serviceType', 'Choose professional or volunteer.'],
+      ['licenceClass-0', 'licences[0].licenceClass', 'Choose the licence class.'],
       ['licenceExpiresOn-0', 'licences[0].expiresOn', 'Enter the expiry date.'],
       ['certIssuedOn-0', 'certifications[0].issuedOn', 'Enter the issue date.'],
       ['certExpiresOn-0', 'certifications[0].expiresOn', 'Enter the expiry date.'],
@@ -608,7 +716,7 @@ describe('Members', () => {
       expect(document.getElementById(`error-${path}`)?.textContent, name).toBe(words);
       expect(control.closest('.field')?.contains(document.getElementById(`error-${path}`)), name).toBe(true);
     }
-    expect(page(fixture).querySelectorAll('[aria-invalid]')).toHaveLength(5);
+    expect(page(fixture).querySelectorAll('[aria-invalid]')).toHaveLength(6);
     expect(document.activeElement).toBe(field(fixture, 'fullName'));
 
     // the rows go by number: without the first one, its problem is not left on another

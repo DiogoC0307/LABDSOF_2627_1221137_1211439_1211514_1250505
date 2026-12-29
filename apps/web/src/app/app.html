@@ -12,7 +12,12 @@
     </output>
   }
   @if (auth.session()) {
-    <router-outlet />
+    <!-- The first time a page opens, its files have to come (SCRUM-190) -->
+    @if (pageLoading()) {
+      <output class="my-4! text-ink-muted">Loading…</output>
+    } @else {
+      <router-outlet />
+    }
   } @else {
     <app-sign-in (signedIn)="onSignedIn()" />
   }

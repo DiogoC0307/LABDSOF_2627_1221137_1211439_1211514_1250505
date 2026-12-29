@@ -1,0 +1,42 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Above the tab bar and what is fixed over it */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--app-backdrop);
+}
+
+.sheet--over {
+  position: fixed;
+  inset: 40px 0 0;
+  z-index: 41;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow: hidden;
+  background: var(--mat-sys-surface);
+  border-radius: 20px 20px 0 0;
+}
+
+/* A very short screen, as a page zoomed to 400%, is all for the sheet */
+@media (height < 20rem) {
+  .sheet--over {
+    inset: 0;
+    border-radius: 0;
+  }
+}

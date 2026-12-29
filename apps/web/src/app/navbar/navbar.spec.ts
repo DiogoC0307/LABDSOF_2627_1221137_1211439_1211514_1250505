@@ -1,6 +1,9 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { serviceType, signInAs, testProviders } from '../testing/test-support';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { MyServiceType } from '../extra-hours/my-service-type';
+import { flushWeekRequests, serviceType, signInAs, testProviders } from '../testing/test-support';
 import { Navbar } from './navbar';
 
 /**
@@ -87,6 +90,15 @@ describe('Navbar', () => {
     expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Members', 'Settings']);
   });
 
+  it('TC-SCRUM-182-09 Extra hours stays in the menu when Escala could not check if they are a professional', async () => {
+    TestBed.overrideProvider(MyServiceType, {
+      useValue: { professional: signal(null), error: signal('Could not check.') },
+    });
+    await render('MEMBER');
+    expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Extra hours']);
+    expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Extra hours']);
+  });
+
   it('TC-SCRUM-84-06 Extra hours is for supervisors and professionals: a volunteer has no entry', async () => {
     await render('MEMBER', '/', true);
     expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Extra hours']);
@@ -107,6 +119,22 @@ describe('Navbar', () => {
     }
   });
 
+  it('TC-SCRUM-184-11a from 768px each entry has its icon over its name, and beside it from 1280px, closer when they are five', async () => {
+    await render('ADMIN', '/', true);
+    const { desktop } = navs();
+    const entries = Array.from(desktop.querySelectorAll('a'));
+    expect(entries).toHaveLength(5);
+    entries.forEach((entry) => {
+      expect(entry.classList).toContain('flex-col');
+      expect(entry.classList).toContain('xl:flex-row');
+    });
+    expect(desktop.classList).not.toContain('xl:gap-5');
+
+    TestBed.resetTestingModule();
+    await render('SUPERVISOR');
+    expect(navs().desktop.classList).toContain('xl:gap-5');
+  });
+
   it('marks only the current page, also under it, and Schedule only on its own route', async () => {
     await render('ADMIN', '/members/new');
     expect(labels(navs().tabBar, 'a[aria-current="page"]')).toEqual(['Members']);
@@ -116,6 +144,24 @@ describe('Navbar', () => {
     expect(labels(navs().tabBar, 'a[aria-current="page"]')).toEqual(['Schedule']);
     expect(labels(navs().desktop, 'a[aria-current="page"]')).toEqual(['Schedule']);
     expect(page().querySelectorAll('a[aria-current]')).toHaveLength(2);
+  });
+
+  it('TC-SCRUM-182-28 Schedule stays marked when the member goes to "Weekly Schedule" and back to "My Shifts"', async () => {
+    await render('MEMBER');
+    const schedule = await RouterTestingHarness.create('/');
+    flushWeekRequests();
+    schedule.detectChanges();
+
+    for (const view of ['Weekly Schedule', 'My Shifts']) {
+      const options = Array.from(schedule.routeNativeElement!.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'));
+      options.find((option) => option.textContent!.trim() === view)!.click();
+      await schedule.fixture.whenStable();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(labels(navs().tabBar, 'a[aria-current="page"]'), view).toEqual(['Schedule']);
+      expect(labels(navs().desktop, 'a[aria-current="page"]'), view).toEqual(['Schedule']);
+    }
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
   it("TC-SCRUM-183-02a: the account is at the right end of both bars, with the user's name and role", async () => {

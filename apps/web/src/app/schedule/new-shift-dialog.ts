@@ -20,7 +20,7 @@ import {
   timeLabel,
   totalOf,
 } from './schedule-rules';
-import { TimeField, WHOLE_HOURS, endHours, endLabel } from './time-field';
+import { ShiftTimes, endLabel } from './shift-times';
 
 export interface NewShiftData {
   /** "Monday 30 November". */
@@ -56,7 +56,7 @@ export interface NewShift {
     MatDialogClose,
     MatDialogContent,
     MatDialogTitle,
-    TimeField,
+    ShiftTimes,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './new-shift-dialog.html',
@@ -86,11 +86,6 @@ export class NewShiftDialog {
   /** A Start or End box holding text that is not a time: the shift can't be created until it is fixed. */
   private readonly startWrong = signal(false);
   private readonly endWrong = signal(false);
-
-  protected readonly startShown = computed(() => timeLabel(this.start()));
-  protected readonly endShown = computed(() => endLabel(this.end()));
-  protected readonly startOptions = WHOLE_HOURS;
-  protected readonly endOptions = computed(() => endHours(this.start()));
 
   protected readonly choices = computed(() =>
     SLOT_ROLES.map((role) => ({ role, name: ROLE_LABELS[role], chosen: this.crew()[role] > 0 })),

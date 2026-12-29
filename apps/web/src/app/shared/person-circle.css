@@ -1,0 +1,47 @@
+:host {
+  box-sizing: border-box;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--mat-sys-on-primary-container);
+  background: var(--mat-sys-primary-container);
+  border-radius: 50%;
+}
+
+/* A drawing, not text that the control's name would have to repeat (WCAG 2.5.3) */
+:host::before {
+  content: attr(data-initials);
+}
+
+/* On a shift card */
+:host(.small) {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.75rem;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--app-tint-line);
+}
+
+:host(.past) {
+  color: var(--mat-sys-on-surface-variant);
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+:host(.you) {
+  color: var(--mat-sys-on-primary);
+  background: var(--app-you);
+  border: 0;
+}
+
+/* An open place: dashed, so it is not told by its colour alone */
+:host(.open) {
+  color: var(--app-warn);
+  background: var(--mat-sys-surface);
+  border: 2px dashed var(--app-warn-dot);
+}
