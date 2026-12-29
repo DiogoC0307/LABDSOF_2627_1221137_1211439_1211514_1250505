@@ -1,35 +1,55 @@
-@startuml
+@startuml c4-containers
+' C4 level 2: the parts of Escala that run on their own, the same on Docker Compose and on Kubernetes.
+' Every box and arrow has a file that proves it: see "Where each box comes from" in technical-design.md.
+!include <C4/C4_Container>
+LAYOUT_TOP_DOWN()
+skinparam dpi 130
+skinparam nodesep 60
+skinparam ranksep 60
+AddRelTag("async", $lineStyle=DashedLine())
+AddRelTag("optional", $lineColor="#B26A00", $textColor="#B26A00", $lineStyle=DashedLine())
+
 title Escala — Containers (C4 level 2)
 
-skinparam componentStyle rectangle
-skinparam linetype polyline
-left to right direction
+Person(user, "Member, supervisor, commander", "Roles MEMBER, SUPERVISOR and ADMIN")
 
-actor "Member, supervisor, commander" as USER
-
-package "Escala on Docker Compose" {
-  component "web\nAngular PWA" as WEB #E8F5E9
-  component "escala-api\nSpring Boot" as API #E3F2FD
-  database "escala-db\nPostgreSQL" as ADB
-  queue "RabbitMQ" as MQ
-  component "elegibilidade-worker\nSpring Boot (Java)" as WK #FFF3E0
-  database "elegibilidade-db\nPostgreSQL" as WDB
-  component "ipma-sim\nIPMA simulator" as SIM
+System_Boundary(escala, "Escala") {
+  Container(web, "web", "Angular 22 PWA, nginx", "Serves the app and forwards /api/ to escala-api")
+  Container(api, "escala-api", "Java 21, Spring Boot 4", "The published roster and its changes: members, weeks, unavailability, swaps, covers, extra hours")
+  ContainerDb(apidb, "escala-db", "PostgreSQL 17", "Owned by escala-api")
+  ContainerQueue(mq, "RabbitMQ", "RabbitMQ 4", "Exchange escala.events, one queue per event, retries and dead letters")
+  Container(worker, "elegibilidade-worker", "Java 21, Spring Boot 4, Claude Code CLI", "The eligibility rules, the reading of free text and the fire-risk poll")
+  ContainerDb(workerdb, "elegibilidade-db", "PostgreSQL 17", "Owned by elegibilidade-worker")
+  Container(sim, "ipma-sim", "Node.js 24", "Stands in for IPMA. Compose profile evaluation only")
 }
 
-rectangle "IPMA open data" as IPMA #EEEEEE
-rectangle "Language model" as LLM #EEEEEE
+System_Ext(ipma, "IPMA open data", "api.ipma.pt")
+System_Ext(claude, "Claude Haiku (Anthropic)", "Language model")
 
-USER --> WEB : HTTPS, sync
-WEB --> API : REST over HTTPS, sync
-API --> ADB : SQL, sync
-API --> MQ : AMQP via outbox, async
-MQ --> WK : AvaliacaoPedida, ExtracaoPedida
-WK --> MQ : AvaliacaoConcluida, ExtracaoConcluida, RiscoAtualizado
-MQ --> API : result events
-WK --> WDB : SQL, sync
-WK --> IPMA : HTTPS, hourly poll, default profile
-WK ..> SIM : HTTP, evaluation profile and tests
-WK --> LLM : HTTPS extraction, when AI_ENABLED
+Lay_R(user, ipma)
+Lay_R(ipma, claude)
+Lay_R(web, api)
+Lay_R(api, worker)
+Lay_R(apidb, mq)
+Lay_R(mq, workerdb)
 
+Rel_D(user, web, "Uses", "HTTPS; HTTP on Compose")
+Rel_R(web, api, "/api/v1/…", "REST, JSON over HTTP")
+Rel_D(api, apidb, "Reads and writes", "SQL")
+Rel_D(api, mq, "AvaliacaoPedida, ExtracaoPedida", "AMQP", $tags="async")
+Rel_U(mq, api, "AvaliacaoConcluida, ExtracaoConcluida, RiscoAtualizado", "AMQP", $tags="async")
+Rel_U(mq, worker, "AvaliacaoPedida, ExtracaoPedida", "AMQP", $tags="async")
+Rel_D(worker, mq, "AvaliacaoConcluida, ExtracaoConcluida, RiscoAtualizado", "AMQP", $tags="async")
+Rel_D(worker, workerdb, "Reads and writes", "SQL")
+Rel_U(worker, ipma, "Every hour", "HTTPS")
+Rel_R(worker, sim, "Instead of IPMA, in profile evaluation", "HTTP", $tags="optional")
+Rel_U(worker, claude, "claude -p, a process inside the worker's container, when AI_ENABLED=true", "HTTPS", $tags="optional")
+
+HIDE_STEREOTYPE()
+skinparam legendFontColor #333333
+legend bottom right
+  Solid line: synchronous.
+  <color:#666666>Dashed grey line:</color> asynchronous, through the outbox and RabbitMQ.
+  <color:#B26A00>Dashed orange line:</color> only in some set-ups.
+endlegend
 @enduml
