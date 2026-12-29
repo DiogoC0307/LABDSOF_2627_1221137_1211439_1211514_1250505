@@ -33,6 +33,7 @@ import {
   DeleteShiftDialog,
   PublishData,
   PublishDialog,
+  conflictsDialogConfig,
   scheduleDialogConfig,
 } from './schedule-dialogs';
 import { ScheduleDirectory } from './schedule-directory';
@@ -684,7 +685,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
    * Sends the week to the API and waits while each member on it is checked.
    *
    * Published: the week is loaded again, as members now see it.
-   * Blocked: the conflicts dialog, and the draft stays as it is to be fixed.
+   * Blocked: the conflicts dialog, and the draft stays as it is to be fixed. The week is read again, as someone may have
+   * accepted a cover or a swap meanwhile.
    */
   private publish(monday: string): void {
     const draft = this.drafts.week(monday);
@@ -695,7 +697,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     this.publishNote.set(null);
     this.directory.load(); // The members' names, for the conflicts
 
-    this.publisher.publish(publicationRequest(monday, draft.shifts, this.today)).subscribe({
+    this.publisher.publish(publicationRequest(monday, draft.shifts, this.today, draft.seen)).subscribe({
       next: (outcome) => {
         if (outcome.kind === 'published') {
           // The draft on the server goes first. A new save cannot overwrite it
@@ -713,7 +715,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
         }
         this.publishing.set(false);
         if (outcome.kind === 'blocked') {
+          this.drafts.sawChanges(monday, outcome.conflicts);
           this.showConflicts(monday, outcome.conflicts);
+          if (this.monday() === monday) {
+            this.load();
+          }
         } else {
           this.publishNote.set(
             'Still checking the members on this week. It is published when the checks finish, unless one finds a ' +
@@ -730,14 +736,17 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // The conflicts that keep the week from being published; "Show shift" opens that shift
   private showConflicts(monday: string, conflicts: PublicationConflict[]): void {
+    if (conflicts.length === 0) {
+      // A shift changed while the week was checked, and changed back before the answer was read
+      this.publishNote.set('The week changed while it was being checked. Nothing was published; publish again.');
+      return;
+    }
+    const draft = this.drafts.week(monday);
     const data: ConflictsData = {
-      lines: conflictLines(conflicts, this.drafts.shifts(monday), this.directory.members()),
+      lines: conflictLines(conflicts, draft?.shifts ?? [], this.directory.members(), draft?.published),
     };
     this.dialog
-      .open<ConflictsDialog, ConflictsData, string | null>(
-        ConflictsDialog,
-        scheduleDialogConfig(data, 'alertdialog'),
-      )
+      .open<ConflictsDialog, ConflictsData, string | null>(ConflictsDialog, conflictsDialogConfig(data))
       .afterClosed()
       .subscribe((shiftKey) => {
         if (shiftKey && this.monday() === monday) {
