@@ -5,6 +5,7 @@
 - **Where:** the Docker Compose stack of this repository, on one desktop computer. Never dev, QA or prod, because the team's machine is short of memory (SCRUM-174).
 - **Who:** Diogo Pereira, with AI assistance (Claude).
 - **Data:** synthetic only, made by the test and deleted at the end.
+- **Measured again:** the same day, 07:21 to 07:45 UTC, before and after one change to how the week is read ([the comparison](#one-query-for-the-slots-before-and-after)). Every other section is about `a17f4983`.
 - **Repeat it:** `node tools/load/run.mjs` ([README](../../../tools/load/README.md)). Everything measured is in [2026-12-29-scrum-190.json](../../../tools/load/results/2026-12-29-scrum-190.json).
 
 ## The result
@@ -20,6 +21,8 @@ Each value is the p95 of the worst of three runs. No requirement sets a time for
 - Up to 300 people per second of each kind, everything is quick, even while a full week is being published. There were no errors.
 - At 600 of each kind at the same time, Escala can't keep up: answers take 3 to 5 seconds, about 2% of the requests get no answer, and publishing a week takes 14 to 20 seconds instead of 2 to 3.
 - No eligibility check was lost, not even then. Every check that was asked for got its result, and every week was published.
+
+After these runs, opening the week was changed to read its slots in one query, and 600 people per second was measured again. It is clearly better: no request failed any more, and opening the week on its own takes about half the time. But RNF01 and RNF02 are still missed at 600 with everything at the same time ([before and after](#one-query-for-the-slots-before-and-after)).
 
 These numbers come from one desktop computer. They don't show what the team's machine can take (see [What this test does not show](#what-this-test-does-not-show)).
 
@@ -103,7 +106,48 @@ On this computer the limit is between 1 200 and about 1 400 requests per second.
 2. **The computer is nearly full.** It was at 90 to 92%, and k6 itself used about one of its 12 threads. So more connections alone would not have helped much here.
 3. **nginx runs out of connections.** This is the likely cause of the requests with no answer. The test does not keep the logs, so a shorter run was made afterwards to read them. It failed in the same way (429 of its 431 failures had no answer), and in those seconds nginx wrote `1024 worker_connections are not enough, reusing connections`. The image has the default of 1 024 for each nginx process.
 
-**Opening the week is the expensive part.** At 600 per second it used about five times more of `escala-api` and six times more of the database than saving 600 unavailabilities. One opening runs 21 queries on `slot`, one for each shift of the week (counted in the PostgreSQL log: 231 for 11 openings). This test describes it and does not change it.
+**Opening the week is the expensive part.** At 600 per second it used about five times more of `escala-api` and six times more of the database than saving 600 unavailabilities. One opening runs 21 queries on `slot`, one for each shift of the week (counted in the PostgreSQL log: 231 for 11 openings). This was changed afterwards, as the next section shows.
+
+## One query for the slots, before and after
+
+`GET /api/v1/piquetes?week=…` now reads the slots of all the shifts of the week in one query. The answer is the same, in the same order (TC-SCRUM-190-24 and 25). Only level 600 of `week` and `publish` was measured again, because that is where Escala could not keep up.
+
+- **Before:** `515c4c42`, whose `apps/` are the same as those of `a17f4983`. **After:** `c9dea1c2`.
+- **How:** three rounds of each, one before and one after in turn, on the same computer. Each round had a new stack, an empty database and 40 seconds of warm-up at 600 per second.
+- **Compare only inside this table.** The first measurement warmed up at 300 per second and did other runs in between, so its numbers for the same version are a little different.
+- **Data:** [2026-12-29-scrum-190-one-slot-query.json](../../../tools/load/results/2026-12-29-scrum-190-one-slot-query.json). No run was thrown away.
+
+Rounds 1 / 2 / 3:
+
+| At 600 people per second | Before | After |
+|---|---|---|
+| Queries on `slot` for 11 openings of a full week (PostgreSQL log) | 231 | 11 |
+| **`week`** | | |
+| Open the week, p50 (ms) | 10 / 10 / 10 | 5 / 5 / 5 |
+| Open the week, p95 (ms) | 70 / 38 / 33 | 8 / 18 / 11 |
+| Open the week, p99 (ms) | 173 / 84 / 71 | 14 / 36 / 26 |
+| `escala-api` (processors) | 3.8 / 4.1 / 3.9 | 2.5 / 3.0 / 2.7 |
+| Its PostgreSQL (processors) | 2.5 / 2.5 / 2.4 | 1.3 / 1.5 / 1.3 |
+| Computer | 83% / 83% / 82% | 60% / 68% / 65% |
+| Database connections in use, of 10 | 10 / 10 / 9 | 6 / 9 / 4 |
+| Requests waiting for a connection | 107 / 45 / 25 | 0 / 1 / 0 |
+| **`publish`** | | |
+| Requests answered per second, of 1 800 | 1 511 / 1 564 / 1 581 | 1 800 / 1 697 / 1 763 |
+| Requests that failed | 1 596 / 535 / 335 | 0 / 0 / 0 |
+| People not started | 8 250 / 6 179 / 5 350 | 0 / 2 056 / 175 |
+| Open the week, p95 (ms) | 4 624 / 4 723 / 4 639 | 132 / 2 157 / 813 |
+| Say "I can't", p95 (ms): RNF02, under 500 | 4 632 / 4 765 / 4 640 | **137** / 2 163 / 818 |
+| Eligibility check, p95 (s): RNF01, under 5 | 9.1 / 8.4 / 9.3 | **4.6** / 7.5 / 6.9 |
+| Eligibility checks within 5 s | 46% / 49% / 52% | 100% / 67% / 74% |
+| Eligibility checks without a result | 0 / 0 / 0 | 0 / 0 / 0 |
+| Slowest week to publish (s) | 15.6 / 13.9 / 14.5 | 6.2 / 10.9 / 9.6 |
+| Computer | 92% / 91% / 91% | 82% / 91% / 89% |
+| Requests waiting for a connection | 190 / 192 / 190 | 64 / 191 / 190 |
+
+- **Opening the week costs a quarter to a third less of `escala-api`, and about 40 to 45% less of its database.** In `week` at 600, the computer went from 83% busy to between 60 and 68%.
+- **`publish` at 600 is still missed.** Both requirements were met in one round of three, and missed in the other two. The three rounds differ so much because this level is now at the edge of what this computer can do: close to 1 800 requests per second, where it was about 1 500 to 1 600.
+- **What limits it is the same as before:** all 10 connections in use, with requests waiting, and a computer near 90%. Steps 2 and 3 below are about that.
+- **Not changed:** publishing a week still reads the slots of each shift on its own, and so does `GET /api/v1/piquetes` without a week, which the app does not use. In `publish` there is one publication every 10 seconds and 600 openings every second.
 
 ## How Escala can grow
 
@@ -126,7 +170,7 @@ On this computer the limit is between 1 200 and about 1 400 requests per second.
 
 ### What would come next, in this order
 
-1. **Read the week with one query for the slots, instead of one for each shift.** It is the cheapest step, and it lowers the load on both the API and the database.
+1. **Done (`c9dea1c2`): read the week with one query for the slots, instead of one for each shift.** It was the cheapest step, and it lowered the load on both the API and the database ([before and after](#one-query-for-the-slots-before-and-after)).
 2. **Measure again on a machine like the team's**, with the memory limits of the pods, before choosing any other number.
 3. **Then set the database connections and the nginx connections** from those measurements. PostgreSQL accepts 100 by default, and each replica of `escala-api` takes 10.
 4. **Make two replicas safe:** lock the outbox rows that a replica is sending, and let only one replica run each scheduled job. Prod can already reach two replicas, so this matters before the load does.
@@ -142,6 +186,6 @@ On this computer the limit is between 1 200 and about 1 400 requests per second.
 
 ## Runs that were not counted
 
-The test measures how busy the computer is, and repeats a run when something else was working. Four runs were thrown away and repeated: `week` at 100 in round 1, `week` at 300 twice in round 2, and `unavailability` at 300 in round 2. The reason was another Escala stack or other work on the computer, never the result. Two earlier tests were stopped for the same reason, and none of their numbers are used here.
+The test measures how busy the computer is, and repeats a run when something else was working. Four runs were thrown away and repeated: `week` at 100 in round 1, `week` at 300 twice in round 2, and `unavailability` at 300 in round 2. The reason was another Escala stack or other work on the computer, never the result. Two earlier tests were stopped for the same reason, and none of their numbers are used here. In the second measurement no run was thrown away.
 
-At the end the stack was removed with its data (`docker compose down -v`), and no container or volume of the test was left.
+At the end of both, the stack was removed with its data (`docker compose down -v`), and no container or volume of the test was left.
