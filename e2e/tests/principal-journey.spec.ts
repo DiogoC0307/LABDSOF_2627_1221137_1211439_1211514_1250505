@@ -265,7 +265,7 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
     const accepted = page.waitForResponse(
       (response) => response.request().method() === 'POST' && /\/api\/v1\/cover-requests\/[^/]+\/accept$/.test(response.url()),
     );
-    await asked.getByRole('button', { name: 'Accept' }).click();
+    await asked.getByRole('button', { name: 'Yes, I can' }).click();
     expect((await accepted).status()).toBe(200);
     await expect(asked.getByRole('status')).toHaveText('You are covering this shift.');
   });

@@ -13,12 +13,14 @@ import { AuthService } from '../auth/auth.service';
 import {
   CHECKING_SWAP,
   SWAP_CHECK_PENDING,
+  SWAP_STARTED,
   acceptSwap,
   isBeingChecked,
   swapCheckFailedText,
   swapRefusedText,
 } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
+import { PersonCircle } from '../shared/person-circle';
 import { SlotRole } from './piquete';
 import { RosterChanges } from './roster-changes';
 
@@ -92,9 +94,10 @@ export function swapRefusal(error: HttpErrorResponse): string {
  */
 @Component({
   selector: 'app-swap-dialog',
-  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
+  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, PersonCircle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './swap-dialog.html',
+  styleUrl: './swap-dialog.css',
 })
 export class SwapDialog {
   private readonly http = inject(HttpClient);
@@ -158,19 +161,26 @@ export class SwapDialog {
     return (
       this.checkNote() ??
       swapRefusedText(request) ??
+      (this.started(request) ? SWAP_STARTED : null) ??
       swapCheckFailedText(request, this.mine()) ??
       (this.mine() ? 'Waiting for an answer.' : null)
     );
   }
 
   protected canDecline(): boolean {
-    const request = this.request();
-    return request?.status === 'PENDING' && request.colleagueId === this.auth.session()?.memberId;
+    return this.canAccept();
   }
 
   protected canAccept(): boolean {
     const request = this.request();
-    return request?.status === 'PENDING' && request.colleagueId === this.auth.session()?.memberId;
+    return (
+      request?.status === 'PENDING' && request.colleagueId === this.auth.session()?.memberId && !this.started(request)
+    );
+  }
+
+  // Closed when the first of the two shifts starts, as in the notifications (SCRUM-184)
+  private started({ requesterStartsAt, colleagueStartsAt }: SwapView): boolean {
+    return Math.min(Date.parse(requesterStartsAt), Date.parse(colleagueStartsAt)) <= Date.now();
   }
 
   protected canAskSomeoneElse(): boolean {

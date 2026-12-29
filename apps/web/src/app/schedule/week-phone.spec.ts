@@ -213,6 +213,29 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       expect(titles(fixture)).toEqual(['Today']);
       expect(answersIn(page(fixture))).toEqual([]);
     });
+
+    it.each([
+      ['has ended', '2026-11-25T00:00:00Z', '2026-11-25T08:00:00Z', []],
+      ['is still on', '2026-11-25T08:00:00Z', '2026-11-25T20:00:00Z', ['Mark as coming', "Mark as can't come"]],
+    ])('TC-SCRUM-184-01e for a member on a shift that %s, the supervisor', (_, from, to, answers) => {
+      const fixture = open('SUPERVISOR', [shift('p-today', '2026-11-25', [{ ...rita, presenceStatus: 'UNCONFIRMED' }], from, to)]);
+      openShift(fixture);
+      const row = Array.from(panel(fixture).querySelectorAll<HTMLElement>('.person .row')).find((each) => words(each).includes('Rita Colega'))!;
+      row.click();
+      fixture.detectChanges();
+      expect(Array.from(panel(fixture).querySelectorAll('.row-actions button'), (each) => words(each).split(':')[0])).toEqual(answers);
+      expect(row.tagName).toBe(answers.length > 0 ? 'BUTTON' : 'DIV');
+    });
+
+    it.each([
+      ['until it starts', '2026-11-25T17:01:00Z', true],
+      ['not once it has started', '2026-11-25T17:00:00Z', false],
+    ])('TC-SCRUM-184-01f "Ask to swap" is offered %s', (_, from, offered) => {
+      const fixture = open('MEMBER', [shift('p-swap', '2026-11-25', [rita, me('COMING')], from, '2026-11-25T23:00:00Z')]);
+      openShift(fixture);
+      expect(panel(fixture).querySelector('.ask-swap') !== null).toBe(offered);
+      expect(answersIn(panel(fixture))).toEqual(["I can't come"]);
+    });
   });
 
   describe('TC-SCRUM-184-10 "Register extension" is at the bottom of the shift (SCRUM-84)', () => {
@@ -262,7 +285,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       TestBed.overrideProvider(MyServiceType, serviceType(true));
       const fixture = open('MEMBER', [shift('p-now', '2026-11-25', [rita, me('COMING')])]);
       openShift(fixture);
-      expect(actions(fixture)).toEqual(['Ask to swap', "I can't come"]);
+      expect(actions(fixture)).toEqual(["I can't come"]); // It has started: no "Ask to swap" either
     });
 
     it("not on a colleague's shift", () => {

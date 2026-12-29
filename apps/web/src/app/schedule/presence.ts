@@ -6,7 +6,9 @@ import {
   MatDialog,
   MatDialogActions,
   MatDialogClose,
+  MatDialogConfig,
   MatDialogContent,
+  MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { Subject, finalize } from 'rxjs';
@@ -56,6 +58,15 @@ export class CannotComeDialog {
   protected readonly place = inject<PlaceToAnswer>(MAT_DIALOG_DATA);
 }
 
+/** Asks it. It closes with true only when they confirm, and nothing is sent before that. */
+export function askCannotCome(
+  dialog: MatDialog,
+  place: PlaceToAnswer,
+  config: MatDialogConfig = {},
+): MatDialogRef<CannotComeDialog, boolean> {
+  return dialog.open(CannotComeDialog, { ...scheduleDialogConfig(place, 'alertdialog'), ...config });
+}
+
 /**
  * "I'm coming" and "I can't come", sent from a shift card or from the shift's sheet (SCRUM-70, SCRUM-184). The
  * Schedule page provides it, so both show the same state.
@@ -86,8 +97,7 @@ export class PresenceAnswers {
       this.send(place, decision);
       return;
     }
-    this.dialog
-      .open<CannotComeDialog, PlaceToAnswer, boolean>(CannotComeDialog, scheduleDialogConfig(place, 'alertdialog'))
+    askCannotCome(this.dialog, place)
       .afterClosed()
       .subscribe((confirmed) => {
         if (confirmed) {
