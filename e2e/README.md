@@ -97,7 +97,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the history of the hour limits, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
 | TC-SCRUM-182-19 | When the AI gives no answer, Escala says so, and not that the message has no dates; the text stays and the form opens |
 | TC-SCRUM-182-20 | With the service worker and no network, the page says that there is no network, and "Try again" works once it is back |
-| TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths |
+| TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths. "Discard" then brings the draft on the server |
 
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 

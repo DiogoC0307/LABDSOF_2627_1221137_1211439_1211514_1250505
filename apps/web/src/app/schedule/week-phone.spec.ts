@@ -754,6 +754,34 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         answerWithDraft(again);
         expect(status(again)).toBe('1 change not published');
       });
+
+      it('TC-SCRUM-182-11 comes also when they went to another week and back', () => {
+        const fixture = failed();
+        const go = (label: string) => {
+          page(fixture).querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+          fixture.detectChanges();
+        };
+        go('Next week');
+        weekRequest().flush([]);
+        flushDraftRequests();
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('No shifts yet');
+        go('Previous week');
+        answerWithDraft(fixture);
+        expect(status(fixture)).toBe('1 change not published');
+      });
+
+      it('TC-SCRUM-182-11 comes also with "Discard", when what they changed was in its place', () => {
+        const fixture = failed();
+        changeOnDevice(fixture);
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        fixture.detectChanges();
+        press(fixture, 'Discard');
+        answerWithDraft(fixture);
+        expect(status(fixture)).toBe('1 change not published');
+        expect(ids(page(fixture))).toHaveLength(2);
+      });
     });
 
     it('TC-SCRUM-182-11 the error of one week is not said of the next', () => {

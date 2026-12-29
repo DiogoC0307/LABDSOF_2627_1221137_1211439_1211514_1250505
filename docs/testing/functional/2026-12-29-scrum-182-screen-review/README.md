@@ -134,7 +134,7 @@ What each screen says now. "Why" is one of two sentences: **"Escala is not answe
 Found on the way, and corrected as they were the same problem: "Nobody else with this role is free." while the members had not loaded or could not be checked; the error of one week staying on the screen in the next one; and "Published", to a supervisor whose draft on the server was not known, because the week shown was the one kept on the device. It says "Published · draft not checked", and "Try again" asks for the draft too, with the request that the app already had:
 
 - **They changed nothing on the device:** the draft comes with the week, and the status is the right one. It comes also when they go to another page or another week and back.
-- **They changed something with no network, or while the draft was coming:** what they changed stays, nothing on the server is saved over or deleted, and the status says "1 change · draft not checked". "Not published" is left out, so that on a phone it fits beside "Discard" and "Publish".
+- **They changed something with no network, or while the draft was coming:** what they changed stays, nothing on the server is saved over or deleted, and the status says "1 change · draft not checked". "Not published" is left out, so that on a phone it fits beside "Discard" and "Publish". With "Discard", the draft on the server comes.
 - **Not changed:** publishing the week then deletes the draft on the server, as it always did.
 
 [19](19-supervisor-draft-before-after-360.png) has both, before and now.
@@ -154,7 +154,7 @@ The second round, on the final code of `fix/SCRUM-182-screen-review-2`:
 
 | Suite | Result |
 |---|---|
-| `npx ng test --watch=false` | 556 passed, in 33 files (576 with PR #168 joined, which changes the same page) |
+| `npx ng test --watch=false` | 558 passed, in 33 files (578 with PR #168 joined, which changes the same page) |
 | `npx ng build` | Pass: the first download is 759 kB, for a limit of 900 |
 | `npx playwright test`, on the Compose stack | 109 passed in 3.5 minutes, 21 of them new. The limit of the CI is 5 minutes. With PR #168 joined, its API too, the 45 of the Schedule, of the states of each screen and of the principal journey passed |
 | The new tests on the version from before | They fail, as they should: 72 without a browser for the first group, with those of the lists changed for it, and the 6 of the second group. Those of the supervisor's draft fail on `9b50d0f9` |

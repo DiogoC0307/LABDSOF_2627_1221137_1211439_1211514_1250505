@@ -169,6 +169,12 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await assign('Tiago Vaz');
     await expect(status).toHaveText('1 change not published');
     await expect.poll(() => writes).toEqual(['PUT']);
+    // How high the status is on the smallest phone, with the widest letters, until the page is loaded again
+    const { width: phone, height } = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height });
+    await widestLetters(page);
+    const asHigh = (await status.boundingBox())!.height;
+    await page.setViewportSize({ width: phone, height });
 
     const week = await hold(page, WEEK);
     const openOffline = async () => {
@@ -197,15 +203,23 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     expect(writes).toEqual(['PUT']);
     expect(await axe(page, 'changes, and a draft not checked')).toEqual([]);
 
-    // The status fits beside its buttons, and at 320 px in the three lines that "1 change not published" takes
-    await page.setViewportSize({ width: 320, height: 740 });
-    expect((await status.boundingBox())!.height).toBeLessThanOrEqual(60);
+    // The status fits beside its buttons, and is not higher than "1 change not published"
     await widestLetters(page);
+    await page.setViewportSize({ width: 320, height });
+    expect((await status.boundingBox())!.height).toBeLessThanOrEqual(asHigh);
     for (const width of WIDTHS) {
-      await page.setViewportSize({ width, height: 740 });
+      await page.setViewportSize({ width, height });
       expect(await cut(page, '', ':is(.publish-bar, div:has(> .week-status))'), `${width} px`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width} px`).toBeLessThanOrEqual(0);
     }
+
+    // Without what they changed, nothing is in its place any more
+    await page.setViewportSize({ width: phone, height });
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await week.answers();
+    await expect(status).toHaveText('1 change not published');
+    await expect(saturday.locator('app-person-circle[data-initials="TV"]')).toBeVisible();
+    expect(writes).toEqual(['PUT']);
   });
 
   test('TC-SCRUM-182-18 Extra hours: who they are, and then their list', async ({ page }) => {

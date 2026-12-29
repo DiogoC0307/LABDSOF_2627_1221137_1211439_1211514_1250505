@@ -547,6 +547,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected discard(): void {
     this.drafts.discard(this.monday());
     this.editing.set(false);
+    if (this.draftNotChecked.has(this.monday())) {
+      this.load(); // Nothing is in the place of the draft on the server any more
+    }
   }
 
   // Opens a shift in the side panel
