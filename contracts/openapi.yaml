@@ -1678,8 +1678,9 @@ paths:
         Only the colleague, and only while the request is pending. Each person must have the function of the shift
         they take. The worker checks each of them for that shift, never for the one they leave (SCRUM-187): the answer
         is 202 and nothing is applied until both are eligible. Then both members and the supervisor are told
-        (SWAP_APPLIED). Accepting again uses the answers there are, unless a member changed since they were asked: then
-        that member is checked again. A check the worker failed to make is also asked again, and answers 202.
+        (SWAP_APPLIED). When the rules refuse one of them, the member who asked is told (SWAP_DECLINED with a note), and
+        the request stays pending. Accepting again uses the answers there are, unless a member changed since they were
+        asked: then that member is checked again. A check the worker failed to make is also asked again, and answers 202.
       operationId: acceptSwapRequest
       parameters:
         - name: id
@@ -2887,8 +2888,10 @@ components:
         COVER_ESCALATED go to the supervisor, COVER_REQUESTED to a member the eligibility rules accept, COVER_FILLED to
         the member who couldn't come, the others asked and the supervisor once a member accepted. On SWAP_REQUESTED and
         SWAP_DECLINED (SCRUM-68), startsAt is the shift of the member who asked, previousStartsAt is the colleague's
-        shift, role and counterpartRole are those functions, and swapRequestId is the request. reason is set only on
-        SLOT_OPENED and COVER_ESCALATED.
+        shift, role and counterpartRole are those functions, and swapRequestId is the request. SWAP_DECLINED also tells
+        the member who asked, once, that the rules refused a swap the colleague accepted (SCRUM-219): then note is set and
+        says that the swap can't be done, not who was refused nor why; it is left out when the colleague declined. reason
+        is set only on SLOT_OPENED and COVER_ESCALATED.
         SHIFT_CONFIRMATION_REQUESTED (SCRUM-70, RF42) goes to the member on the shift once the confirmation advance (24 h
         by default) before its start has been reached, and names the slotId to answer for with POST /api/v1/slots/{id}/presence.
         SHIFT_CONFIRMATION_EXPIRED (SCRUM-71 AC2) goes to the member who did not answer by the deadline (4 h before the
@@ -2992,8 +2995,8 @@ components:
           maxLength: 500
           description: >-
             The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
-            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); the warning's sentence on COVER_OVERLOAD (SCRUM-83); left out
-            otherwise
+            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); the warning's sentence on COVER_OVERLOAD (SCRUM-83); on
+            SWAP_DECLINED, that the rules refused the swap (SCRUM-219); left out otherwise
         extraHoursId:
           type: string
           format: uuid

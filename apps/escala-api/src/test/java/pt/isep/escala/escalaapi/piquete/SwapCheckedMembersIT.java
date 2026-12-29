@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -204,6 +205,152 @@ class SwapCheckedMembersIT extends CoverITSupport {
 		assertThat(timesAsked(asked.get(requester))).isEqualTo(1);
 		answer(asked.get(colleague), "ELIGIBLE");
 		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+	}
+
+	// ---- SCRUM-219: the member who asked is told that the rules refused the swap ----
+
+	@Test
+	@DisplayName("TC-SCRUM-219-01 when the rules refuse the colleague, the member who asked is told once that the swap can't be done, with both shifts and not why")
+	void whoAskedIsToldOfTheRefusal() throws Exception {
+		unavailable(colleague, SATURDAY_20, SUNDAY_08);
+		accept().andExpect(status().isAccepted());
+		answer(checks().get(requester), "ELIGIBLE");
+		answer(checks().get(colleague), "INELIGIBLE", "RN06");
+		answered(checks().get(requester), "ELIGIBLE");
+		answered(checks().get(colleague), "INELIGIBLE");
+
+		JsonNode told = onlyRefusalTold();
+		assertThat(Instant.parse(told.path("startsAt").asString())).isEqualTo(SATURDAY_20);
+		assertThat(Instant.parse(told.path("endsAt").asString())).isEqualTo(SUNDAY_08);
+		assertThat(Instant.parse(told.path("previousStartsAt").asString())).isEqualTo(TUESDAY_08);
+		assertThat(Instant.parse(told.path("previousEndsAt").asString())).isEqualTo(TUESDAY_20);
+		assertThat(told.path("role").asString()).isEqualTo("DRIVER");
+		assertThat(told.path("counterpartRole").asString()).isEqualTo("DRIVER");
+		assertThat(told.path("read").asBoolean()).isFalse();
+		// AC3: the colleague is unavailable then, which only they may read
+		assertThat(told.toString()).doesNotContain("Unavailable", "RN06");
+		assertNothingChanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-219-02 from that notification, the member who asked opens the swap and asks someone else")
+	void whoAskedCanAskSomeoneElse() throws Exception {
+		UUID other = member("Swap Check Other Colleague", "DRIVER");
+		Slot wednesday = shift(SlotRole.DRIVER, TUESDAY_08.plus(Duration.ofDays(1)), TUESDAY_20.plus(Duration.ofDays(1)));
+		holds(wednesday, other, TUESDAY_08.plus(Duration.ofDays(1)), TUESDAY_20.plus(Duration.ofDays(1)));
+		accept().andExpect(status().isAccepted());
+		answer(checks().get(colleague), "INELIGIBLE", "RN07");
+		answered(checks().get(colleague), "INELIGIBLE");
+
+		assertThat(onlyRefusalTold().path("swapRequestId").asString()).isEqualTo(swap.toString());
+		JsonNode refused = opened(requester);
+		assertThat(refused.path("refusal").asString()).isEqualTo("Your colleague can't take this shift.");
+		String mine = refused.path("requesterSlotId").asString();
+		mockMvc.perform(get("/api/v1/swaps/options").param("slotId", mine)
+						.header(HttpHeaders.AUTHORIZATION, token(requester)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[?(@.slotId == '%s')]".formatted(wednesday.getId())).isNotEmpty());
+		mockMvc.perform(post("/api/v1/swaps").header(HttpHeaders.AUTHORIZATION, token(requester))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"requesterSlotId\":\"%s\",\"colleagueSlotId\":\"%s\"}".formatted(mine, wednesday.getId())))
+				.andExpect(status().isCreated());
+		assertThat(types(notificationsOf(other, "MEMBER"))).containsExactly("SWAP_REQUESTED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-219-03 the notification says the same when it is the member who asked that the rules refuse")
+	void theNotificationDoesNotSayWhoWasRefused() throws Exception {
+		unavailable(requester, TUESDAY_08, TUESDAY_20);
+		accept().andExpect(status().isAccepted());
+		answer(checks().get(requester), "INELIGIBLE", "RN06");
+		answered(checks().get(requester), "INELIGIBLE");
+
+		assertThat(onlyRefusalTold().toString()).doesNotContain("Unavailable", "RN06");
+		// They read their own reason when they open the swap, as before
+		assertThat(opened(requester).path("refusal").asString()).isEqualTo("Unavailable then.");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-219-04 both refused, the same answer again and the swap accepted again: still told once")
+	void whoAskedIsNotToldTwice() throws Exception {
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> asked = checks();
+		answer(asked.get(colleague), "INELIGIBLE", "RN07");
+		answered(asked.get(colleague), "INELIGIBLE");
+		answer(asked.get(requester), "INELIGIBLE", "RN07");
+		answered(asked.get(requester), "INELIGIBLE");
+		onlyRefusalTold();
+
+		accept().andExpect(status().isConflict()).andExpect(jsonPath("$.errors[0].code").value("not_eligible"));
+		Instant first = evaluatedAt(asked.get(colleague));
+		answer(asked.get(colleague), "INELIGIBLE", "RN07");
+		await().atMost(Duration.ofSeconds(15)).until(() -> evaluatedAt(asked.get(colleague)).isAfter(first));
+		onlyRefusalTold();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-219-05 a check the worker could not make tells nobody; refused once it is made, the member who asked is told")
+	void aFailedCheckTellsNobody() throws Exception {
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> asked = checks();
+		answer(asked.get(requester), "ELIGIBLE");
+		answer(asked.get(colleague), "FAILED");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(requester).path("checkFailed").asBoolean()).isTrue());
+		answered(asked.get(requester), "ELIGIBLE");
+		assertThat(aboutTheSwap(requester)).isEmpty();
+		assertThat(types(aboutTheSwap(colleague))).containsExactly("SWAP_REQUESTED");
+
+		accept().andExpect(status().isAccepted());
+		answer(asked.get(colleague), "INELIGIBLE", "RN07");
+		answered(asked.get(colleague), "INELIGIBLE");
+		onlyRefusalTold();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-219-06 a refusal with facts from before a change tells nobody, and the swap is checked again and applied")
+	void aRefusalWithOldFactsTellsNobody() throws Exception {
+		unavailable(colleague, SATURDAY_20, SUNDAY_08);
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> old = checks();
+		UUID period = jdbc.queryForObject("SELECT id FROM unavailability WHERE member_id = ?", UUID.class, colleague);
+		mockMvc.perform(delete("/api/v1/unavailabilities/{id}", period).header(HttpHeaders.AUTHORIZATION, token(colleague)))
+				.andExpect(status().is2xxSuccessful());
+
+		answer(old.get(colleague), "INELIGIBLE", "RN06");
+		await().atMost(Duration.ofSeconds(15)).until(() -> !old.get(colleague).equals(checks().get(colleague)));
+		assertThat(aboutTheSwap(requester)).isEmpty();
+
+		answer(checks().get(requester), "ELIGIBLE");
+		answer(checks().get(colleague), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(holder(saturday)).isEqualTo(colleague));
+		assertThat(types(aboutTheSwap(requester))).containsExactly("SWAP_APPLIED");
+	}
+
+	/** The only thing the member who asked was told about the swap: that it can't be done. The colleague was not. */
+	private JsonNode onlyRefusalTold() throws Exception {
+		List<JsonNode> told = aboutTheSwap(requester);
+		assertThat(types(told)).containsExactly("SWAP_DECLINED");
+		assertThat(told.getFirst().path("note").asString())
+				.isEqualTo("This swap can't be done: one of you can't take the other's shift.");
+		assertThat(types(aboutTheSwap(colleague))).containsExactly("SWAP_REQUESTED");
+		return told.getFirst();
+	}
+
+	private List<JsonNode> aboutTheSwap(UUID memberId) throws Exception {
+		return notificationsOf(memberId, "MEMBER").stream()
+				.filter(each -> swap.toString().equals(each.path("swapRequestId").asString("")))
+				.toList();
+	}
+
+	// The answer and what it tells are stored together: once the answer is seen, nothing more comes from it
+	private void answered(UUID check, String result) {
+		await().atMost(Duration.ofSeconds(15)).until(() -> result.equals(resultOf(check)));
+	}
+
+	private Instant evaluatedAt(UUID check) {
+		return jdbc.queryForObject("SELECT evaluated_at FROM swap_check WHERE id = ?", java.sql.Timestamp.class, check)
+				.toInstant();
 	}
 
 	private void weeklyLimitOfVolunteers(int hours) throws Exception {
