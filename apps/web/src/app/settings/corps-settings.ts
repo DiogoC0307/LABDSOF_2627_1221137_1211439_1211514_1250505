@@ -22,6 +22,8 @@ export interface CorpsSettingsView {
   overloadMultiple?: number;
   /** SCRUM-83: and at least this many covers in the month. */
   overloadMinimum?: number;
+  /** SCRUM-81: the admin sees the certifications that expire within this many days. */
+  certificationWarningDays?: number;
   updatedBy?: string | null;
   updatedAt?: string | null;
 }
@@ -29,7 +31,8 @@ export interface CorpsSettingsView {
 /**
  * The admin's settings of the corps: whether swaps and covers need the supervisor's approval, off by default (the
  * supervisor is then only informed, D-01), and, as RN11 allows, the lowest rank of a supervisor who may approve
- * (SCRUM-74); when the supervisor is warned that a member covers often (SCRUM-83); and the hour limits (SCRUM-177).
+ * (SCRUM-74); when the supervisor is warned that a member covers often (SCRUM-83); how
+ * early the admin sees a certification to renew (SCRUM-81); and the hour limits (SCRUM-177).
  * One button saves what changed.
  */
 @Component({
@@ -54,6 +57,9 @@ export class CorpsSettings implements OnInit {
   /** SCRUM-83: the multiple and the minimum as typed, and what is wrong with each. */
   protected readonly overload = signal({ multiple: '2', minimum: '3' });
   protected readonly overloadErrors = signal<{ multiple?: string; minimum?: string }>({});
+  /** SCRUM-81: the days as typed, and what is wrong with them. */
+  protected readonly warningDays = signal('30');
+  protected readonly warningDaysError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.http.get<CorpsSettingsView>('/api/v1/corps-settings').subscribe({
@@ -64,6 +70,7 @@ export class CorpsSettings implements OnInit {
           multiple: String(settings.overloadMultiple ?? 2),
           minimum: String(settings.overloadMinimum ?? 3),
         });
+        this.warningDays.set(String(settings.certificationWarningDays ?? 30));
       },
       error: () => this.error.set(this.loadError),
     });
@@ -91,6 +98,12 @@ export class CorpsSettings implements OnInit {
     this.overloadErrors.update((current) => ({ ...current, [field]: undefined }));
   }
 
+  protected setWarningDays(value: string): void {
+    this.saved.set(false);
+    this.warningDays.set(value);
+    this.warningDaysError.set(null);
+  }
+
   /** The hour limits first: when one is refused, nothing is saved. */
   protected async save(): Promise<void> {
     if (this.saving()) {
@@ -100,7 +113,8 @@ export class CorpsSettings implements OnInit {
     this.error.set(null);
     const limits = this.hourLimits();
     const overloadValid = this.checkOverload();
-    if (!limits.isValid() || !overloadValid) {
+    const warningDaysValid = this.checkWarningDays();
+    if (!limits.isValid() || !overloadValid || !warningDaysValid) {
       return;
     }
     this.saving.set(true);
@@ -150,16 +164,27 @@ export class CorpsSettings implements OnInit {
     return !errors.multiple && !errors.minimum;
   }
 
+  // SCRUM-81: a whole number of days from 1 to 365
+  private checkWarningDays(): boolean {
+    const days = this.warningDays().trim();
+    const valid =
+      !this.settings() || (/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 365);
+    this.warningDaysError.set(valid ? null : 'Write a whole number of days from 1 to 365.');
+    return valid;
+  }
+
   private async saveApproval(): Promise<void> {
     const [current, stored] = [this.settings(), this.stored()];
     const overloadMultiple = Number(this.overload().multiple.trim().replace(',', '.'));
     const overloadMinimum = Number(this.overload().minimum.trim());
+    const certificationWarningDays = Number(this.warningDays().trim());
     if (
       !current ||
       (current.approvalRequired === stored?.approvalRequired &&
         current.approvingRank === stored.approvingRank &&
         overloadMultiple === (stored.overloadMultiple ?? 2) &&
-        overloadMinimum === (stored.overloadMinimum ?? 3))
+        overloadMinimum === (stored.overloadMinimum ?? 3) &&
+        certificationWarningDays === (stored.certificationWarningDays ?? 30))
     ) {
       return;
     }
@@ -168,6 +193,7 @@ export class CorpsSettings implements OnInit {
       approvingRank: current.approvingRank,
       overloadMultiple,
       overloadMinimum,
+      certificationWarningDays,
     };
     this.stored.set(
       await firstValueFrom(this.http.put<CorpsSettingsView>('/api/v1/corps-settings', body)),
