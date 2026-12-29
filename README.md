@@ -130,6 +130,8 @@ The first build takes several minutes (Maven and npm downloads); later runs use 
 
 These are throwaway local values. To change them or the ports, copy `.env.example` to `.env` and edit it (`.env` is git-ignored). RabbitMQ creates its users, exchanges and queues right after it starts, from `infra/rabbitmq/setup.sh` and `infra/rabbitmq/definitions.json`; each backend service connects with its own RabbitMQ user (see [Security, backups and observability](#security-backups-and-observability)). The databases and RabbitMQ are published on `127.0.0.1` only, so they are not reachable from other machines.
 
+The stack starts empty. When http://localhost:8000 opens, `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`, in another terminal, fills it with a synthetic fire corps, and [tools/demo-data](tools/demo-data/README.md) shows the principal journey step by step.
+
 Open http://localhost:8000 and pick one of the synthetic users; there is no password. The AI is off unless `AI_ENABLED=true` is set, and the fire risk comes from the real IPMA API. To use the IPMA simulator instead, so that the result does not depend on the network (in PowerShell, set `$env:IPMA_BASE_URL = "http://ipma-sim:8090"` first and run only the `docker compose` part):
 
 ```bash

@@ -1,0 +1,14 @@
+# Runs fill.mjs without Node.js on your computer (SCRUM-217). From the root of the repository, with Escala running:
+#   docker compose -f tools/demo-data/compose.yaml run --rm demo-data
+# It is apart from the main compose.yaml, so it never starts, stops or changes the containers of Escala. It shares the
+# network of the container of `web`: 127.0.0.1 is that container, and never another computer.
+name: escala-demo-data
+
+services:
+  demo-data:
+    image: node:24-alpine
+    user: node
+    network_mode: "container:${ESCALA_WEB_CONTAINER:-escala-web-1}"
+    volumes: [".:/demo-data:ro"]
+    entrypoint: ["node", "/demo-data/fill.mjs"]
+    command: ["http://127.0.0.1"]
