@@ -206,7 +206,7 @@
       <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name }}</strong>&ngsp;
       <span class="text-[0.9375rem] text-ink-muted"
         >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{
-          row.memberId !== null ? row.roleName : editable() && !wide() ? 'Nobody yet. See who can come' : 'Nobody yet'
+          row.memberId !== null ? row.roleName : editable() && !wide() ? 'Nobody yet. Add someone' : 'Nobody yet'
         }}</span
       >
     </span>&ngsp;

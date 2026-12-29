@@ -216,7 +216,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     await expect(dialog(page).getByRole('alert')).toBeVisible();
     await check('Ask to swap, refused');
     await dialog(page).getByRole('button', { name: /^Ask Filipe Simões/ }).click();
-    await expect(dialog(page).getByRole('status')).toHaveText(/^Asked\./); // Said, not only shown (4.1.3)
+    await expect(dialog(page).getByRole('status')).toHaveText(/^Asked Filipe Simões\./); // Said, not only shown (4.1.3)
     await check('Ask to swap, asked');
     await page.keyboard.press('Escape');
     await expect(ask).toBeFocused();
@@ -746,7 +746,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await opened();
       await pressTwice(page, dialog(page).getByRole('button', { name: /^Ask Filipe Simões/ }), '**/api/v1/swaps');
       await expect(title).toBeFocused();
-      await saidOnce(page, 'Asked.');
+      await saidOnce(page, 'Asked Filipe Simões.');
       expect(sent.filter((each) => each.startsWith('POST swaps'))).toHaveLength(1);
       await page.keyboard.press('Escape');
       await button(page, 'Close shift details').click();

@@ -313,8 +313,8 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     expect(1024 - first.x - first.width).toBeLessThanOrEqual(first.y + first.height <= last.y ? 24 : 1024);
   });
 
-  test('TC-SCRUM-182-34 on a computer the arrows of the week stay where they are, whatever the week', async ({ page }) => {
-    for (const width of [1024, 1280]) {
+  for (const width of [1024, 1280]) {
+    test(`TC-SCRUM-182-34 at ${width} px the arrows of the week stay where they are, whatever the week`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await openWeek(page, 'Synthetic Supervisor');
       const next = page.getByRole('button', { name: 'Next week', exact: true });
@@ -326,27 +326,29 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
         await next.click();
       }
       expect(ranges.size, 'four different weeks').toBe(4);
-      expect(new Set(places).size, `x of the arrow at ${width} px: ${places}`).toBe(1);
-    }
-  });
+      expect(new Set(places).size, `where the arrow is: ${places}`).toBe(1);
+    });
+  }
 
-  test('TC-SCRUM-182-35 on a phone, an open place says what a tap on it shows, and its words are not cut', async ({ page }) => {
-    for (const width of [320, 360]) {
+  for (const width of [320, 360]) {
+    test(`TC-SCRUM-182-35 at ${width} px an open place says what a tap on it shows, and its words are not cut`, async ({ page }) => {
       await page.setViewportSize({ width, height: 740 });
       await openWeek(page, 'Synthetic Supervisor');
-      const place = page.locator('app-shift-panel').getByRole('listitem').filter({ hasText: 'Nobody yet' });
+      const panel = page.locator('app-shift-panel');
+      const place = panel.getByRole('listitem').filter({ hasText: 'Nobody yet' });
       await page.locator('[data-shift-id="sat"]').click();
-      await expect(place).not.toContainText('See who can come'); // It can only be read
+      await expect(place).toBeVisible();
+      await expect(place).not.toContainText('Add someone'); // It can only be read
       await page.getByRole('button', { name: 'Close shift details' }).click();
 
       await page.getByRole('button', { name: 'Edit schedule' }).click();
       await page.locator('[data-shift-id="sat"]').click();
-      await expect(place).toContainText('Nobody yet. See who can come');
-      expect(await place.locator('*').evaluateAll((parts) => parts.filter((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0).length)).toBe(0);
+      await expect(place).toContainText('Nobody yet. Add someone');
+      expect(await cut(page, '', 'app-shift-panel .row')).toEqual([]);
       await place.getByRole('button').click();
-      await expect(page.locator('app-shift-panel').getByRole('heading', { name: 'Add a driver' })).toBeVisible();
-    }
-  });
+      await expect(panel.getByRole('heading', { name: 'Add a driver' })).toBeVisible();
+    });
+  }
 
   test('TC-SCRUM-182-26 the second button is the same in the whole app: blue, with a line of 2 px, as high as the first', async ({
     page,

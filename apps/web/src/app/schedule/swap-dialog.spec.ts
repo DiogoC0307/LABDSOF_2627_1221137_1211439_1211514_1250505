@@ -62,7 +62,7 @@ describe('SwapDialog', () => {
     fixture.detectChanges();
     expect(words(fixture)).toContain(
       'You give: Crew member, Saturday 28 November, 08:00 – 20:00. Choose the shift you want instead. ' +
-        'You both have the right function; the other rules are checked when they accept.',
+        'The rules are checked when they accept.',
     );
 
     fixture.nativeElement.querySelector('button.ask-colleague').click();
