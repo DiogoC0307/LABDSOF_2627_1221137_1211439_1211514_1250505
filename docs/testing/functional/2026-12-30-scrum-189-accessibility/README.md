@@ -172,6 +172,22 @@ The rule, everywhere: the focus goes to the next control of the same block; if t
 - **The answer is announced once.** It is in one `status`, and what takes the focus does not have its words (TC-SCRUM-189-08 to 13). Whether a screen reader stops one to say the other is for a person to hear: lines 3, 5, 6, 10 and 13 of [the script](#the-part-for-a-person).
 - **With the mouse and a finger nothing new is drawn**: no ring, no colour, and the page does not scroll to where the focus went. A button that already had the ring of the keyboard, and is then pressed with a finger, passes the ring on: that is how the browser does it.
 
+### Publishing a week (SCRUM-216)
+
+"Publish" was off while the week was sent, and a button that is off loses the focus: whether it came back was a matter of chance. Now it is `aria-disabled` and keeps it. Measured with the keyboard, 24 times in a row in each case, with answers that take 0, 20, 60 and 150 ms:
+
+| How it ends | Lost before, at 360 px | Lost before, at 1280 px | Lost now |
+|---|---|---|---|
+| "The schedule has conflicts" is closed | 19 of 24 | 19 of 24 | 0 of 48 |
+| "The week changed while you were editing" is closed | 20 of 24 | 18 of 24 | 0 of 48 |
+| Publishing fails | 21 of 24 | 19 of 24 | 0 of 48 |
+
+- **It publishes once.** Two fast presses of Enter on "Publish" opened the dialog twice, and the week could be sent twice. Now there is one dialog and one request. With a double click or two taps it was already so.
+- **It says "Publishing…" until the week is read again.** Before, it was on again for that moment, with the changes that had just been published.
+- **With the mouse and a finger it looks the same**, before and after, at the two widths.
+
+[08](08-focus-while-publishing-at-320-and-360.png) and [09](09-focus-while-publishing-at-1280.png) are where the focus is, with the keyboard.
+
 ## What is left
 
 L3 and L9 are corrected (C12 and C13), and the others keep their numbers. L6, L7 and the part of L1 in Members and Settings were [corrected later](../2026-12-29-scrum-182-members-settings/README.md), once PR #165 was in; publishing (the rest of L1, L2 and L10) in [SCRUM-216](#publishing-a-week-scrum-216). L4, L5 and L8 are left, for the team to decide (AC3). **Small** is under half a day, **medium** about a day.
@@ -251,3 +267,13 @@ For the focus when the pressed button goes away, on the same day and on branch `
 | "Add shift" at 360 px, from the box to the edge of the part that scrolls | 8 px, for a ring of 4 px; it was 0 |
 
 [06](06-focus-after-the-answer-at-320-and-360.png) and [07](07-focus-after-the-answer-at-1280.png) are where the focus is after an answer, with the keyboard. In the swap it is on the title, which has no ring (L8).
+
+For [publishing a week](#publishing-a-week-scrum-216), on the same day and on branch `fix/SCRUM-216-focus-after-publish`:
+
+| What | Result |
+|---|---|
+| `npx ng test --watch=false` | 653 passed, 4 of them new (TC-SCRUM-216-01 and 03); 3 of the 4 fail on the version from before |
+| `npx ng build` | Passed; the first download is 775 kB |
+| `npx playwright test`, on Docker Compose | 148 passed, 4 of them new (TC-SCRUM-216-01 to 04), in 4.6 minutes with one file at a time. The limit is 5; SCRUM-224 gives the room back |
+| The four new browser tests on the version from before, served beside this one, 5 times each | The 20 fail. In TC-SCRUM-216-02, which publishes 24 times in a row, the focus was lost 86 times in 120 |
+| The four new browser tests, 10 times each, 3 at the same time | 40 passed |
