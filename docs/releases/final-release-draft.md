@@ -8,20 +8,42 @@
 | Prepared by | Diogo Pereira, with AI assistance (Claude) |
 | Jira | SCRUM-198 Sprint 3 deliverable 15 - Final release and technical demonstration |
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
-| Dates | Candidate on qa by 2026-12-30, final on prod on 2027-01-02 |
-| Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`; `deploy/qa`: `0.5.0-rc.5`) |
-| Content | `main` at `a17f498` (2026-12-28) |
+| Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
+| Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
+| Content | `main` at `3fbc95f` (2026-12-29) |
+| Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-29 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md). Pull requests merged after `a17f498` must be moved from [Not merged yet](#not-merged-yet) to the tables above it. The hand tests are in the [QA checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). Pull requests merged after `3fbc95f` must be moved from [Not merged yet](#not-merged-yet) to the tables above it. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 ## Read this first
 
-1. **qa is down.** `https://escala-qa.duckdns.org/api/actuator/health` answered `503` on 2026-12-24 and again on 2026-12-29 at 06:28 UTC. dev and prod answered `200`. Nothing can be tested on qa before it is back.
-2. **Cut the release from the latest `main`**, and prove it with the [two commands](#1-cut-the-release-from-the-latest-main). v0.5.0 was cut from a commit of 2026-11-29. When it reached qa on 2026-12-06, `main` already had 104 commits that v0.5.0 did not have.
+1. **This version does not go through qa.** It is tested on dev and goes from there to prod. [What that means, and what is lost](#this-version-does-not-go-through-qa).
+2. **Cut the release from the latest `main`**, which is also the commit that was tested, and prove it with the [commands of step 3](#3-cut-the-release-from-the-tested-commit). v0.5.0 was cut from a commit of 2026-11-29. When it reached qa on 2026-12-06, `main` already had 104 commits that v0.5.0 did not have.
 3. **v0.5.0 is older than v0.4.0.** The commit of v0.5.0 is an ancestor of the commit of v0.4.0 (`be52ae7`). `deploy/prod` had 0.4.0 since 2026-11-29, so on 2026-12-06 prod went back to older code: it lost today's piquete (SCRUM-78, #110) and the smaller resource limits (SCRUM-174, #114). Both come back with this release.
 4. **Going back to 0.5.0 needs SQL first.** Without it 0.5.0 starts and reports healthy, but the schedule, the notifications and the accepting of covers can answer `500`. See [Rollback](#rollback).
 5. **Decide on #168 before the cut.** Without it, publishing a week undoes the covers and swaps accepted while the supervisor was editing it (SCRUM-202).
+
+## This version does not go through qa
+
+| Question | Answer |
+|---|---|
+| Who decided | Diogo Costa, who runs the VM. He told Diogo Pereira |
+| When | 2026-12-29 |
+| Why | dev, qa and prod share one VM, and it does not cope with qa running. On 2026-12-01 every free text on dev timed out until qa and prod were scaled down ([record](../testing/functional/2026-12-04-ai-on-dev.md)) |
+| What happens instead | The [test checklist](qa-checklist.md) runs on dev, on one commit of `main`. The release is cut from that same commit and goes to prod |
+| What stays the same | The push of `release/X.Y.Z` still builds the images that prod needs and publishes `deploy/qa`. **Nobody clicks Sync on `escala-qa`** |
+
+**One criterion of the Definition of Done is not met in this version:** "it is in qa (…) before the Sprint Review". AC2 of SCRUM-198 also asks for the principal journeys on qa: here they are done on dev.
+
+What is lost:
+
+1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. Two things make up for it:
+   - the [backup](#4-install-on-prod) of both databases just before;
+   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. [TODO: result and date, Diogo Pereira]
+2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
+3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
+4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
 
 ## Highlights
 
@@ -41,6 +63,7 @@ None of this is in v0.5.0.
   - driving licence and active-roster age limit;
   - for volunteers, shifts under 12 h and no two night shifts in a row.
 - **Settings page** for the admin: hour limits with their history, supervisor approval, and the warning about members who cover often.
+- **Expiring certifications.** The admin sees, above the member list, the certifications that have expired or expire within 30 days. The number of days is in Settings.
 - **Extra hours.** Professionals register a shift extension or an off-hours call-out, and a supervisor decides.
 - **New look and app shell**, made for the phone.
 - **AI.** Prompt v2 reads more ways of saying when a member can't serve. The model has 7 s to answer, then the member gets the form.
@@ -48,7 +71,7 @@ None of this is in v0.5.0.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..a17f498`; titles, types and states come from Jira on 2026-12-29. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..3fbc95f`; titles, types and states come from Jira on 2026-12-29. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -64,6 +87,7 @@ Issues and pull requests come from the merges in `git log bc34682..a17f498`; tit
 | SCRUM-78 See today's piquete with its filled and open slots | #110 (was in v0.4.0) |
 | SCRUM-79 Block an assignment when no valid evaluation exists | #120, #125, #126 |
 | SCRUM-80 Record the rule version with each evaluation | #147 |
+| SCRUM-81 Warn about certifications that expire soon | #165 |
 | SCRUM-82 See my private cover balance | #154 |
 | SCRUM-83 Warn the supervisor when a member covers too often | #164 |
 | SCRUM-84 Register a shift extension or off-hours call-out after the fact | #162 |
@@ -114,26 +138,27 @@ Issues and pull requests come from the merges in `git log bc34682..a17f498`; tit
 
 ### Not merged yet
 
-Open on 2026-12-29. None of this is in `main` at `a17f498`.
+Open on 2026-12-29. None of this is in `main` at `3fbc95f`.
 
 | Issue | Pull requests | Note |
 |---|---|---|
 | **SCRUM-202 Publishing a week undoes a cover or a swap accepted while the supervisor was editing it** | #168 | The bug is in `main`. See [Known problems](#known-problems) |
 | SCRUM-204 A member can accept two covers that together break the minimum rest or the weekly hours | #172 (after #168), #175 (web part, after #173) | The bug is in `main` |
-| SCRUM-81 Warn about certifications that expire soon | #165 | Brings the migration `V31__certification_warning.sql` |
-| SCRUM-182 Improve the design and make the app responsive (feedback) | #169, #173 | Web only |
-| SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, then #167 | Web only; changes labels used in the QA checklist |
-| SCRUM-189 Accessibility review | #178 (after #175) | Web only: ten corrections. The part that a person tests is not done yet |
+| SCRUM-208 An unexpected error is logged with its message, which may hold what a member wrote | #182 | The bug is in `main`. Both services, no migration |
+| SCRUM-182 Improve the design and make the app responsive (feedback) | #169, #173, #181 (after #180), #184 (draft, after #181) | Web only. #181 has only pictures and documents |
+| SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, then #167 | Web only; changes labels used in the test checklist |
+| SCRUM-189 Accessibility review | #178 (after #175), #180 (after #178) | Web only: ten corrections, and the focus of the keyboard. The part that a person tests is not done yet |
 | SCRUM-190 Performance and scalability evidence | #171, #174, #176 | #174 changes the nginx configuration of the three environments. #176 is the load test, and also changes `escala-api`: opening a week reads its slots in one query, not one for each shift |
 | SCRUM-191 Architecture views that match the code | #179 | Documents only |
 | SCRUM-195 Security review and updated threat model | #170 | Document and tests |
+| SCRUM-217 Load a synthetic corps with one command | #183 | A tool outside the apps |
 | No issue key | #138 (Dependabot, `css-what`) | Conflicts with `main` |
 
-[TODO: which of these enter the release, Diogo Costa and Diogo Pereira. After the cut only fixes go into the release branch.]
+[TODO: which of these enter the release, Diogo Costa and Diogo Pereira. Once the tests on dev start, only fixes go into `main`, and each fix means testing again.]
 
 ## Database migrations
 
-Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16 (`escala-api`) and V3 (`elegibilidade-worker`), so qa and prod run V17 to V30 and V4 to V5 on the first start. dev has run them all. No older migration was changed since `bc34682`.
+Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16 (`escala-api`) and V3 (`elegibilidade-worker`), so prod runs V17 to V31 and V4 to V5 on the first start. dev runs each one at the first Sync after its merge. No older migration was changed since `bc34682`.
 
 "Safe for 0.5.0?" says whether 0.5.0 still works on a database that has the migration.
 
@@ -155,10 +180,11 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V28 | Tables `hour_limits` (40, 24, 10 and 8 hours) and `hour_limit_change` | #153 | Yes |
 | V29 | Table `extra_hours_request`; five notification types | #162 | Migration yes, **rows no** |
 | V30 | Two limits in `corps_settings`; table `cover_overload_warning`; one notification type | #164 | Migration yes, **rows no** |
+| V31 | `corps_settings.certification_warning_days`, default 30 | #165 | Yes |
 
 "Rows no" means that the new version writes values that 0.5.0 cannot read. The SQL in [Rollback](#rollback) puts them back.
 
-"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. Part of it was also [tried](#what-was-tested-and-what-was-not): 0.5.0 created a shift and started a publication on V30. Registering a member with 0.5.0 on V30, and its worker on V5, were not tried.
+"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. Part of it was also [tried](#what-was-tested-and-what-was-not): 0.5.0 created a shift and started a publication on V30. Registering a member with 0.5.0 on V30, its worker on V5, and anything on V31 were not tried.
 
 ### `elegibilidade-worker` (`apps/elegibilidade-worker/src/main/resources/db/migration`)
 
@@ -171,25 +197,26 @@ V20 does not keep the rule of [Deploy](../operations/deployment-and-operations.m
 
 ## Configuration by environment
 
-What changes when an environment goes from 0.5.0 to this release. "Before" is the manifest of 0.5.0. dev already runs `main`, so all of this is there; the dev column is only for comparison.
+What changes when prod goes from 0.5.0 to this release. "Before" is the manifest of 0.5.0. dev already runs `main`, so all of this is there; the dev column is only for comparison.
 
-| Setting | dev | qa | prod | Where |
-|---|---|---|---|---|
-| Secret `claude-code-auth`, key `token` → `CLAUDE_CODE_OAUTH_TOKEN` | yes | **new** | none (AI off) | `infra/k8s/<env>/elegibilidade-worker/` (#121) |
-| `AI_ENABLED`, the same in both services | `true` | `true` | `false` | ConfigMaps, no change |
-| `escala-api` memory limit | 448Mi | 448Mi (before: 640Mi) | 448Mi (before: 768Mi) | `deployment.yaml` |
-| `elegibilidade-worker` memory limit | 512Mi | 512Mi (before: 1Gi) | 512Mi (before: 768Mi) | `deployment.yaml` |
-| `JAVA_OPTS`: heap up to 60 % of the limit, serial GC, first-tier compiler | yes | new | new | ConfigMaps |
-| Pods of `escala-api` and `web` (autoscaler) | 1 | 1 (before: 1 to 2) | 1 to 2 (before: 2 to 4) | `hpa.yaml` |
-| Pods of `elegibilidade-worker` (autoscaler) | 1 | 1 (before: 1 to 2) | 1 to 2 (before: 1 to 4) | `hpa.yaml` |
-| Share of traces kept (`OTEL_TRACES_SAMPLER_ARG`) | 0.25 | 0.25 (before: all) | 0.1 (before: all) | ConfigMaps |
-| `startupProbe` of the two Java services, up to 5 minutes | yes | new | new | `deployment.yaml` (#116) |
-| RabbitMQ: StatefulSet with the volume `data-rabbitmq-0` (512Mi) in place of the Deployment, limit 256Mi (before: 512Mi) | yes | new | new | `shared/rabbitmq.yaml` (#143) |
-| RabbitMQ policy `free-text-dlq-7-days` on `worker.extracao-pedida.dlq` | yes | new | new | `shared/rabbitmq-config.yaml` (#156) |
+| Setting | dev | prod | Where |
+|---|---|---|---|
+| Secret `claude-code-auth`, key `token` → `CLAUDE_CODE_OAUTH_TOKEN` | yes | none (AI off) | `infra/k8s/<env>/elegibilidade-worker/` (#121) |
+| `AI_ENABLED`, the same in both services | `true` | `false` | ConfigMaps, no change |
+| `escala-api` memory limit | 448Mi | 448Mi (before: 768Mi) | `deployment.yaml` |
+| `elegibilidade-worker` memory limit | 512Mi | 512Mi (before: 768Mi) | `deployment.yaml` |
+| `JAVA_OPTS`: heap up to 60 % of the limit, serial GC, first-tier compiler | yes | new | ConfigMaps |
+| Pods of `escala-api` and `web` (autoscaler) | 1 | 1 to 2 (before: 2 to 4) | `hpa.yaml` |
+| Pods of `elegibilidade-worker` (autoscaler) | 1 | 1 to 2 (before: 1 to 4) | `hpa.yaml` |
+| Share of traces kept (`OTEL_TRACES_SAMPLER_ARG`) | 0.25 | 0.1 (before: all) | ConfigMaps |
+| `startupProbe` of the two Java services, up to 5 minutes | yes | new | `deployment.yaml` (#116) |
+| RabbitMQ: StatefulSet with the volume `data-rabbitmq-0` (512Mi) in place of the Deployment, limit 256Mi (before: 512Mi) | yes | new | `shared/rabbitmq.yaml` (#143) |
+| RabbitMQ policy `free-text-dlq-7-days` on `worker.extracao-pedida.dlq` | yes | new | `shared/rabbitmq-config.yaml` (#156) |
 
-- **The token on qa.** The reference is not optional: without the Secret the worker pod does not start. This is the first time that it reaches qa.
-- **Memory of the worker with AI on.** The comment beside the qa limit adds up to more than the limit: 381Mi measured plus a peak of 191 MiB is 572 MiB, for a limit of 512Mi. Those numbers are from 2026-11-23, before the smaller JVM settings of 2026-11-30. The AI test on dev passed with the same 512Mi on 2026-12-04. [TODO: watch the restarts of the worker on qa while free text is sent, Diogo Costa]
-- **The VM is short of memory with the three environments running.** On 2026-12-01 every free text on dev timed out until qa and prod were scaled down ([record](../testing/functional/2026-12-04-ai-on-dev.md)). Start the environments one at a time.
+qa is not in the table, because this version is not installed there. Its files are in `infra/k8s/qa`.
+
+- **AI is on on dev and off on prod.** What the tests on dev show about free text does not happen on prod, where members use the form.
+- **Memory of the worker with AI on.** The comment beside the limit of dev adds up to more than the limit: 381Mi measured plus a peak of 191 MiB is 572 MiB, for a limit of 512Mi. Those numbers are from 2026-11-23, before the smaller JVM settings of 2026-11-30. The AI test on dev passed with the same 512Mi on 2026-12-04. Step 7.3 of the checklist looks at the restarts of the worker. prod has AI off.
 - **New optional variables.** They have defaults in the code and are not set in any ConfigMap:
   - `escala-api`: `SHIFT_CONFIRMATION_ANSWER_DEADLINE_HOURS` (4) and `SWAP_MINIMUM_NOTICE` (`PT2H`);
   - `elegibilidade-worker`: `MAX_WEEKLY_HOURS_PROFESSIONAL` (40), `MAX_WEEKLY_HOURS_VOLUNTEER` (24), `MAX_EXTRA_HOURS_PROFESSIONAL` (10), `MAX_EXTRA_HOURS_VOLUNTEER` (8), `VOLUNTEER_SHIFT_LIMIT` (12), and `MIN_REST_AFTER_SHORT_SHIFT`, `_DAY_`, `_NIGHT_` and `_FULL_DAY_SHIFT` (11, 24, 48 and 72).
@@ -198,72 +225,102 @@ What changes when an environment goes from 0.5.0 to this release. "Before" is th
 
 ## Upgrade: 0.5.0 → X.Y.Z
 
-### Before the cut
+In these steps, **the tested commit** is one commit of `main`: the tests on dev, the release branch and prod all use it.
 
-- qa answers `200` again.
-- The pull requests of [Not merged yet](#not-merged-yet) that enter are merged, and the Build on `main` is green.
+### 1. Stop `main` at one commit
+
+- The pull requests of [Not merged yet](#not-merged-yet) that enter are merged, and the runs of *Build* and *Deploy DEV* on the last one are green.
 - The number of the version is chosen. The workflow accepts only a branch named `release/MAJOR.MINOR.PATCH`.
+- **From here until step 3 is done, nobody merges into `main`.** Its last commit is the tested commit:
 
-### 1. Cut the release from the latest `main`
+  ```bash
+  git fetch origin
+  git rev-parse origin/main
+  git log -n 1 origin/deploy/dev
+  ```
 
-```bash
-git checkout main && git pull
-git checkout -b release/X.Y.Z
-```
+  The second and the third command must name the same commit. Keep it in SCRUM-198. It goes into the table at the top of this page only after step 3, because a change to this page is also a commit on `main`.
+- Click **Sync** on `escala-dev` in Argo CD, and wait until it says *Synced* and *Healthy*. Automatic sync is off, so without the click dev keeps the version it had.
 
-Run the two commands of AC1 **before the push**, because the push starts the build and the deploy to qa:
+### 2. Test on dev
 
-```bash
-git log --oneline origin/main..release/X.Y.Z
-git log --oneline release/X.Y.Z..origin/main
-```
+1. **Run the [test checklist](qa-checklist.md).** Its five principal journeys must pass before the release branch exists (AC2, on dev and not on qa).
+2. **Fix what the tests find** with pull requests into `main`: fixes only. The last commit is then a new one, so go back to step 1 and do the five journeys again.
 
-**Both must print nothing.** The first shows commits of the release that are not in `main`. The second shows commits of `main` that the release does not have: it is the one that would have caught v0.5.0. Keep the output, with the date, in SCRUM-198.
+### 3. Cut the release from the tested commit
 
-```bash
-git push -u origin release/X.Y.Z
-```
-
-The pipeline builds `X.Y.Z-rc.<n>` and publishes `deploy/qa`.
-
-### 2. Install on qa
-
-1. **Check that the queues are empty.** The broker changes from a Deployment without a volume to a StatefulSet, so any message still in it is lost once:
+1. **Before the push, Diogo Costa checks in Argo CD that automatic sync is off on `escala-qa`.** The push publishes `deploy/qa`. With automatic sync on, qa would start on the VM by itself.
+2. Create the branch, and check it **before the push**:
 
    ```bash
-   kubectl -n escala-qa exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages
+   git fetch origin
+   git rev-parse origin/main
+   git checkout -b release/X.Y.Z origin/main
+   git log --oneline origin/main..release/X.Y.Z
+   git log --oneline release/X.Y.Z..origin/main
    ```
 
-   A message in `worker.extracao-pedida.dlq` holds what a member wrote: let it go with the old broker. If the broker of qa is stopped, there is nothing to check, because it has no volume.
-2. Click **Sync** on `escala-qa` in Argo CD.
-3. **Check the installation:**
-   - `/api/actuator/health` answers `200`;
-   - the log of `escala-api` says that Flyway applied up to V30, or V31 if #165 entered, and the log of `elegibilidade-worker` up to V5;
-   - `kubectl -n escala-qa get pvc data-rabbitmq-0` shows `Bound`;
-   - `kubectl -n escala-qa exec rabbitmq-0 -- rabbitmqctl list_queues -q name messages` shows every DLQ at 0.
-4. **Run the [QA checklist](qa-checklist.md).** Its five principal journeys must pass before prod (AC2).
-5. **Fix what qa finds** with pull requests into `release/X.Y.Z`: fixes only. Each merge makes a new candidate and needs a new Sync. From then on, the first command of AC1 lists only those fixes.
+   - The second command must print the tested commit. If it prints another one, somebody merged after the tests: go back to step 1.
+   - **The last two must print nothing** (AC1). The first of them shows commits of the release that are not in `main`. The other shows commits of `main` that the release does not have: it is the one that would have caught v0.5.0. Keep the output, with the date, in SCRUM-198.
+3. Push it:
 
-### 3. Install on prod
+   ```bash
+   git push -u origin release/X.Y.Z
+   ```
 
-1. Take a backup of both databases:
+   The workflow *Deploy QA* builds the images again, with the tested commit and `X.Y.Z-rc.<n>` as tags, and publishes `deploy/qa`. **Nobody clicks Sync on `escala-qa`.** `main` can move again.
+4. **Wait until *Deploy QA* is green.** *Deploy PROD* takes the images tagged with the tested commit. dev already made that tag, so nothing stops a release that is published too soon.
+5. **Compare the images** with the ones that dev ran:
+
+   ```bash
+   gh run list --commit <tested commit> --json databaseId,workflowName
+   gh run view <run of Deploy DEV> --log | grep "exporting manifest sha256"
+   gh run view <run of Deploy QA> --log | grep "exporting manifest sha256"
+   ```
+
+   Each run prints one `sha256` for each of the three images. If they are the same in both runs, prod gets the images that were tested. If not, the code is the same, but the images are not. To test them too, put them on dev, click Sync on `escala-dev` and do the five journeys again. This way was not tried yet:
+
+   ```bash
+   gh workflow run rollback.yml -f environment=dev -f tag=X.Y.Z-rc.<n>
+   ```
+6. **If something still has to change after the push**, correct it on `main` and do steps 1 and 2 again. Then bring the branch to the new tested commit, before anything else is merged, and repeat from 4:
+
+   ```bash
+   git fetch origin
+   git push origin origin/main:release/X.Y.Z
+   ```
+
+### 4. Install on prod
+
+1. Take a backup of both databases, and check that both jobs finished:
 
    ```bash
    kubectl -n escala-prod create job --from=cronjob/backup-pg-escala-api backup-api-before-release
    kubectl -n escala-prod create job --from=cronjob/backup-pg-elegibilidade-worker backup-worker-before-release
+   kubectl -n escala-prod get jobs
    ```
-2. Check that the queues of `escala-prod` are empty, as on qa.
-3. Publish the GitHub Release `vX.Y.Z` with `release/X.Y.Z` as the target. The pipeline retags the images that qa tested and publishes `deploy/prod`. Approve `production` if asked.
-4. Click **Sync** on `escala-prod`.
-5. **Check prod (AC3):**
+
+   The command to restore one is in the [README](../../README.md#database-backups).
+2. **Check that the queues are empty.** The broker changes from a Deployment without a volume to a StatefulSet, so any message still in it is lost once:
+
+   ```bash
+   kubectl -n escala-prod exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages
+   ```
+3. Publish the GitHub Release `vX.Y.Z` with `release/X.Y.Z` as the target. The pipeline gives the images of step 3 the tag `X.Y.Z` and publishes `deploy/prod`. Approve `production` if asked.
+4. Click **Sync** on `escala-prod`. [TODO: how long the API does not answer, from the rehearsal on Docker Compose, Diogo Pereira]
+5. **Check prod (AC3).** This is the first time that this version starts on a database of 0.5.0:
    - `/api/actuator/health` answers `200`;
    - `git fetch origin && git log -n 1 origin/deploy/prod` shows `X.Y.Z`;
-   - Flyway, the volume and the DLQs as on qa;
+   - the log of `escala-api` says that Flyway applied up to V31, and the log of `elegibilidade-worker` up to V5;
+   - `kubectl -n escala-prod get pvc data-rabbitmq-0` shows `Bound`;
+   - `kubectl -n escala-prod exec rabbitmq-0 -- rabbitmqctl list_queues -q name messages` shows every DLQ at 0;
+   - `kubectl -n escala-prod get pods` shows no restarts;
+   - a week that was published before the release still opens, and so do the notifications;
    - *When I can't* shows only the form, because AI is off on prod.
 
-### 4. Finish
+### 5. Finish
 
-- Open a pull request from `release/X.Y.Z` into `main`, and delete the branch after the merge.
+- If `release/X.Y.Z` got commits of its own, open a pull request from it into `main`. Then delete the branch.
 - Rename this file to `docs/releases/vX.Y.Z.md`, set its status, and paste it into the GitHub Release.
 
 ## Rollback
@@ -331,7 +388,7 @@ An earlier test the same day put one row of each of the 16 new notification type
 - swaps that are waiting. 0.5.0 has no swaps, so they stay in their table until the new version returns;
 - the workflow with these versions, the cluster, and the time that it takes.
 
-A rollback has never been rehearsed on prod. [TODO: rehearse X.Y.Z → 0.5.0 → X.Y.Z on qa before 2027-01-02, Diogo Costa]
+**This rollback is not rehearsed on a cluster.** It was planned for qa, which stays off, and no rollback has ever been rehearsed on prod. [TODO: decide whether to rehearse it on Docker Compose before 2027-01-02, Diogo Costa]
 
 ### Two ways back, with different manifests
 
@@ -356,18 +413,20 @@ A rollback has never been rehearsed on prod. [TODO: rehearse X.Y.Z → 0.5.0 →
 **In operations:**
 
 - **AI is off on prod**, so members there use the form.
-- **An unexpected error is logged with its message**, which may hold what a member wrote (SCRUM-208).
+- **An unexpected error is logged with its message**, which may hold what a member wrote (SCRUM-208, fixed in #182).
 - **The backups stay on the VM's disk** (SCRUM-91), and only Diogo Costa has access to the cluster (SCRUM-92).
 - **No alerts are defined** (see [Observability](../operations/deployment-and-operations.md#observability)).
-- **`infra/argocd/apps.yaml` still turns on the automatic sync** of dev and qa. It has been off in the cluster since 2026-11-29. Applying the file again would turn it back on.
+- **`infra/argocd/apps.yaml` still turns on the automatic sync** of dev and qa. It has been off in the cluster since 2026-11-29. Applying the file again would turn it back on, and qa would then start at the next push of a release branch.
 - **Sign-in is simulated in every environment**, prod included (ADR 0006), so only synthetic members may exist.
 
 ## Done when
 
 - [ ] The version number and the owner are written here
+- [ ] The tested commit is written here, and `release/X.Y.Z` was cut from it
 - [ ] The two commands of AC1 printed nothing on the day of the cut
 - [ ] The tables match what is in `release/X.Y.Z`
-- [ ] The five principal journeys of the [QA checklist](qa-checklist.md) passed on qa
+- [ ] The five principal journeys of the [test checklist](qa-checklist.md) passed on dev, on the tested commit
+- [ ] The upgrade from 0.5.0 was rehearsed on Docker Compose, and the result is written here
 - [ ] The rollback is rehearsed, or written here as not rehearsed
 - [ ] prod shows `X.Y.Z` and answers `200`
 - [ ] The [demonstration](demo-script.md) was rehearsed and its plan B is recorded

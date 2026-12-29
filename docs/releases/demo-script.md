@@ -31,14 +31,14 @@ The times are a proposal, for 12 minutes. [TODO: correct them after the rehearsa
 ### The day before
 
 - [ ] The release is on prod and `/api/actuator/health` answers `200`
-- [ ] The five principal journeys of the [QA checklist](qa-checklist.md) passed on qa
+- [ ] The five principal journeys of the [test checklist](qa-checklist.md) passed on dev
 - [ ] The synthetic admin registered *Demo Member A*, *Demo Member B* and *Demo Member C*: professional, "Crew member", "Active roster", "Within the age limit"
 - [ ] *Synthetic Supervisor* prepared the week, **without publishing it**. It starts at least 3 days after the demonstration, and every shift is from 08:00 to 20:00 with one crew member:
   - Tuesday: *Demo Member A*
   - Friday: *Demo Member B*
   - Sunday: nobody yet
 
-  On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On qa and prod they are made by hand. [TODO: decide if the command may be used on qa, Diogo Pereira and Diogo Costa]
+  On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On dev and prod they are made by hand. [TODO: decide if the command may be used on dev, Diogo Pereira and Diogo Costa]
 - [ ] "Supervisor approves swaps and covers" is off in Settings
 - [ ] The whole script was rehearsed with a clock, and every part was recorded
 
@@ -103,7 +103,7 @@ Grafana, `https://escala-grafana.duckdns.org`, folder *Escala*, dashboard *Escal
 | 3.3 | 0:30 | "SLI 2 - checks without DLQ or exceptional assignment (target >= 95 %)" and "Dead-letter queues" | How many checks end without a person having to repair them |
 | 3.4 | 0:30 | "Checks waiting for the worker" | When the worker stops, this goes up. When it comes back, it goes down to 0 |
 
-- The dashboard shows prod. Part 2 runs on the laptop, so its pause does not appear here: point to the screenshot of plan B, which shows it.
+- The dashboard adds up all the environments of the VM, so nobody uses dev during the demonstration. Part 2 runs on the laptop, so its pause does not appear here: point to the screenshot of plan B, which shows it.
 - No alerts are defined yet. Say so if someone asks.
 
 ## 4. Pipeline
@@ -111,7 +111,7 @@ Grafana, `https://escala-grafana.duckdns.org`, folder *Escala*, dashboard *Escal
 | Step | Time | Open | Say |
 |---|---|---|---|
 | 4.1 | 0:40 | A merged pull request, tab *Checks* [TODO: which one] | Every pull request is built and tested before it is merged. An end-to-end test publishes a week, tells the member, and covers a shift, as in part 1 |
-| 4.2 | 0:40 | *Actions*, the last *Deploy QA* and *Deploy PROD* runs | A release branch goes to qa. Publishing the release sends the same images to prod: nothing is built again |
+| 4.2 | 0:40 | *Actions*, the last *Deploy QA* and *Deploy PROD* runs | The push of a release branch builds the images. Publishing the release sends those images to prod: nothing is built again. This version was tested on dev and not on qa, because the VM does not cope with the three environments |
 | 4.3 | 0:20 | The history of the branch `deploy/prod` | Everything that was on prod, and when |
 | 4.4 | 0:20 | `https://escala-prod.duckdns.org/api/actuator/health`, and the [release notes](final-release-draft.md) | The version on prod is the one of the notes, and the way back is written there |
 
