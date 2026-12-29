@@ -3,7 +3,7 @@
   "summary": {
     "title": "Escala",
     "owner": "Diogo Pereira",
-    "description": "Threat model of Escala (LABDSOF 2026/27). Summarised on Confluence page 09 · Security and Privacy Assessment. Threats T-01 to T-14 match page 09.",
+    "description": "Threat model of Escala (LABDSOF 2026/27), threats T-01 to T-17 as on main on 2026-12-29. Tests and open risks are in docs/security/README.md. Confluence page 09 · Security and Privacy Assessment summarises it.",
     "id": 0
   },
   "detail": {
@@ -842,10 +842,23 @@
                   "severity": "High",
                   "type": "Spoofing",
                   "description": "With mocked sign-in, anyone with the link picks the supervisor or admin user. Components: web, escala-api.",
-                  "mitigation": "Only synthetic data while sign-in is mocked; roles still checked on every endpoint; real authentication before any real data. Accepted for the MVP (§6.6 footnote). SCRUM-63.",
+                  "mitigation": "Accepted for the MVP (§6.6 footnote), so it stays open here: only synthetic data while sign-in is mocked, and the role is still checked on the server on every endpoint. Real authentication comes before any real data. Test: TC-SCRUM-63-03 (no token, an unreadable token or an unknown member gets 401).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 1,
+                  "score": ""
+                },
+                {
+                  "id": "e0595ff9-a369-58df-9dd8-13fa9ce95017",
+                  "title": "T-17 · Schedule stays on the phone after sign-out",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "The service worker keeps the weeks read for up to 7 days, also after the member signs out, so the next person on the same phone can read names and shifts.",
+                  "mitigation": "Open on main (dataGroups in apps/web/ngsw-config.json). Pull request #166 (SCRUM-184) removes this cache and deletes the kept week on sign-out (TC-SCRUM-184-08); this threat is mitigated once it is merged. No test on main yet.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 23,
                   "score": ""
                 }
               ],
@@ -963,7 +976,7 @@
             "id": "504a93c3-dcab-4261-9557-2eca3b88d790",
             "data": {
               "name": "escala-api",
-              "description": "Published schedule, members, unavailability, swaps, presence, cover, audit.",
+              "description": "Published schedule, members, unavailability, swaps, presence, cover, extra hours, hour limits, audit.",
               "type": "tm.Process",
               "isTrustBoundary": false,
               "outOfScope": false,
@@ -976,7 +989,7 @@
                   "severity": "High",
                   "type": "Spoofing",
                   "description": "With mocked sign-in, anyone with the link picks the supervisor or admin user. Components: web, escala-api.",
-                  "mitigation": "Only synthetic data while sign-in is mocked; roles still checked on every endpoint; real authentication before any real data. Accepted for the MVP (§6.6 footnote). SCRUM-63.",
+                  "mitigation": "Accepted for the MVP (§6.6 footnote), so it stays open here: only synthetic data while sign-in is mocked, and the role is still checked on the server on every endpoint. Real authentication comes before any real data. Test: TC-SCRUM-63-03 (no token, an unreadable token or an unknown member gets 401).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 2,
@@ -985,11 +998,11 @@
                 {
                   "id": "6a666342-6b05-4152-9e86-67acb5ab849f",
                   "title": "T-03 · Member acts on someone else's shift",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "High",
                   "type": "Tampering",
                   "description": "A member edits the request to swap or free someone else's shift, or to accept a cover for their own slot.",
-                  "mitigation": "The server takes the member from the session, never from the request body, and checks that the shift is theirs; accepting a cover for one's own slot is refused. Tests with SCRUM-68 and SCRUM-73.",
+                  "mitigation": "The server takes the member from the session, never from the request body, and checks that the shift is theirs. Only a member who was asked can accept a cover, and a member reads and changes only their own extra hours. Tests: TC-SCRUM-172-01, TC-SCRUM-73-05, TC-SCRUM-84-06, SwapRequestServiceTest.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 3,
@@ -1002,7 +1015,7 @@
                   "severity": "Medium",
                   "type": "Repudiation",
                   "description": "A member says they never accepted a swap or cover; a supervisor says they never published a change.",
-                  "mitigation": "Append-only audit records with who, what and when. TC-SCRUM-69-04.",
+                  "mitigation": "Partly mitigated. In place: publications, swaps, covers and extra hours keep who asked, who decided and when (SwapApprovalServiceTest for swaps), and each change of the hour limits is kept (TC-SCRUM-177-05). Missing: who answered a shift confirmation for a member; who changed a member (only in the log); the approval settings keep only their last change. No test yet for the records of publications, covers and extra hours.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 4,
@@ -1011,11 +1024,11 @@
                 {
                   "id": "affea808-02f3-4375-be9d-29668e7a122c",
                   "title": "T-08 · Member reads other members' data",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Information disclosure",
                   "description": "A member reads other members' contacts, unavailability or cover balance through the API.",
-                  "mitigation": "Responses to members carry only names and functions of others; no reason field; contacts and cover balance only for the owner. Tests with SCRUM-67 and SCRUM-82.",
+                  "mitigation": "On the published schedule members see the names, the functions and the presence answers of others. The contact is for the admin and the member themself (MemberAccessIT); unavailability (TC-SCRUM-64-04), the cover balance (TC-SCRUM-82-02) and why a member cannot take a shift (TC-SCRUM-187-05) are only for their owner.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 5,
@@ -1024,14 +1037,27 @@
                 {
                   "id": "35f650fb-f329-44fb-a24b-6f013542705c",
                   "title": "T-12 · Privileged endpoints or prompt injection",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "High",
                   "type": "Elevation of privilege",
                   "description": "A member calls supervisor or admin endpoints directly; a message to the AI tries to make the model act (prompt injection).",
-                  "mitigation": "Role checked on the server (403); the model runs with no tools in an empty folder, returns only the period schema, and the member confirms every proposal. TC-SCRUM-63-02, TC-SCRUM-75-01.",
+                  "mitigation": "The role is checked on the server for every endpoint, and an address without a rule is closed (TC-SCRUM-63-02, TC-SCRUM-195-03, TC-SCRUM-195-04, TC-SCRUM-195-05). Nobody approves their own swap, cover or extra hours (SwapApprovalServiceTest, CoverApprovalServiceTest, TC-SCRUM-84-09). The model runs with no tools in an empty folder (TC-SCRUM-38-01), without the worker's other secrets (TC-SCRUM-38-06), and nothing is saved until the member confirms (TC-SCRUM-75-01).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 6,
+                  "score": ""
+                },
+                {
+                  "id": "8c66a51d-2a1a-565e-aed8-84a1b0151098",
+                  "title": "T-16 · Admin account weakens a safety rule",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Tampering",
+                  "description": "Whoever has the admin account raises the hour limits or turns the supervisor's approval off, and tired or unsuitable members are accepted for shifts.",
+                  "mitigation": "Partly mitigated. In place: only the admin changes the hour limits (TC-SCRUM-177-04), between 1 and 168 h (TC-SCRUM-177-03), and each change is kept with the old and the new value, who and when (TC-SCRUM-177-05). Missing: the approval and overload settings keep only the last change, no change needs a second person, and sign-in is mocked (T-01).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 22,
                   "score": ""
                 }
               ],
@@ -1163,14 +1189,27 @@
                 {
                   "id": "34d8991b-38e5-4f0a-821a-0bba9c356383",
                   "title": "T-04 · Two members take the same cover",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Tampering",
                   "description": "Two members accept the same cover at once and both are placed in the slot.",
-                  "mitigation": "Only the first stored answer takes the slot (transaction with a uniqueness constraint). TC-SCRUM-73-02.",
+                  "mitigation": "Only the first stored answer takes the slot (one transaction with a uniqueness constraint), and a cover that waits for the supervisor cannot be taken by anyone else. Tests: TC-SCRUM-73-02, TC-SCRUM-74-04.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 7,
+                  "score": ""
+                },
+                {
+                  "id": "a8048c5b-b526-563d-a94a-44b9db172084",
+                  "title": "T-15 · Health detail written in a reason",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "A supervisor writes a health detail in the reason for rejecting a swap, a cover or extra hours, or a member writes one in the reason or the comment of their extra hours. Others then read it: both members of a swap, or every supervisor. Components: web, escala-api, escala-db.",
+                  "mitigation": "Not mitigated. In place: a reason is at most 500 characters, and that of extra hours is not logged (TC-SCRUM-84-01). Missing: these reasons are kept with no end date, and nothing on the screen asks to leave health details out. No test yet.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 21,
                   "score": ""
                 }
               ],
@@ -1301,7 +1340,7 @@
                   "severity": "High",
                   "type": "Spoofing",
                   "description": "A process on the network publishes fake eligibility results or requests to the broker.",
-                  "mitigation": "Broker reachable only inside the cluster; one broker user per service, allowed only on its own queues (infra/rabbitmq/setup.sh; internal service only). No test yet.",
+                  "mitigation": "The broker is reachable only inside the cluster, and there only by escala-api and elegibilidade-worker (infra/k8s/*/shared/networkpolicy.yaml). One broker user per service, allowed only on its own queues (infra/rabbitmq/setup.sh). No test yet.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 8,
@@ -1422,7 +1461,7 @@
             "id": "e5a533f2-d7d8-4802-954b-82234a06ae7c",
             "data": {
               "name": "elegibilidade-\nworker",
-              "description": "Function checks, free-text extraction, IPMA poll.",
+              "description": "Eligibility checks, free-text extraction, IPMA poll.",
               "type": "tm.Process",
               "isTrustBoundary": false,
               "outOfScope": false,
@@ -1435,7 +1474,7 @@
                   "severity": "High",
                   "type": "Tampering",
                   "description": "A wrong or altered certification lets an unqualified member drive.",
-                  "mitigation": "Only the admin edits certifications; every change is audited; the worker re-checks validity at the shift date (RN03). SCRUM-77, TC-SCRUM-69-02.",
+                  "mitigation": "Partly mitigated. In place: only the admin edits certifications (TC-SCRUM-77-05); the worker checks the function and the certification or licence at the shift date (TC-SCRUM-168-02 to 168-06, TC-SCRUM-161-03); whoever takes a shift in a swap is checked before it is applied (TC-SCRUM-187-01, TC-SCRUM-187-02). Missing: a renewed certification replaces the old dates and the old value is not kept. Only a log line says who changed the member, and logs are kept 90 days.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 9,
@@ -1444,11 +1483,11 @@
                 {
                   "id": "c02e51e7-a930-4d69-aaab-5ff9083b6902",
                   "title": "T-10 · IPMA or the AI slow or down",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Denial of service",
                   "description": "IPMA or the AI is slow or down and blocks the supervisor or the member.",
-                  "mitigation": "Timeouts; IPMA shows the last value with its age; AI off by flag or after 10 s falls back to the form. TC-SCRUM-75-03, TC-SCRUM-76-02.",
+                  "mitigation": "Time limits: the model is stopped after 7 s (TC-SCRUM-38-05, TC-SCRUM-75-28) and the app shows the form after 10 s (TC-SCRUM-89-03); without IPMA the last value stays, with its age (TC-SCRUM-76-02). Rehearsed on 2026-12-26 with the AI down and with IPMA down (docs/operations/rehearsals/).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 10,
@@ -1601,8 +1640,8 @@
                 "text": "Claude Code\nCLI"
               },
               "body": {
-                "stroke": "red",
-                "strokeWidth": 2.5,
+                "stroke": "#333333",
+                "strokeWidth": 1,
                 "strokeDasharray": ""
               }
             },
@@ -1703,11 +1742,11 @@
                 {
                   "id": "5049daeb-77e2-4014-913a-b9eaa17fc6ee",
                   "title": "T-11 · AI usage limit exhausted",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "Low",
                   "type": "Denial of service",
                   "description": "Many AI requests use up the subscription's usage limit, so the AI stops for everyone.",
-                  "mitigation": "At most 10 AI requests per member per hour (configurable); the form always works without the AI. Test with SCRUM-75.",
+                  "mitigation": "At most 10 AI requests per member per hour, configurable (TC-SCRUM-75-06). The form always works without the AI (TC-SCRUM-89-03).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 11,
@@ -1716,18 +1755,18 @@
                 {
                   "id": "40f9c0cc-6bae-4350-a33e-30957abfb356",
                   "title": "T-12 · Privileged endpoints or prompt injection",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "High",
                   "type": "Elevation of privilege",
                   "description": "A member calls supervisor or admin endpoints directly; a message to the AI tries to make the model act (prompt injection).",
-                  "mitigation": "Role checked on the server (403); the model runs with no tools in an empty folder, returns only the period schema, and the member confirms every proposal. TC-SCRUM-63-02, TC-SCRUM-75-01.",
+                  "mitigation": "The role is checked on the server for every endpoint, and an address without a rule is closed (TC-SCRUM-63-02, TC-SCRUM-195-03, TC-SCRUM-195-04, TC-SCRUM-195-05). Nobody approves their own swap, cover or extra hours (SwapApprovalServiceTest, CoverApprovalServiceTest, TC-SCRUM-84-09). The model runs with no tools in an empty folder (TC-SCRUM-38-01), without the worker's other secrets (TC-SCRUM-38-06), and nothing is saved until the member confirms (TC-SCRUM-75-01).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 12,
                   "score": ""
                 }
               ],
-              "hasOpenThreats": true,
+              "hasOpenThreats": false,
               "handlesCardPayment": false,
               "handlesGoodsOrServices": false,
               "isWebApplication": false,
@@ -1859,7 +1898,7 @@
                   "severity": "Medium",
                   "type": "Denial of service",
                   "description": "The nightly pg_dump files are kept on a volume in the same cluster as the databases, so losing the node loses the databases and the backups.",
-                  "mitigation": "In place: nightly backups kept 7 days on their own volume. There is no copy outside the cluster yet (SCRUM-91). Recommended: copy them outside the cluster (another host or object storage), or record the risk as accepted for the academic demonstration.",
+                  "mitigation": "In place: nightly backups kept 7 days on their own volume. There is no copy outside the cluster yet (SCRUM-91). Recommended: copy them outside the cluster (another host or object storage), or record the risk as accepted for the academic demonstration. File: infra/k8s/*/*/backup.yaml. No test yet.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 13,
@@ -2648,7 +2687,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Free text with a health or family detail leaks through logs, the dead-letter queue or the AI provider.",
-                  "mitigation": "Free text never logged; deleted on confirmation or after 24 h; dead-letter messages deleted after 7 days; only text and reference date sent to the model; synthetic text only in demonstrations; log levels (root DEBUG in dev logs Hibernate SQL and message bodies), SCRUM-94. TC-SCRUM-75-04.",
+                  "mitigation": "Partly mitigated. In place: free text is never logged (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08) or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining: an unexpected error that no handler catches is logged with its message, and the logs of PostgreSQL and RabbitMQ are not covered by these tests.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 14,
@@ -3094,7 +3133,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Free text with a health or family detail leaks through logs, the dead-letter queue or the AI provider.",
-                  "mitigation": "Free text never logged; deleted on confirmation or after 24 h; dead-letter messages deleted after 7 days; only text and reference date sent to the model; synthetic text only in demonstrations; log levels (root DEBUG in dev logs Hibernate SQL and message bodies), SCRUM-94. TC-SCRUM-75-04.",
+                  "mitigation": "Partly mitigated. In place: free text is never logged (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08) or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining: an unexpected error that no handler catches is logged with its message, and the logs of PostgreSQL and RabbitMQ are not covered by these tests.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 15,
@@ -3338,7 +3377,7 @@
             },
             "attrs": {
               "text": {
-                "text": "Escala · application data flow (main, 2026-10-31)\nThreats T-01 to T-14 as on page 09. Events: AvaliacaoPedida, ExtracaoPedida (requests);\nAvaliacaoConcluida, ExtracaoConcluida, RiscoAtualizado (results)"
+                "text": "Escala · application data flow (main, 2026-12-29)\nThreats T-01 to T-17. Events: AvaliacaoPedida, ExtracaoPedida (requests);\nAvaliacaoConcluida, ExtracaoConcluida, RiscoAtualizado (results)"
               }
             },
             "visible": true,
@@ -3347,7 +3386,7 @@
             "id": "425cd739-6ac6-45a8-9893-4e79322794ed",
             "data": {
               "type": "tm.Text",
-              "name": "Escala · application data flow (main, 2026-10-31)\nThreats T-01 to T-14 as on page 09. Events: AvaliacaoPedida, ExtracaoPedida (requests);\nAvaliacaoConcluida, ExtracaoConcluida, RiscoAtualizado (results)",
+              "name": "Escala · application data flow (main, 2026-12-29)\nThreats T-01 to T-17. Events: AvaliacaoPedida, ExtracaoPedida (requests);\nAvaliacaoConcluida, ExtracaoConcluida, RiscoAtualizado (results)",
               "hasOpenThreats": false
             }
           }
@@ -3798,7 +3837,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "A secret (database, broker or CLI login) is committed to the repository.",
-                  "mitigation": "Sealed Secrets only in Git; secret scanner in CI that fails the build (RNF07): not implemented yet (Diogo Costa).",
+                  "mitigation": "Partly mitigated. In place: only Sealed Secrets in Git, and gitleaks reads the whole history on every pull request and every push to main (job security in .github/workflows/build.yml): 0 secrets in 373 commits on 2026-12-28. Missing: the job reports and does not stop a merge. No test yet.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 16,
@@ -4177,7 +4216,7 @@
                   "severity": "High",
                   "type": "Spoofing",
                   "description": "Argo CD (escala-argocd.duckdns.org) and Grafana (escala-grafana.duckdns.org) are reachable from the Internet with a password login; a guessed or default password gives control of deployments or access to logs.",
-                  "mitigation": "Partly mitigated: in place: TLS on both hosts; Grafana admin credentials in a Sealed Secret and sign-up turned off; the initial Argo CD admin password was changed (2026-11-07). Recommended: delete the initial Argo CD admin secret, and restrict both UIs by IP allow-list or single sign-on.",
+                  "mitigation": "Partly mitigated: in place: TLS on both hosts; Grafana admin credentials in a Sealed Secret and sign-up turned off; the initial Argo CD admin password was changed (2026-11-07). Recommended: delete the initial Argo CD admin secret, and restrict both UIs by IP allow-list or single sign-on. Files: infra/argocd/ingress.yaml, infra/k8s/observability/grafana/. No test yet.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 17,
@@ -4671,7 +4710,7 @@
                   "severity": "High",
                   "type": "Spoofing",
                   "description": "Argo CD (escala-argocd.duckdns.org) and Grafana (escala-grafana.duckdns.org) are reachable from the Internet with a password login; a guessed or default password gives control of deployments or access to logs.",
-                  "mitigation": "Partly mitigated: in place: TLS on both hosts; Grafana admin credentials in a Sealed Secret and sign-up turned off; the initial Argo CD admin password was changed (2026-11-07). Recommended: delete the initial Argo CD admin secret, and restrict both UIs by IP allow-list or single sign-on.",
+                  "mitigation": "Partly mitigated: in place: TLS on both hosts; Grafana admin credentials in a Sealed Secret and sign-up turned off; the initial Argo CD admin password was changed (2026-11-07). Recommended: delete the initial Argo CD admin secret, and restrict both UIs by IP allow-list or single sign-on. Files: infra/argocd/ingress.yaml, infra/k8s/observability/grafana/. No test yet.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 19,
@@ -4930,7 +4969,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Free text with a health or family detail leaks through logs, the dead-letter queue or the AI provider.",
-                  "mitigation": "Free text never logged; deleted on confirmation or after 24 h; dead-letter messages deleted after 7 days; only text and reference date sent to the model; synthetic text only in demonstrations; log levels (root DEBUG in dev logs Hibernate SQL and message bodies), SCRUM-94. TC-SCRUM-75-04.",
+                  "mitigation": "Partly mitigated. In place: free text is never logged (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08) or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining: an unexpected error that no handler catches is logged with its message, and the logs of PostgreSQL and RabbitMQ are not covered by these tests.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 18,
@@ -6224,7 +6263,7 @@
                   "severity": "High",
                   "type": "Spoofing",
                   "description": "Argo CD (escala-argocd.duckdns.org) and Grafana (escala-grafana.duckdns.org) are reachable from the Internet with a password login; a guessed or default password gives control of deployments or access to logs.",
-                  "mitigation": "Partly mitigated: in place: TLS on both hosts; Grafana admin credentials in a Sealed Secret and sign-up turned off; the initial Argo CD admin password was changed (2026-11-07). Recommended: delete the initial Argo CD admin secret, and restrict both UIs by IP allow-list or single sign-on.",
+                  "mitigation": "Partly mitigated: in place: TLS on both hosts; Grafana admin credentials in a Sealed Secret and sign-up turned off; the initial Argo CD admin password was changed (2026-11-07). Recommended: delete the initial Argo CD admin secret, and restrict both UIs by IP allow-list or single sign-on. Files: infra/argocd/ingress.yaml, infra/k8s/observability/grafana/. No test yet.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 20,
@@ -6530,7 +6569,7 @@
             },
             "attrs": {
               "text": {
-                "text": "Escala · delivery and operations (main, 2026-10-31)\nGitOps: CI never sends secrets to the cluster"
+                "text": "Escala · delivery and operations (main, 2026-12-29)\nGitOps: CI never sends secrets to the cluster"
               }
             },
             "visible": true,
@@ -6539,7 +6578,7 @@
             "id": "05068374-8ba5-42df-aa8c-ad64d7cb8684",
             "data": {
               "type": "tm.Text",
-              "name": "Escala · delivery and operations (main, 2026-10-31)\nGitOps: CI never sends secrets to the cluster",
+              "name": "Escala · delivery and operations (main, 2026-12-29)\nGitOps: CI never sends secrets to the cluster",
               "hasOpenThreats": false
             }
           }
@@ -6548,6 +6587,6 @@
     ],
     "diagramTop": 2,
     "reviewer": "",
-    "threatTop": 20
+    "threatTop": 23
   }
 }
