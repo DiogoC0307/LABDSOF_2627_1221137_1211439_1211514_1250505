@@ -88,7 +88,7 @@ function cantComeReason(rule: string, licence: LicenceClass | null): string {
 
 // Refused only by these, a member is not listed under "can't come": they are never asked for this place (RN01, not on the
 // active roster; RN02, no TAS for one that needs it), or the week shows it already (RN05, on another shift then)
-const NOT_LISTED = ['RN01', 'RN02', 'RN05'];
+const NOT_LISTED = new Set(['RN01', 'RN02', 'RN05']);
 
 /** A place on the shift as a row: who holds it, or nobody yet. */
 interface PlaceRow extends ShiftPlace {
@@ -372,7 +372,7 @@ export class ShiftPanel {
       return [];
     }
     return check.answers
-      .filter((answer) => answer.rules.some((rule) => !NOT_LISTED.includes(rule)))
+      .filter((answer) => answer.rules.some((rule) => !NOT_LISTED.has(rule)))
       .map((answer) => ({
         id: answer.memberId,
         name: this.directory.name(answer.memberId),
