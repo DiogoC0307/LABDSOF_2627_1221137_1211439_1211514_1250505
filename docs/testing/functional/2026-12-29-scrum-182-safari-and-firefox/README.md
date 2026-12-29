@@ -66,7 +66,7 @@ None of these stops anybody. They were seen in the engines of Playwright.
 
 | What | Result |
 |---|---|
-| `npx ng test --watch=false` | 629 of 629, on the branch before it takes `main` |
+| `npx ng test --watch=false` | 649 of 649, with `main` |
 | `npx ng build` | Done. It warns, as before, that the first load is over the budget |
 | `npx playwright test`, on the Compose stack | 149 of 149 in Chromium, in 2.8 minutes |
 | TC-SCRUM-182-43 and 44, five times in each engine | They pass in WebKit and in Chromium. On the version from before, 43 fails in WebKit and 44 in both |
