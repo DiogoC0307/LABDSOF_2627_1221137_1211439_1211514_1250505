@@ -2898,6 +2898,9 @@ components:
         the other swap and cover notifications; SWAP_REJECTED goes to both members of the swap, COVER_APPROVED and
         COVER_REJECTED to the member who accepted the cover. note is the supervisor's reason on SWAP_REJECTED and
         COVER_REJECTED.
+        SWAP_REJECTED also goes to both members, with or without approval, when a published week changes or deletes one
+        of the two shifts before the swap is applied (SCRUM-206), and to the supervisors who had been asked to approve
+        it; note then says that one of the shifts changed.
         Extra hours (SCRUM-84): EXTRA_HOURS_REQUESTED and EXTRA_HOURS_CONTESTED go to the supervisors except the member
         themself, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED and EXTRA_HOURS_REJECTED_AGAIN to the member. extraHoursId is the
         request, startsAt and endsAt its time, and note the reason of a rejection. They are decided on the Extra hours
@@ -2991,6 +2994,7 @@ components:
           type: string
           maxLength: 500
           description: >-
+            That one of the two shifts changed, on a SWAP_REJECTED that no supervisor decided (SCRUM-206).
             The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
             EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); the warning's sentence on COVER_OVERLOAD (SCRUM-83); left out
             otherwise
@@ -3028,7 +3032,8 @@ components:
           enum: [PENDING, DECLINED, ACCEPTED, AWAITING_APPROVAL, REJECTED]
           description: >
             AWAITING_APPROVAL: the colleague accepted and the corps requires the supervisor's approval; nothing has
-            changed yet. REJECTED: the supervisor rejected it, with rejectionReason (SCRUM-74).
+            changed yet. REJECTED, with rejectionReason: the supervisor rejected it (SCRUM-74), or a published week
+            changed or deleted one of the two shifts while it was PENDING or AWAITING_APPROVAL (SCRUM-206).
         requesterId:
           type: string
           format: uuid
@@ -3081,7 +3086,8 @@ components:
           type: string
           nullable: true
           maxLength: 500
-          description: The supervisor's reason, set only on REJECTED (SCRUM-74 AC2)
+          description: >
+            Set only on REJECTED: the supervisor's reason (SCRUM-74 AC2), or that one of the shifts changed (SCRUM-206)
     SwapOption:
       type: object
       required: [slotId, memberId, memberName, role, startsAt, endsAt]

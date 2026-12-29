@@ -14,7 +14,8 @@ import java.util.UUID;
  * A member asks one colleague to swap two published shifts (SCRUM-68). PENDING until the colleague declines or accepts.
  * Accepting exchanges the two published holders (SCRUM-69). When the corps requires the supervisor's approval
  * (SCRUM-74), an accepted swap waits in AWAITING_APPROVAL until the supervisor applies it (ACCEPTED) or rejects it
- * (REJECTED, with a reason).
+ * (REJECTED, with a reason). It is also REJECTED, by nobody, when a published week changes one of its shifts before that
+ * (SCRUM-206).
  */
 @Entity
 @Table(name = "swap_request")
@@ -243,6 +244,13 @@ class SwapRequest {
 		this.decidedBy = supervisorId;
 		this.decidedAt = at;
 		return true;
+	}
+
+	/** One of its shifts changed while it waited, for the colleague or the supervisor: nobody decided it (SCRUM-206). */
+	void end(String reason, Instant at) {
+		this.status = Status.REJECTED;
+		this.rejectionReason = reason;
+		this.decidedAt = at;
 	}
 
 	/** The supervisor approves it; {@link #accept} then records that the schedules changed. */
