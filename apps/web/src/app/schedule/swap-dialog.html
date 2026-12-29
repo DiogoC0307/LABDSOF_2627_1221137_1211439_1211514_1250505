@@ -20,7 +20,7 @@
       </div>
     </dl>
     @if (statusLabel(); as status) {
-      <p class="swap-status" role="status">{{ status }}</p>
+      <output class="swap-status">{{ status }}</output>
     }
   } @else if (options().length > 0) {
     <p class="m-0">Choose a colleague's shift. They need the function of yours, and you need the function of theirs.</p>
