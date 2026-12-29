@@ -59,7 +59,7 @@ No component reads another component's database ([ADR 0003](../adr/0003-one-post
 
 | Component | Responsibility | Owns data | Talks to | Sync / async |
 |---|---|---|---|---|
-| `escala-api` | Published schedule, members, unavailability, swaps, presence, cover, audit; DailyRisk display read model | `escala-db` | `web`; RabbitMQ | Sync REST (from `web`); async events (RabbitMQ) |
+| `escala-api` | Published schedule, members, unavailability, swaps, presence, cover, the history of the hour limits (`hour_limit_change`), who confirmed an assignment and the evaluation that allowed it (`assignment_confirmation`); DailyRisk display read model | `escala-db` | `web`; RabbitMQ | Sync REST (from `web`); async events (RabbitMQ) |
 | `elegibilidade-worker` | Function checks (RF21), extraction (RF31, ADR 0016), cached RCM (RF25, RF29) | `elegibilidade-db` | RabbitMQ; IPMA; Claude Code CLI | Async events (RabbitMQ); sync HTTP (IPMA); local process (Claude Code CLI) |
 | `web` | Member and supervisor screens; roster offline (RNF06) | None | `escala-api` | Sync REST |
 | `ipma-sim` | IPMA paths and §6.5 failures (`evaluation` profile, SCRUM-76) | None | `elegibilidade-worker` | Sync HTTP |
