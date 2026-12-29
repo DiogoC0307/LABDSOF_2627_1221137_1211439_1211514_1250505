@@ -125,6 +125,7 @@ Open on 2026-12-29. None of this is in `main` at `a17f498`.
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, then #167 | Web only; changes labels used in the QA checklist |
 | SCRUM-189 Accessibility review | #178 (after #175) | Web only: ten corrections. The part that a person tests is not done yet |
 | SCRUM-190 Performance and scalability evidence | #171, #174, #176 (draft) | #174 changes the nginx configuration of the three environments. #176 is the load test, and also changes `escala-api`: opening a week reads its slots in one query, not one for each shift |
+| SCRUM-191 Architecture views that match the code | #179 (draft) | Documents only |
 | SCRUM-195 Security review and updated threat model | #170 | Document and tests |
 | No issue key | #138 (Dependabot, `css-what`) | Conflicts with `main` |
 
