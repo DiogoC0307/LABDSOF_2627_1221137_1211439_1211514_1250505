@@ -832,7 +832,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:1fcec68a2d3548d614670dda154fd55daa3e7625
+        image: ghcr.io/diogoc0307/elegibilidade-worker:84f43971905c9bdb318ef9e70ddd6318ebdba763
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -907,7 +907,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:1fcec68a2d3548d614670dda154fd55daa3e7625
+        image: ghcr.io/diogoc0307/escala-api:84f43971905c9bdb318ef9e70ddd6318ebdba763
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -953,7 +953,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:1fcec68a2d3548d614670dda154fd55daa3e7625
+      - image: ghcr.io/diogoc0307/escala-web:84f43971905c9bdb318ef9e70ddd6318ebdba763
         name: web
         ports:
         - containerPort: 80
