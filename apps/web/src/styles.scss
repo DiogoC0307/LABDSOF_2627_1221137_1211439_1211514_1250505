@@ -195,16 +195,35 @@ app-root {
   }
 }
 
+/* As wide as the week, which goes out to the edges of the screen: "My covers" is under it, not in 24rem (SCRUM-184) */
+.page:has(app-week-schedule) {
+  width: 100%;
+}
+
+/* The Schedule on a phone: the first shift as high as it can be (SCRUM-184) */
+@media (width < 64rem) {
+  .page:has(app-week-schedule) {
+    padding-top: 0.5rem;
+  }
+}
+
 /*
  * Schedule page
  * 
  * On a desktop the page is a column as tall as the screen that never scrolls. Smaller screens scroll as usual.
  */
 @media (min-width: 64rem) {
-  .page:has(app-week-schedule) {
+  app-root:has(app-week-schedule) {
     display: flex;
     flex-direction: column;
     height: 100dvh;
+  }
+
+  .page:has(app-week-schedule) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0; // What the menu leaves, so that the buttons at the bottom of a shift are on the screen
     padding-bottom: 0;
   }
 }
@@ -226,6 +245,27 @@ app-root {
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+}
+
+// What a card asks, with its answers side by side while they fit: the same in a notification and on the page of Extra
+// hours (SCRUM-182). One answer alone is as wide as the card
+.answer-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  > button {
+    --mat-button-filled-container-height: 44px;
+    --mat-button-outlined-container-height: 44px;
+    --mat-button-filled-horizontal-padding: 12px;
+    --mat-button-outlined-horizontal-padding: 12px;
+    --mat-button-outlined-label-text-color: var(--mat-sys-primary);
+    --mat-button-outlined-outline-color: var(--mat-sys-primary);
+
+    flex: 1 1 0;
+    min-width: max-content;
+    min-height: 44px;
   }
 }
 
@@ -360,7 +400,8 @@ app-root {
 // "Licence class" a Driver role needs (SCRUM-161): a native select, so it works with the keyboard
 .licence-field {
   display: inline-flex;
-  gap: 10px;
+  flex-flow: row wrap; // The global label is a column
+  gap: 4px 10px;
   align-items: center;
   min-height: 44px;
   font-size: 16px;
@@ -476,7 +517,7 @@ app-root {
   }
 
   h1 {
-    font-size: 1.375rem;
+    font-size: 1.75rem;
   }
 
   h2 {

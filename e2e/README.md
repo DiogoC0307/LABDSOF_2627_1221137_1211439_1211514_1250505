@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -7,7 +7,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-100-01 | The supervisor takes the first week from next week with no shifts and adds a Saturday shift for a crew member. They assign the member that "who can come" offers (checked by `elegibilidade-worker`) and publish. The week becomes *Published* | Runs |
 | TC-SCRUM-100-02 | The member is told "Schedule published", "You are on 1 shift" | Runs |
 | TC-SCRUM-100-03 | The member opens the published week and their Saturday shift: it is in the column of the right Saturday (worked out in Lisbon time by the test), and the panel shows that day and the role *Crew member*, with the member's own "I'm coming" and "I can't come". The member's name is not checked, since the PWA loads the names for supervisors only | Runs |
-| TC-SCRUM-100-04 | The member opens their shift and taps "I can't come": the answer is `202`, the slot is open again, and the shift shows 0 of 1 | Runs |
+| TC-SCRUM-100-04 | The member opens their shift, taps "I can't come" and confirms: the answer is `202`, the slot is open again, and the shift shows 0 of 1 | Runs |
 | TC-SCRUM-100-05 | The colleague of this run, free and qualified (checked by `elegibilidade-worker`), is asked "Can you cover a shift?" and taps Accept: "You are covering this shift." | Runs |
 | TC-SCRUM-100-06 | The supervisor opens the shift: the colleague is on it, the member is not | Runs |
 
@@ -28,7 +28,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-183-04 | At 320 and 360 px no page scrolls sideways and no menu entry is cut, also with the text at 200% (TC-SCRUM-163-01, 03). The admin has four entries, with Settings |
 | TC-SCRUM-183-05 | Selects and text boxes of the member form have the same height, 48 px or more (TC-SCRUM-163-02) |
 | TC-SCRUM-163-04 | The note of a week still being checked starts and ends where the week does, at 360 and 1280 px |
-| TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. One exception, the name of the shift cards, waits for SCRUM-184 |
+| TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. |
 | TC-SCRUM-183-09 | Every icon the app uses is in the icon file it serves. The list of icons and how to add one are at the top of the file |
 
 `tests/phone-pages.spec.ts` checks "When I can't", Members and the member form (SCRUM-185). What these pages ask the API is answered by the test, so it needs no data, runs with AI on and off, and saves nothing:
@@ -41,6 +41,60 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-185-04 | The member form: fields of one height, controls of 44 px or more, each error under its field |
 | TC-SCRUM-185-05 | At 320 px, a name of 120 letters and a member with everything: nothing cut, no sideways scroll |
 | TC-SCRUM-185-06 | axe finds nothing serious or critical in any state of the three pages, at 360 and 1280 px |
+
+`tests/schedule-phone.spec.ts` and `tests/schedule-offline.spec.ts` check the Schedule and the shift (SCRUM-184) on a made-up week, `tests/made-up-week.ts`:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-184-01 | At 360 x 740 px, the shift not answered, its crew and its two answers are on the first screen; one tap says "I'm coming" |
+| TC-SCRUM-184-02 | An open place has its words and a dashed border, on the card and in the shift |
+| TC-SCRUM-184-03 | The seven days under the week go to their shifts; "Publish" stays on the screen |
+| TC-SCRUM-184-05 | At 320 px, no shifts and seven open places; at 360 px, text at 200%, also with the widest letters: nothing cut |
+| TC-SCRUM-184-06 | From 360 to 1440 px, the list and the hour grid show the same shifts, crew and labels, and "My covers" (SCRUM-82) is below the member's shifts and as wide |
+| TC-SCRUM-184-07 | "I can't come" names the shift and sends nothing until it is confirmed |
+| TC-SCRUM-184-08 | With the service worker and no network: "You are offline", when the week was loaded, and no week left after "Sign out" |
+| TC-SCRUM-184-09 | Keyboard only, and axe in every state, at 360 and 1280 px |
+| TC-SCRUM-184-10 | "Register extension" (SCRUM-84) at the bottom of a professional's own shift that has ended, at 320, 360 and 1280 px, opens its form. A volunteer has neither the button nor an empty bar |
+| TC-SCRUM-184-11 | From 768 to 1440 px the top bar fits, with two, four and five entries and the widest letters |
+| TC-SCRUM-184-12 | At 1024 and 1280 px no text of a card of the hour grid is cut, also beside an open shift and with the widest letters, and its name keeps all the words |
+
+"The widest letters": the test spaces the letters until they are as wide as in Verdana and DejaVu Sans, so it does not depend on the fonts of the machine.
+
+`tests/notifications-phone.spec.ts` checks the notifications and the swap dialog (SCRUM-184) on made-up notifications, `tests/made-up-notifications.ts`:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-184-04 | Those that need an answer come first, each with its two answers side by side, for a member and for the supervisor; on a phone the list is the whole screen, and Back closes it and stays on the page |
+| TC-SCRUM-184-05 | At 320 px, with the text at 100% and 200%, also with the widest letters, nothing of the list, the question and the swap is cut |
+| TC-SCRUM-184-06 | A swap is asked for and accepted in its dialog, and the list says it too |
+| TC-SCRUM-184-07 | "I can't come" in the list asks the same question as on the shift |
+| TC-SCRUM-184-09 | Keyboard only, the list opened again right after Escape, and axe in every state, at 360 and 1280 px |
+| TC-SCRUM-84-01 | Extra hours (SCRUM-84) are under "Earlier" with no answers; at 360 and 1280 px one opens "Extra hours" and closes the list, and Back goes to the page before |
+| TC-SCRUM-83-01 | At 320 px, the warning that a member covers often (SCRUM-83) is read whole, with the text at 200% and the widest letters too |
+
+`tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 is in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-182-01 | At 320, 360 and 768 px, in the whole week of a member, every shift is as wide as the page, with "Published" beside the first title |
+| TC-SCRUM-182-02 | "Approve" and "Reject", and "Reject" and "Cancel", have the same style, height and distance in the notifications and in Extra hours |
+| TC-SCRUM-182-04 | At 1024 and 1280 px no words of a free slot of the hour grid are cut, also beside an open shift and with the widest letters |
+| TC-SCRUM-182-05 | At 320 px, with the text at 200%, a long name in the swap dialog breaks and is not cut |
+| TC-SCRUM-182-06 | The weeks of the calendar and the "+" of each day are 44 px or more; on a low screen the calendar scrolls to its last button. "Licence class" is beside its list |
+| TC-SCRUM-182-07 | Every page, for each role, at 320, 360, 768, 1024 and 1280 px: nothing cut, no sideways scroll, and titles of one size |
+| TC-SCRUM-182-08 | With the widest letters, the dates of the week are not cut in their bar at 320, 360, 390 and 1280 px, also in a week of two years |
+
+`tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-190-01 | The first visit, and a shift that is opened, ask for no file of another page |
+| TC-SCRUM-190-02 | At 360 and 1280 px, each page opened for the first time has the bar and "Loading…" at once, and nothing jumps when it comes; the focus and the title of the tab are as before |
+| TC-SCRUM-190-03, 04 | With no network, or when a new version took the old files off the server, the page says what to do, and its button opens it |
+| TC-SCRUM-190-05 | Going back to the Schedule while a page is coming keeps the Schedule |
+| TC-SCRUM-190-06, 07 | At 360 and 1280 px, the times of a shift are "Loading…" in the place of their boxes, and say so when they do not come |
+| TC-SCRUM-190-08 | "Extra hours" from the notifications of a phone, with a slow network, stays, and Back goes to the Schedule |
+| TC-SCRUM-190-09 | With the service worker, after the first visit every page opens with no network, from its link and loaded again |
 
 ## Run it locally
 
@@ -61,5 +115,5 @@ npx playwright show-report                   # the HTML report; the trace of a f
 - **Isolated data:** each run registers its own member and colleague, `E2E Member <GITHUB_RUN_ID>` and `E2E Colleague <GITHUB_RUN_ID>` (`local-<time>` outside CI), and publishes the first week from next week that has no shifts and no draft saved on the server (SCRUM-170). On a new database this is next week. A run stopped halfway, or a second run on the same database, therefore does not reuse the first run's data. The colleague is new, so the only request to cover they get is this run's.
 - **Under 5 minutes:** `globalTimeout` is 5 minutes. On Compose the run takes about 35 s with the worker up: 9 s for the journey, the rest for the look of the app.
 - **In CI:** the `e2e` job of `build.yml` runs `npx playwright test` with no `continue-on-error`, so a failed test fails the job and the Build. The HTML report, with the trace and a screenshot of a failed test, is uploaded as the artefact `e2e-report` on every run (`if: always()`); when the job fails, the Compose logs too (`e2e-compose-logs`).
-- **No retries**, and the service worker is blocked, so the PWA's cache never serves an app from an earlier stack. Only TC-SCRUM-183-03 allows it, in a browser context of its own.
+- **No retries**, and the service worker is blocked, so the PWA's cache never serves an app from an earlier stack. Only TC-SCRUM-183-03 and TC-SCRUM-184-08 allow it, each in a browser context of its own.
 - **It fails when the worker is down:** with `elegibilidade-worker` stopped, "who can come" never offers the member, and TC-SCRUM-100-01 fails after 60 s; the report keeps the trace and a screenshot ("Couldn't check who can come."). With the worker stopped after the member says they can't come, nobody is checked for the cover, the colleague is never asked, and TC-SCRUM-100-05 fails after 60 s.

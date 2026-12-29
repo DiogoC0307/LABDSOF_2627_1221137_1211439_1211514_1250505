@@ -462,6 +462,18 @@ describe('Extra hours', () => {
     });
   });
 
+  it('TC-SCRUM-182-03 each list says "Loading…" until it is here, and not with its error', () => {
+    const fixture = openPage('SUPERVISOR', true);
+    const lists = () => Array.from(element(fixture).querySelectorAll('ul')).map((list) => list.textContent!.trim());
+    expect(lists()).toEqual(['Loading…', 'Loading…']);
+
+    http().expectOne(MINE).flush([]);
+    http().expectOne(REVIEWS).flush('fail', { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(lists().sort()).toEqual(['', 'Nothing registered yet.']);
+    expect(element(fixture).querySelector('[role="alert"]')!.textContent).toBe('Could not load the extra hours to decide.');
+  });
+
   it('an answer that is not from the API is a failure to try again', () => {
     TestBed.configureTestingModule({ providers: testProviders });
     expect(failureText({ error: null } as never)).toBe('Could not save. Try again.');

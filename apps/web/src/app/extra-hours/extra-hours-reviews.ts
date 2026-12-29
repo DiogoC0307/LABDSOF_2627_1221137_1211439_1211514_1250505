@@ -24,6 +24,8 @@ import { ReviewCard, ReviewOutcome } from './review-card';
         } @empty {
           @if (reviews()) {
             <li class="text-ink-muted">Nothing waiting for you.</li>
+          } @else if (!error()) {
+            <li class="text-ink-muted">Loading…</li>
           }
         }
       </ul>

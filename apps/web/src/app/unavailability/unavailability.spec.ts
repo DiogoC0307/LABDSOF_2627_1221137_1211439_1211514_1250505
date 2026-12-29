@@ -221,6 +221,17 @@ describe('Unavailability', () => {
     expect(page(fixture).querySelector('form[aria-label="Unavailability"]')).not.toBeNull();
   });
 
+  it('TC-SCRUM-182-03 the dates say "Loading…" until they are here, and not with the error', async () => {
+    const fixture = await start();
+    const dates = () => page(fixture).querySelector('.periods')!.textContent!.trim();
+    expect(dates()).toBe('Loading…');
+
+    http().expectOne('/api/v1/unavailabilities').flush('fail', { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(dates()).toBe('');
+    expect(page(fixture).textContent).toContain('Could not load your dates.');
+  });
+
   it('a member removes a period, and the list is loaded again', async () => {
     const fixture = await start();
     http().expectOne('/api/v1/unavailabilities').flush([period]);

@@ -15,6 +15,7 @@ import { ScheduleMember } from './schedule-model';
 interface ApiMember {
   id: string;
   fullName: string;
+  serviceType?: string;
   functions: string[];
 }
 
@@ -82,6 +83,7 @@ function toScheduleMembers(list: ApiMember[]): ScheduleMember[] {
     .map((member) => ({
       id: member.id,
       name: member.fullName,
+      serviceType: member.serviceType,
       roles: member.functions.filter((role): role is SlotRole => (SLOT_ROLES as readonly string[]).includes(role)),
     }))
     .filter((member) => member.roles.length > 0)

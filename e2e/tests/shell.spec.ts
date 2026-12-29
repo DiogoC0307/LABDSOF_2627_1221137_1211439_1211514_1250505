@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { axe } from './axe';
-import { account, signIn } from './sign-in';
+import { cut } from './layout-checks';
+import { appKeptOffline } from './service-worker';
+import { account, signIn, signOut as signOutHere } from './sign-in';
 
 /**
  * The look and the shell of the app on a phone (SCRUM-183, which closes SCRUM-163): one set of colours, the bars and
@@ -141,11 +143,16 @@ const APPROVALS: View = {
       }),
     );
     await page.route(`**/api/v1/swaps/${id(2)}`, (route) =>
-      route.fulfill({ json: { requesterName: 'Synthetic Lopes', colleagueName: 'Synthetic Antunes' } }),
+      route.fulfill({ json: { status: 'AWAITING_APPROVAL', requesterName: 'Synthetic Lopes', colleagueName: 'Synthetic Antunes' } }),
     );
     await page.route(`**/api/v1/cover-requests/${id(4)}`, (route) =>
       route.fulfill({
-        json: { vacatedMemberName: 'Synthetic Lopes', awaitingMemberId: id(5), awaitingMemberName: 'Synthetic Antunes' },
+        json: {
+          status: 'AWAITING',
+          vacatedMemberName: 'Synthetic Lopes',
+          awaitingMemberId: id(5),
+          awaitingMemberName: 'Synthetic Antunes',
+        },
       }),
     );
     await openSchedule(page);
@@ -270,11 +277,9 @@ test.describe('App shell (SCRUM-183)', () => {
   test.use({ actionTimeout: 15_000 });
 
   test('TC-SCRUM-183-01 the colours are only in styles.scss, not in the pages and components', () => {
-    // Its loading rows still have a colour of their own: PRs #145 and #150 change this file (SCRUM-184 removes it)
-    const later = ['app/notifications/notification-bell.ts'];
     const colour = /#[0-9a-f]{3,8}\b(?!')|\b(?:rgb|hsl)a?\(/gi;
     const own = sources(/\.(?:html|css|scss|ts)$/)
-      .filter(({ path }) => path !== 'styles.scss' && path !== 'index.html' && !later.includes(path))
+      .filter(({ path }) => path !== 'styles.scss' && path !== 'index.html')
       .flatMap(({ path, text }) => (text.match(colour) ?? []).map((value) => `${path}: ${value}`));
     expect(own).toEqual([]);
   });
@@ -340,6 +345,24 @@ test.describe('App shell (SCRUM-183)', () => {
       }
     });
   }
+
+  test('TC-SCRUM-182-07 from 320 to 1280 px nothing is cut or scrolls sideways on any page, and every title has the same size', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+    await atEveryWidth(page, 'Sign in');
+    for (const { user, views } of VIEWS) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await signIn(page, user);
+      for (const view of views) {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await view.open(page);
+        await atEveryWidth(page, `${view.name}, ${user}`);
+      }
+      await signOut(page);
+    }
+  });
 
   test('TC-SCRUM-183-05, TC-SCRUM-163-02 a select and a text box have the same height, 48 px or more', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
@@ -422,21 +445,7 @@ test.describe('App shell (SCRUM-183)', () => {
         }
       });
       await page.goto('/');
-      // the service worker starts once the app is stable, within 30 s, and then fetches the app and its icons
-      await expect
-        .poll(
-          () =>
-            page.evaluate(async () => {
-              const app = Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'), (each) =>
-                each instanceof HTMLScriptElement ? each.src : (each as HTMLLinkElement).href,
-              );
-              const files = ['/index.html', '/icons/material-symbols.woff2', ...app];
-              const cached = await Promise.all(files.map((file) => caches.match(file)));
-              return navigator.serviceWorker.controller !== null && cached.every((file) => file !== undefined);
-            }),
-          { message: 'the app and its icons, kept by the service worker', timeout: 45_000 },
-        )
-        .toBe(true);
+      await appKeptOffline(page);
 
       await context.setOffline(true);
       await expect(async () => {
@@ -448,6 +457,31 @@ test.describe('App shell (SCRUM-183)', () => {
     });
   });
 });
+
+/**
+ * Wider than their box on purpose: the week, which goes to the edges of the screen; the hour grid, where what does not
+ * fit goes whole to a second column, out of the card (TC-SCRUM-184-12, TC-SCRUM-182-04 look into it); the rows of a
+ * shift, whose colour goes past the text; and what Material draws around its fields, its switch and a press.
+ */
+const WIDER_ON_PURPOSE = [
+  'app-schedule, app-week-schedule, .week-grid *, .week-heading, .week-toggle',
+  '.crew, :has(> .crew)',
+  'mat-slide-toggle, mat-slide-toggle *, :has(> mat-slide-toggle), .mdc-notched-outline *',
+  '.mat-ripple, .mat-ripple-element, .cdk-focus-trap-anchor, .mat-mdc-dialog-component-host',
+].join();
+
+async function atEveryWidth(page: Page, where: string): Promise<void> {
+  for (const width of [320, 360, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: width < 768 ? 640 : 900 });
+    const seen = `${where}, ${width} px`;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), seen).toBe(0);
+    for (const part of ['main', '.cdk-overlay-container']) {
+      expect(await cut(page, WIDER_ON_PURPOSE, part), `cut: ${seen}`).toEqual([]);
+    }
+    const titles = await page.locator('h1:visible').evaluateAll((all) => all.map((each) => parseFloat(getComputedStyle(each).fontSize)));
+    expect(titles.filter((size) => size < 26 || size > 30), `title: ${seen}`).toEqual([]);
+  }
+}
 
 /** The entries of the phone's menu with an icon or a word that is not all inside its part of the bar. */
 async function menuEntriesCut(page: Page): Promise<(string | null)[]> {
@@ -490,17 +524,16 @@ async function stillChecking(page: Page): Promise<void> {
   await dialog.getByRole('button', { name: 'Crew member', exact: true }).click();
   await dialog.getByRole('button', { name: 'Create shift' }).click();
   await page.getByRole('button', { name: 'Close shift details' }).click(); // over the page on a phone
-  await page.getByRole('button', { name: 'Publish schedule' }).click();
+  await page.getByRole('button', { name: /^Publish( schedule)?$/ }).click(); // "Publish" on a phone
   await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Publishing…' })).toBeVisible();
   await page.clock.fastForward(61_000);
 }
 
+/** From the Schedule, as a view can leave a list or a dialog open over the page. */
 async function signOut(page: Page): Promise<void> {
   await openSchedule(page);
-  await account(page).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+  await signOutHere(page);
 }
 
 /** The names that the icon font shows as a word: an icon is exactly as wide as its font size. */
