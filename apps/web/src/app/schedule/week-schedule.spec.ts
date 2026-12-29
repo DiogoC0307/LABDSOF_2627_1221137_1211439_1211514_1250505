@@ -402,7 +402,7 @@ describe('WeekSchedule', () => {
       );
       const rows = calendarRows();
       expect(rows.length).toBe(6);
-      expect(rows[4].getAttribute('aria-label')).toBe('Week of 23 – 29 November 2026');
+      expect(rows[4].getAttribute('aria-label')).toBe('Week of 23 – 29 November 2026: 23 24 25 26 27 28 29');
       expect(rows[4].getAttribute('aria-pressed')).toBe('true');
       expect(document.activeElement).toBe(rows[4]);
     });

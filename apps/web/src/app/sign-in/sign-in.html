@@ -11,7 +11,7 @@
   @if (loadError(); as text) {
     <app-load-error [text]="text" [title]="title" (retry)="load()" />
   } @else if (!users()) {
-    <p class="m-0 text-ink-muted">Loading…</p>
+    <output class="m-0! text-ink-muted">Loading…</output>
   }
   @for (group of groups(); track $index) {
     <ul class="users">

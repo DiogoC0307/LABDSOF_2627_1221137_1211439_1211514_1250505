@@ -1,3 +1,4 @@
+<h1 class="sr-only">Schedule</h1>
 <app-week-schedule [mine]="view() === 'mine'" (showWeek)="show('week')">
   <!-- My Shifts or Weekly Schedule, on the right of the week selector -->
   @if (!auth.isSupervisor()) {

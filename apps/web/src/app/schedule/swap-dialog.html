@@ -5,11 +5,11 @@
 </button>
 <mat-dialog-content>
   @if (loading()) {
-    <p>Loading…</p>
+    <output class="m-0!">Loading…</output>
   } @else if (loadError(); as text) {
     <app-load-error [text]="text" [title]="title" (retry)="load()" />
   } @else if (asked()) {
-    <p>Asked. They'll see both shifts in their notifications.</p>
+    <output class="m-0!">Asked. They'll see both shifts in their notifications.</output>
   } @else if (request(); as swap) {
     <!-- The two shifts, one over the other: what I give, and what I take -->
     <dl class="swap-shifts">

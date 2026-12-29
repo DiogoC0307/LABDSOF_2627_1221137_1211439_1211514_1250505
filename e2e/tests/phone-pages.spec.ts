@@ -293,13 +293,15 @@ test.describe("When I can't, Members and the member form on a phone (SCRUM-185)"
       await check('no dates found');
 
       await page.unrouteAll();
+      await page.clock.install(); // For the 10 s of "too long"
       await openAgain(page, { ai: true, reads: null, saved: [] });
       await check('no dates yet');
       await page.getByLabel("When can't you serve?").fill(MESSAGE);
       await page.getByRole('button', { name: 'Send' }).click();
       await expect(page.getByText('Reading…')).toBeVisible();
       await check('reading');
-      await expect(page.getByText('This is taking too long.')).toBeVisible({ timeout: 15_000 });
+      await page.clock.fastForward(10_000);
+      await expect(page.getByText('This is taking too long.')).toBeVisible();
       await check('too long');
       expect(found).toEqual([]);
     });

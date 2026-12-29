@@ -42,7 +42,7 @@
     cdkTrapFocus
     [cdkTrapFocusAutoCapture]="true"
   >
-    <header class="panel-header">
+    <div class="panel-header">
       @if (wholeScreen()) {
         <button matIconButton type="button" class="back" aria-label="Close notifications" (click)="close()">
           <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
@@ -52,7 +52,7 @@
       @if (notifications.unread() > 0) {
         <button matButton type="button" class="text-action" (click)="markAllRead()">Mark all as read</button>
       }
-    </header>
+    </div>
 
     @switch (view()) {
       @case ('loading') {
