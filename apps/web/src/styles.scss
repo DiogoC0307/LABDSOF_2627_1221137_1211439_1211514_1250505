@@ -99,12 +99,15 @@ html {
   --mat-button-filled-label-text-size: 16px;
   --mat-button-filled-label-text-weight: 700;
   --mat-button-filled-horizontal-padding: 20px;
-  --mat-button-outlined-container-height: 44px;
+  // The second button of the whole app: blue with a line of 2px, as high as the first one beside it (SCRUM-182). The
+  // native one is .secondary
+  --mat-button-outlined-container-height: 48px;
   --mat-button-outlined-container-shape: var(--app-button-shape);
   --mat-button-outlined-label-text-size: 16px;
   --mat-button-outlined-label-text-weight: 700;
-  --mat-button-outlined-label-text-color: var(--mat-sys-on-surface);
-  --mat-button-outlined-outline-color: var(--mat-sys-outline);
+  --mat-button-outlined-label-text-color: var(--mat-sys-primary);
+  --mat-button-outlined-outline-color: var(--mat-sys-primary);
+  --mat-button-outlined-outline-width: 2px;
   --mat-button-outlined-horizontal-padding: 16px;
   --mat-button-text-container-height: 44px;
   --mat-button-text-container-shape: var(--app-button-shape);
@@ -259,9 +262,7 @@ app-root {
     --mat-button-filled-container-height: 44px;
     --mat-button-outlined-container-height: 44px;
     --mat-button-filled-horizontal-padding: 12px;
-    --mat-button-outlined-horizontal-padding: 12px;
-    --mat-button-outlined-label-text-color: var(--mat-sys-primary);
-    --mat-button-outlined-outline-color: var(--mat-sys-primary);
+    --mat-button-outlined-horizontal-padding: 10px; // And its line of 2px
 
     flex: 1 1 0;
     min-width: max-content;
@@ -270,19 +271,11 @@ app-root {
 }
 
 .schedule-theme {
-  // Edit, Delete and Publish buttons
-  .btn-outline-primary,
-  .btn-assign {
-    --mat-button-outlined-label-text-color: var(--mat-sys-primary);
-    --mat-button-outlined-outline-color: var(--mat-sys-primary);
-    --mat-button-outlined-outline-width: 2px;
-  }
-
+  // What removes something
   .btn-destructive,
   .dialog-destructive {
     --mat-button-outlined-label-text-color: var(--mat-sys-error);
     --mat-button-outlined-outline-color: var(--mat-sys-error);
-    --mat-button-outlined-outline-width: 2px;
     --mat-button-filled-container-color: var(--mat-sys-error);
     --mat-button-filled-label-text-color: var(--mat-sys-on-primary);
   }
@@ -700,5 +693,5 @@ fieldset {
 .secondary {
   background: var(--mat-sys-surface);
   color: var(--mat-sys-primary);
-  border: 1.5px solid var(--mat-sys-primary);
+  border: 2px solid var(--mat-sys-primary);
 }

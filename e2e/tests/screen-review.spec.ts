@@ -307,4 +307,37 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     expect(1024 - last.x - last.width).toBeLessThanOrEqual(24);
     expect(1024 - first.x - first.width).toBeLessThanOrEqual(first.y + first.height <= last.y ? 24 : 1024);
   });
+
+  test('TC-SCRUM-182-26 the second button is the same in the whole app: blue, with a line of 2 px, as high as the first', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openWeek(page, 'Synthetic Supervisor');
+    const style = (button: Locator) =>
+      button.evaluate((each) => {
+        const { color, backgroundColor, borderTopColor, borderTopWidth, borderRadius, fontSize, fontWeight } = getComputedStyle(each);
+        return { color, backgroundColor, borderTopColor, borderTopWidth, borderRadius: parseFloat(borderRadius) > 20, fontSize, fontWeight };
+      });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const blue = 'rgb(11, 92, 171)';
+    const edit = await style(button('Edit schedule'));
+    expect(edit).toMatchObject({ color: blue, borderTopColor: blue, borderTopWidth: '2px' });
+
+    await button('Edit schedule').click();
+    await page.getByRole('button', { name: 'Add shift on Friday 25 December' }).click();
+    await animationsDone(page);
+    expect(await style(button('Cancel')), 'a dialog').toMatchObject({ ...edit, backgroundColor: expect.anything() });
+    expect((await box(button('Cancel'))).height).toBe((await box(button('Create shift'))).height);
+    await button('Cancel').click();
+
+    await openExtraHours(page);
+    expect(await style(button('Reject')), 'Extra hours').toMatchObject({ ...edit, backgroundColor: expect.anything() });
+    expect((await box(button('Reject'))).height).toBe((await box(button('Approve'))).height);
+
+    // A native one
+    await page.route('**/api/v1/unavailability-messages/settings', (route) => route.fulfill({ json: { aiEnabled: true } }));
+    await page.goto('/unavailability');
+    expect(await style(button('Pick the dates myself')), "When I can't").toMatchObject({ ...edit, backgroundColor: expect.anything() });
+    expect((await box(button('Pick the dates myself'))).height).toBe((await box(button('Send'))).height);
+  });
 });

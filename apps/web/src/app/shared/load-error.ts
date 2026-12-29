@@ -30,7 +30,7 @@ export function whyNot(error: unknown): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <p class="error m-0!" role="alert">{{ text() }}</p>
-    <button matButton="outlined" type="button" class="btn-outline-primary" (click)="tryAgain()">Try again</button>
+    <button matButton="outlined" type="button" (click)="tryAgain()">Try again</button>
   `,
   host: { class: 'flex flex-col items-start gap-2' },
 })

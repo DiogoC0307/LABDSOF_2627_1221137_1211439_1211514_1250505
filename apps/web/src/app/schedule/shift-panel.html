@@ -59,7 +59,7 @@
     </footer>
   } @else if (editable()) {
     <footer class="actions">
-      <button mat-stroked-button type="button" class="btn-edit btn-outline-primary wide" (click)="edit()">
+      <button mat-stroked-button type="button" class="btn-edit wide" (click)="edit()">
         Edit times and places
       </button>
       <ng-container *ngTemplateOutlet="extension" />
@@ -81,7 +81,7 @@
         </button>
       }
       @if (row.canAskSwap) {
-        <button mat-stroked-button type="button" class="ask-swap btn-outline-primary" (click)="askSwap(row)">
+        <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(row)">
           Ask to swap
         </button>
       }
@@ -89,7 +89,7 @@
         <button
           mat-stroked-button
           type="button"
-          class="confirm-cannot-come btn-outline-primary"
+          class="confirm-cannot-come"
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'CANNOT_COME')"
         >
@@ -104,7 +104,7 @@
 <!-- One's own shift: the component shows its button only to a professional, once the shift has ended (SCRUM-84) -->
 <ng-template #extension>
   @if (mine()?.place?.slotId; as slotId) {
-    <app-register-extension class="extension btn-outline-primary wide" [shift]="shift()" [slotId]="slotId" />
+    <app-register-extension class="extension wide" [shift]="shift()" [slotId]="slotId" />
   }
 </ng-template>
 
@@ -139,7 +139,7 @@
                   <button
                     mat-stroked-button
                     type="button"
-                    class="confirm-coming btn-outline-primary"
+                    class="confirm-coming"
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'COMING')"
                   >
@@ -150,7 +150,7 @@
                   <button
                     mat-stroked-button
                     type="button"
-                    class="confirm-cannot-come btn-outline-primary"
+                    class="confirm-cannot-come"
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'CANNOT_COME')"
                   >
