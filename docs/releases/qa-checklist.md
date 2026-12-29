@@ -14,7 +14,7 @@ The hand tests of the release candidate on qa, before it goes to prod (SCRUM-198
 | Phone and browser | |
 | Is #168 in the candidate? | |
 
-> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `a17f498` (2026-12-28), read in the code. This list has not been run from start to end yet. Pull requests #166, #167, #169, #173, #175 and #178 change some screens: if they enter the release, read these steps again. [TODO: update after the cut, Diogo Pereira]
+> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `a17f498` (2026-12-28), read in the code. This list has not been run from start to end yet. Pull requests #166, #167, #169, #173, #175, #178 and #180 change some screens: if they enter the release, read these steps again. [TODO: update after the cut, Diogo Pereira]
 
 ## Before you start
 
@@ -31,6 +31,8 @@ You need a computer, for the supervisor and the admin, and a phone, for the memb
 | 0.7 | The same for *QA Member B* and *QA Member C* | The three are in the list | |
 
 Why three new members: the seeded *Synthetic Member* is a volunteer, so the rules refuse them on a 12 h shift.
+
+> **ℹ️ On Docker Compose, a command does steps 0.6 and 0.7.** #183 adds `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. It registers *Demo Member A*, *B* and *C*, with the same data as the three members above, and nine more. It also publishes next week and prepares the week after it, so do journey 1 in the week after those two. **On qa, the members and the shifts are made by hand.** [TODO: decide if the command may be used on qa, Diogo Pereira and Diogo Costa]
 
 ## Principal journeys
 

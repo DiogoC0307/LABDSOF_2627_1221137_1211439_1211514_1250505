@@ -37,6 +37,8 @@ The times are a proposal, for 12 minutes. [TODO: correct them after the rehearsa
   - Tuesday: *Demo Member A*
   - Friday: *Demo Member B*
   - Sunday: nobody yet
+
+  On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On qa and prod they are made by hand. [TODO: decide if the command may be used on qa, Diogo Pereira and Diogo Costa]
 - [ ] "Supervisor approves swaps and covers" is off in Settings
 - [ ] The whole script was rehearsed with a clock, and every part was recorded
 
