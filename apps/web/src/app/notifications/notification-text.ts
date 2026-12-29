@@ -136,7 +136,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'SWAP_APPROVAL_REQUESTED':
       return {
         title: 'Approve swap?',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Check: eligible.`,
+        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Both passed the rules check when it was accepted.`,
       };
     case 'SWAP_REJECTED':
       return {
@@ -144,7 +144,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Rejected: ${notification.note ?? 'no reason given'}`,
       };
     case 'COVER_APPROVAL_REQUESTED':
-      return { title: 'Approve cover?', detail: `${slotWords(notification)}. Check: eligible.` };
+      return { title: 'Approve cover?', detail: `${slotWords(notification)}. The member passed the rules check when asked.` };
     case 'COVER_APPROVED':
       return { title: 'Cover approved', detail: `${slotWords(notification)}. You are covering this shift.` };
     case 'COVER_REJECTED':
@@ -199,6 +199,36 @@ export function answeredPresenceNote(status: string | null | undefined): string 
 /** What a member sees while their swap or cover waits for the supervisor (SCRUM-74). */
 export const WAITING_FOR_SUPERVISOR = 'Waiting for the supervisor.';
 
+// The body of a refused answer (409). Of a cover (CoverConflict), a code, or only a message when the rules do not let the
+// member have it; of a swap, a message and the code in errors
+interface Refusal {
+  code?: string;
+  reason?: string | null;
+  message?: string;
+  errors?: { code?: string }[];
+}
+
+/**
+ * When the rules do not let the member have a cover (SCRUM-204): they are being checked again with the shifts they have
+ * now, or the API's sentence says why, after `cannot`. Null when the answer says something else.
+ */
+function rulesAnswer(
+  status: number,
+  { code, message, errors }: Refusal,
+  whose: string,
+  cannot: string,
+  refused: Omit<CoverAnswer, 'note'>,
+): CoverAnswer | null {
+  if (status !== 409 || code || errors || typeof message !== 'string' || !message) {
+    return null;
+  }
+  if (message === 'Check pending') {
+    return { note: `Escala is checking ${whose} shifts again. Try again in a moment.`, done: false };
+  }
+  // The API sends the code of a rule that it has no sentence for
+  return { note: `${cannot} ${message.replace(/\bRN\d+\b/g, 'A rule refuses it ($&).')}`, ...refused };
+}
+
 /**
  * The answer to the supervisor's Approve or Reject (SCRUM-74): 200 decided; 409 already decided or no longer valid,
  * with the API's sentence when it gives one; anything else can be tried again.
@@ -207,7 +237,11 @@ export function decisionAnswer(decision: 'approve' | 'reject', status: number, b
   if (status === 200) {
     return { note: decision === 'approve' ? 'Approved.' : 'Rejected.', done: true };
   }
-  const refusal = (body ?? {}) as { code?: string; message?: string; errors?: { code?: string }[] };
+  const refusal = (body ?? {}) as Refusal;
+  const rules = rulesAnswer(status, refusal, "this member's", "Can't be approved.", { done: false, rejectOnly: true });
+  if (rules) {
+    return rules;
+  }
   // Still waiting, but it can't be approved: the supervisor can still reject it
   if (status === 409 && refusal.code === 'no_longer_eligible') {
     return { note: "Can't be approved: the member is no longer free then.", done: false, rejectOnly: true };
@@ -215,7 +249,7 @@ export function decisionAnswer(decision: 'approve' | 'reject', status: number, b
   if (status === 409 && refusal.errors?.[0]?.code === 'not_eligible') {
     return { note: refusal.message ?? "Can't be approved: the check is no longer valid.", done: false, rejectOnly: true };
   }
-  if (status === 409) {
+  if (status === 409 && (refusal.errors || refusal.code === 'not_awaiting' || refusal.code === 'closed')) {
     return { note: refusal.message ?? 'This is no longer waiting for approval.', done: true };
   }
   if (status === 403) {
@@ -237,7 +271,7 @@ export interface CoverAnswer {
 
 /**
  * The answer to Accept (SCRUM-73), from its status and body: 200 the slot is theirs; 409 with a code and a reason
- * (UC03 step 3b); anything else can be tried again.
+ * (UC03 step 3b), or with why the rules refuse the member (SCRUM-204); anything else can be tried again.
  */
 export function coverAnswer(status: number, body: unknown): CoverAnswer {
   if (status === 200) {
@@ -246,7 +280,11 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
   if (status === 202) {
     return { note: WAITING_FOR_SUPERVISOR, done: true };
   }
-  const refusal = (body ?? {}) as { code?: string; reason?: string | null };
+  const refusal = (body ?? {}) as Refusal;
+  const rules = rulesAnswer(status, refusal, 'your', "You can't take it.", { done: true });
+  if (rules) {
+    return rules;
+  }
   if (status === 409 && refusal.code === 'awaiting_approval') {
     return { note: "Another member's answer is waiting for the supervisor.", done: true };
   }
@@ -257,16 +295,20 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
     return { note: 'The shift has already started.', done: true };
   }
   if (status === 409 && refusal.code === 'no_longer_eligible') {
-    if (refusal.reason === 'REJECTED') {
-      return { note: 'The supervisor rejected your answer, so you can no longer take it.', done: true };
-    }
-    const why = refusal.reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
-    return { note: `You can no longer take it: ${why}.`, done: true };
+    return { note: noLongerFree(refusal.reason), done: true };
   }
   if (status === 404) {
     return { note: 'This cover is no longer open.', done: true };
   }
   return { note: 'Could not accept. Try again.', done: false };
+}
+
+function noLongerFree(reason?: string | null): string {
+  if (reason === 'REJECTED') {
+    return 'The supervisor rejected your answer, so you can no longer take it.';
+  }
+  const why = reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
+  return `You can no longer take it: ${why}.`;
 }
 
 /** The icon and colours of a notification's type. */
