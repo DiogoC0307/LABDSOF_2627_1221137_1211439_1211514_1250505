@@ -30,6 +30,10 @@ public class CorpsSettingsService {
 	private static final int MAX_MINIMUM = 31;
 	private static final int MAX_WARNING_DAYS = 365;
 
+	// The codes of the spec for a number out of its range
+	private static final String TOO_SMALL = "too_small";
+	private static final String TOO_LARGE = "too_large";
+
 	private final CorpsSettingsRepository settings;
 	private final MemberRepository members;
 	private final Clock clock;
@@ -102,15 +106,15 @@ public class CorpsSettingsService {
 		}
 		Integer minimum = change.overloadMinimum();
 		if (minimum != null && minimum < 1) {
-			errors.add(new InvalidField("overloadMinimum", "too_small"));
+			errors.add(new InvalidField("overloadMinimum", TOO_SMALL));
 		} else if (minimum != null && minimum > MAX_MINIMUM) {
-			errors.add(new InvalidField("overloadMinimum", "too_large"));
+			errors.add(new InvalidField("overloadMinimum", TOO_LARGE));
 		}
 		Integer warningDays = change.certificationWarningDays();
 		if (warningDays != null && warningDays < 1) {
-			errors.add(new InvalidField("certificationWarningDays", "too_small"));
+			errors.add(new InvalidField("certificationWarningDays", TOO_SMALL));
 		} else if (warningDays != null && warningDays > MAX_WARNING_DAYS) {
-			errors.add(new InvalidField("certificationWarningDays", "too_large"));
+			errors.add(new InvalidField("certificationWarningDays", TOO_LARGE));
 		}
 		if (!errors.isEmpty()) {
 			throw new InvalidRequestException(errors);
@@ -137,9 +141,9 @@ public class CorpsSettingsService {
 			return "invalid";
 		}
 		if (multiple.compareTo(MIN_MULTIPLE) < 0) {
-			return "too_small";
+			return TOO_SMALL;
 		}
-		return multiple.compareTo(MAX_MULTIPLE) > 0 ? "too_large" : null;
+		return multiple.compareTo(MAX_MULTIPLE) > 0 ? TOO_LARGE : null;
 	}
 
 		private CorpsSettings current() {
