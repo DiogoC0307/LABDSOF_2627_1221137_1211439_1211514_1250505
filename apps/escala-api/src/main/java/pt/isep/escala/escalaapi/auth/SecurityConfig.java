@@ -99,6 +99,8 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, MEMBERS, "/api/v1/certification-types").hasAnyRole(SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.GET, MEMBERS + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, MEMBERS).hasRole(ADMIN)
+						// SCRUM-81: only the admin sees the certifications that expire soon or have expired
+						.requestMatchers(HttpMethod.GET, "/api/v1/expiring-certifications").hasRole(ADMIN)
 						// SCRUM-82: every role reads and hides only its own cover balance (checked in CoverBalanceService)
 						.requestMatchers(HttpMethod.GET, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
