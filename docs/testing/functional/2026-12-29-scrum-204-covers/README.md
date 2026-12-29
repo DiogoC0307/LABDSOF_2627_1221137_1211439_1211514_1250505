@@ -7,7 +7,7 @@
 - **Browser and device:** Chromium 159 on Windows 11, headless, with a window of 360 px. Not a real phone.
 - **Data:** synthetic only: a supervisor and three invented professional drivers (Rui Almeida, Diana Lopes and Marta Silva).
 
-In each step, Rui and Diana are on published shifts and say "I can't come". Marta is asked to cover both. Each step has a week of its own.
+Rui and Diana are on the published shifts and say "I can't come", and Marta is asked to cover them. Each step has a week of its own.
 
 ## Steps and results
 
@@ -27,7 +27,7 @@ The API and the worker logged no error in the whole run.
 ## What the app says
 
 - **The member:** the app shows "Could not accept. Try again." and keeps the Accept button, both while the check is pending and after the refusal. The two screens are the same, so only one is here. The API sends the reason in `message`, which the app does not read on this answer.
-- **The supervisor:** the app shows the reason. The line above it still says "Check: eligible.", which is a fixed text, and the Approve and Reject buttons are gone until the list is read again.
+- **The supervisor:** the app shows the reason. The line above it still says "Check: eligible.", which is a fixed text, and the Approve and Reject buttons are gone, although the request still waits.
 
 This branch does not change the app.
 
