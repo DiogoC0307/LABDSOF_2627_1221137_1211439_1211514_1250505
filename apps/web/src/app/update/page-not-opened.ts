@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { RELOAD_PAGE } from './app-update';
 
@@ -27,7 +27,7 @@ async function serverAnswers(): Promise<boolean> {
     <button matButton="filled" type="button" (click)="tryAgain()">{{ answers() ? 'Reload' : 'Try again' }}</button>
   `,
 })
-export class PageNotOpened {
+export class PageNotOpened implements OnInit {
   // Not AppUpdate.reload(): it waits for the service worker, and before that one has kept the app there is none
   private readonly reloadPage = inject(RELOAD_PAGE);
 
@@ -44,7 +44,7 @@ export class PageNotOpened {
     }
   });
 
-  constructor() {
+  ngOnInit(): void {
     void this.ask();
   }
 
