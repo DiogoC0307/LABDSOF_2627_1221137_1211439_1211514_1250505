@@ -5,12 +5,12 @@
 | Status | Done |
 | Deliverable | Sprint 1 · #7 Technical Design; updated for Sprint 2 (§7.2.2 #14) |
 | Sources | Assignment §6, §7.1.2 #7, §7.2.2 #14; D-00; **04 · Product Vision**; **08 · Architecture Decision Records** |
-| Jira | SCRUM-39; SCRUM-101 (Sprint 2 update) |
+| Jira | SCRUM-39; SCRUM-101 (Sprint 2 update); SCRUM-191 (diagrams redrawn from the code and from `infra/`) |
 
 **Source of truth**
 
-- This file in Git. Confluence **07 · Technical Design** is the same content, with the PlantUML exports below (Confluence does not render Mermaid).
-- PlantUML: [`c4-system-context.puml`](c4-system-context.puml), [`c4-containers.puml`](c4-containers.puml), [`c4-deployment.puml`](c4-deployment.puml), [`domain_model.puml`](domain_model.puml), [`high_level_system_architecture.puml`](high_level_system_architecture.puml)
+- This file in Git. Confluence **07 · Technical Design** is a copy, updated by hand, with the PlantUML exports below (Confluence does not render Mermaid).
+- PlantUML: [`c4-system-context.puml`](c4-system-context.puml), [`c4-containers.puml`](c4-containers.puml), [`c4-deployment.puml`](c4-deployment.puml), [`domain_model.puml`](domain_model.puml), [`high_level_system_architecture.puml`](high_level_system_architecture.puml). The pictures are in [`images/`](images/); [Where each box comes from](#where-each-box-comes-from) has the file that proves each box and arrow, and how to draw them again
 - Contracts: [`contracts/`](../../contracts/)
 - ADR numbers: [ADR index](../adr/README.md) and **08 · Architecture Decision Records**
 
@@ -34,19 +34,24 @@ Why these technologies, not others. Each row is an accepted ADR; 0016 was accept
 | Claude Haiku via CLI, `AI_ENABLED` | Extraction of unavailability only; the `evaluation` profile turns it off | AI that decides swaps or cover | 0007, 0011, 0016 |
 | Docker Compose for evaluation | One command on a staff laptop (§12); Kubernetes with Argo CD stays the team's demo and release host | Kubernetes as the evaluation contract | 0018 |
 
-**Where it runs.** Evaluation / walking skeleton: Docker Compose (`docker compose up --build`). That stack is the web PWA, two Java services, two PostgreSQL databases and RabbitMQ. Profile `observability` adds Tempo and Grafana. A profile `evaluation` adds `ipma-sim` (`tools/ipma-sim`, SCRUM-76) and is started with `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build`. Set `AI_ENABLED=false` for that profile. Team demo host: Kubernetes overlays under `infra/k8s` (dev / qa / prod, Argo CD, duckdns). Compose is the evaluation contract.
+**Where it runs.** Evaluation / walking skeleton: Docker Compose (`docker compose up --build`). That stack is the web PWA, two Java services, two PostgreSQL databases and RabbitMQ. Profile `observability` adds Tempo, Prometheus and Grafana. A profile `evaluation` adds `ipma-sim` (`tools/ipma-sim`, SCRUM-76) and is started with `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build`. Set `AI_ENABLED=false` for that profile. Team demo host: Kubernetes overlays under `infra/k8s` (dev / qa / prod, Argo CD, duckdns). Compose is the evaluation contract.
 
 ## System context
 
 Source: [`c4-system-context.puml`](c4-system-context.puml).
 
-![Escala — System context (C4 level 1)](c4-system-context.png)
+![Escala — System context (C4 level 1)](images/c4-system-context.png)
 
 ## Containers
 
-Source: [`c4-containers.puml`](c4-containers.puml). No arrow crosses into another component's database.
+Source: [`c4-containers.puml`](c4-containers.puml). The same parts run on Docker Compose and on Kubernetes; `ipma-sim` runs only in the Compose profile `evaluation`.
 
-![Escala — Containers (C4 level 2)](c4-containers.png)
+![Escala — Containers (C4 level 2)](images/c4-containers.png)
+
+- The browser talks only to `web`: nginx serves the PWA and forwards `/api/` to `escala-api`.
+- `escala-api` and `elegibilidade-worker` never call each other. They exchange five events through RabbitMQ, each one written to the sender's outbox first.
+- No arrow crosses into another component's database.
+- Only the worker leaves the system: to IPMA every hour and, with `AI_ENABLED=true`, to Claude Haiku. That call is made by the Claude Code CLI, a process inside the worker's container (ADR 0016), not by an HTTP client of the worker.
 
 ## Components and data ownership
 
@@ -54,7 +59,7 @@ No component reads another component's database ([ADR 0003](../adr/0003-one-post
 
 | Component | Responsibility | Owns data | Talks to | Sync / async |
 |---|---|---|---|---|
-| `escala-api` | Published schedule, members, unavailability, swaps, presence, cover, audit; DailyRisk display read model | `escala-db` | `web`; RabbitMQ | Sync REST (from `web`); async events (RabbitMQ) |
+| `escala-api` | Published schedule, members, unavailability, swaps, presence, cover, the history of the hour limits (`hour_limit_change`), who confirmed an assignment and the evaluation that allowed it (`assignment_confirmation`); DailyRisk display read model | `escala-db` | `web`; RabbitMQ | Sync REST (from `web`); async events (RabbitMQ) |
 | `elegibilidade-worker` | Function checks (RF21), extraction (RF31, ADR 0016), cached RCM (RF25, RF29) | `elegibilidade-db` | RabbitMQ; IPMA; Claude Code CLI | Async events (RabbitMQ); sync HTTP (IPMA); local process (Claude Code CLI) |
 | `web` | Member and supervisor screens; roster offline (RNF06) | None | `escala-api` | Sync REST |
 | `ipma-sim` | IPMA paths and §6.5 failures (`evaluation` profile, SCRUM-76) | None | `elegibilidade-worker` | Sync HTTP |
@@ -151,15 +156,31 @@ If Escala itself is down, the corps uses the phone. Runbook: [Deployment and Ope
 
 ## Data model
 
-Source: [`domain_model.puml`](domain_model.puml). Cross-service IDs are references on events, never foreign keys. Instants in UTC; PWA shows `Europe/Lisbon` ([ADR 0012](../adr/0012-store-instants-in-utc.md)).
+Source: [`domain_model.puml`](domain_model.puml), with the names of the `@Entity` classes, compared with the migrations up to V30 in `escala-api` and V5 in `elegibilidade-worker`. Cross-service IDs are references on events, never foreign keys. Instants in UTC; PWA shows `Europe/Lisbon` ([ADR 0012](../adr/0012-store-instants-in-utc.md)).
 
-- `escala-db` (blue): Member (with its functions), Certification (types TAS and TAT), DrivingLicence, ScheduleDraft, WeekPublication, Piquete, Slot (with the member's presence answer), CandidateCheck, Assignment, AssignmentConfirmation, ExtraHoursRequest (SCRUM-84), DailyRisk (display only), Unavailability, UnavailabilityMessage (the text is deleted on confirmation, on discard or after 24 hours), SwapRequest and SwapCheck, CoverRequest and CoverOffer, Notification, outbox.
-- `elegibilidade-db` (orange): EligibilityEvaluation, RiskObservation, outbox.
-- Planned for Sprint 3 and marked `<<Sprint 3>>` in the diagram: Vehicle, VehicleType, CompositionRule, ServiceHoursEntry, Application, AuditRecord, the exceptional assignment (D-02), the certification warning (SCRUM-81), UnavailabilityExtraction and WeatherWarning.
+![Escala — Domain model, every entity](images/domain_model.png)
+
+`escala-db` (blue):
+
+- **Members and settings:** `Member` (with its functions), `MemberCertification` and `CertificationType` (TAS and TAT), `DrivingLicence`, `ExtraHoursRequest` (SCRUM-84), `CorpsSettings` (approval of swaps and covers, SCRUM-74, and the overload warning, SCRUM-83), `HourLimitSettings` and `HourLimitChange` (SCRUM-177), `CoverBalancePreference`, and the table `cover_overload_warning`, which has no class.
+- **Roster:** `ScheduleDraft`, `WeekPublication`, `Piquete`, `Slot` (with the member's presence answer), `CandidateCheck`, `Assignment`, `AssignmentConfirmation`, `DailyRisk` (display only).
+- **Unavailability, swaps and covers:** `Unavailability`, `UnavailabilityMessage` (the text is deleted on confirmation, on discard or after 24 hours), `SwapRequest` and `SwapCheck`, `CoverRequest` and `CoverOffer`, `Notification`.
+
+`elegibilidade-db` (orange): `Evaluation` and `RiskObservation`. The worker stores no extraction: the periods it reads go back in `ExtracaoConcluida`.
+
+Both databases also have `outbox_event` and `processed_event`, which are technical and are not drawn.
+
+![Escala — Domain model, members and settings](images/domain_model_members.png)
+
+![Escala — Domain model, shifts and assignments](images/domain_model_roster.png)
+
+![Escala — Domain model, unavailability, swaps and covers](images/domain_model_changes.png)
+
+![Escala — Domain model, elegibilidade-worker](images/domain_model_worker.png)
+
+**Not built, so not drawn.** Earlier versions of the diagram had them for Sprint 3: `Vehicle`, `VehicleType` and `CompositionRule` (RN10 is off), `ServiceHoursEntry`, `AuditRecord`, `UnavailabilityExtraction`, `WeatherWarning` (the poll asks IPMA for the warnings and does not use them), the exceptional assignment (D-02) and the certification warning (SCRUM-81). `Application` is replaced by the cover offer: the first acceptance fills the slot (ADR 0021).
 
 **Violated rules.** The worker stores the codes of the rules a member breaks (`RN01`, `RN02`, `RN03`, `RN05`, `RN06`, `RN07`, `RN08`, `RN12`, `RN13`, `RN14`) as a list on its evaluation and sends them in `AvaliacaoConcluida.violatedRules`. `escala-api` keeps the same codes on the row that asked for the check (Assignment, CandidateCheck, CoverOffer or SwapCheck) and turns each into a fixed sentence (`RuleReasons`, RF22), so no text from the event reaches the screen. The purpose of a check (`SWAP`, `COVER`, `ASSIGNMENT`, `CANDIDATE`) and the member travel on `AvaliacaoPedida` and are not stored by the worker.
-
-![Escala — Domain model](domain_model.png)
 
 Consistency is strong inside each database and eventual between services (visible states). Free text is deleted after confirmation (RNF09). No names, contacts or date of birth leave `escala-db`; free text leaves once in `ExtracaoPedida`.
 
@@ -215,7 +236,7 @@ Consistency is strong inside each database and eventual between services (visibl
   - `POST /api/v1/assignments/{id}/confirm` (RF24) answers `409` while the check is pending, when it is `INELIGIBLE` (with the rule sentence), or when it is older than the last change to the slot or the member (outdated). Otherwise the assignment is confirmed, and `assignment_confirmation` keeps the evaluation's ID and engine version.
   - Why the rules refused (SCRUM-80, RF23): each check keeps the version of the rules that answered (`engineVersion`). A refusal gives the rule codes and that version in the publication's conflicts, in the `409` of the confirmation, and in `GET /api/v1/swaps/{id}/checks` and `GET /api/v1/cover-requests/{id}/checks` (supervisor only). An `AvaliacaoConcluida` without a version goes to the DLQ at once and its check stays `PENDING`.
 - Presence before a shift (SCRUM-70, SCRUM-71): `POST /api/v1/slots/{id}/presence` with `COMING` or `CANNOT_COME`, by the member holding the slot or a supervisor for them; anyone else gets `403` (SCRUM-172).
-  - The member is asked (`SHIFT_CONFIRMATION_REQUESTED`) 24 h before the shift (`SHIFT_CONFIRMATION_ADVANCE_HOURS`). With no answer 4 h before it (`SHIFT_CONFIRMATION_ANSWER_DEADLINE_HOURS`) the slot becomes `NO_ANSWER`, the member gets `SHIFT_CONFIRMATION_EXPIRED` and a cover request opens.
+  - The member is asked (`SHIFT_CONFIRMATION_REQUESTED`) 24 h before the shift (`SHIFT_CONFIRMATION_ADVANCE_HOURS`). With no answer 4 h before it (`SHIFT_CONFIRMATION_ANSWER_DEADLINE_HOURS`) the slot becomes `NO_ANSWER`, the member gets `SHIFT_CONFIRMATION_EXPIRED` and a cover request opens. Whoever gets the shift later, through a cover, a swap or a publication, is asked again, whatever the member before them answered; a member who stays on the shift keeps their answer (SCRUM-222).
   - The answer is kept on the slot (`presence_status`), not as a record of its own.
 - Unavailability in the member's own words (SCRUM-75, RF13, RF31 to RF33; escala-api and PWA side): `POST /api/v1/unavailability-messages`, `GET` and `DELETE /api/v1/unavailability-messages/{id}`, `POST /api/v1/unavailability-messages/{id}/confirm`.
   - Every role sends its own text (at most 500 characters). `202` at once: the text and the reference date (today in Lisbon) go to the worker as `ExtracaoPedida` through the outbox, never the member. The message is `PENDING` until `ExtracaoConcluida` v2 arrives, then `PROPOSED` with the periods read (maybe none: the PWA then suggests the form and discards the message).
@@ -257,11 +278,34 @@ Walking skeleton: `POST /api/v1/piquetes` (201 + `Location`, slot `PENDING`) · 
 
 ## Deployment view
 
-Source: [`c4-deployment.puml`](c4-deployment.puml). Local and evaluation: `docker compose up --build` (PWA `http://localhost:8000` proxies `/api/` to the API; API `http://localhost:8080/actuator/health`; worker `:8081`). Observability: Tempo and Grafana (`--profile observability`, Grafana `http://localhost:3000`). Evaluation profile with `ipma-sim`: `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build` (SCRUM-76). Java images include the OpenTelemetry agent (`JAVA_TOOL_OPTIONS`); Compose sets `OTEL_JAVAAGENT_ENABLED=false` unless tracing is on. On some Windows hosts port 5672 is excluded by Hyper-V; map RabbitMQ to `RABBITMQ_PORT` in `.env` (container AMQP stays 5672).
+Source: [`c4-deployment.puml`](c4-deployment.puml). There are two ways to run Escala ([ADR 0018](../adr/0018-run-docker-compose-for-evaluation-and-kubernetes-with-argo-cd-for-team-environments.md)): Docker Compose for evaluation and local work, and Kubernetes with Argo CD for the team's environments.
 
-![Escala — Deployment view](c4-deployment.png)
+### Docker Compose: evaluation and local work
 
-Kubernetes overlays under `infra/k8s` are the team demo host (GitHub Actions, GHCR, Argo CD; `https://escala-dev.duckdns.org`, `escala-qa.duckdns.org`, `escala-prod.duckdns.org`). Teaching-staff evaluation is Docker Compose.
+![Escala — Deployment on Docker Compose](images/c4-deployment-compose.png)
+
+- `docker compose up --build` starts six containers: `web`, `escala-api`, `elegibilidade-worker`, two PostgreSQL and RabbitMQ. PWA `http://localhost:8000` proxies `/api/` to the API; API `http://localhost:8080/actuator/health`; worker `:8081`.
+- Profile `evaluation` adds `ipma-sim`: `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build` (SCRUM-76).
+- Profile `observability` adds Tempo, Prometheus and Grafana (`http://localhost:3000`). Loki and Alloy run only on Kubernetes.
+- Java images include the OpenTelemetry agent (`JAVA_TOOL_OPTIONS`); Compose sets `OTEL_JAVAAGENT_ENABLED=false` unless tracing is on. The AI is off unless `AI_ENABLED=true`.
+- On some Windows hosts port 5672 is excluded by Hyper-V; map RabbitMQ to `RABBITMQ_PORT` in `.env` (container AMQP stays 5672).
+
+### Kubernetes with Argo CD: the team's environments
+
+![Escala — Deployment on Kubernetes, how a version reaches the environments](images/c4-deployment-kubernetes.png)
+
+- One k3s cluster on one virtual machine has three environments, each in its own namespace with its own databases, broker and secrets: `https://escala-dev.duckdns.org`, `escala-qa.duckdns.org`, `escala-prod.duckdns.org`.
+- GitHub Actions builds the images, pushes them to GHCR, renders `infra/k8s/<env>` with Kustomize and writes the result to the branch `deploy/<env>`: a merge to `main` for dev, a `release/X.Y.Z` branch for QA, a GitHub Release for prod.
+- Argo CD compares the cluster with that branch. A person clicks **Sync** in every environment: automatic sync has been off since 2026-11-29 ([Deployment and Operations](../operations/deployment-and-operations.md)).
+- Traefik ends TLS; cert-manager asks Let's Encrypt for the certificate of each host. Git holds the passwords only as Sealed Secrets.
+
+![Escala — Deployment on Kubernetes, inside one environment](images/c4-deployment-environment.png)
+
+- `web`, `escala-api` and `elegibilidade-worker` are Deployments (one pod in dev and QA, up to two in prod). The two PostgreSQL and RabbitMQ are StatefulSets with a volume; the databases have a backup every night, kept 7 days.
+- The AI is on in dev and QA and off in prod.
+- One namespace, `observability`, watches the three environments.
+
+**What each environment runs.** The pictures show `infra/k8s` on `main` at `a17f4983` (2026-12-28), the version published to dev. QA and prod are at 0.5.0 (2026-12-06) until the next release: there RabbitMQ is still a Deployment with no volume, and QA has no login for the Claude Code CLI yet.
 
 Compose sets `SPRING_RABBITMQ_DYNAMIC=false`. Topology comes from `infra/rabbitmq/setup.sh` (the `escala-api` user cannot declare exchanges). Runbook: [Deployment and Operations](../operations/deployment-and-operations.md).
 
@@ -276,12 +320,78 @@ Compose sets `SPRING_RABBITMQ_DYNAMIC=false`. Topology comes from `infra/rabbitm
   - `/actuator/health`: all indicators (`db`, `rabbit`, `listeners` included); no probe uses it. On `escala-api` it is where a broker or listener failure shows (`503`).
   - Docker Compose: the `escala-api` healthcheck uses `/actuator/health/readiness`, like the Kubernetes probe, so the API does not turn unhealthy when only the broker is down. The `elegibilidade-worker` healthcheck only opens port 8081.
 
-- Traces: OpenTelemetry Java agent in both images; Tempo; Grafana. Kubernetes also runs Loki and Alloy.
+- Where it goes, in both ways to run Escala:
+
+  | Signal | Path | Docker Compose, profile `observability` | Kubernetes, namespace `observability` |
+  |---|---|---|---|
+  | Traces | OpenTelemetry Java agent in both Java images → Tempo (OTLP) | Off unless `OTEL_JAVAAGENT_ENABLED=true`; kept 7 days | On, with 25 % of the traces in dev and QA and 10 % in prod; kept 3 days |
+  | Metrics | Prometheus reads `/actuator/prometheus` of both services every 30 s | Kept 7 days, at most 2 GB | The same, for the three environments |
+  | Logs | Alloy reads the logs of the pods → Loki | `docker compose logs` | Kept 90 days |
+  | Dashboard | Grafana reads Tempo, Prometheus and, on Kubernetes, Loki | `http://localhost:3000` | `https://escala-grafana.duckdns.org` |
+
 - One trace across the outbox (RF37, SCRUM-93): each `outbox_event` row stores the W3C `traceparent` of the span that wrote it (the HTTP request in `escala-api`, the consumed message in the worker). The relay opens `outbox publish <routingKey>` with that context as its parent and sends `traceparent` in the message headers, so `POST /api/v1/piquetes` → `AvaliacaoPedida` → worker → `AvaliacaoConcluida` → slot is one trace in Tempo with spans from both services. A row with no `traceparent` (written by a scheduled job, or before the change) is published as before, in a new trace. The application `traceId` in the payload is unchanged. Tests: TC-SCRUM-93-01/02/04 ([api](../../apps/escala-api/src/test/java/pt/isep/escala/escalaapi/outbox/OutboxTraceContextIT.java), [worker](../../apps/elegibilidade-worker/src/test/java/pt/isep/escala/elegibilidadeworker/outbox/OutboxTraceContextIT.java)); TC-SCRUM-93-03 is checked in Tempo. The `opentelemetry-api` version in the poms must not be newer than the one the agent bundles (agent 2.26.1, API 1.60.1).
 - Metrics (RF38, SCRUM-97): `/actuator/prometheus` on both services, scraped by Prometheus every 30 s and not forwarded by the web proxy. Checks requested and completed, the latency of SLI 1, outbox rows not published, DLQ depth and dead-lettered messages, and the checks waiting for the worker (`escala_checks_waiting{purpose}`, counted in the `escala-api` database, SCRUM-98); tags only from closed lists (no IDs, no free text, T-07). The time to fill a cover is `escala_cover_time_to_fill_seconds` (SCRUM-73, ADR 0021). IPMA age and extraction fallbacks are not measured yet.
-- Dashboard: Grafana `http://localhost:3000` (RF39), *Escala - operations*, kept in Git in `infra/observability/dashboards/`
+- Dashboard (RF39): *Escala - operations*, kept in Git in `infra/observability/dashboards/`
 - SLI 1: function-check p95 < 5 s (RNF01), from `AvaliacaoPedida` outbox to applied `AvaliacaoConcluida`: `escala_evaluation_latency_seconds`, measured in `escala-api` from the `created_at` of the request's outbox row
 - SLI 2: ≥ 95 % of checks without DLQ replay or exceptional assignment: dead-lettered messages of both services against `escala_evaluations_requested_total`; exceptional assignment has no metric yet
+
+## Where each box comes from
+
+A box or an arrow is in a C4 diagram only if a file of this repository proves it. **Declared** means that the file creates it; **referenced** means that files depend on it but its installation is not in the repository.
+
+| Box | File | Proof |
+|---|---|---|
+| Member, Supervisor, Commander | `apps/escala-api/src/main/java/pt/isep/escala/escalaapi/auth/SecurityConfig.java`, `member/AccessRole.java` | Declared |
+| Teaching staff or developer; one machine with Docker | `docs/operations/deployment-and-operations.md` ("Environments"), ADR 0018 | Referenced |
+| Team | `docs/operations/deployment-and-operations.md` ("Deploy") | Referenced |
+| Profiles `evaluation` and `observability` | `compose.yaml` | Declared |
+| Dispatch and incident systems (no arrow) | `README.md`, "Out of scope" | Declared as out of scope |
+| `web` | `apps/web/Dockerfile`, `compose.yaml`, `infra/k8s/*/web/deployment.yaml` | Declared |
+| `escala-api` | `apps/escala-api/Dockerfile`, `compose.yaml`, `infra/k8s/*/escala-api/deployment.yaml` | Declared |
+| `elegibilidade-worker`, with the Claude Code CLI | `apps/elegibilidade-worker/Dockerfile`, `compose.yaml`, `infra/k8s/*/elegibilidade-worker/deployment.yaml` | Declared |
+| `escala-db`, `elegibilidade-db` | `compose.yaml` (`pg-escala-api`, `pg-elegibilidade-worker`), `infra/k8s/*/escala-api/postgres.yaml`, `infra/k8s/*/elegibilidade-worker/postgres.yaml` | Declared |
+| RabbitMQ | `compose.yaml`, `infra/k8s/*/shared/rabbitmq.yaml`, `infra/rabbitmq/definitions.json` | Declared |
+| `ipma-sim` | `tools/ipma-sim/Dockerfile`, `compose.yaml` (profile `evaluation`) | Declared |
+| IPMA open data | `apps/elegibilidade-worker/src/main/java/pt/isep/escala/elegibilidadeworker/risk/IpmaClient.java` | External |
+| Claude Haiku | `apps/elegibilidade-worker/src/main/java/pt/isep/escala/elegibilidadeworker/extracao/claude/ClaudeCliExtractor.java`, ADR 0016 | External |
+| GitHub Actions, container registry | `.github/workflows/build-images.yml`, `deploy-dev.yml`, `deploy-qa.yml`, `deploy-prod.yml` | Declared |
+| Branches `deploy/dev`, `deploy/qa`, `deploy/prod` | `.github/workflows/deploy.yml` | Declared |
+| Environments dev, QA and prod | `infra/k8s/dev`, `infra/k8s/qa`, `infra/k8s/prod` | Declared |
+| Nightly backup | `infra/k8s/*/escala-api/backup.yaml`, `infra/k8s/*/elegibilidade-worker/backup.yaml` | Declared |
+| Alloy, Loki, Tempo, Prometheus, Grafana (Kubernetes) | `infra/k8s/observability/` | Declared |
+| Tempo, Prometheus, Grafana (Compose) | `compose.yaml` (profile `observability`), `infra/observability/` | Declared |
+| Let's Encrypt | `infra/cluster/cluster-issuer.yaml` | External |
+| k3s on one virtual machine | `README.md`, `docs/operations/deployment-and-operations.md` | Referenced |
+| Argo CD | `infra/argocd/apps.yaml`, `infra/argocd/ingress.yaml` | Referenced; its applications are declared |
+| Traefik | `ingressClassName` and annotations in `infra/k8s/*/web/ingress.yaml` | Referenced |
+| cert-manager | `infra/cluster/cluster-issuer.yaml`, annotation in `infra/k8s/*/web/ingress.yaml` | Referenced; its issuer is declared |
+| Sealed Secrets | `infra/k8s/*/*/sealed-secret*.yaml`, `infra/scripts/seal-secrets.sh` | Referenced; its secrets are declared |
+
+| Arrow | File |
+|---|---|
+| Person → `web` | `infra/k8s/*/web/ingress.yaml` (HTTPS), `compose.yaml` (HTTP) |
+| `web` → `escala-api` | `infra/compose/nginx.conf`, `infra/k8s/*/web/configmap.yaml` |
+| Service → its own database | `SPRING_DATASOURCE_URL` in `compose.yaml` and in the `configmap.yaml` of each service in `infra/k8s/*` |
+| Services ↔ RabbitMQ, the five events | `infra/rabbitmq/definitions.json`, `contracts/events/`, `outbox/` in both services |
+| Worker → IPMA, every hour | `risk/IpmaClient.java`, `risk/IpmaPoller.java` |
+| Worker → `ipma-sim` | `IPMA_BASE_URL` in `compose.yaml` |
+| Worker → Claude Haiku | `extracao/claude/ClaudeCliExtractor.java`; `AI_ENABLED` in `compose.yaml` and in `infra/k8s/*/elegibilidade-worker/configmap.yaml` |
+| GitHub Actions → registry and `deploy/*` | `.github/workflows/build-images.yml`, `.github/workflows/deploy.yml` |
+| Argo CD → Git branches → environments, observability | `infra/argocd/apps.yaml` |
+| Team → Argo CD, manual Sync | `docs/operations/deployment-and-operations.md` ("Deploy") |
+| Cluster → registry | `image:` in `infra/k8s/*/*/deployment.yaml` |
+| Traefik → `web` | `infra/k8s/*/web/ingress.yaml` |
+| cert-manager → Let's Encrypt | `infra/cluster/cluster-issuer.yaml` |
+| Services → Tempo | `OTEL_EXPORTER_OTLP_ENDPOINT` in `compose.yaml` and in the `configmap.yaml` of each service |
+| Prometheus → services | `infra/observability/prometheus.yml`, `infra/k8s/observability/prometheus/configmap.yaml` |
+| Alloy → pods, Loki | `infra/k8s/observability/alloy/configmap.yaml`, `infra/k8s/observability/alloy/rbac.yaml` |
+| Grafana → Tempo, Prometheus, Loki | `infra/observability/grafana-datasources.yaml`, `infra/k8s/observability/grafana/configmap.yaml` |
+
+To draw the pictures again, with PlantUML 1.2024.3 or later and Graphviz, from this folder:
+
+```
+java -jar plantuml.jar -charset UTF-8 -failfast2 -nometadata -tpng -o images c4-system-context.puml c4-containers.puml c4-deployment.puml domain_model.puml
+```
 
 ## Done when
 

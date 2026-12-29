@@ -14,6 +14,7 @@ import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,6 +137,28 @@ class ScheduleDraftIT {
 		assertThat(replaced.path("shifts")).hasSize(1);
 		assertThat(replaced.path("shifts").get(0).path("key").asString()).isEqualTo("new-2");
 		assertThat(replaced.path("shifts").get(0).path("assigned")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-202-03 the draft keeps who the supervisor had seen on each published shift, also after a reload; a draft from before has none")
+	void theDraftKeepsWhoTheSupervisorHadSeen() throws Exception {
+		Week week = nextWeek();
+		UUID published = UUID.randomUUID();
+		String body = """
+				{"week":"%s","shifts":[%s],"seen":[{"shiftId":"%s","assigned":[%s]}]}"""
+				.formatted(week.iso(), shift("new-1", week.wednesday(), ""), published, onShift("CREW_CHIEF"));
+		mockMvc.perform(save(week.iso(), body, MockTokens.supervisor())).andExpect(status().isOk());
+
+		JsonNode seen = draft(week.iso()).path("seen");
+		assertThat(seen).hasSize(1);
+		assertThat(seen.get(0).path("shiftId").asString()).isEqualTo(published.toString());
+		assertThat(seen.get(0).path("assigned").get(0).path("role").asString()).isEqualTo("CREW_CHIEF");
+		assertThat(seen.get(0).path("assigned").get(0).path("memberId").asString())
+				.isEqualTo(MockTokens.MEMBER_ID.toString());
+
+		mockMvc.perform(save(week.iso(), week(week.iso(), shift("new-1", week.wednesday(), "")), MockTokens.supervisor()))
+				.andExpect(status().isOk());
+		assertThat(draft(week.iso()).has("seen")).isFalse();
 	}
 
 	@Test
