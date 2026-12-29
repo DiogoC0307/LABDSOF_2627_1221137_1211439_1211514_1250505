@@ -198,11 +198,11 @@ describe('Unavailability in my own words', () => {
     fixture.detectChanges();
 
     const post = http().expectOne({ method: 'POST', url: MESSAGES });
-    expect(sendButton.disabled).toBe(true);
+    expect(sendButton.getAttribute('aria-disabled')).toBe('true');
     post.flush({ status: 429 }, { status: 429, statusText: 'Too Many Requests' });
     fixture.detectChanges();
 
-    expect(sendButton.disabled).toBe(false);
+    expect(sendButton.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('TC-SCRUM-158-06 two clicks on Confirm before the answer confirm once; the button is disabled until the answer, then enabled again', async () => {
@@ -215,11 +215,11 @@ describe('Unavailability in my own words', () => {
     fixture.detectChanges();
 
     const post = http().expectOne({ method: 'POST', url: `${MESSAGES}/${id}/confirm` });
-    expect(confirm.disabled).toBe(true);
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
     post.flush({ status: 400, errors: [{ field: 'periods[0].endDate', code: 'in_the_past' }] }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
 
-    expect(confirm.disabled).toBe(false);
+    expect(confirm.getAttribute('aria-disabled')).toBeNull();
   });
   it('TC-SCRUM-89-01 "bom dia a todos" has no dates: Escala says so, suggests the form, deletes the message and saves nothing', async () => {
     const fixture = await start();

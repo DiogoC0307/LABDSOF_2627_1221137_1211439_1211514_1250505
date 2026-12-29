@@ -2,7 +2,7 @@
 <p class="lead">Only the dates are kept. Nobody sees why.</p>
 
 @if (ai()) {
-  <app-unavailability-message (confirmed)="changed()" (byHand)="formOpen.set(true)" (aiOff)="ai.set(false)" />
+  <app-unavailability-message (confirmed)="changed()" (byHand)="formOpen.set(true)" (aiOff)="turnedOff()" />
   <button
     type="button"
     class="secondary by-hand mt-3 w-full"
@@ -57,7 +57,7 @@
     @if (formError()) {
       <p class="error m-0!" role="alert">{{ formError() }}</p>
     }
-    <button type="submit" [disabled]="saving()">Save</button>
+    <button type="submit" [attr.aria-disabled]="saving() || null">Save</button>
   </form>
 }
 

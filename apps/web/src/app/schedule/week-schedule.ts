@@ -61,6 +61,7 @@ import {
   timeLabel,
 } from './schedule-rules';
 import { NewShift, NewShiftData, NewShiftDialog } from './new-shift-dialog';
+import { keepFocus } from '../shared/focus';
 import { LoadError, noNetwork, whyNot } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
 import { DraftNotChecked } from './draft-not-checked';
@@ -146,6 +147,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private readonly directory = inject(ScheduleDirectory);
   private readonly publisher = inject(SchedulePublisher);
   protected readonly presence = inject(PresenceAnswers);
+  protected readonly keepFocus = keepFocus();
   private request?: Subscription;
 
   // A cover or a swap accepted outside this page (SCRUM-176)
@@ -537,19 +539,27 @@ export class WeekSchedule implements OnInit, OnDestroy {
   // Edit schedule and Stop editing, for this week
   protected startEditing(): void {
     this.editing.set(true);
+    this.keepFocusOnTheWeek();
   }
 
   protected stopEditing(): void {
     this.editing.set(false);
+    this.keepFocusOnTheWeek();
   }
 
   // Back to the week as published, with no dialog; editing ends
   protected discard(): void {
     this.drafts.discard(this.monday());
     this.editing.set(false);
+    this.keepFocusOnTheWeek();
     if (this.draftNotChecked.has(this.monday())) {
       this.load(); // Nothing is in the place of the draft on the server any more
     }
+  }
+
+  // The button pressed is gone: on to the one in its place, or to the week when there is none
+  private keepFocusOnTheWeek(): void {
+    this.keepFocus('.week-actions button:not(.btn-publish)', '.week-grid');
   }
 
   // Opens a shift in the side panel

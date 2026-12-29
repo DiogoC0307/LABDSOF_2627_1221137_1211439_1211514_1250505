@@ -258,7 +258,9 @@ describe('SwapDialog', () => {
     it('TC-SCRUM-187-02 shows Done once the swap is applied, with no reload', async () => {
       const fixture = await accepted();
       expect(text(fixture)).toContain('Checking both shifts…');
-      expect(acceptButton(fixture).disabled).toBe(true);
+      expect(acceptButton(fixture).getAttribute('aria-disabled')).toBe('true'); // It keeps the focus (SCRUM-189)
+      acceptButton(fixture).click();
+      http().expectNone({ method: 'POST', url: '/api/v1/swaps/swap-5/accept' });
 
       read(asked);
       fixture.detectChanges();
@@ -277,7 +279,7 @@ describe('SwapDialog', () => {
       read({ ...asked, checkFailed: true });
       fixture.detectChanges();
       expect(text(fixture)).toContain("We couldn't check this swap. Try again.");
-      expect(acceptButton(fixture).disabled).toBe(false);
+      expect(acceptButton(fixture).getAttribute('aria-disabled')).toBeNull();
       vi.advanceTimersByTime(5000);
       http().expectNone('/api/v1/swaps/swap-5');
 

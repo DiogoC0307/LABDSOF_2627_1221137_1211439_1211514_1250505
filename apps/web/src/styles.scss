@@ -482,6 +482,11 @@ app-root {
     }
   }
 
+  // What takes the focus stops before the title and the buttons, with its ring (WCAG 2.4.7, SCRUM-189)
+  .mat-mdc-dialog-content {
+    scroll-padding-block: 1rem;
+  }
+
   .mat-mdc-dialog-actions {
     gap: 12px;
   }
@@ -617,7 +622,8 @@ label {
     border-radius: var(--app-button-shape);
     cursor: pointer;
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled='true'] {
       color: var(--mat-sys-on-surface-variant);
       background: var(--mat-sys-outline-variant);
       cursor: default;
