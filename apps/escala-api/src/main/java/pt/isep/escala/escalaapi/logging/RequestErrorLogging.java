@@ -2,6 +2,10 @@ package pt.isep.escala.escalaapi.logging;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.apache.catalina.connector.ClientAbortException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import pt.isep.escala.escalaapi.trace.TraceId;
 
 /**
@@ -35,6 +40,9 @@ class RequestErrorLogging {
 	/** Without this, Spring MVC logs the message, which holds the message of whatever failed (SCRUM-208). */
 	@ExceptionHandler(HttpMessageNotWritableException.class)
 	void unwritableAnswer(HttpMessageNotWritableException e, HttpServletResponse response) throws IOException {
+		if (clientGone(e).isPresent()) {
+			return;
+		}
 		logUnexpected(e);
 		if (!response.isCommitted()) {
 			response.sendError(HttpStatus.INTERNAL_SERVER_ERROR.value());
@@ -47,6 +55,18 @@ class RequestErrorLogging {
 			log.error("request failed status=500 traceId={} exception={} at={}",
 					SafeLogValues.uuidOrInvalid(TraceId.current()), SafeLogValues.exceptionClasses(t), SafeLogValues.place(t));
 		}
+	}
+
+	/**
+	 * What says that the client went away in the middle of the answer: a phone that lost the network or closed the app,
+	 * and no failure of this service. Only the exceptions of writing an answer count: Spring's DisconnectedClientHelper
+	 * also takes other lost connections for it, such as the one to the database, which must be logged.
+	 */
+	static Optional<IOException> clientGone(Throwable t) {
+		return Stream.iterate(t, Objects::nonNull, Throwable::getCause)
+				.filter(cause -> cause instanceof ClientAbortException || cause instanceof AsyncRequestNotUsableException)
+				.map(IOException.class::cast)
+				.reduce((outer, inner) -> inner);
 	}
 
 	private static String constraintName(Throwable t) {

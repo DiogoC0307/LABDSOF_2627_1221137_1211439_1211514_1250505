@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import java.io.EOFException;
 import java.io.IOException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 @ExtendWith(OutputCaptureExtension.class)
 class UnexpectedErrorFilterTest {
@@ -33,6 +35,17 @@ class UnexpectedErrorFilterTest {
 
 		assertThat(response.getStatus()).isEqualTo(500);
 		assertThat(output.getAll()).doesNotContain(marker).contains("request failed", "exception=java.io.IOException at=");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-208-08 a lost connection to the database is not taken for a client that went away")
+	void lostDatabaseConnection(CapturedOutput output) throws Exception {
+		run((request, unused) -> {
+			throw new CannotCreateTransactionException("no transaction", new EOFException());
+		});
+
+		assertThat(response.getStatus()).isEqualTo(500);
+		assertThat(output.getAll()).contains("request failed", "CannotCreateTransactionException <- java.io.EOFException at=");
 	}
 
 	@Test

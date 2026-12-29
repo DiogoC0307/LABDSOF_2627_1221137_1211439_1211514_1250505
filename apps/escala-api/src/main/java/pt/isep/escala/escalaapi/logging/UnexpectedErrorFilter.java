@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Optional;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,10 @@ class UnexpectedErrorFilter extends OncePerRequestFilter {
 		try {
 			filterChain.doFilter(request, response);
 		} catch (IOException | ServletException | RuntimeException e) {
+			Optional<IOException> clientGone = RequestErrorLogging.clientGone(e);
+			if (clientGone.isPresent()) {
+				throw clientGone.get(); // Tomcat knows this one, and does not log it
+			}
 			Throwable failure = e instanceof ServletException && e.getCause() != null ? e.getCause() : e;
 			RequestErrorLogging.logUnexpected(failure);
 			// http_server_requests_seconds keeps the class of the exception in its tag
