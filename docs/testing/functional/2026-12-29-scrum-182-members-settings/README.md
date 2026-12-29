@@ -59,4 +59,4 @@ axe-core (WCAG 2.1 A and AA) at 360 and 1280 px finds nothing serious or critica
 | `npx ng test --watch=false` | 603 of 603, in 34 files |
 | `npx ng build` | Done. It warns that the first load is 767 kB and the budget 500 kB, as before |
 | `npx playwright test`, on the Compose stack | 138 of 138, in one run of 5.0 minutes on this computer, at `2d72146d`; 134 of them are from before, one with one more field to correct in the form. The CI stops at 5 minutes, and is faster |
-| The new tests on the version from before | Each one fails, for its own problem: 17 unit tests, run one by one, and the 4 new browser tests with TC-SCRUM-189-07 |
+| The new tests on the version from before | They fail: 17 unit tests, run one by one, each for its own problem, and the 4 new browser tests with TC-SCRUM-189-07. TC-SCRUM-182-41 stops there one step before it measures, as "Save changes" did not go to the field to correct. That the fields were not level was measured apart, on that version: their tops were at 555 and 574 px at 320 and at 360 px, and level at 768 and 1280 px |
