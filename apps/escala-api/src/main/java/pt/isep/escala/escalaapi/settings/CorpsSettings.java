@@ -40,6 +40,10 @@ class CorpsSettings {
 	@Column(nullable = false)
 	private short overloadMinimum;
 
+	// SCRUM-81: the admin is warned about certifications that expire within this many days
+	@Column(nullable = false)
+	private short certificationWarningDays;
+
 	private UUID updatedBy;
 
 	private Instant updatedAt;
@@ -66,6 +70,14 @@ class CorpsSettings {
 	void changeOverload(BigDecimal multiple, int minimum) {
 		this.overloadMultiple = multiple;
 		this.overloadMinimum = (short) minimum;
+	}
+
+	int getCertificationWarningDays() {
+		return certificationWarningDays;
+	}
+
+	void changeCertificationWarningDays(int days) {
+		this.certificationWarningDays = (short) days;
 	}
 
 	UUID getUpdatedBy() {
