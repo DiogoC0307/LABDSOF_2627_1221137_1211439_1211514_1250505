@@ -714,6 +714,75 @@ class WeekPublicationIT {
 		assertThat(typesOf(holder)).contains("SHIFT_CONFIRMATION_EXPIRED");
 	}
 
+	@Test
+	@DisplayName("TC-SCRUM-218-05 a week published again: who left a shift or had it cancelled is not asked about it, nor told that they come to it")
+	void aLaterPublicationWithdrawsTheConfirmationsOfWhoLeft() throws Exception {
+		Week week = nextWeek();
+		UUID leaves = member("Nuno Sai");
+		UUID cancelled = member("Pedro Quinta");
+		publishedAfterChecks(week(week,
+				shift("w", null, week.wednesday(), "08:00", "20:00", crew(0, 0, 1), "CREW_MEMBER:" + leaves),
+				shift("t", null, week.thursday(), "08:00", "20:00", crew(0, 0, 1), "CREW_MEMBER:" + cancelled)));
+		UUID wednesday = onlyShiftId(week, week.wednesday());
+		confirmationsAt(instant(week.wednesday(), "00:00")).dispatchDuePrompts();
+		confirmationsAt(instant(week.thursday(), "00:00")).dispatchDuePrompts();
+		saysTheyCome(cancelled);
+		assertThat(confirmationsOf(leaves)).containsExactly(slotOf(leaves) + " asked");
+		assertThat(confirmationsOf(cancelled)).containsExactly(slotOf(cancelled) + " COMING");
+
+		publishedAfterChecks(week(week, shift("w", wednesday, week.wednesday(), "08:00", "20:00", crew(0, 0, 1),
+				"CREW_MEMBER:" + member("Rita Entra"))));
+
+		assertThat(typesOf(leaves)).containsExactly("REMOVED_FROM_SHIFT", "WEEKLY_SCHEDULE_PUBLISHED");
+		assertThat(typesOf(cancelled)).containsExactly("SHIFT_CANCELLED", "WEEKLY_SCHEDULE_PUBLISHED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-218-06 a week published again: who stays on the shift, on another slot, is asked for that one until it is answered")
+	void whoStaysOnAnotherSlotIsAskedForThatOne() throws Exception {
+		Week week = nextWeek();
+		UUID leaves = member("Olga Sai");
+		UUID stays = member("Sergio Fica");
+		publishedAfterChecks(week(week, shift("w", null, week.wednesday(), "08:00", "20:00", crew(0, 0, 2),
+				"CREW_MEMBER:" + leaves, "CREW_MEMBER:" + stays)));
+		UUID wednesday = onlyShiftId(week, week.wednesday());
+		confirmationsAt(instant(week.wednesday(), "00:00")).dispatchDuePrompts();
+		String before = slotOf(stays);
+		assertThat(confirmationsOf(stays)).containsExactly(before + " asked");
+
+		// The slots, by ID, go to the members in the order sent: here who stays changes slot
+		String arrives = "CREW_MEMBER:" + member("Teresa Entra");
+		boolean onTheFirstSlot = UUID.fromString(before).compareTo(UUID.fromString(slotOf(leaves))) < 0;
+		publishedAfterChecks(week(week, shift("w", wednesday, week.wednesday(), "08:00", "20:00", crew(0, 0, 2),
+				onTheFirstSlot ? arrives : "CREW_MEMBER:" + stays, onTheFirstSlot ? "CREW_MEMBER:" + stays : arrives)));
+
+		assertThat(slotOf(stays)).isNotEqualTo(before);
+		assertThat(confirmationsOf(stays)).containsExactly(slotOf(stays) + " asked");
+		// The slot does not say who answered, so an answer on a slot they were not asked about is not given as theirs
+		saysTheyCome(stays);
+		assertThat(confirmationsOf(stays)).isEmpty();
+	}
+
+	private String slotOf(UUID memberId) {
+		return jdbc.queryForObject("SELECT slot_id FROM assignment WHERE member_id = ? AND status = 'CONFIRMED'",
+				UUID.class, memberId).toString();
+	}
+
+	private void saysTheyCome(UUID memberId) throws Exception {
+		mockMvc.perform(post("/api/v1/slots/" + slotOf(memberId) + "/presence")
+						.header(HttpHeaders.AUTHORIZATION, MockTokens.bearer(memberId, "MEMBER"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"COMING\"}"))
+				.andExpect(status().isAccepted());
+	}
+
+	/** The member's confirmations, newest first: the slot, and "asked" or their answer. */
+	private List<String> confirmationsOf(UUID memberId) throws Exception {
+		return notificationsOf(memberId).stream()
+				.filter(each -> "SHIFT_CONFIRMATION_REQUESTED".equals(each.path("type").asString()))
+				.map(each -> each.path("slotId").asString("") + " " + each.path("presenceStatus").asString("asked"))
+				.toList();
+	}
+
 	/** The start stored on each slot of the shift, as an instant. */
 	private List<Instant> startsOf(UUID piqueteId) {
 		return jdbc.query("SELECT shift_starts_at FROM slot WHERE piquete_id = ?",
