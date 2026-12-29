@@ -1,6 +1,8 @@
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
+import { ScheduleDraftService } from './schedule-draft.service';
 import { WeekSchedule } from './week-schedule';
 import {
   SESSION_KEY,
@@ -1220,13 +1222,14 @@ describe('WeekSchedule', () => {
           },
         ],
       });
-      fixture.detectChanges();
+      flushWeek(fixture, '2026-W49'); // Read again: someone may have accepted a cover or a swap meanwhile
       await fixture.whenStable();
 
       const dialog = document.querySelector<HTMLElement>('mat-dialog-container')!;
       expect(dialog.querySelector('[mat-dialog-title]')?.textContent?.trim()).toBe(
         'The schedule has conflicts',
       );
+      expect(dialog.textContent).not.toContain('Nothing was published');
       expect(dialog.querySelectorAll('.conflict').length).toBe(2);
       const conflicts = Array.from(dialog.querySelectorAll('.conflict')).map((each) =>
         each.textContent!.replace(/\s+/g, ' ').trim(),
@@ -1248,6 +1251,171 @@ describe('WeekSchedule', () => {
       expect(
         element(fixture).querySelector('.shift-card--selected')?.getAttribute('data-shift-id'),
       ).toBe('new-2');
+    });
+
+    // A published shift on a day of 2026-W49, 08:00 to 20:00, with one driver on it
+    function driverShift(id: string, dutyDate: string, memberId: string | null) {
+      const status = memberId ? 'FILLED' : 'OPEN';
+      return {
+        id,
+        dutyDate,
+        period: 'DAY',
+        startsAt: `${dutyDate}T08:00:00Z`,
+        endsAt: `${dutyDate}T20:00:00Z`,
+        minimumCrew: 1,
+        slots: [{ id: `s-${id}`, role: 'DRIVER', status, ...(memberId ? { memberId } : {}) }],
+      };
+    }
+
+    // The next week with these published shifts, as the supervisor opens it
+    async function publishedWeek(...shifts: object[]) {
+      const fixture = render('SUPERVISOR');
+      flushWeek(fixture, '2026-W48');
+      click(fixture, '[aria-label="Next week"]');
+      flushWeek(fixture, '2026-W49', shifts);
+      return fixture;
+    }
+
+    it('TC-SCRUM-202-03 says which shift changed and who is on it now, keeps the edits, and the week can be published again', async () => {
+      const fixture = await publishedWeek(
+        driverShift('p-mon', '2026-11-30', 'm-rui'),
+        driverShift('p-tue', '2026-12-01', 'm-rui'),
+      );
+      const drafts = TestBed.inject(ScheduleDraftService);
+      drafts.setNeeded('2026-11-30', 'p-mon', 'CREW_MEMBER', 1);
+      drafts.remove('2026-11-30', 'p-tue');
+      fixture.detectChanges();
+
+      const first = await confirmPublish(fixture);
+      expect(first.request.body.seen).toEqual([
+        { shiftId: 'p-mon', assigned: [{ role: 'DRIVER', memberId: 'm-rui' }] },
+        { shiftId: 'p-tue', assigned: [{ role: 'DRIVER', memberId: 'm-rui' }] },
+      ]);
+
+      // Marta and João accepted Rui's covers meanwhile. The members are not loaded yet: the names come with the answer
+      const onIt = (memberId: string, memberName: string) => [{ role: 'DRIVER', memberId, memberName }];
+      first.flush({
+        id: 'pub-3',
+        week: '2026-W49',
+        status: 'BLOCKED',
+        conflicts: [
+          {
+            type: 'SHIFT_CHANGED',
+            shiftKey: 'p-mon',
+            shiftId: 'p-mon',
+            dutyDate: '2026-11-30',
+            onShift: onIt('m-marta', 'Marta Silva'),
+          },
+          {
+            type: 'SHIFT_CHANGED',
+            shiftKey: 'p-tue',
+            shiftId: 'p-tue',
+            dutyDate: '2026-12-01',
+            onShift: onIt('m-joao', 'João Pereira'),
+          },
+        ],
+      });
+      flushWeek(fixture, '2026-W49', [
+        driverShift('p-mon', '2026-11-30', 'm-marta'),
+        driverShift('p-tue', '2026-12-01', 'm-joao'),
+      ]);
+      await fixture.whenStable();
+      TestBed.inject(ApplicationRef).tick(); // The dialog takes its name from its title on the next render
+
+      // A screen reader says the title and the whole text when the dialog opens (RNF10)
+      const dialog = document.querySelector<HTMLElement>('mat-dialog-container')!;
+      expect(dialog.getAttribute('role')).toBe('alertdialog');
+      const text = document.getElementById(dialog.getAttribute('aria-describedby')!)!;
+      const title = document.getElementById(dialog.getAttribute('aria-labelledby')!)!;
+      expect(title.textContent).toBe('The week changed while you were editing');
+      expect(text.textContent).toContain('Nothing was published, and your changes are still here.');
+      const lines = Array.from(text.querySelectorAll('.conflict'));
+      expect(lines.map((each) => each.querySelector('strong')?.textContent?.trim())).toEqual([
+        'Monday 30 November, 08:00 – 20:00',
+        'Tuesday 1 December, 08:00 – 20:00',
+      ]);
+      expect(lines.map((each) => each.querySelector('span span, strong + span')?.textContent?.trim())).toEqual([
+        'On this shift now: Marta Silva (Driver). If you publish again, they stay on it with your changes.',
+        'On this shift now: João Pereira (Driver). You deleted it: if you publish again, it is cancelled for them.',
+      ]);
+      expect(lines.map((each) => buttonByText(each, 'Show shift') !== undefined)).toEqual([true, false]);
+
+      // The edits are still there, with Marta on the shift the supervisor changed
+      buttonByText(dialog, 'Back to the schedule')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(drafts.changes('2026-11-30')).toBe(2);
+
+      const again = await confirmPublish(fixture);
+      expect(again.request.body.seen).toEqual([
+        { shiftId: 'p-mon', assigned: [{ role: 'DRIVER', memberId: 'm-marta' }] },
+        { shiftId: 'p-tue', assigned: [{ role: 'DRIVER', memberId: 'm-joao' }] },
+      ]);
+      expect(again.request.body.shifts.map((each: { id: string }) => each.id)).toEqual(['p-mon']);
+      expect(again.request.body.shifts[0].assigned).toEqual([{ role: 'DRIVER', memberId: 'm-marta' }]);
+      expect(again.request.body.shifts[0].crew).toContainEqual({ role: 'CREW_MEMBER', count: 1 });
+      again.flush('', { status: 503, statusText: 'Service Unavailable' });
+    });
+
+    it('shows who another publication put on a shift the supervisor did not change, and then publishes with them (SCRUM-202)', async () => {
+      const fixture = await publishedWeek(
+        driverShift('p-mon', '2026-11-30', 'm-rui'),
+        driverShift('p-tue', '2026-12-01', 'm-rui'),
+      );
+      const drafts = TestBed.inject(ScheduleDraftService);
+      drafts.setNeeded('2026-11-30', 'p-mon', 'CREW_MEMBER', 1);
+      fixture.detectChanges();
+
+      (await confirmPublish(fixture)).flush({
+        id: 'pub-5',
+        week: '2026-W49',
+        status: 'BLOCKED',
+        conflicts: [
+          {
+            type: 'SHIFT_CHANGED',
+            shiftKey: 'p-tue',
+            shiftId: 'p-tue',
+            dutyDate: '2026-12-01',
+            onShift: [{ role: 'DRIVER', memberId: 'm-marta', memberName: 'Marta Silva' }],
+          },
+        ],
+      });
+      flushWeek(fixture, '2026-W49', [
+        driverShift('p-mon', '2026-11-30', 'm-rui'),
+        driverShift('p-tue', '2026-12-01', 'm-marta'),
+      ]);
+      await fixture.whenStable();
+
+      const dialog = document.querySelector<HTMLElement>('mat-dialog-container')!;
+      expect(dialog.textContent).toContain(
+        'On this shift now: Marta Silva (Driver). If you publish again, they stay on it.',
+      );
+      buttonByText(dialog, 'Back to the schedule')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(drafts.changes('2026-11-30')).toBe(1);
+
+      const again = await confirmPublish(fixture);
+      const marta = [{ role: 'DRIVER', memberId: 'm-marta' }];
+      expect(again.request.body.seen).toContainEqual({ shiftId: 'p-tue', assigned: marta });
+      expect(again.request.body.shifts.find((each: { id: string }) => each.id === 'p-tue').assigned).toEqual(marta);
+      again.flush('', { status: 503, statusText: 'Service Unavailable' });
+    });
+
+    it('TC-SCRUM-202-04 asks to publish again when the shift changed back while the week was checked', async () => {
+      const fixture = await nextWeek();
+      await addShift(fixture, 0);
+
+      const publish = await confirmPublish(fixture);
+      publish.flush({ id: 'pub-4', week: '2026-W49', status: 'BLOCKED', conflicts: [] });
+      flushWeek(fixture, '2026-W49');
+      await fixture.whenStable();
+
+      expect(document.querySelector('mat-dialog-container')).toBeNull();
+      expect(element(fixture).querySelector('output.notice')?.textContent).toContain(
+        'Nothing was published; publish again.',
+      );
+      expect(TestBed.inject(ScheduleDraftService).changes('2026-11-30')).toBe(1);
     });
 
     it('says so when the week could not be sent, and keeps the draft', async () => {
