@@ -2,10 +2,13 @@ package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -20,7 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import pt.isep.escala.escalaapi.piquete.CoverAcceptService.CheckBlocked;
 
-/** Cover accept stays blocked until the offer has a current eligible evaluation (SCRUM-79). */
+/** Cover accept stays blocked until the offer has a current eligible evaluation (SCRUM-79, SCRUM-204). */
 @ExtendWith(MockitoExtension.class)
 class CoverAcceptBlockTest {
 
@@ -90,6 +93,26 @@ class CoverAcceptBlockTest {
 
 		assertThatThrownBy(() -> service.accept(coverId, memberId)).isInstanceOf(CheckBlocked.class)
 				.hasMessage("The eligibility rules refuse this assignment.");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-204-01 an offer checked with other shifts than the member has now is checked again, not accepted")
+	void otherShiftsSinceTheCheck() {
+		CoverRequest request = new CoverRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), SlotRole.DRIVER,
+				NOW.plus(Duration.ofDays(2)), NOW.plus(Duration.ofDays(3)), UUID.randomUUID(), CoverRequest.Reason.CANNOT_COME,
+				NOW);
+		UUID coverId = request.getId();
+		UUID memberId = UUID.randomUUID();
+		CoverOffer offer = new CoverOffer(UUID.randomUUID(), coverId, memberId, NOW);
+		offer.evaluated(CoverOffer.ELIGIBLE, "", "REGRAS_V6", NOW, true);
+		when(offers.findByCoverRequestIdAndMemberId(coverId, memberId)).thenReturn(Optional.of(offer));
+		when(requests.findById(coverId)).thenReturn(Optional.of(request));
+		when(covers.checkAgainIfShiftsChanged(request, offer)).thenReturn(true);
+
+		assertThatThrownBy(() -> service.accept(coverId, memberId)).isInstanceOf(CheckBlocked.class)
+				.hasMessage("Check pending");
+		verify(covers).checkAgainIfShiftsChanged(request, offer);
+		verifyNoInteractions(assignments, notifications);
 	}
 
 	@Test

@@ -171,7 +171,9 @@ class PiqueteService {
 			throw new InvalidRequestException(List.of(new InvalidField("week", "invalid_week")));
 		}
 
-		return responses(piquetes.findByDutyDateBetweenOrderByDutyDateAsc(isoWeek.monday(), isoWeek.sunday()));
+		List<Piquete> shifts = piquetes.findByDutyDateBetweenOrderByDutyDateAsc(isoWeek.monday(), isoWeek.sunday());
+		piquetes.readSlotsOf(shifts);
+		return responses(shifts);
 	}
 
 	LocalDate today() {

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.IsoFields;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -45,6 +46,9 @@ class CoverRequestService {
 
 	// The shift of a piquete without start and end (the walking skeleton): its slot's start and a day
 	private static final Duration WHOLE_DAY = Duration.ofDays(1);
+
+	private static final List<CoverRequest.Status> UNDECIDED = List.of(CoverRequest.Status.OPEN,
+			CoverRequest.Status.AWAITING);
 
 	private static final Logger log = LoggerFactory.getLogger(CoverRequestService.class);
 
@@ -129,16 +133,24 @@ class CoverRequestService {
 
 	/** One AvaliacaoPedida (purpose COVER) for the member, through the outbox, in the same transaction as the offer. */
 	private void check(CoverRequest request, ShiftPeriod period, Member member, SlotRequirements requirements) {
-		CoverOffer offer = offers.save(new CoverOffer(UUID.randomUUID(), request.getId(), member.getId(), clock.instant()));
+		List<ConfirmedShift> others = othersNear(request, member.getId());
+		CoverOffer offer = offers.save(new CoverOffer(CoverOffer.checkId(request.getId(), member.getId(), others),
+				request.getId(), member.getId(), clock.instant()));
+		ask(offer, request, period, member, requirements, others);
+	}
+
+	private List<ConfirmedShift> othersNear(CoverRequest request, UUID memberId) {
+		return assignments.confirmedNear(memberId, request.getStartsAt(), request.getEndsAt());
+	}
+
+	private void ask(CoverOffer offer, CoverRequest request, ShiftPeriod period, Member member,
+			SlotRequirements requirements, List<ConfirmedShift> others) {
 		Instant from = request.getStartsAt().minus(NEARBY);
 		Instant to = request.getEndsAt().plus(NEARBY);
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(member.getId(), from, to).stream()
 				.map(each -> new AvaliacaoPedidaFactory.Period(each.startsAt(), each.endsAt()))
 				.toList();
-		List<AvaliacaoPedidaFactory.Shift> onDuty = assignments
-				.confirmedNear(member.getId(), request.getStartsAt(), request.getEndsAt()).stream()
-				.map(ConfirmedShift::shift)
-				.toList();
+		List<AvaliacaoPedidaFactory.Shift> onDuty = others.stream().map(ConfirmedShift::shift).toList();
 		UUID eventId = UUID.randomUUID();
 		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
 				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE_COVER, offer.getId(), request.getSlotId(),
@@ -146,6 +158,28 @@ class CoverRequestService {
 						requirements, member, away, onDuty),
 				Instant.now()));
 		metrics.requested(AvaliacaoPedidaFactory.PURPOSE_COVER);
+	}
+
+	/**
+	 * Checks the member again for this cover when their shifts near it are no longer those they were checked with
+	 * (SCRUM-204): the rules stay in the worker (ADR 0007). True when it asked: until the answer is back, the cover can't
+	 * be accepted nor approved.
+	 */
+	boolean checkAgainIfShiftsChanged(CoverRequest request, CoverOffer offer) {
+		List<ConfirmedShift> others = othersNear(request, offer.getMemberId());
+		UUID checkId = CoverOffer.checkId(request.getId(), offer.getMemberId(), others);
+		if (checkId.equals(offer.getId())) {
+			return false;
+		}
+		Slot slot = slots.findById(request.getSlotId()).orElseThrow();
+		Member member = members.findById(offer.getMemberId()).orElseThrow();
+		// While another member's acceptance waits, being asked again is told only if it is rejected (reoffer)
+		CoverOffer again = offer.checkedAgain(checkId, request.isOpen(), clock.instant());
+		offers.delete(offer);
+		offers.flush(); // One offer for each member on a request
+		ask(offers.save(again), request, slot.getPiquete().getPeriod(), member, slot.requirements(), others);
+		log.info("cover checked again, the member's shifts changed coverRequestId={} offerId={}", request.getId(), checkId);
+		return true;
 	}
 
 	/**
@@ -158,6 +192,7 @@ class CoverRequestService {
 		return offers.findById(offerId).map(offer -> {
 			CoverRequest request = requests.findById(offer.getCoverRequestId()).orElseThrow();
 			Instant now = clock.instant();
+			boolean askedBefore = offer.getOfferedAt() != null;
 			boolean applied = "FAILED".equals(result)
 					? offer.failed(now)
 					: offer.evaluated(result, String.join(",", violatedRules), engineVersion, now,
@@ -166,7 +201,7 @@ class CoverRequestService {
 				return false;
 			}
 			// While another member's acceptance waits for the supervisor, the member is asked only if it is rejected
-			if (offer.isOffered() && request.isOpen()) {
+			if (offer.isOffered() && request.isOpen() && !askedBefore) {
 				notifications.cover(offer.getMemberId(), NotificationType.COVER_REQUESTED, week(request),
 						request.getPiqueteId(), request.getStartsAt(), request.getEndsAt(), request.getId(),
 						request.getRole().name(), null);
@@ -181,20 +216,39 @@ class CoverRequestService {
 	 * The member's facts changed after they were checked (ADR 0021): their offers for open requests, and for those
 	 * waiting for the supervisor (SCRUM-74), whose shift
 	 * overlaps [from, to), waiting for the check or already made, are withdrawn, so accepting answers 409 with the
-	 * reason. A request left with nobody asked nor being checked alerts the supervisor (SCRUM-72 AC3). Runs in the
-	 * caller's transaction.
+	 * reason. A request left with nobody asked nor being checked alerts the supervisor (SCRUM-72 AC3). A member now
+	 * ON_DUTY is checked again for their other covers near that shift (SCRUM-204). Runs in the caller's transaction.
 	 */
 	@Transactional
 	void withdraw(UUID memberId, Instant from, Instant to, CoverOffer.Withdrawal why) {
 		withdrawOffers(memberId, from, to, why);
 	}
 
-	/** Members now on these shifts are no longer asked to cover another at the same time (ON_DUTY, ADR 0021). */
+	/** Members now on these shifts, from a published week (see {@link #nowOnDuty}). */
 	@EventListener
 	@Transactional
 	public void onDuty(Assignment.Confirmed confirmed) {
-		confirmed.assignments().forEach(assignment -> withdrawOffers(assignment.getMemberId(), assignment.getStartsAt(),
-				assignment.getEndsAt(), CoverOffer.Withdrawal.ON_DUTY));
+		nowOnDuty(confirmed.assignments());
+	}
+
+	/**
+	 * They are no longer asked to cover another shift at the same time (ON_DUTY, ADR 0021), and are checked again for
+	 * those near them (SCRUM-204). In the order of the members, whose offers are held one after another.
+	 */
+	private void nowOnDuty(List<Assignment> given) {
+		given.stream().sorted(Comparator.comparing(Assignment::getMemberId))
+				.forEach(assignment -> withdrawOffers(assignment.getMemberId(), assignment.getStartsAt(),
+						assignment.getEndsAt(), CoverOffer.Withdrawal.ON_DUTY));
+	}
+
+	/**
+	 * A swap gives a shift without saying so here: found within a minute, it does the same (SCRUM-204). Accepting and
+	 * approving don't depend on it, as they compare the shifts themselves.
+	 */
+	@Scheduled(fixedDelayString = "${escala.cover.check-ms:60000}", initialDelayString = "${escala.cover.check-ms:60000}")
+	@Transactional
+	public void checkAfterSwaps() {
+		nowOnDuty(offers.findShiftsGivenSinceChecked(UNDECIDED));
 	}
 
 	/** A new unavailability withdraws the member's cover offers at that time (SCRUM-73, ADR 0021). */
@@ -205,10 +259,10 @@ class CoverRequestService {
 	}
 
 	private void withdrawOffers(UUID memberId, Instant from, Instant to, CoverOffer.Withdrawal why) {
+		offers.holdOffersOf(memberId);
 		Instant now = clock.instant();
 		List<CoverOffer> found = offers.findOverlapping(memberId,
-				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED),
-				List.of(CoverRequest.Status.OPEN, CoverRequest.Status.AWAITING), from, to);
+				List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED), UNDECIDED, from, to);
 		for (CoverOffer offer : found) {
 			if (offer.withdraw(why, now)) {
 				log.info("cover offer withdrawn coverRequestId={} offerId={} reason={}", offer.getCoverRequestId(),
@@ -217,6 +271,14 @@ class CoverRequestService {
 				requests.findById(offer.getCoverRequestId()).filter(CoverRequest::isOpen)
 						.ifPresent(this::escalateWhenNobodyIsLeft);
 			}
+		}
+		if (why == CoverOffer.Withdrawal.ON_DUTY) {
+			// Those left near the shift, also one that waits for the supervisor: a shift matters to the check of another
+			// exactly when the other matters to its own (OtherShiftsWindow)
+			offers.findOverlapping(memberId,
+					List.of(CoverOffer.Status.CHECKING, CoverOffer.Status.OFFERED, CoverOffer.Status.ACCEPTED), UNDECIDED,
+					OtherShiftsWindow.from(from), OtherShiftsWindow.to(to))
+					.forEach(offer -> checkAgainIfShiftsChanged(requests.findById(offer.getCoverRequestId()).orElseThrow(), offer));
 		}
 	}
 
