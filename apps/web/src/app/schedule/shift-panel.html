@@ -187,7 +187,7 @@
 <ng-template #rowBody let-row>
   <app-person-circle [name]="row.name" [you]="row.me" [past]="isPast()" />
   <!-- With no room for both, the answer goes under the name, and the arrow stays at the end of the row -->
-  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+  <span class="flex min-w-0 flex-1 basis-20 flex-wrap items-center gap-x-3 gap-y-1">
     <span class="flex min-w-0 flex-1 basis-24 flex-col">
       <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name }}</strong>&ngsp;
       <span class="text-[0.9375rem] text-ink-muted"

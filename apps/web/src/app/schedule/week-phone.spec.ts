@@ -3,6 +3,7 @@ import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MyServiceType } from '../extra-hours/my-service-type';
 import { flushDraftRequests, http, serviceType, signInAs, testProviders, weekRequest } from '../testing/test-support';
 import { RosterChanges } from './roster-changes';
+import { ScheduleDraftService } from './schedule-draft.service';
 import { WeekSchedule } from './week-schedule';
 
 const ME = '00000000-0000-4000-8000-000000000001';
@@ -640,6 +641,56 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         expect(page(fixture).querySelector('.notice[role], output.notice')).toBeNull();
       });
     }
+
+    describe('the draft that a supervisor left on the server, with the week kept on the device', () => {
+      const friday = shift('p-fri', '2026-11-27', [rita]);
+      const crew = [{ role: 'CREW_CHIEF', count: 1 }];
+      const added = { key: 'new-1', id: null, dutyDate: '2026-11-28', period: 'DAY', startsAt: '2026-11-28T08:00:00Z', endsAt: '2026-11-28T20:00:00Z', crew, assigned: [] };
+      const kept = { ...added, key: 'p-fri', id: 'p-fri', dutyDate: '2026-11-27', startsAt: '2026-11-27T08:00:00Z', endsAt: '2026-11-27T20:00:00Z', assigned: [{ role: 'CREW_CHIEF', memberId: 'm-rita' }] };
+      const draftRequest = () => http().expectOne({ method: 'GET', url: '/api/v1/schedule-drafts/2026-W48' });
+      const status = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('output.week-status'));
+      const failed = () => {
+        const fixture = opening('SUPERVISOR');
+        fail(0);
+        fixture.detectChanges();
+        expect(note(fixture)).toContain('You are offline.');
+        return fixture;
+      };
+      const answered = (fixture: ComponentFixture<WeekSchedule>) => {
+        weekRequest().flush([friday]);
+        draftRequest().flush({ week: '2026-W48', updatedAt: '2026-11-25T09:00:00Z', shifts: [kept, added] });
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('1 change not published');
+        expect(ids(page(fixture))).toHaveLength(2);
+      };
+      beforeEach(() =>
+        localStorage.setItem('escala.lastPiquetes', JSON.stringify({ week: '2026-W48', piquetes: [friday], savedAt: '2026-11-25T09:30:00Z' })),
+      );
+
+      it('TC-SCRUM-182-11 comes with "Try again", so the week is not said to be published as it is', () => {
+        const fixture = failed();
+        press(fixture, 'Try again');
+        answered(fixture);
+      });
+
+      it('TC-SCRUM-182-11 comes also when they left the page meanwhile', () => {
+        failed().destroy();
+        answered(opening('SUPERVISOR'));
+      });
+
+      it('TC-SCRUM-182-11 does not take the place of what they changed on the device since', () => {
+        const fixture = failed();
+        TestBed.inject(ScheduleDraftService).remove('2026-11-23', 'p-fri');
+        fixture.detectChanges();
+        const changed = status(fixture);
+        expect(changed).toContain('1 change');
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        http().expectNone({ method: 'GET', url: '/api/v1/schedule-drafts/2026-W48' });
+        fixture.detectChanges();
+        expect(status(fixture)).toBe(changed);
+      });
+    });
 
     it('TC-SCRUM-182-11 the error of one week is not said of the next', () => {
       const fixture = opening('MEMBER');
