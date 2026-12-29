@@ -81,6 +81,9 @@ class SwapApprovalServiceTest {
 	@Mock
 	UnavailabilityPeriods unavailabilities;
 
+	@Mock
+	SlotRepository slots;
+
 	private SwapRequestService service;
 
 	private SwapController http;
@@ -94,7 +97,9 @@ class SwapApprovalServiceTest {
 	@BeforeEach
 	void setUp() {
 		service = new SwapRequestService(requests, assignments, members, notifications, swapChecks, evaluations,
-				Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(2), settings, unavailabilities);
+				Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(2), settings, unavailabilities, slots);
+		lenient().when(slots.findById(any())).thenAnswer(call -> Optional.of(
+				new Slot(call.getArgument(0), SlotRole.DRIVER, SlotStatus.FILLED, UUID.randomUUID())));
 		http = new SwapController(service);
 		mine = shift(ME, NOW.plus(Duration.ofDays(4)));
 		theirs = shift(COLLEAGUE, NOW.plus(Duration.ofDays(1)));
