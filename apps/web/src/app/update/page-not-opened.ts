@@ -38,7 +38,7 @@ export class PageNotOpened {
       case null:
         return 'Checking the network…';
       case true:
-        return 'There may be a new version of Escala. Reload to get it.';
+        return 'Reload to open it. There may be a new version of Escala.';
       case false:
         return 'There is no network. Check it, then try again.';
     }

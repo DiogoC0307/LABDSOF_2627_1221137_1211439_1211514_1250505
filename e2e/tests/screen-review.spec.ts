@@ -199,6 +199,7 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.locator('[data-shift-id="sat"]').click();
     await page.getByRole('button', { name: 'Edit times and places' }).click();
+    await expect(page.getByLabel('Start')).toBeVisible(); // Its files come now (SCRUM-190)
     const licence = page.getByLabel('Licence class');
     const [words, list] = await licence.evaluate((each) => {
       const range = document.createRange();

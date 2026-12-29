@@ -300,6 +300,7 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
       await check('the people for a place');
       await details(page).getByRole('button', { name: 'Assign Tiago Vaz as Driver' }).click();
       await details(page).getByRole('button', { name: 'Edit times and places' }).click();
+      await expect(details(page).getByLabel('Start')).toBeVisible(); // Its files come now (SCRUM-190)
       await check('times and places');
       await page.getByRole('button', { name: 'Close shift details' }).click();
       await check('one change not published');

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe } from './axe';
+import { animationsDone, axe } from './axe';
+import { cut } from './layout-checks';
 import { SUPERVISOR_TOLD, bell, item, list, openWithNotifications } from './made-up-notifications';
 import { openWeek } from './made-up-week';
 import { appKeptOffline } from './service-worker';
@@ -128,7 +129,7 @@ test.describe('Pages on demand (SCRUM-190)', () => {
     await page.route(LATER_FILES, (route) => route.fulfill({ headers, body }));
     await link(page, "When I can't").click();
     await expect(title(page, 'This page did not open')).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveText('There may be a new version of Escala. Reload to get it.');
+    await expect(page.getByRole('alert')).toHaveText('Reload to open it. There may be a new version of Escala.');
 
     await page.unroute(LATER_FILES);
     await page.getByRole('button', { name: 'Reload' }).click();
@@ -155,35 +156,53 @@ test.describe('Pages on demand (SCRUM-190)', () => {
     await expect(title(page, 'Members')).toBeVisible();
   });
 
-  test('TC-SCRUM-190-06 the times of a new shift are "Loading…" in the place of their boxes; the dialog and its focus do not move', async ({
-    page,
-  }) => {
-    await openWeek(page, 'Synthetic Supervisor');
-    await page.getByRole('button', { name: 'Edit schedule' }).click();
-    const release = await holdFiles(page);
-    await page.locator('.add-slot').first().click();
-    const dialog = page.getByRole('dialog', { name: 'Add shift' });
-    await expect(dialog.getByText('Loading…')).toBeVisible();
-    await expect(dialog.getByRole('heading', { name: 'Add shift' })).toBeFocused();
-    const roles = dialog.getByRole('group', { name: 'Roles this shift needs' });
-    const before = await roles.evaluate((group) => (group as HTMLElement).offsetTop);
+  for (const size of [PHONE, COMPUTER]) {
+    test(`TC-SCRUM-190-06 the times of a new shift are "Loading…" in the place of their boxes; the dialog and its focus do not move, at ${size.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await openWeek(page, 'Synthetic Supervisor');
+      await page.getByRole('button', { name: 'Edit schedule' }).click();
+      const release = await holdFiles(page);
+      await page.getByRole('button', { name: /^Add shift on / }).last().click();
+      const dialog = page.getByRole('dialog', { name: 'Add shift' });
+      await expect(dialog.getByText('Loading…')).toBeVisible();
+      await expect(dialog.getByRole('heading', { name: 'Add shift' })).toBeFocused();
+      await animationsDone(page);
+      const roles = dialog.getByRole('group', { name: 'Roles this shift needs' });
+      const before = await roles.boundingBox();
 
-    release();
-    await expect(dialog.getByLabel('Start')).toBeVisible();
-    await expect(dialog.getByLabel('End')).toBeVisible();
-    expect(await roles.evaluate((group) => (group as HTMLElement).offsetTop)).toBe(before);
-    await expect(dialog.getByRole('heading', { name: 'Add shift' })).toBeFocused();
-  });
+      release();
+      await expect(dialog.getByLabel('Start')).toBeVisible();
+      await expect(dialog.getByLabel('End')).toBeVisible();
+      expect(await roles.boundingBox()).toEqual(before);
+      await expect(dialog.getByRole('heading', { name: 'Add shift' })).toBeFocused();
+    });
 
-  test('TC-SCRUM-190-07 when the boxes of the times do not come, "Edit times and places" says so', async ({ page }) => {
-    await openWeek(page, 'Synthetic Supervisor');
-    await page.getByRole('button', { name: 'Edit schedule' }).click();
-    await page.route(LATER_FILES, (route) => route.abort());
-    await page.locator('[data-shift-id="sat"]').first().click();
-    await page.getByRole('button', { name: 'Edit times and places' }).click();
-    await expect(page.getByRole('alert')).toHaveText('Could not load the times. Check your network, then reload the page.');
-    await expect(page.getByRole('group', { name: 'Roles this shift needs' })).toBeVisible();
-  });
+    test(`TC-SCRUM-190-07 when the boxes of the times do not come, "Add shift" and "Edit times and places" say so, at ${size.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await openWeek(page, 'Synthetic Supervisor');
+      await page.getByRole('button', { name: 'Edit schedule' }).click();
+      await page.route(LATER_FILES, (route) => route.abort());
+      const says = page.getByRole('alert').filter({ hasText: 'Could not load the times. Check your network, then reload the page.' });
+      const fits = async (root: string) => {
+        await expect(says).toBeVisible();
+        expect(await axe(page, root)).toEqual([]);
+        expect(await cut(page, '.cdk-focus-trap-anchor, .mat-mdc-dialog-component-host, .mat-ripple', root)).toEqual([]);
+      };
+
+      await page.getByRole('button', { name: /^Add shift on / }).last().click();
+      await fits('mat-dialog-container');
+      await page.keyboard.press('Escape');
+
+      await page.locator('[data-shift-id="sat"]').first().click();
+      await page.getByRole('button', { name: 'Edit times and places' }).click();
+      await fits('app-shift-times');
+      await expect(page.getByRole('group', { name: 'Roles this shift needs' })).toBeVisible();
+    });
+  }
 
   test('TC-SCRUM-190-08 "Extra hours" opened from the notifications of a phone, with a slow network, stays and leaves one step in the history', async ({
     page,

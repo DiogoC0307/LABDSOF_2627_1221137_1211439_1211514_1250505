@@ -51,10 +51,10 @@ At 360 x 740 px, with nothing kept from an earlier visit, already signed in, on 
 | 1 | First visit, and a shift opened | No file of another page is asked for | As expected | TC-SCRUM-190-01 |
 | 2 | Each page opened for the first time, its files held back, at 360 and 1280 px | The bar does not move, "Loading…" at once, and the page then comes in the same column. The focus stays on the link and the tab says "Escala", as before | As expected ([01](01-loading-and-not-opened-360.png)) | TC-SCRUM-190-02 |
 | 3 | A page opened with no network, before the service worker has kept the app | "This page did not open. There is no network. Check it, then try again.", with the bar. "Try again" opens the page when the network is back | As expected ([01](01-loading-and-not-opened-360.png), [02](02-not-opened-320-1280.png)) | TC-SCRUM-190-03, 10 |
-| 4 | A page opened when its file is no longer on the server | "There may be a new version of Escala. Reload to get it." "Reload" opens the page | As expected ([01](01-loading-and-not-opened-360.png)) | TC-SCRUM-190-04, 10 |
+| 4 | A page opened when its file is no longer on the server | "Reload to open it. There may be a new version of Escala." "Reload" opens the page | As expected ([01](01-loading-and-not-opened-360.png)) | TC-SCRUM-190-04, 10 |
 | 5 | Back to the Schedule while a page is coming | The Schedule stays | As expected | TC-SCRUM-190-05 |
-| 6 | "Add shift" with the files held back | "Loading…" in the place of the times; the dialog and the focus do not move | As expected | TC-SCRUM-190-06 |
-| 7 | "Edit times and places" when the files do not come | "Could not load the times. Check your network, then reload the page." The rest can be used | As expected | TC-SCRUM-190-07 |
+| 6 | "Add shift" with the files held back, at 360 and 1280 px | "Loading…" in the place of the times; the dialog and the focus do not move | As expected ([03](03-add-shift-360.png)) | TC-SCRUM-190-06 |
+| 7 | "Add shift" and "Edit times and places" when the files do not come, at 360 and 1280 px | "Could not load the times. Check your network, then reload the page." The rest can be used | As expected ([03](03-add-shift-360.png)) | TC-SCRUM-190-07 |
 | 8 | "Extra hours" from the notifications of a phone, with a slow network | The page stays, and Back goes to the Schedule | As expected | TC-SCRUM-190-08 |
 | 9 | With the service worker, no network after the first visit | Every page opens, from its link and loaded again, and "Add shift" has its times | As expected | TC-SCRUM-190-09 |
 
@@ -65,7 +65,9 @@ Found and corrected on the way: "Try again" did nothing at first. It used the re
 ## What to know
 
 - While a page is coming, the menu still marks the page before. It changes when the page is there, as the address does.
-- "When I can't" draws its form after it asks the API whether the AI is on, so its list moves down then. It did so before this change too.
+- The page before is taken off the screen while the next one comes. Whoever goes back to the Schedule meanwhile has it loaded again, as after any other page.
+- After a page did not open once, it says so until it is loaded again, also when the network is back. That is what its button does.
+- "When I can't" and Settings still move when the answer of the API comes, as before this change. Chrome's layout shift at 360 px, with the API 0.6 s slower: 0.087 before and after in "When I can't"; 0.071 and 0.031 before, 0.059 after in Settings.
 
 ## What could not be seen
 
@@ -78,4 +80,4 @@ Found and corrected on the way: "Try again" did nothing at first. It used the re
 |---|---|
 | `npx ng test --watch=false` | 516 passed, in 32 files; 536 with PR #168 joined |
 | `npx ng build` | Pass |
-| `npx playwright test`, on the Compose stack | 86 passed in 3.1 minutes; the 10 new ones take about 11 seconds. The limit of the CI is 5 minutes |
+| `npx playwright test`, on the Compose stack | 88 passed in 3.1 minutes; the 12 new ones take about 16 seconds. The limit of the CI is 5 minutes |

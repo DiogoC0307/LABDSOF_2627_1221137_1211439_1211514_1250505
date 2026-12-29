@@ -65,7 +65,7 @@ describe('A page that did not open', () => {
   it('TC-SCRUM-190-10 when the server answers, there may be a new version, and "Reload" gets it', async () => {
     fetch.mockResolvedValue({ ok: true });
     const fixture = await open();
-    expect(alert(fixture)).toBe('There may be a new version of Escala. Reload to get it.');
+    expect(alert(fixture)).toBe('Reload to open it. There may be a new version of Escala.');
     expect(button(fixture).textContent?.trim()).toBe('Reload');
     expect(reload).not.toHaveBeenCalled();
     button(fixture).click();
