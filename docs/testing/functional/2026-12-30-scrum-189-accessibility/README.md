@@ -186,12 +186,12 @@ Write "OK", or what went wrong, with the words that were on the screen.
 
 ## Tests
 
-On 2026-12-29, with the branch as it is:
+On 2026-12-29:
 
 | What | Result |
 |---|---|
 | `npx ng test --watch=false` | 575 passed, 2 of them new (TC-SCRUM-189-01 and 02) |
 | `npx ng build` | Passed; the first download is 762 kB |
-| `npx playwright test`, on Docker Compose | 124 passed, 11 of them new (TC-SCRUM-189-03 to 07), in 4 min 12 s, and in 4 min 42 s with the computer busy. The limit is 5 minutes |
+| `npx playwright test`, on Docker Compose | 124 passed, 11 of them new (TC-SCRUM-189-03 to 07), in 4 min 42 s with the computer busy, and in 4 min 52 s in the CI. The limit is 5 minutes, so two tests of "When I can't" no longer wait 10 s each: they move the clock of the browser on |
 
 The new browser tests fail on the version from before where there was something to correct: the bars, the titles, the motion, "Asked." and the zoom.
