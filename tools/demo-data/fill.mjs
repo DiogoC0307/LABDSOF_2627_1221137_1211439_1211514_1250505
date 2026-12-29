@@ -1,6 +1,7 @@
 /**
- * Fills an empty Escala with a synthetic fire corps (SCRUM-217): twelve members, a published week and the next one
- * being prepared. Everything goes through the API, as the PWA does, so the rules check it: never into the database.
+ * Fills an empty Escala with a synthetic fire corps (SCRUM-217): twelve members, this week and the next one published,
+ * and one being prepared. Everything goes through the API, as the PWA does, so the rules check it: never into the
+ * database.
  *
  * It only adds what is missing, so it can run again: see README.md. No packages, only Node.js 22 or later.
  *
@@ -17,7 +18,9 @@ const WEEKS_AHEAD = 8;
 /** Something the person who ran the command can read and act on: printed without a stack trace. */
 export class Stop extends Error {}
 
-// ---- The corps. Every name starts with "Demo", so nobody takes it for a real person -------------------------------
+// ---- The corps ------------------------------------------------------------------------------------------------------
+// The words of the radio alphabet, so the circles of a shift differ, with "Demo", so nobody takes them for real people.
+// Juliett, Lima, Mike, Oscar, Romeo and Victor are skipped, as they read as the name of a person.
 
 const CHIEF = 'CREW_CHIEF';
 const DRIVER = 'DRIVER';
@@ -27,22 +30,22 @@ const professional = (fullName, rank, functions, papers = []) => ({ fullName, ra
 const volunteer = (fullName, rank, functions, papers = []) => ({ fullName, rank, functions, papers, serviceType: 'VOLUNTEER' });
 
 export const MEMBERS = [
-  professional('Demo Chief A', 'SUB_CHIEF', [CHIEF], ['TAS']),
-  volunteer('Demo Chief B', 'CHIEF', [CHIEF]),
-  professional('Demo Driver A', 'FIREFIGHTER_1ST_CLASS', [DRIVER], ['C', 'TAS']),
-  professional('Demo Driver B', 'FIREFIGHTER_2ND_CLASS', [DRIVER], ['C', 'TAS']),
-  volunteer('Demo Driver C', 'FIREFIGHTER_2ND_CLASS', [DRIVER], ['C']),
-  // A, B and C are the three of the principal journey: they have no shift in the published week
-  professional('Demo Member A', 'FIREFIGHTER_3RD_CLASS', [CREW]),
-  professional('Demo Member B', 'FIREFIGHTER_3RD_CLASS', [CREW]),
-  professional('Demo Member C', 'FIREFIGHTER_3RD_CLASS', [CREW]),
-  professional('Demo Member D', 'FIREFIGHTER_2ND_CLASS', [CREW], ['TAS']),
-  volunteer('Demo Member E', 'FIREFIGHTER_3RD_CLASS', [CREW], ['TAS']),
-  volunteer('Demo Member F', 'FIREFIGHTER_3RD_CLASS', [CREW]),
-  volunteer('Demo Member G', 'TRAINEE', [CREW]),
+  // The three of the principal journey: they have no shift in the published weeks
+  professional('Alfa Demo', 'FIREFIGHTER_3RD_CLASS', [CREW]),
+  professional('Bravo Demo', 'FIREFIGHTER_3RD_CLASS', [CREW]),
+  professional('Charlie Demo', 'FIREFIGHTER_3RD_CLASS', [CREW]),
+  professional('Delta Demo', 'FIREFIGHTER_2ND_CLASS', [CREW], ['TAS']),
+  volunteer('Echo Demo', 'FIREFIGHTER_3RD_CLASS', [CREW], ['TAS']),
+  volunteer('Foxtrot Demo', 'FIREFIGHTER_3RD_CLASS', [CREW]),
+  volunteer('Golf Demo', 'TRAINEE', [CREW]),
+  professional('Hotel Demo', 'SUB_CHIEF', [CHIEF], ['TAS']),
+  volunteer('India Demo', 'CHIEF', [CHIEF]),
+  professional('Kilo Demo', 'FIREFIGHTER_1ST_CLASS', [DRIVER], ['C', 'TAS']),
+  professional('November Demo', 'FIREFIGHTER_2ND_CLASS', [DRIVER], ['C', 'TAS']),
+  volunteer('Tango Demo', 'FIREFIGHTER_2ND_CLASS', [DRIVER], ['C']),
 ];
 
-// ---- The two weeks. day 0 is Monday; a shift that ends before it starts ends on the next day -----------------------
+// ---- The weeks. day 0 is Monday; a shift that ends before it starts ends on the next day ---------------------------
 
 const place = (role, name, requiresTas = false) => ({ role, name, requiresTas });
 
@@ -54,15 +57,15 @@ const place = (role, name, requiresTas = false) => ({ role, name, requiresTas })
 const PUBLISHED_WEEK = [
   ...[0, 2, 4].map((day) => ({
     day, period: 'DAY', from: 8, to: 20,
-    places: [place(CHIEF, 'Demo Chief A'), place(DRIVER, 'Demo Driver A'), place(CREW, 'Demo Member D', true)],
+    places: [place(CHIEF, 'Hotel Demo'), place(DRIVER, 'Kilo Demo'), place(CREW, 'Delta Demo', true)],
   })),
-  ...[[1, 18, 'Demo Member F'], [3, 18, 'Demo Member G'], [5, 17, 'Demo Member F'], [6, 17, 'Demo Member G']].map(([day, to, name]) => ({
+  ...[[1, 18, 'Foxtrot Demo'], [3, 18, 'Golf Demo'], [5, 17, 'Foxtrot Demo'], [6, 17, 'Golf Demo']].map(([day, to, name]) => ({
     day, period: 'DAY', from: 8, to,
-    places: [place(DRIVER, 'Demo Driver B'), place(CREW, name)],
+    places: [place(DRIVER, 'November Demo'), place(CREW, name)],
   })),
   ...[2, 5].map((day) => ({
     day, period: 'NIGHT', from: 20, to: 6,
-    places: [place(CHIEF, 'Demo Chief B'), place(DRIVER, 'Demo Driver C'), place(CREW, 'Demo Member E', true)],
+    places: [place(CHIEF, 'India Demo'), place(DRIVER, 'Tango Demo'), place(CREW, 'Echo Demo', true)],
   })),
 ];
 
@@ -71,12 +74,12 @@ const PUBLISHED_WEEK = [
  * place some people can and some can't, for different reasons: the volunteers because of the 12 h, and AWAY because
  * they said so.
  */
-const PREPARED_WEEK = [[1, 'Demo Member A'], [4, 'Demo Member B'], [6, null]].map(([day, name]) => ({
+const PREPARED_WEEK = [[1, 'Alfa Demo'], [4, 'Bravo Demo'], [6, null]].map(([day, name]) => ({
   day, period: 'DAY', from: 8, to: 20,
   places: [place(CREW, name)],
 }));
 
-const AWAY = 'Demo Member D';
+const AWAY = 'Delta Demo';
 
 // ---- Dates: days as "2027-01-04", hours as the clock shows them in Lisbon -------------------------------------------
 
@@ -84,8 +87,11 @@ const LISBON = 'Europe/Lisbon';
 
 const addDays = (day, days) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
 
+const dayOf = (now) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: LISBON, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
 export function mondayOf(now) {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: LISBON, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const today = dayOf(now);
   return addDays(today, -((new Date(today).getUTCDay() + 6) % 7));
 }
 
@@ -102,6 +108,12 @@ function at(day, hour) {
   const utc = Date.parse(day) + hour * HOUR;
   const shown = Number(new Intl.DateTimeFormat('en-GB', { timeZone: LISBON, hour: '2-digit', hourCycle: 'h23' }).format(utc));
   return new Date(utc - (shown - hour) * HOUR).toISOString();
+}
+
+/** The day a shift belongs to in the week of that Monday, and when it starts and ends. */
+function times(monday, { day, from, to }) {
+  const dutyDate = addDays(monday, day);
+  return { dutyDate, startsAt: at(dutyDate, from), endsAt: at(to > from ? dutyDate : addDays(dutyDate, 1), to) };
 }
 
 const spoken = (day) =>
@@ -227,20 +239,15 @@ async function register(admin, monday) {
 function request({ week, monday }, shifts, ids) {
   return {
     week,
-    shifts: shifts.map(({ day, period, from, to, places }, i) => {
-      const dutyDate = addDays(monday, day);
-      return {
-        key: `new-${i + 1}`,
-        id: null,
-        dutyDate,
-        period,
-        startsAt: at(dutyDate, from),
-        endsAt: at(to > from ? dutyDate : addDays(dutyDate, 1), to),
-        crew: places.map(({ role, requiresTas }) => ({ role, count: 1, requiresTas })),
-        assigned: places.filter(({ name }) => name).map(({ role, name, requiresTas }) => ({ role, memberId: ids.get(name), requiresTas })),
-        ...(places.some(({ role }) => role === DRIVER) && { driverLicenceClass: 'C' }),
-      };
-    }),
+    shifts: shifts.map(({ period, places, ...shift }, i) => ({
+      key: `new-${i + 1}`,
+      id: null,
+      period,
+      ...times(monday, shift),
+      crew: places.map(({ role, requiresTas }) => ({ role, count: 1, requiresTas })),
+      assigned: places.filter(({ name }) => name).map(({ role, name, requiresTas }) => ({ role, memberId: ids.get(name), requiresTas })),
+      ...(places.some(({ role }) => role === DRIVER) && { driverLicenceClass: 'C' }),
+    })),
   };
 }
 
@@ -253,9 +260,9 @@ async function cantCome(member, day) {
   }
 }
 
-/** Publishes the week and waits for elegibilidade-worker to check every member on it. */
-async function publish(supervisor, week, ids) {
-  let publication = await supervisor('POST', '/schedule-publications', request(week, PUBLISHED_WEEK, ids));
+/** Publishes the shifts in that week and waits for elegibilidade-worker to check every member on them. */
+async function publish(supervisor, week, shifts, ids) {
+  let publication = await supervisor('POST', '/schedule-publications', request(week, shifts, ids));
   const deadline = Date.now() + WAIT_MS;
   while (publication.status === 'CHECKING') {
     if (Date.now() > deadline) {
@@ -274,8 +281,9 @@ async function publish(supervisor, week, ids) {
 }
 
 /**
- * Fills the Escala at the address. The first empty week from the next one on is published, and the first empty one
- * after it is prepared. A week with any shift or any draft is never written to: publishing a week replaces it whole.
+ * Fills the Escala at the address. What is left of this week is published, if it is empty; so is the first empty week
+ * from the next one on, and the first empty one after it is prepared. A week with any shift or any draft is never
+ * written to: publishing a week replaces it whole.
  */
 export async function fill(address, { allowHost, now = new Date(), log = console.log } = {}) {
   const { users, signIn } = api(checkAddress(address, allowHost));
@@ -296,7 +304,7 @@ export async function fill(address, { allowHost, now = new Date(), log = console
 
   const demo = new Set(ids.values());
   const weeks = [];
-  for (let ahead = 1; ahead <= WEEKS_AHEAD; ahead++) {
+  for (let ahead = 0; ahead <= WEEKS_AHEAD; ahead++) {
     const monday = addDays(thisMonday, 7 * ahead);
     const week = isoWeek(monday);
     const shifts = await supervisor('GET', `/piquetes?week=${week}`);
@@ -309,6 +317,7 @@ export async function fill(address, { allowHost, now = new Date(), log = console
       prepared: draft?.shifts.some(({ assigned }) => assigned?.some(({ memberId }) => demo.has(memberId))) ?? false,
     });
   }
+  const thisWeek = weeks.shift();
   const firstEmpty = (from) => {
     const found = weeks.find(({ empty, monday }) => empty && monday > from);
     if (!found) {
@@ -318,12 +327,37 @@ export async function fill(address, { allowHost, now = new Date(), log = console
   };
   const days = ({ week, monday }) => `${week}, ${spoken(monday)} to ${spoken(addDays(monday, 6))}`;
 
+  const soon = []; // The shifts of this run that start in the next 24 hours: the API asks their members if they come
+  const publishWeek = async (week, shifts) => {
+    await publish(supervisor, week, shifts, ids);
+    const until = now.getTime() + DAY;
+    soon.push(
+      ...shifts
+        .map((shift) => ({ ...shift, ...times(week.monday, shift) }))
+        .filter(({ startsAt }) => Date.parse(startsAt) > now && Date.parse(startsAt) <= until),
+    );
+  };
+
+  // The API takes a shift of today that has started, but none on a day before
+  const left = PUBLISHED_WEEK.filter((shift) => {
+    const { dutyDate, endsAt } = times(thisMonday, shift);
+    return dutyDate >= dayOf(now) && Date.parse(endsAt) > now;
+  });
+  if (!thisWeek.empty) {
+    log(`This week: ${thisWeek.published ? 'already there' : 'it has shifts or a draft, so it was left alone'} (${days(thisWeek)}).`);
+  } else if (left.length === 0) {
+    log(`This week: nothing is left of it (${days(thisWeek)}).`);
+  } else {
+    await publishWeek(thisWeek, left);
+    log(`This week: published from today on (${days(thisWeek)}).`);
+  }
+
   let published = weeks.find((week) => week.published);
   if (published) {
     log(`Published week: already there (${days(published)}).`);
   } else {
     published = firstEmpty(thisMonday);
-    await publish(supervisor, published, ids);
+    await publishWeek(published, PUBLISHED_WEEK);
     log(`Published week: ${days(published)}.`);
   }
 
@@ -335,6 +369,13 @@ export async function fill(address, { allowHost, now = new Date(), log = console
     await cantCome(await signIn(ids.get(AWAY)), addDays(prepared.monday, 6));
     await supervisor('PUT', `/schedule-drafts/${prepared.week}`, request(prepared, PREPARED_WEEK, ids));
     log(`Week being prepared: ${days(prepared)}. Sunday has nobody yet, and ${AWAY} can't come.`);
+  }
+  if (soon.length > 0) {
+    log('Within a minute, Escala asks these members if they are coming:');
+    for (const { dutyDate, from, places } of soon.sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
+      const names = new Intl.ListFormat('en-GB').format(places.map(({ name }) => name));
+      log(`  ${spoken(dutyDate)}, ${String(from).padStart(2, '0')}:00: ${names}`);
+    }
   }
   log('Done. Open Escala and choose "Synthetic Supervisor".');
   return { created, published: published.week, prepared: prepared.week };
