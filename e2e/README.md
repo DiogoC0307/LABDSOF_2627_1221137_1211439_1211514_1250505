@@ -72,6 +72,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-84-01 | Extra hours (SCRUM-84) are under "Earlier" with no answers; at 360 and 1280 px one opens "Extra hours" and closes the list, and Back goes to the page before |
 | TC-SCRUM-83-01 | At 320 px, the warning that a member covers often (SCRUM-83) is read whole, with the text at 200% and the widest letters too |
 
+`tests/cover-refused.spec.ts` checks what the app says when the rules no longer let someone take a cover (SCRUM-204), with the API's answers made up. The longest text is every sentence that the API has for a rule:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-204-17 | The member, with the keyboard: while they are checked again, "Yes, I can" stays; once refused, the reason is said in the part that a screen reader already follows, the answers go, and the focus is on the notification. At 320, 360 and 1280 px, with the text at 200% and the widest letters, nothing is cut; axe |
+| TC-SCRUM-204-18 | The same for the supervisor, who can then only reject, and the rejection is sent |
+
 `tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 is in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
 
 | Test | What it checks |
