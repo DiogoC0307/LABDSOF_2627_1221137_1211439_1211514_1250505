@@ -30,6 +30,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-163-04 | The note of a week still being checked starts and ends where the week does, at 360 and 1280 px |
 | TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. |
 | TC-SCRUM-183-09 | Every icon the app uses is in the icon file it serves. The list of icons and how to add one are at the top of the file |
+| TC-SCRUM-182-44 | The icon for the home screen of an iPhone is a PNG of 180 px with no transparent part, and `favicon.ico` is the icon of Escala |
 
 `tests/phone-pages.spec.ts` checks "When I can't", Members and the member form (SCRUM-185). What these pages ask the API is answered by the test, so it needs no data, runs with AI on and off, and saves nothing:
 
@@ -79,7 +80,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-204-17 | The member, with the keyboard: while they are checked again, "Yes, I can" stays; once refused, the reason is said in the part that a screen reader already follows, the answers go, and the focus is on the notification. At 320, 360 and 1280 px, with the text at 200% and the widest letters, nothing is cut; axe |
 | TC-SCRUM-204-18 | The same for the supervisor, who can then only reject, and the rejection is sent |
 
-`tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 is in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
+`tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 and 44 are in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
 
 | Test | What it checks |
 |---|---|
