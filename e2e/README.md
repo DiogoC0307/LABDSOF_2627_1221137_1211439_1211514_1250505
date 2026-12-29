@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190, SCRUM-189)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -111,12 +111,24 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | Test | What it checks |
 |---|---|
 | TC-SCRUM-190-01 | The first visit, and a shift that is opened, ask for no file of another page |
-| TC-SCRUM-190-02 | At 360 and 1280 px, each page opened for the first time has the bar and "Loading…" at once, and nothing jumps when it comes; the focus and the title of the tab are as before |
+| TC-SCRUM-190-02 | At 360 and 1280 px, each page opened for the first time has the bar and "Loading…" at once, and nothing jumps when it comes; the focus stays on the link, and the tab says which page it is |
 | TC-SCRUM-190-03, 04 | With no network, or when a new version took the old files off the server, the page says what to do, and its button opens it |
 | TC-SCRUM-190-05 | Going back to the Schedule while a page is coming keeps the Schedule |
 | TC-SCRUM-190-06, 07 | At 360 and 1280 px, the times of a shift are "Loading…" in the place of their boxes, and say so when they do not come |
 | TC-SCRUM-190-08 | "Extra hours" from the notifications of a phone, with a slow network, stays, and Back goes to the Schedule |
 | TC-SCRUM-190-09 | With the service worker, after the first visit every page opens with no network, from its link and loaded again |
+
+`tests/accessibility.spec.ts` is the part of the accessibility review that a machine can do (SCRUM-189), on the states that no other test opens. Which test covers each screen, role and state is in [the record of the review](../docs/testing/functional/2026-12-30-scrum-189-accessibility/README.md):
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-189-03 | For the member, the supervisor and the admin: axe at 360 and 1280 px (nothing serious or critical), no text cut with more space between letters, words and lines, and at 400% zoom no sideways scroll and every control within reach. Each dialog gives the focus back to what opened it |
+| TC-SCRUM-189-04 | At 360 and 1280 px, going down with Tab and up with Shift+Tab, what has the focus is never under the top bar, the tabs or "Publish" |
+| TC-SCRUM-189-05 | With the keyboard only, at 360 and 1280 px: a member opens a shift, says they are coming, then that they can't, and hears each answer |
+| TC-SCRUM-189-06 | With the keyboard only, at 360 and 1280 px: a member goes to "When I can't" and saves a day |
+| TC-SCRUM-189-07 | With "reduce motion" on, nothing moves in the week, the calendar, a shift and the notifications |
+
+`tests/axe.ts` is what every spec calls. It fails a test for what is serious or critical in WCAG 2.1 A and AA; what is moderate or minor, and axe's best practices, are written as annotations of the test in the HTML report.
 
 ## Run it locally
 
@@ -134,7 +146,7 @@ npx playwright show-report                   # the HTML report; the trace of a f
 - **Lisbon time:** the browser uses `timezoneId: 'Europe/Lisbon'` and `locale: 'pt-PT'`, and the CI job sets `TZ=Europe/Lisbon`. "Next week", Saturday and night shifts must not change with the zone of the machine, and the CI runner is in UTC.
 - **No fixed waits:** the worker's answers are awaited with `expect.poll` or `toPass` and an explicit timeout (60 s, as long as the PWA itself follows a publication). `waitForTimeout` is not used.
 - **Isolated data:** each run registers its own member and colleague, `E2E Member <GITHUB_RUN_ID>` and `E2E Colleague <GITHUB_RUN_ID>` (`local-<time>` outside CI), and publishes the first week from next week that has no shifts and no draft saved on the server (SCRUM-170). On a new database this is next week. A run stopped halfway, or a second run on the same database, therefore does not reuse the first run's data. The colleague is new, so the only request to cover they get is this run's.
-- **Under 5 minutes:** `globalTimeout` is 5 minutes. On Compose the run takes about 35 s with the worker up: 9 s for the journey, the rest for the look of the app.
+- **Under 5 minutes:** `globalTimeout` is 5 minutes. On Compose the 124 tests take about 4 min 15 s with the worker up, and up to 4 min 45 s on a busy computer: 9 s for the journey, about 55 s for the accessibility review, the rest for the look of the app. A new test must be short, or take the place of another.
 - **In CI:** the `e2e` job of `build.yml` runs `npx playwright test` with no `continue-on-error`, so a failed test fails the job and the Build. The HTML report, with the trace and a screenshot of a failed test, is uploaded as the artefact `e2e-report` on every run (`if: always()`); when the job fails, the Compose logs too (`e2e-compose-logs`).
 - **No retries**, and the service worker is blocked, so the PWA's cache never serves an app from an earlier stack. Only TC-SCRUM-183-03 and TC-SCRUM-184-08 allow it, each in a browser context of its own.
 - **It fails when the worker is down:** with `elegibilidade-worker` stopped, "who can come" never offers the member, and TC-SCRUM-100-01 fails after 60 s; the report keeps the trace and a screenshot ("Couldn't check who can come."). With the worker stopped after the member says they can't come, nobody is checked for the cover, the colleague is never asked, and TC-SCRUM-100-05 fails after 60 s.

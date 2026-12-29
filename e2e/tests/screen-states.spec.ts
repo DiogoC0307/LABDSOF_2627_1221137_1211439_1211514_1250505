@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { animationsDone, axe } from './axe';
+import { animationsDone, axeAtBothWidths } from './axe';
 import { cut, small, widestLetters } from './layout-checks';
 import { bell, openWithNotifications } from './made-up-notifications';
 import { openWeek } from './made-up-week';
@@ -72,7 +72,7 @@ async function goesThrough(page: Page, address: Awaited<ReturnType<typeof hold>>
   await expect(part.getByText(loading, { exact: true })).toHaveCount(0);
   await expect(part).not.toContainText(never, { useInnerText: true });
   await fits(page, what, root);
-  expect(await axe(page, what)).toEqual([]);
+  expect(await axeAtBothWidths(page, what)).toEqual([]);
 
   await again.click();
   await expect(alert).toHaveCount(0);
@@ -129,7 +129,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
       expect((await again.boundingBox())!.height, `${width} px`).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     }
-    expect(await axe(page, 'the week kept')).toEqual([]);
+    expect(await axeAtBothWidths(page, 'the week kept')).toEqual([]);
     await again.click();
     await expect(page.locator('output.notice').getByText('Loading…')).toBeVisible();
     await week.noNetwork();
@@ -201,7 +201,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await expect(saturday.locator('app-person-circle[data-initials="IM"]')).toBeVisible();
     await expect(saturday.locator('app-person-circle[data-initials="TV"]')).toHaveCount(0);
     expect(writes).toEqual(['PUT']);
-    expect(await axe(page, 'changes, and a draft not checked')).toEqual([]);
+    expect(await axeAtBothWidths(page, 'changes, and a draft not checked')).toEqual([]);
 
     // The status fits beside its buttons, and is not higher than "1 change not published"
     await widestLetters(page);
@@ -288,6 +288,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await expect(page.getByText('No dates found')).toHaveCount(0);
     await expect(text).toHaveValue('não posso sábado de manhã');
     await expect(page.getByLabel('First day')).toBeVisible();
+    expect(await axeAtBothWidths(page, 'the AI gave no answer')).toEqual([]);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 740 });
       expect([...(await cut(page)), ...(await small(page))], `${width} px`).toEqual([]);
