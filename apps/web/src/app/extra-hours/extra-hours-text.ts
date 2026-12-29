@@ -63,7 +63,8 @@ export function served(request: ExtraHours): string {
 /** "7 – 13 December 2026: 3 h approved + 8 h now = 11 h. The limit is 10 h." */
 export function weekLine(week: WeekExtraHours): string {
   const total = duration(week.approvedMinutes + week.requestMinutes);
-  return `${weekRange(mondayOfIsoWeek(week.week))}: ${duration(week.approvedMinutes)} approved + ${duration(week.requestMinutes)} now = ${total}. The limit is ${week.limitHours}\u00a0h.`;
+  const sum = `${duration(week.approvedMinutes)} approved + ${duration(week.requestMinutes)} now = ${total}`;
+  return `${weekRange(mondayOfIsoWeek(week.week))}: ${sum}. The limit is ${week.limitHours}\u00a0h.`;
 }
 
 const FIELD_ERRORS: Readonly<Record<string, string>> = {

@@ -85,7 +85,9 @@ describe('Extra hours', () => {
     });
 
     it("TC-SCRUM-84-02 adds the request to the week's approved hours, next to the limit", () => {
-      expect(weekLine(week)).toBe('7 – 13 December 2026: 3\u00a0h approved + 2\u00a0h\u00a030\u00a0min now = 5\u00a0h\u00a030\u00a0min. The limit is 10\u00a0h.');
+      expect(weekLine(week)).toBe(
+        '7 – 13 December 2026: 3\u00a0h approved + 2\u00a0h\u00a030\u00a0min now = 5\u00a0h\u00a030\u00a0min. The limit is 10\u00a0h.',
+      );
     });
   });
 

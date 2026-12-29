@@ -645,8 +645,18 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     describe('the draft that a supervisor left on the server, with the week kept on the device', () => {
       const friday = shift('p-fri', '2026-11-27', [rita]);
       const crew = [{ role: 'CREW_CHIEF', count: 1 }];
-      const added = { key: 'new-1', id: null, dutyDate: '2026-11-28', period: 'DAY', startsAt: '2026-11-28T08:00:00Z', endsAt: '2026-11-28T20:00:00Z', crew, assigned: [] };
-      const kept = { ...added, key: 'p-fri', id: 'p-fri', dutyDate: '2026-11-27', startsAt: '2026-11-27T08:00:00Z', endsAt: '2026-11-27T20:00:00Z', assigned: [{ role: 'CREW_CHIEF', memberId: 'm-rita' }] };
+      const saved = (key: string, id: string | null, dutyDate: string, assigned: object[]) => ({
+        key,
+        id,
+        dutyDate,
+        period: 'DAY',
+        startsAt: `${dutyDate}T08:00:00Z`,
+        endsAt: `${dutyDate}T20:00:00Z`,
+        crew,
+        assigned,
+      });
+      const kept = saved('p-fri', 'p-fri', '2026-11-27', [{ role: 'CREW_CHIEF', memberId: 'm-rita' }]);
+      const added = saved('new-1', null, '2026-11-28', []);
       const draftRequest = () => http().expectOne({ method: 'GET', url: '/api/v1/schedule-drafts/2026-W48' });
       const status = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('output.week-status'));
       const failed = () => {
@@ -654,6 +664,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         fail(0);
         fixture.detectChanges();
         expect(note(fixture)).toContain('You are offline.');
+        expect(status(fixture)).toBe('Published · draft not checked');
         return fixture;
       };
       const answered = (fixture: ComponentFixture<WeekSchedule>) => {
@@ -664,13 +675,25 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         expect(ids(page(fixture))).toHaveLength(2);
       };
       beforeEach(() =>
-        localStorage.setItem('escala.lastPiquetes', JSON.stringify({ week: '2026-W48', piquetes: [friday], savedAt: '2026-11-25T09:30:00Z' })),
+        localStorage.setItem(
+          'escala.lastPiquetes',
+          JSON.stringify({ week: '2026-W48', piquetes: [friday], savedAt: '2026-11-25T09:30:00Z' }),
+        ),
       );
 
       it('TC-SCRUM-182-11 comes with "Try again", so the week is not said to be published as it is', () => {
         const fixture = failed();
         press(fixture, 'Try again');
         answered(fixture);
+      });
+
+      it('TC-SCRUM-182-11 is known not to exist once the server says so', () => {
+        const fixture = failed();
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        draftRequest().flush(null, { status: 404, statusText: 'Not Found' });
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('Published');
       });
 
       it('TC-SCRUM-182-11 comes also when they left the page meanwhile', () => {

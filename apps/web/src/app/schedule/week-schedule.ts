@@ -166,7 +166,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly tryingAgain = signal(false); // For a week that is shown meanwhile
   private loadMode: 'open' | 'published' = 'open'; // Of the last load, for "Try again"
   // Mondays of the weeks kept on the device: nobody knows yet whether the supervisor has a draft of them on the server
-  private readonly draftNotKnown = new Set<string>();
+  private readonly draftNotKnown = signal<readonly string[]>([]);
   private readonly loadedWeek = signal<string | null>(null); // Last time the Monday of the week was loaded
 
   /**
@@ -394,11 +394,12 @@ export class WeekSchedule implements OnInit, OnDestroy {
       return { text: 'Editing · no changes yet', tone: 'grey' };
     }
 
-    if (this.weekShifts().length === 0) {
-      return { text: 'No shifts yet', tone: 'grey' };
+    const published = this.weekShifts().length === 0 ? 'No shifts yet' : 'Published';
+    if (this.draftNotKnown().includes(this.monday())) {
+      return { text: `${published} · draft not checked`, tone: 'grey' };
     }
 
-    return { text: 'Published', tone: 'green' };
+    return { text: published, tone: published === 'Published' ? 'green' : 'grey' };
   });
 
   // Edit schedule, Stop editing or Discard changes
@@ -500,7 +501,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     // So the draft is asked for when they come back
-    this.draftNotKnown.forEach((monday) => this.askDraftAgain(monday) && this.drafts.forget(monday));
+    this.draftNotKnown()
+      .filter((monday) => this.askDraftAgain(monday))
+      .forEach((monday) => this.drafts.forget(monday));
     this.media?.removeEventListener('change', this.onMediaChange);
     this.reloadAfterAnswer.unsubscribe();
     this.request?.unsubscribe();
@@ -838,7 +841,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // A week kept on the device, until the supervisor changes it: then what is on the device stays
   private askDraftAgain(monday: string): boolean {
-    return this.draftNotKnown.has(monday) && this.drafts.changes(monday) === 0;
+    return this.draftNotKnown().includes(monday) && this.drafts.changes(monday) === 0;
   }
 
   /**
@@ -878,7 +881,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
             this.drafts.forget(monday); // The one kept on the device, with no draft
           }
           if (draft !== undefined || mode === 'published') {
-            this.draftNotKnown.delete(monday);
+            this.draftNotKnown.update((all) => all.filter((each) => each !== monday));
           }
           if (mode === 'published') {
             this.drafts.replace(monday, toDraft(list));
@@ -901,7 +904,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
             this.keptNote.set(keptNote(error, cached.savedAt, this.today));
             this.loadedWeek.set(monday);
             if (this.auth.isSupervisor() && !this.drafts.week(monday)) {
-              this.draftNotKnown.add(monday);
+              this.draftNotKnown.update((all) => [...all, monday]);
             }
             this.drafts.load(monday, toDraft(cached.piquetes)); // Without the saved draft: edits stay on this device
             return;
