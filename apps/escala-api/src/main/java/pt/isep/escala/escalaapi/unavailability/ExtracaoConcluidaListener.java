@@ -71,7 +71,7 @@ class ExtracaoConcluidaListener {
 			String model = body.path("model").isString() ? body.path("model").asString() : null;
 			Integer latencyMs = body.path("latencyMs").canConvertToInt() ? body.path("latencyMs").asInt() : null;
 
-			boolean applied = messages.findById(requestId)
+			boolean applied = messages.findWithLockById(requestId)
 					.filter(waiting -> waiting.isPending() && waiting.getRequestEventId().equals(requestEventId))
 					.map(waiting -> {
 						waiting.propose(objectMapper.writeValueAsString(periods), method, model, latencyMs, clock.instant());
