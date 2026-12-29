@@ -28,7 +28,17 @@
     </button>
   </header>
 
-  <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+  <!-- With nothing in it to press, it takes the focus itself, so that the keyboard can scroll it (WCAG 2.1.1) -->
+  @let onlyRead =
+    !editing() &&
+    !onlyCandidates() &&
+    !rows().some((row) => row.hasActions || (editable() && row.memberId === null));
+  <div
+    class="between-bars flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 focus-visible:-outline-offset-2"
+    [attr.tabindex]="onlyRead ? 0 : null"
+    [attr.role]="onlyRead ? 'group' : null"
+    [attr.aria-label]="onlyRead ? 'Who is on this shift' : null"
+  >
     <!-- Why the shift can't be changed -->
     @if (!editable() && note()) {
       <p class="m-0 rounded-xl bg-divider px-4 py-3 text-[1rem] text-ink-soft">{{ note() }}</p>

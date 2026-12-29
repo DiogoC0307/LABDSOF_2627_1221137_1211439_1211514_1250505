@@ -55,6 +55,8 @@
   [cdkConnectedOverlayOrigin]="bar"
   [cdkConnectedOverlayOpen]="pickerOpen()"
   [cdkConnectedOverlayPositions]="pickerPositions"
+  [cdkConnectedOverlayPush]="true"
+  [cdkConnectedOverlayViewportMargin]="8"
   cdkConnectedOverlayHasBackdrop
   cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
   (attach)="focusChosenWeek()"
@@ -118,7 +120,7 @@
             [class.calendar-day--today]="day.today"
             aria-hidden="true"
             >{{ day.day }}</span
-          >
+          >&ngsp;
         }
       </button>
     }

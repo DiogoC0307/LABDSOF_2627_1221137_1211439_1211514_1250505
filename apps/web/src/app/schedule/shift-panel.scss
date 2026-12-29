@@ -14,6 +14,19 @@
   outline: none;
 }
 
+// On a very short screen, as a page zoomed to 400% (WCAG 1.4.10), the title and the buttons would leave no room for the
+// crew, or not fit: there all of it scrolls
+@media (height < 20rem) {
+  :host > section {
+    overflow-y: auto;
+  }
+
+  .between-bars {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 .btn-back {
   --mat-icon-button-state-layer-size: 44px;
 
@@ -77,6 +90,10 @@ button.row {
 
   [aria-expanded='true'] > & {
     transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 

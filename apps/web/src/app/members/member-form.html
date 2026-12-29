@@ -8,7 +8,7 @@
 @if (loadError(); as text) {
   <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="load()" />
 } @else if (!ready()) {
-  <p class="text-ink-muted">Loading…</p>
+  <output class="my-4! text-ink-muted">Loading…</output>
 }
 
 <form (ngSubmit)="save()" aria-label="Member" novalidate [class.hidden!]="!ready()">

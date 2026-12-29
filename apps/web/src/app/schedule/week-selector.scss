@@ -91,11 +91,23 @@
   transform: rotate(180deg);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .week-caret {
+    transition: none;
+  }
+}
+
 // Calendar (in the overlay container, outside app-root, so it sets the app's font and colour itself)
 .calendar {
   // On a low screen it ends inside it and scrolls: it opens under the week bar
   max-height: calc(100dvh - 9.5rem);
   overflow-y: auto;
+
+  // On a very short one, as a page zoomed to 400% (WCAG 1.4.10), there is no room under the bar: it goes over it
+  @media (height < 20rem) {
+    max-height: calc(100dvh - 1rem);
+  }
+
   font-family: system-ui, sans-serif;
   color: var(--mat-sys-on-surface);
 }

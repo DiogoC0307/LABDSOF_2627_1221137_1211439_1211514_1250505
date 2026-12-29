@@ -29,7 +29,7 @@ import { ReviewCard, ReviewOutcome } from './review-card';
           @if (reviews()) {
             <li class="text-ink-muted">Nothing waiting for you.</li>
           } @else if (!error()) {
-            <li class="text-ink-muted">Loading…</li>
+            <li class="text-ink-muted"><output class="m-0!">Loading…</output></li>
           }
         }
       </ul>

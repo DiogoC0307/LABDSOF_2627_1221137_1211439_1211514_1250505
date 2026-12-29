@@ -26,7 +26,7 @@ import { MyServiceType } from './my-service-type';
       @if (serviceType.error(); as text) {
         <app-load-error [text]="text" [title]="title" (retry)="serviceType.load()" />
       } @else if (!auth.isSupervisor()) {
-        <p>Loading…</p>
+        <output class="my-4!">Loading…</output>
       }
     } @else if (!auth.isSupervisor()) {
       <p>Only professionals register extra hours.</p>
