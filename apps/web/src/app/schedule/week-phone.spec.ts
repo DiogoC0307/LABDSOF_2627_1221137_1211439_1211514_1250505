@@ -915,9 +915,10 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
   });
 
   describe('TC-SCRUM-184-05 a week with no shifts says what to do next', () => {
-    it('to a member in My Shifts', () => {
+    it('to a member in My Shifts, and where the other weeks are (TC-SCRUM-182-36)', () => {
       const fixture = open('MEMBER', [shift('p-fri', '2026-11-27', [rita])]);
-      expect(words(page(fixture).querySelector('.none-mine'))).toBe('You have no shifts this week. See the weekly schedule');
+      const said = [...page(fixture).querySelectorAll('.none-mine :is(p, button)')].map(words);
+      expect(said).toEqual(['You have no shifts this week.', 'The arrows above show other weeks.', 'See the weekly schedule']);
     });
 
     it('to a member in the weekly schedule, without seven empty days', () => {

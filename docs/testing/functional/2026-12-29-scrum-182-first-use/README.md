@@ -5,11 +5,11 @@
 - **Date:** 2026-12-29.
 - **Who:** Claude (AI), for Diogo Pereira, moving a browser one tap at a time.
 - **Version:** "Before" is `docs/SCRUM-182-final-screens` (PR #181, at `bce7c3b`) joined on one computer with #168, #172 and #183. "After" is the same with branch `fix/SCRUM-182-first-use`, which starts from #181 only.
-- **Where:** the Docker Compose stack, with the API and the worker answering for real. The week was filled with the command of SCRUM-217 (#183), and the current week was published too.
+- **Where:** the Docker Compose stack, with the API and the worker answering for real. The weeks were filled with the command of SCRUM-217 (#183). For the nine tasks the current week was published too, by hand; task 1 was also done without it.
 - **Browser and device:** Chromium on Windows 11, headless, one clean window for each person: 360 x 740 px, and 1280 x 800 for the supervisor on a computer. Not a real phone.
 - **Data:** synthetic only. The people do not exist.
 
-**Result:** the nine tasks can be done. The swap is the one that can leave someone waiting for ever. Nine small problems were [corrected](#corrected); the others are [listed](#left) with a proposal.
+**Result:** the nine tasks can be done. The swap is the one that can leave someone waiting for ever. Ten small problems were [corrected](#corrected); the others are [listed](#left) with a proposal.
 
 ## The nine tasks
 
@@ -17,7 +17,7 @@ Taps are the shortest way, with the sign-in, and without typing. Detours are in 
 
 | # | Task | Taps | Where I stopped to think | What I expected, and what happened |
 |---|---|---|---|---|
-| 1 | A volunteer sees when they work this week, and confirms | 2 | Nowhere | The shift with "I'm coming" is the first thing on the screen. It then says "You said you're coming" |
+| 1 | A volunteer sees when they work, and confirms | 2, or 3 when the shift is next week | With a shift this week, nowhere. With the command's data only, on the first screen: "You have no shifts this week." and nothing about the next one (C10) | With a shift this week, "I'm coming" is the first thing on the screen. [With none](#a-week-with-no-shifts), I expected the button there, or the notification, to take me to my shift, and neither did (L16) |
 | 2 | A member is ill, can't go tomorrow, and wants someone to know | 3 | After confirming: did anybody get this? The card says "Wednesday 30 December", not "tomorrow" | I expected to read who was told. It said only "You said you can't come" (C1) |
 | 3 | A colleague gets the request and accepts | 3 | Nowhere | "You are covering this shift." Whoever answers second reads "Someone else covered it first." Then My Shifts asks the colleague if they are coming to the shift they have just accepted (L4) |
 | 4 | A member swaps a Saturday shift, and the colleague answers | 4 to ask, 3 to accept | Long, before finding it: nothing on the shift says that it opens, or that a swap exists. Then on "They need the function of yours…" (C2), and after asking: who, and do I still have my shift? (C3) | The first colleague accepted and read "This swap can't be done. Shift too long for a volunteer." The member who asked was told nothing (L1). With the second colleague it worked |
@@ -26,6 +26,16 @@ Taps are the shortest way, with the sign-in, and without typing. Detours are in 
 | 7 | The supervisor approves some extra hours and rejects others | 3 to approve, 5 to reject | Nowhere | "Approved", "Rejected". Without a reason: "Write a reason." The member reads the reason with two full stops (C6) |
 | 8 | The admin adds a member with a licence and TAS | 13 | The licence starts at class "B", already chosen (L13) | It goes to the date I had left out and says "Enter the expiry date." After "Save member" there is only the list, and nothing says that the member was added (L13) |
 | 9 | The network goes away in the middle of an answer, and comes back | 1, and 1 to try again, with the app already open | Nowhere | "There is no network. Check it, then try again." and the same button works when it is back. Without network the app opens on the last week, and says from when |
+
+### A week with no shifts
+
+The command of SCRUM-217 fills the next week and prepares the one after it. This week stays empty, so this is what people will see first on 31 December, unless it is filled too:
+
+1. Demo Member F, a volunteer, opens the app: "You have no shifts this week." and "See the weekly schedule". That button opens the same week, also empty: "No shifts are published for this week yet."
+2. The bell has a 1: "Schedule published. 4 – 10 January 2027 is ready. You are on 2 shifts." It is the only place that says that there is a shift. A tap on it marks it as read, and does not open that week.
+3. The arrow at the top does: two shifts, Tuesday 5 and Saturday 9 January, both with "I'm coming". So there is a shift to confirm in that data.
+
+**What the data does not have** is a shift tomorrow, so nobody can do task 2 ("I can't go tomorrow") or get "Confirm your shift tomorrow". For that, the current week has to be published too.
 
 **The reading of the AI was not the real one.** There was no key for it on this computer. The sentence "Is this right? 12 – 15 January, All day" was seen with an answer made up in the browser, and saving it gave an error because that message did not exist in the API. That way was not walked to the end; the form was.
 
@@ -44,6 +54,7 @@ Severity: **stops** when someone can't do what they came for, **delays** when th
 | C7 | Annoys | "A slot is open" and "The slot was opened": the rest of the app says "place" | "A place is open", "Your place was opened for others to cover." | TC-SCRUM-182-32 | [06](06-reason-and-place-before-after-360.png), [07](07-place-open-before-after-360.png) |
 | C8 | Annoys | From "My Shifts" to "Weekly Schedule", "Schedule" was no longer marked in the menu, and did not come back. A screen reader did not hear the current page either | It stays marked | TC-SCRUM-182-28 | [01](01-tab-before-after-360.png) |
 | C9 | Annoys | With no network, "Dates I can't serve" had an empty box under the error | No box | TC-SCRUM-182-33 | [08](08-no-network-before-after-360.png) |
+| C10 | Delays | "You have no shifts this week." did not say where the next ones are | "The arrows above show other weeks." | TC-SCRUM-182-36 | [13](13-empty-week-before-after-360.png) |
 
 C8 is a correction of the code and not of a text, an order or a space. It is small, and can be taken out alone: Angular takes `aria-current` away at each change of the address, unless it is the one that writes it.
 
@@ -72,6 +83,7 @@ Not small, or in a file that this review can't touch: the API, `members/`, `sett
 | L13 | Annoys | Members: nothing says that the member was added, and the licence class starts at "B" | "Demo Newcomer was added." and "Choose…" first. In `members/` |
 | L14 | Annoys | "Could not update shift confirmation." is long, and stays on the screen when the network is back | "Could not send your answer.", and take it away when the network is back |
 | L15 | Annoys | With the names of the demo data, the three circles of a shift can all say "DA" | Names with other initials in the command of SCRUM-217 (#183) |
+| L16 | Delays | A tap on "Schedule published… You are on 2 shifts." only marks it as read ([14](14-left-published-leads-nowhere-360.png)), and "See the weekly schedule" opens the same empty week | The notification opens its week, and with nothing published the button is "See next week". Both are new |
 
 Seen, and right as they are: the bell keeps its number until each notification is opened or "Mark all as read" is pressed, and an answered question stays in its place until the list is closed (SCRUM-184). Volunteers have no "Extra hours" (SCRUM-84).
 
@@ -83,8 +95,8 @@ On the branch, on this computer, after the last text was changed:
 |---|---|
 | Unit tests of `apps/web` | 581 of 581, in 34 files |
 | Production build of `apps/web` | Done. It warns that the first load is 766 kB and the budget 500 kB |
-| Browser tests, on the Compose stack of this branch | All 134 passed, but not in one run: see below |
+| Browser tests, on the Compose stack of this branch | 134 of 134, in one run of 4.5 minutes |
 
-- **The new tests failed before.** With the code of #181 and the new tests, 10 of 581 unit tests and the 4 browser tests failed, each for the problem it is about. The arrow of the week, for example, was at 281, 296, 251 and 261 px in four weeks.
-- **The browser tests ran in parts.** This computer is slower than the CI, and the suite stops after 5 minutes. The first run had 97 passed, 2 failed and 33 not run. The 2 failed because they quoted "Asked.", the old text, and were updated. The 2 new tests were then corrected (they opened the app twice in the same window) and became 4, one for each width. What had not run was run after that. The run of the whole suite at once is the one of the CI, in the pull request.
+- **The new tests failed before.** With the code of #181 and the new tests, 10 of 581 unit tests and the 4 browser tests failed, each for the problem it is about. The arrow of the week, for example, was at 281, 296, 251 and 261 px in four weeks. TC-SCRUM-182-36 came later, and also failed before its line was written.
+- **The suite has little time left.** It stops after 5 minutes. It took 4.5 here, and 4 in the CI.
 - **On the real stack**, before the texts of the swap were made shorter: a member said "I can't come" and the supervisor's bell had "A place is open" at once; the menu stayed marked; a member asked for a swap and read which shift they give and who was asked.

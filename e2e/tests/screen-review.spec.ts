@@ -318,14 +318,14 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
       await page.setViewportSize({ width, height: 800 });
       await openWeek(page, 'Synthetic Supervisor');
       const next = page.getByRole('button', { name: 'Next week', exact: true });
+      const dates = page.locator('#week-range');
       const places: number[] = [];
-      const ranges = new Set<string>();
       for (let week = 0; week < 4; week++) {
         places.push(Math.round((await next.boundingBox())!.x));
-        ranges.add(await page.locator('#week-range').innerText());
+        const shown = await dates.innerText();
         await next.click();
+        await expect(dates).not.toHaveText(shown); // Measured only when the next week is on the screen
       }
-      expect(ranges.size, 'four different weeks').toBe(4);
       expect(new Set(places).size, `where the arrow is: ${places}`).toBe(1);
     });
   }
