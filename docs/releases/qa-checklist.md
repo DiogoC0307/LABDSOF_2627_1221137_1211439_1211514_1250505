@@ -14,7 +14,7 @@ The hand tests of the final release, done **on dev** before it goes to prod (SCR
 | Phone and browser | |
 | Is #168 in that commit? | |
 
-> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `a17f498` (2026-12-28), read in the code. This list has not been run from start to end yet. #165 was merged after that: it adds a part to "Settings" and a box to "Members", and changes no step. Pull requests #166, #167, #169, #173, #175, #178, #180 and #184 change some screens: if they enter the release, read these steps again. [TODO: update before the tests, Diogo Pereira]
+> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `a17f498` (2026-12-28), read in the code. This list has not been run from start to end yet. #165 was merged after that: it adds a part to "Settings" and a box to "Members", and changes no step. Pull requests #166, #167, #169, #173, #175, #178, #180 and #184 change some screens: if they enter the release, read these steps again. The two texts that #184 changes, in 3.2 and 4.2, are here both ways. [TODO: update before the tests, Diogo Pereira]
 
 ## Before you start
 
@@ -74,7 +74,7 @@ Do them in this order, on the same week. **Do not publish that week again after 
 | # | Who | Do | Expect | Result |
 |---|---|---|---|---|
 | 3.1 | Test Member A, phone | In the shift of Tuesday, "Ask to swap" | "Swap a shift", with the Friday shift of *Test Member B* in the list | |
-| 3.2 | Test Member A | Ask *Test Member B* | "Asked. They'll see both shifts in their notifications." | |
+| 3.2 | Test Member A | Ask *Test Member B* | "Asked. They'll see both shifts in their notifications." If #184 is in the tested commit: "Asked Test Member B. They'll see both shifts in their notifications. You keep your shift until the swap is done." | |
 | 3.3 | Test Member B, phone | Sign in and open the bell | "Can you swap shifts?", with both shifts | |
 | 3.4 | Test Member B | "Accept" | After the check of both members, "Swap done." | |
 | 3.5 | Test Member B | "My Shifts", in the week | Tuesday, and no longer Friday | |
@@ -85,7 +85,7 @@ Do them in this order, on the same week. **Do not publish that week again after 
 | # | Who | Do | Expect | Result |
 |---|---|---|---|---|
 | 4.1 | Test Member A, phone | "Weekly Schedule". Open the shift of Sunday, "I can't come" | "Nobody yet.", and the shift shows "0 of 1 firefighter" | |
-| 4.2 | Synthetic Supervisor, computer | Open the bell | "A slot is open", with the function and the shift | |
+| 4.2 | Synthetic Supervisor, computer | Open the bell | "A slot is open", with the function and the shift. If #184 is in the tested commit: "A place is open" | |
 | 4.3 | Test Member C, phone | Sign in and open the bell. The question can take up to a minute | "Can you cover a shift?", with "Crew member" and the Sunday | |
 | 4.4 | Test Member C | "Accept" | "You are covering this shift." | |
 | 4.5 | Test Member C | "My Shifts", in the week | The shift of Sunday | |
