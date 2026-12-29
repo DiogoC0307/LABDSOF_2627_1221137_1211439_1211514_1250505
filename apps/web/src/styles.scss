@@ -189,22 +189,20 @@ app-root {
  */
 :root {
   --app-tab-bar-height: 4rem; /* 64px, more with a larger text size */
-}
 
-/*
- * What takes the focus stops before the bars and is not hidden by them (WCAG 2.4.7, SCRUM-189): the top one of 56 or
- * 64px, the tabs on a phone, and over them the supervisor's "Publish" bar.
- */
-html {
+  /*
+   * What takes the focus stops before the bars and is not hidden by them (WCAG 2.4.7, SCRUM-189): the top one of 56 or
+   * 64px, the tabs on a phone, and over them the supervisor's "Publish" bar.
+   */
   scroll-padding-top: calc(5rem + env(safe-area-inset-top));
 }
 
 @media (width < 48rem) and (height >= 20rem) {
-  html {
+  :root {
     scroll-padding-bottom: calc(1rem + var(--app-tab-bar-height) + env(safe-area-inset-bottom));
   }
 
-  html:has(.publish-bar) {
+  :root:has(.publish-bar) {
     scroll-padding-bottom: calc(6rem + var(--app-tab-bar-height) + env(safe-area-inset-bottom));
   }
 }
