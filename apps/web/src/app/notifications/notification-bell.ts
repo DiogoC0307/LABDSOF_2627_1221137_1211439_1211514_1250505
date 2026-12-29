@@ -595,7 +595,12 @@ export class NotificationBell {
       next: (shifts) => {
         const me = this.auth.session()?.memberId;
         const mine = shifts.filter(({ slots }) => slots.some((slot) => slot.memberId && slot.memberId === me));
+        // With the list open, the answer that has the focus may go away
+        const focused = this.panel()?.nativeElement.querySelector<HTMLElement>('li:focus-within [data-notification]');
         this.myShifts.update((all) => ({ ...all, [week]: new Set(mine.map((shift) => shift.id)) }));
+        if (focused) {
+          this.keepFocus(focused.dataset['notification']!);
+        }
       },
       error: () => this.weeksRead.delete(week),
     });
