@@ -134,7 +134,7 @@
     <!-- What came of the answer: always there, so that a screen reader says it when it changes -->
     <output class="cover-note">{{ item.note }}</output>
     @if (item.canAccept || item.canAcceptSwap || item.canConfirm || (item.canDecide && !item.rejecting)) {
-      <div class="cover">
+      <div class="cover answer-pair">
         @if (item.canAccept) {
           <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
             Yes, I can
@@ -191,7 +191,7 @@
         @if (reasonMissing(item.id)) {
           <p class="reject-error" role="alert" [id]="'reason-error-' + item.id">Write a reason.</p>
         }
-        <div class="cover">
+        <div class="cover answer-pair">
           <button matButton="filled" type="submit" class="send-reject" [disabled]="item.accepting">Reject</button>
           <button matButton="outlined" type="button" class="cancel-reject" (click)="cancelReject(item)">Cancel</button>
         </div>

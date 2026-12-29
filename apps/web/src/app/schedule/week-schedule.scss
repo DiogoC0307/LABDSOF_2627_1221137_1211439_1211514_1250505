@@ -116,13 +116,15 @@
   scroll-margin-top: 1rem;
 }
 
+// Blocks, not a flex column: beside the status, which floats, only the first title is narrower, and not the whole list
 .day-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   margin: 0 0 12px;
   padding: 0;
   list-style: none;
+}
+
+.day-list-item + .day-list-item {
+  margin-top: 16px;
 }
 
 .day-line {
@@ -134,8 +136,6 @@
 }
 
 .day-line .day-add {
-  width: 44px;
-  height: 44px;
   margin-left: auto;
 }
 
@@ -193,16 +193,18 @@
 
 // Add shift slot, in a free time of 2 hours or more
 .add-slot {
+  container-type: size;
   position: absolute;
   left: 4px;
   right: 4px;
   box-sizing: border-box;
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-flow: column wrap; // Times that do not fit go whole to a second column, out of the slot, as on a card
+  column-gap: 1rem;
+  align-content: flex-start;
   justify-content: center;
   min-height: 0;
-  padding: 4px;
+  padding: 4px 2px;
   overflow: hidden;
   font: inherit;
   text-align: center;
@@ -215,6 +217,28 @@
   &:hover {
     background: var(--app-tint);
   }
+
+  > span {
+    width: 100%;
+  }
+}
+
+.slot-label {
+  font-size: 0.9375rem;
+}
+
+// Beside an open shift at 1024px the words are on two lines, and in 2 or 3 free hours there is only the "+". The
+// button's name has all of it
+@container (width < 5rem) {
+  .slot-label {
+    font-size: 0.8125rem;
+  }
+}
+
+@container (width < 5rem) and (height < 2.75rem) {
+  .slot-words {
+    display: none;
+  }
 }
 
 // Day's own Add shift button, "+" beside the day's name, for any time of the day
@@ -224,8 +248,8 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   min-height: 0;
   padding: 0;
   font: inherit;

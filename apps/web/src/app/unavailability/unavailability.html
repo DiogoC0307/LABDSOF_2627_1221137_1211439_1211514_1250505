@@ -1,4 +1,4 @@
-<h1 class="text-[1.75rem]!">When I can't</h1>
+<h1>When I can't</h1>
 <p class="lead">Only the dates are kept. Nobody sees why.</p>
 
 @if (ai()) {
@@ -84,6 +84,8 @@
   } @empty {
     @if (loaded()) {
       <li class="empty m-0! p-4">No dates yet.</li>
+    } @else if (!loadError()) {
+      <li class="empty m-0! p-4">Loading…</li>
     }
   }
 </ul>

@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -71,6 +71,18 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-184-09 | Keyboard only, the list opened again right after Escape, and axe in every state, at 360 and 1280 px |
 | TC-SCRUM-84-01 | Extra hours (SCRUM-84) are under "Earlier" with no answers; at 360 and 1280 px one opens "Extra hours" and closes the list, and Back goes to the page before |
 | TC-SCRUM-83-01 | At 320 px, the warning that a member covers often (SCRUM-83) is read whole, with the text at 200% and the widest letters too |
+
+`tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 is in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-182-01 | At 320, 360 and 768 px, in the whole week of a member, every shift is as wide as the page, with "Published" beside the first title |
+| TC-SCRUM-182-02 | "Approve" and "Reject", and "Reject" and "Cancel", have the same style, height and distance in the notifications and in Extra hours |
+| TC-SCRUM-182-04 | At 1024 and 1280 px no words of a free slot of the hour grid are cut, also beside an open shift and with the widest letters |
+| TC-SCRUM-182-05 | At 320 px, with the text at 200%, a long name in the swap dialog breaks and is not cut |
+| TC-SCRUM-182-06 | The weeks of the calendar and the "+" of each day are 44 px or more; on a low screen the calendar scrolls to its last button. "Licence class" is beside its list |
+| TC-SCRUM-182-07 | Every page, for each role, at 320, 360, 768, 1024 and 1280 px: nothing cut, no sideways scroll, and titles of one size |
+| TC-SCRUM-182-08 | With the widest letters, the dates of the week are not cut in their bar at 320, 360, 390 and 1280 px, also in a week of two years |
 
 ## Run it locally
 

@@ -28,9 +28,10 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 ## Type, shape and size
 
 - **Font: the device's own (`system-ui`), as today.** No text font to download. The pictures were drawn with Inter, so the letters look slightly different on a real phone.
-- **Sizes:** 26 to 30 page titles, 24 to 28 the time on a sheet, 18 section titles and shift times, 16 to 17 text, names and buttons, 15 second line, 14 labels, 13 at least. Use rem.
+- **Sizes:** 26 to 30 page titles (28 unless a page says otherwise: `h1` in `styles.scss`), 24 to 28 the time on a sheet, 18 section titles and shift times, 16 to 17 text, names and buttons, 15 second line, 14 labels, 13 at least. Use rem.
 - **Shapes:** buttons (on the Schedule too), labels and the search box are fully round. `--app-button-shape` in `styles.scss` is the one place for the buttons: `12px` there brings back the earlier shape; fields and shift cards 12; white cards 16; sheets 20 on top.
 - **Heights:** main buttons and fields 48, other controls 44 at least, list rows 56 at least, top bar 56 (64 from 768 px), tab bar 64 plus the safe area. A tab label that does not fit goes on two lines and the bar grows. On a very short screen (under 320 px high, as with a zoom of 400%) the bars are not fixed. **Page margin:** 16. **Gap:** 8 to 14.
+- **Two answers on a card** (Approve and Reject, Reject and Cancel) are `.answer-pair`, in `styles.scss`: side by side and as wide as each other, 44 high, the first filled and the second outlined in blue. The same in a notification and in Extra hours (SCRUM-182). One answer alone is as wide as the card.
 - No gradients and no shadows, except under something that floats (a menu or a dialog on a computer).
 - **Icons:** Material Symbols, served by Escala as one small file with only the icons in use. The icons in the pictures are only placeholders. `e2e/tests/shell.spec.ts` has the list and how to add one, and TC-SCRUM-183-09 fails when the app uses an icon that is not in the file.
 - **From 768 to 1023 px** the bar is one line, with the person's circle and no name. The name is there from 1024 px.
@@ -76,6 +77,7 @@ They are set once in `apps/web/src/styles.scss`: Angular Material's own (`--mat-
 - The supervisor can answer for a member (SCRUM-172). Then the buttons say "Mark as coming" and "Mark as can't come", never "I'm coming".
 - "Nothing is saved until you confirm" stays true for the AI proposal, and "Read automatically" stays visible (SCRUM-75 AC1).
 - The fire risk always shows its source with the link to www.ipma.pt, the time of the data, and the notice when it may be out of date (SCRUM-76).
+- Until the data is here, the page says "Loading…"; when it does not come, that it could not be loaded. Never "No shifts yet" or an empty list before the answer of the API (SCRUM-182).
 - The offline note, the conflicts dialog, "save failed" and the past-week states stay, in the same look.
 
 ## Before and after, measured the same way

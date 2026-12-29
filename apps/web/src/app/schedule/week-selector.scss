@@ -60,10 +60,10 @@
 
 // Week label in the middle of the bar, opens the calendar
 .week-toggle {
-  height: 48px;
+  min-height: 48px; // Taller when the dates take two lines, in a wide font
 
   @media (min-width: 64rem) {
-    height: 60px;
+    min-height: 60px;
   }
 
   padding: 0;
@@ -93,13 +93,16 @@
 
 // Calendar (in the overlay container, outside app-root, so it sets the app's font and colour itself)
 .calendar {
+  // On a low screen it ends inside it and scrolls: it opens under the week bar
+  max-height: calc(100dvh - 9.5rem);
+  overflow-y: auto;
   font-family: system-ui, sans-serif;
   color: var(--mat-sys-on-surface);
 }
 
 // Calendar week row, one button for the whole week
 .calendar-week {
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   padding: 0;
   font: inherit;
   background: transparent;
@@ -138,7 +141,7 @@
 }
 
 .calendar-this-week {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0;
   font: inherit;
   font-weight: 700;

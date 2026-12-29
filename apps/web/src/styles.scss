@@ -248,6 +248,27 @@ app-root {
   }
 }
 
+// What a card asks, with its answers side by side while they fit: the same in a notification and on the page of Extra
+// hours (SCRUM-182). One answer alone is as wide as the card
+.answer-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  > button {
+    --mat-button-filled-container-height: 44px;
+    --mat-button-outlined-container-height: 44px;
+    --mat-button-filled-horizontal-padding: 12px;
+    --mat-button-outlined-horizontal-padding: 12px;
+    --mat-button-outlined-label-text-color: var(--mat-sys-primary);
+    --mat-button-outlined-outline-color: var(--mat-sys-primary);
+
+    flex: 1 1 0;
+    min-width: max-content;
+    min-height: 44px;
+  }
+}
+
 .schedule-theme {
   // Edit, Delete and Publish buttons
   .btn-outline-primary,
@@ -379,7 +400,8 @@ app-root {
 // "Licence class" a Driver role needs (SCRUM-161): a native select, so it works with the keyboard
 .licence-field {
   display: inline-flex;
-  gap: 10px;
+  flex-flow: row wrap; // The global label is a column
+  gap: 4px 10px;
   align-items: center;
   min-height: 44px;
   font-size: 16px;
@@ -495,7 +517,7 @@ app-root {
   }
 
   h1 {
-    font-size: 1.375rem;
+    font-size: 1.75rem;
   }
 
   h2 {

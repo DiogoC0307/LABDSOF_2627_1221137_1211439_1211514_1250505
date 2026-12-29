@@ -168,9 +168,10 @@ export async function openWithNotifications(
   page: Page,
   who: 'Synthetic Member' | 'Synthetic Supervisor',
   notifications: MadeUpNotification[] = who === 'Synthetic Member' ? MEMBER_LIST : SUPERVISOR_LIST,
+  swapWith = SWAP.requesterName, // Who asks for the swap, in the dialog
 ): Promise<string[]> {
   const all = structuredClone(notifications);
-  const swap: Record<string, unknown> = structuredClone(SWAP);
+  const swap: Record<string, unknown> = { ...SWAP, requesterName: swapWith };
   let sent: string[] = []; // openWeek's own list once it opens, so the answers to a shift are in it too
   const note = (method: string, path: string, body: unknown) =>
     sent.push(`${method} ${path}${body ? ` ${JSON.stringify(body)}` : ''}`);
