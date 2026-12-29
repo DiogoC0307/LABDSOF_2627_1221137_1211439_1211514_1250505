@@ -323,7 +323,9 @@ async function publishFirst(data, week) {
 
 // ---- One run --------------------------------------------------------------------------------------------------------
 function k6(seed, { scenario, rate, seconds }) {
-  const script = `const SEED = () => (${JSON.stringify(seed)});\n${readFileSync(path.join(HERE, 'load.k6.js'), 'utf8')}`;
+  // As base64, so nothing in the data can be read as code
+  const data = Buffer.from(JSON.stringify(seed)).toString('base64');
+  const script = `const SEED_BASE64 = '${data}';\n${readFileSync(path.join(HERE, 'load.k6.js'), 'utf8')}`;
   const settings = { SCENARIO: scenario, RATE: rate, SECONDS: seconds, MAX_PEOPLE: options['max-people'] };
   return new Promise((done, failed) => {
     const child = spawn('docker', [

@@ -1,8 +1,9 @@
-// The load, for k6 (SCRUM-190). run.mjs starts it: it puts a SEED function with the synthetic people and the weeks to
-// publish in front of this text and sends both to the k6 container. The scenarios are described in README.md.
+// The load, for k6 (SCRUM-190). run.mjs starts it: it puts SEED_BASE64, the synthetic people and the weeks to publish,
+// in front of this text and sends both to the k6 container. The scenarios are described in README.md.
 import http from 'k6/http';
 import { sleep } from 'k6';
 import { SharedArray } from 'k6/data';
+import { b64decode } from 'k6/encoding';
 import exec from 'k6/execution';
 import { Counter, Trend } from 'k6/metrics';
 
@@ -14,6 +15,7 @@ const MAX_PEOPLE = Number(__ENV.MAX_PEOPLE); // At most this many waiting for an
 const PUBLISH_EVERY_S = 10;
 const GIVE_UP_AFTER_MS = 180000;
 
+const SEED = () => JSON.parse(b64decode(SEED_BASE64, 'std', 's'));
 const people = new SharedArray('people', () => SEED().people); // Read by everyone, on a shift or not
 const declarers = new SharedArray('declarers', () => SEED().declarers); // Never on a shift, so no week is blocked
 const weeks = new SharedArray('weeks', () => SEED().weeks);
