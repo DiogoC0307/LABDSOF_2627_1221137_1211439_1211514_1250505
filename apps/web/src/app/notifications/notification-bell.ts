@@ -28,6 +28,8 @@ import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dial
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
+import { Piquete } from '../schedule/piquete';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
 import { RosterChanges } from '../schedule/roster-changes';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
@@ -44,6 +46,7 @@ import {
   approvalOf,
   coverDecisionNote,
   isAnswered,
+  onShiftNote,
   requestOf,
   tooLate,
   whoIsIn,
@@ -142,6 +145,7 @@ export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
@@ -193,6 +197,27 @@ export class NotificationBell {
     }
   });
 
+  // The shifts that the member is on, in each week with a shift they were asked to cover (SCRUM-221): the request does not
+  // say that they took it, nor that the supervisor put them there
+  private readonly myShifts = signal<Readonly<Record<string, ReadonlySet<string>>>>({});
+  private readonly weeksRead = new Map<string, string>(); // With the newest notification about each week when it was read
+
+  // Read before the list opens, so that "Yes, I can" is not there for a moment. Again when it opens, as they may have
+  // answered on another device, and when something new is said of that week
+  private readonly readMyShifts = effect(() => {
+    this.open();
+    const list = this.notifications.list(); // The newest come first
+    const now = new Date();
+    const asked = list.filter((each) => each.type === 'COVER_REQUESTED' && each.shiftId && tooLate(each, now) === null);
+    for (const week of new Set(asked.map((each) => each.week))) {
+      const newest = list.find((each) => each.week === week)!.id;
+      if (this.weeksRead.get(week) !== newest) {
+        this.weeksRead.set(week, newest);
+        this.readWeek(week);
+      }
+    }
+  });
+
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
   /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
@@ -216,7 +241,7 @@ export class NotificationBell {
   protected readonly groups = computed(() => {
     const now = new Date();
     const list = this.notifications.list();
-    const known = knownFrom(list);
+    const known = knownFrom(list, this.myShifts());
     const covers = this.covers();
     const rejecting = this.rejecting();
     const requests = this.requests();
@@ -298,6 +323,7 @@ export class NotificationBell {
         this.asked.delete(each.id);
       }
     }
+    this.weeksRead.clear();
     this.kept.set(new Set());
     this.kept.set(new Set(this.groups().toAnswer.map((each) => each.id)));
     this.open.set(true);
@@ -563,6 +589,18 @@ export class NotificationBell {
     });
   }
 
+  // When it can't be read, "Yes, I can" stays: the API says whether they can take the shift
+  private readWeek(week: string): void {
+    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).subscribe({
+      next: (shifts) => {
+        const me = this.auth.session()?.memberId;
+        const mine = shifts.filter(({ slots }) => slots.some((slot) => slot.memberId && slot.memberId === me));
+        this.myShifts.update((all) => ({ ...all, [week]: new Set(mine.map((shift) => shift.id)) }));
+      },
+      error: () => this.weeksRead.delete(week),
+    });
+  }
+
   private find(item: Row): AppNotification | undefined {
     return this.notifications.list().find((each) => each.id === item.id);
   }
@@ -623,13 +661,14 @@ export class NotificationBell {
 
 // What the whole list says of the requests that its notifications ask about
 interface Known {
+  onShift: ReadonlyMap<string, string>; // What to say of a request to cover a shift that the member is on now, by its id
   filled: ReadonlySet<string | null | undefined>; // The covers that someone took
   applied: ReadonlySet<string | null | undefined>; // The swaps that were done
   coverDecisions: ReadonlyMap<string | null | undefined, string | null>; // What the supervisor said to who accepted a cover
   newestApproval: ReadonlyMap<string, AppNotification>; // The last approval asked for each request (SCRUM-74)
 }
 
-function knownFrom(list: readonly AppNotification[]): Known {
+function knownFrom(list: readonly AppNotification[], myShifts: Readonly<Record<string, ReadonlySet<string>>>): Known {
   const newestApproval = new Map<string, AppNotification>();
   for (const each of list) {
     const approval = approvalOf(each);
@@ -638,7 +677,9 @@ function knownFrom(list: readonly AppNotification[]): Known {
       newestApproval.set(approval.id, each);
     }
   }
+  const mine = list.filter((each) => kindOf(each) === 'cover' && each.shiftId && myShifts[each.week]?.has(each.shiftId));
   return {
+    onShift: new Map(mine.map((each) => [each.id, onShiftNote(each, list)])),
     filled: new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId)),
     applied: new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId)),
     coverDecisions: new Map(list.filter(coverDecisionNote).map((each) => [each.coverRequestId, coverDecisionNote(each)])),
@@ -677,19 +718,21 @@ function questionOf(
   now: Date,
 ): Question {
   const kind = kindOf(each);
+  // They are on the shift already, until it starts: said before anything else, a supervisor's own "covered" included
+  const onShift = (tooLate(each, now) === null && known.onShift.get(each.id)) || null;
   const decision = kind === 'cover' ? (known.coverDecisions.get(each.coverRequestId) ?? null) : null;
   // A request whose shift is covered can no longer be accepted
-  const covered = kind === 'cover' && !decision && !answer && known.filled.has(each.coverRequestId);
+  const covered = kind === 'cover' && !onShift && !decision && !answer && known.filled.has(each.coverRequestId);
   // Answered before the list opened, or on another device
   const elsewhere = !answer?.done && isAnswered(each, request);
-  const over = [answer?.done, decision, covered, isOver(kind, each, known, elsewhere)].some(Boolean);
+  const over = [onShift, answer?.done, decision, covered, isOver(kind, each, known, elsewhere)].some(Boolean);
   const late = over ? null : tooLate(each, now);
   const answered = elsewhere ? request : undefined;
   return {
     kind,
     open: !over && late === null,
-    settled: elsewhere || decision !== null || late !== null,
-    note: covered ? 'Already covered.' : noteOf(each, answered, decision ?? late ?? answer?.note),
+    settled: elsewhere || (onShift !== null && !answer?.done) || decision !== null || late !== null,
+    note: covered ? 'Already covered.' : noteOf(each, answered, onShift ?? decision ?? late ?? answer?.note),
   };
 }
 
