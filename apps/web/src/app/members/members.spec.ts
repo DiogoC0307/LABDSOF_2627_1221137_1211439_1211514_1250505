@@ -652,4 +652,99 @@ describe('Members', () => {
     flushRosterRisk();
     expect(TestBed.inject(Router).url).toBe('/');
   });
+
+  /** SCRUM-81: the admin's certifications to renew, as the API sorts them, earliest first. */
+  const expiringSoon = {
+    today: '2026-12-26',
+    withinDays: 30,
+    certifications: [
+      {
+        memberId: driver.id,
+        memberName: 'Synthetic Driver One',
+        certificationCode: 'TAT',
+        certificationName: 'Tripulante de Ambulância de Transporte',
+        expiresOn: '2026-12-20',
+        daysLeft: -6,
+        expired: true,
+      },
+      {
+        memberId: '7d0c2f2e-0000-4000-8000-000000000078',
+        memberName: 'Synthetic Crew Two',
+        certificationCode: 'TAS',
+        certificationName: 'Tripulante de Ambulância de Socorro',
+        expiresOn: '2026-12-26',
+        daysLeft: 0,
+        expired: false,
+      },
+      {
+        memberId: '7d0c2f2e-0000-4000-8000-000000000079',
+        memberName: 'Synthetic Crew Three',
+        certificationCode: 'TAS',
+        certificationName: 'Tripulante de Ambulância de Socorro',
+        expiresOn: '2026-12-27',
+        daysLeft: 1,
+        expired: false,
+      },
+      {
+        memberId: '7d0c2f2e-0000-4000-8000-000000000080',
+        memberName: 'Synthetic Crew Four',
+        certificationCode: 'TAS',
+        certificationName: 'Tripulante de Ambulância de Socorro',
+        expiresOn: '2027-01-07',
+        daysLeft: 12,
+        expired: false,
+      },
+    ],
+  };
+
+  const expiringRows = (fixture: ComponentFixture<App>) =>
+    [...page(fixture).querySelectorAll('.expiring li')].map((row) => row.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('TC-SCRUM-81-01 the admin sees who, which certification and when, expired first, each linked to the member', async () => {
+    const fixture = await start('/members');
+    http().expectOne('/api/v1/members').flush([driver]);
+    http().expectOne('/api/v1/expiring-certifications').flush(expiringSoon);
+    fixture.detectChanges();
+
+    expect(page(fixture).querySelector('#expiring-title')?.textContent?.trim()).toBe('Expiring soon (next 30 days)');
+    expect(expiringRows(fixture)).toEqual([
+      'Synthetic Driver One TAT, until 20 December 2026 Expired',
+      'Synthetic Crew Two TAS, until 26 December 2026 Expires today',
+      'Synthetic Crew Three TAS, until 27 December 2026 Expires tomorrow',
+      'Synthetic Crew Four TAS, until 7 January 2027 Expires in 12 days',
+    ]);
+    expect(page(fixture).querySelector('.expiring li.expired')?.textContent).toContain('Synthetic Driver One');
+    expect(page(fixture).querySelectorAll('.expiring li.expired')).toHaveLength(1);
+    expect(page(fixture).querySelector('.expiring a')?.getAttribute('href')).toBe(`/members/${driver.id}/edit`);
+    expect(page(fixture).querySelector('.expiring [title]')?.getAttribute('title')).toBe(
+      'Tripulante de Ambulância de Transporte',
+    );
+  });
+
+  it('TC-SCRUM-81-01 the box is not there when nothing is to renew, or when the list does not load', async () => {
+    let fixture = await start('/members');
+    http().expectOne('/api/v1/members').flush([driver]);
+    http().expectOne('/api/v1/expiring-certifications').flush({ ...expiringSoon, certifications: [] });
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('.expiring')).toBeNull();
+    fixture.destroy();
+
+    fixture = await start('/members');
+    http().expectOne('/api/v1/members').flush([driver]);
+    http().expectOne('/api/v1/expiring-certifications').flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('.expiring')).toBeNull();
+    expect(page(fixture).querySelector('[role="alert"]')).toBeNull();
+    expect(page(fixture).textContent).toContain('Synthetic Driver One');
+  });
+
+  it('TC-SCRUM-81-03 the supervisor does not ask for, nor see, the certifications to renew', async () => {
+    localStorage.clear();
+    signInAs('SUPERVISOR');
+    const fixture = await start('/members');
+    http().expectOne('/api/v1/members').flush([driver]);
+    http().expectNone('/api/v1/expiring-certifications');
+    fixture.detectChanges();
+    expect(page(fixture).querySelector('.expiring')).toBeNull();
+  });
 });
