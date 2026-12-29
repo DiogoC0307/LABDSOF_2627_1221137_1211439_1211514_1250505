@@ -14,7 +14,7 @@ The hand tests of the release candidate on qa, before it goes to prod (SCRUM-198
 | Phone and browser | |
 | Is #168 in the candidate? | |
 
-> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `a17f498` (2026-12-28), read in the code. This list has not been run from start to end yet. Pull requests #166, #167, #169 and #173 change some screens: if they enter the release, read these steps again. [TODO: update after the cut, Diogo Pereira]
+> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `a17f498` (2026-12-28), read in the code. This list has not been run from start to end yet. Pull requests #166, #167, #169, #173, #175 and #178 change some screens: if they enter the release, read these steps again. [TODO: update after the cut, Diogo Pereira]
 
 ## Before you start
 
