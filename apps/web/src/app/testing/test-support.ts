@@ -92,18 +92,27 @@ export function isCoverBalanceRequest(req: { url: string }): boolean {
   return /^\/api\/v1\/members\/[^/]+\/cover-balance$/.test(req.url);
 }
 
+/** Whether a request is for the admin's certifications to renew (SCRUM-81). */
+export function isExpiringCertificationsRequest(req: { url: string }): boolean {
+  return req.url === '/api/v1/expiring-certifications';
+}
+
+/** Nothing to renew: the Members page shows no box (SCRUM-81). */
+export const noExpiringCertifications = { today: '2026-12-26', withinDays: 30, certifications: [] };
+
 /** A member with no covers, and the card shown (SCRUM-82). */
 export const emptyCoverBalance = { given: 0, received: 0, hidden: false, since: '2025-11-25T10:00:00Z' };
 
 /**
  * Answers every request for the supervisor's drafts until none is left: a read finds no draft (404), a save or a
  * discard succeeds. A save answered can send the next one, so it goes round again. The cover balance that My Shifts
- * reads (SCRUM-82) is answered too, as a member with no covers, so the pages that show it need nothing more.
+ * reads (SCRUM-82) is answered too, as a member with no covers, and the admin's certifications to renew on the Members
+ * page (SCRUM-81) as none, so the pages that show them need nothing more.
  */
 export function flushDraftRequests(): void {
   for (let round = 0; round < 20; round++) {
     const open = http()
-      .match((req) => isDraftRequest(req) || isCoverBalanceRequest(req))
+      .match((req) => isDraftRequest(req) || isCoverBalanceRequest(req) || isExpiringCertificationsRequest(req))
       .filter((request) => !request.cancelled);
     if (open.length === 0) {
       return;
@@ -111,6 +120,8 @@ export function flushDraftRequests(): void {
     for (const request of open) {
       if (isCoverBalanceRequest(request.request)) {
         request.flush(emptyCoverBalance);
+      } else if (isExpiringCertificationsRequest(request.request)) {
+        request.flush(noExpiringCertifications);
       } else if (request.request.method === 'GET') {
         request.flush(null, { status: 404, statusText: 'Not Found' });
       } else if (request.request.method === 'PUT') {
