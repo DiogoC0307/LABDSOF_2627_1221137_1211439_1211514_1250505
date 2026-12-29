@@ -669,6 +669,17 @@ data:
 
       location / {
         try_files $uri $uri/ /index.html;
+
+        # The app goes compressed. Only here: the answers of /api/ have personal data and stay as they are (BREACH).
+        # The same block is in the four files (Compose, dev, qa, prod); TC-SCRUM-190-13 fails when one is different.
+        # text/html is always in. octet-stream is manifest.webmanifest, a file this nginx has no type for.
+        # Images and fonts are left out: they are compressed already. Above level 5 there is almost nothing to gain.
+        # gzip_proxied: without it, nginx does not compress for a request that a proxy marked with "Via".
+        gzip on;
+        gzip_comp_level 5;
+        gzip_proxied any;
+        gzip_vary on;
+        gzip_types text/css application/javascript application/json image/svg+xml application/octet-stream;
       }
     }
 kind: ConfigMap
@@ -821,7 +832,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:9db1037f1f461a588ecae030f0f5003d7de607e0
+        image: ghcr.io/diogoc0307/elegibilidade-worker:5d89760e4413db2ef919dcd0a07bed938e8ee731
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -896,7 +907,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:9db1037f1f461a588ecae030f0f5003d7de607e0
+        image: ghcr.io/diogoc0307/escala-api:5d89760e4413db2ef919dcd0a07bed938e8ee731
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -942,7 +953,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:9db1037f1f461a588ecae030f0f5003d7de607e0
+      - image: ghcr.io/diogoc0307/escala-web:5d89760e4413db2ef919dcd0a07bed938e8ee731
         name: web
         ports:
         - containerPort: 80
