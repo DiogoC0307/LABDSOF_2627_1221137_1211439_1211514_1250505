@@ -129,10 +129,11 @@ export class PresenceAnswers {
           this.given.update((all) => ({ ...all, [slotId]: presenceStatus }));
           const words = decision === 'COMING' ? 'coming' : "can't come";
           const you = decision === 'COMING' ? "You said you're coming" : "You said you can't come";
+          const who = member ? `${member} is marked as ${words}` : you;
           // Never that colleagues were asked: when nobody has the function, or the rules refuse everyone, nobody is
           const told = member ? '' : ' The supervisor was told.';
           const next = decision === 'COMING' ? '' : `${told} Escala is now looking for someone to cover it.`;
-          const text = `${member ? `${member} is marked as ${words}` : you}. ${shift}.${next}`;
+          const text = `${who}. ${shift}.${next}`;
           this.said.set({ text, gaveUp: decision === 'CANNOT_COME' });
           this.answered.next(slotId);
         },
