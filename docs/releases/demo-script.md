@@ -52,7 +52,7 @@ In this order. With the images already built, steps 1 to 3 take less than a minu
 
 1. Start from zero: `docker compose down -v`. It deletes **everything** in the Escala of the laptop.
 2. Start Escala with AI on: `AI_ENABLED=true docker compose up -d --wait`. In PowerShell, `$env:AI_ENABLED = "true"` first, then `docker compose up -d --wait`.
-3. Run the command of #183: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. Run it **after 08:00**: the shift of that morning has a place that *Alfa*, *Bravo* and *Charlie Demo* can cover, and before that hour they are asked (read in the code, not tried).
+3. Run the command of #183: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. Run it **after 08:00**: on a Tuesday, Thursday, Saturday or Sunday, the shift of that morning has a place that *Alfa*, *Bravo* and *Charlie Demo* can cover, and before that hour they are asked (read in the code, not tried).
 4. Sign in only after the command has run. After a start from zero, Alfa, Bravo and Charlie have to sign in again. Every bell must say "You're all caught up".
 5. As *Synthetic Supervisor*, go to the prepared week: the arrow "Next week", twice.
 6. If part 1 is shown or recorded on this laptop, do it now. It needs the worker.

@@ -310,10 +310,10 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    kubectl -n escala-prod exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages
    ```
 3. Publish the GitHub Release `vX.Y.Z` with `release/X.Y.Z` as the target. The pipeline gives the images of step 3 the tag `X.Y.Z` and publishes `deploy/prod`. Approve `production` if asked.
-4. **Warn the corps, then click Sync on `escala-prod`. Until the new API answers, nobody publishes a week or accepts a cover.**
+4. **Warn the team, then click Sync on `escala-prod`. Until the new API answers, nobody publishes a week or accepts a cover.**
    - On Docker Compose the API did not answer for 25 seconds (rehearsal of 2026-12-29). Docker Compose stops the old version before it starts the new one.
-   - On prod the old version answers until the new one is ready (`maxSurge: 1` and `maxUnavailable: 0` in `infra/k8s/prod/escala-api/deployment.yaml`), so no stop is expected. During that time 0.5.0 works on the migrated database, and every new assignment fails (V20). This was read in the files and not tried. [TODO: confirm, Diogo Costa]
-   - How long it takes on the VM: on dev, the Sync of 2026-12-29 at 23:38 UTC was *Healthy* again after 2 minutes.
+   - On prod the old version answers until the new one is ready (`maxSurge: 1` and `maxUnavailable: 0` in `infra/k8s/prod/escala-api/deployment.yaml`), so no stop is expected. But during that time 0.5.0 works on the migrated database. Every new assignment fails (V20). If the new version has already written something that 0.5.0 cannot read, the schedule, the notifications and the accepting of covers can answer `500` (see "rows no" in [Database migrations](#database-migrations)). This was read in the files and not tried. [TODO: confirm, Diogo Costa]
+   - How long it takes on the VM: on dev, the Sync of 2026-12-29 at 23:38 UTC was *Healthy* again after 2 minutes. It is not the same case: on dev the old version stops first (`maxSurge: 0`).
    - A cover that was already open in 0.5.0 can answer "Escala is checking your shifts again. Try again in a moment." to the first "Yes, I can". In the rehearsal the second one, a second later, was accepted.
 5. **Check prod (AC3).** This is the first time that this version starts on a database of 0.5.0:
    - `/api/actuator/health` answers `200`;

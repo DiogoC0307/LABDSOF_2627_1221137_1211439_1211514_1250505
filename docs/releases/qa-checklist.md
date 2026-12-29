@@ -13,7 +13,7 @@ The hand tests of the final release, done **on dev** before it goes to prod (SCR
 | Tester | |
 | Phone and browser | |
 
-> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `85b9370` (2026-12-29), checked in the code. On the same day an AI followed steps 0.4 to 5.5 in a browser, on Docker Compose, with the same pull requests: they passed. Steps 5.2 and 5.3 were not done, because AI was off there. The list has not been run on dev yet, and the [other checks](#other-checks) were not followed step by step. If a pull request that changes a screen is merged after that commit, read its steps again. [TODO: check before the tests, Diogo Pereira]
+> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `85b9370` (2026-12-29), checked in the code. On the same day an AI followed steps 0.4 to 5.5 in a browser, on Docker Compose, with #166 to #188 together: they passed. Three commits of #188 are newer than that, and the steps were not repeated with them; the automated tests were. Steps 5.2 and 5.3 were not done, because AI was off there. The list has not been run on dev yet, and the [other checks](#other-checks) were not followed step by step. If a pull request that changes a screen is merged after that commit, read its steps again. [TODO: check before the tests, Diogo Pereira]
 
 ## Before you start
 
