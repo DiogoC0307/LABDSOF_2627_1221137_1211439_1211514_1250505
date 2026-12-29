@@ -40,11 +40,11 @@ node tools/load/run.mjs --rounds 1 --seconds 20 --levels 25
 4. **The runs**, one scenario and one level at a time.
 5. **Clean up.** Each round starts again from step 1 with an empty database.
 
-| Scenario | What happens |
-| --- | --- |
-| `week` | Members open the app: the week and the notifications are asked for together, as the PWA does |
-| `unavailability` | Members say when they can't come (`POST /api/v1/unavailabilities`) |
-| `publish` | Both of the above at the same time, each at the full level, while a supervisor publishes a full week every 10 seconds. Each week asks for 105 eligibility checks |
+| Scenario | Test case | What happens |
+| --- | --- | --- |
+| `week` | TC-SCRUM-190-21 | Members open the app: the week and the notifications are asked for together, as the PWA does |
+| `unavailability` | TC-SCRUM-190-22 | Members say when they can't come (`POST /api/v1/unavailabilities`) |
+| `publish` | TC-SCRUM-190-23 | Both of the above at the same time, each at the full level, while a supervisor publishes a full week every 10 seconds. Each week asks for 105 eligibility checks |
 
 People arrive at a fixed rate, whether or not the answers are quick. So when Escala slows down, they pile up, as they would in real life.
 

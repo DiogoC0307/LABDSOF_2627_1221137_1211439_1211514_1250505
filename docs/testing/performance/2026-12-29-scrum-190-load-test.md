@@ -48,7 +48,7 @@ These numbers come from one desktop computer. They don't show what the team's ma
 | Load | k6 1.8.3 (`grafana/k6`), in a container on the same computer |
 | Logs | The team's own code at `DEBUG`, as in `compose.yaml` |
 | Off | AI and tracing. The fire risk came from `tools/ipma-sim`, so the real IPMA was not called |
-| Also running | Three containers that are not part of Escala, at 0% processor |
+| Also running | Windows and its usual programs, and three containers that are not part of Escala, at 0% processor. The computer was 7 to 19% busy just before each run |
 
 ## Opening the week and saying "I can't come"
 
@@ -95,9 +95,9 @@ Rounds 1 / 2 / 3 of `publish`. The time is `escala_evaluation_latency_seconds`, 
 | `week` 300 | 600 → 600 | 44 to 45% | 1.3 to 1.4 processors | 0.9 to 1.0 | 4 of 10, 0 waiting |
 | `publish` 300 | 900 → 900 | 63 to 66% | 2.2 to 2.3 | 1.8 to 1.9 | 9 of 10, 0 waiting |
 | `week` 600 | 1 200 → 1 200 | 79 to 80% | 3.6 to 3.7 | 2.5 to 2.6 | 9 of 10, 4 waiting |
-| `publish` 600 | 1 800 → 1 384 to 1 453 | 90 to 92% | 3.7 to 3.8 | 3.1 to 3.3 | **10 of 10, 190 waiting** |
+| `publish` 600 | 1 800 → 1 350 to 1 425 | 90 to 92% | 3.7 to 3.8 | 3.1 to 3.3 | **10 of 10, 190 waiting** |
 
-On this computer the limit is between 1 200 and about 1 450 requests per second. Three things were seen there:
+On this computer the limit is between 1 200 and about 1 400 requests per second. Three things were seen there:
 
 1. **The database connections run out.** `escala-api` handles 200 requests at the same time with 10 connections. All 10 were in use and the other 190 requests were waiting for one. The eligibility checks slow down too, because they need the same connections.
 2. **The computer is nearly full.** It was at 90 to 92%, and k6 itself used about one of its 12 threads. So more connections alone would not have helped much here.
@@ -110,7 +110,7 @@ On this computer the limit is between 1 200 and about 1 450 requests per second.
 ### What can grow today
 
 - **`escala-api`, more replicas.** It keeps no session: the token comes with each request, so any replica can answer.
-- **`elegibilidade-worker`, more replicas.** RabbitMQ shares the checks between them. A repeated event is ignored, because each service stores the `eventId` it has already handled ([ADR 0009](../../adr/0009-transactional-outbox-and-idempotent-consumers.md)).
+- **`elegibilidade-worker`, more replicas.** RabbitMQ shares the checks between them. It would not have changed these numbers: the worker never used more than 0.13 of a processor on average, and the limit was `escala-api` and its database. A repeated event is ignored, because each service stores the `eventId` it has already handled ([ADR 0009](../../adr/0009-transactional-outbox-and-idempotent-consumers.md)).
 - **`web`, more replicas.** It only serves files and passes requests on.
 - **Prod already allows two of each** (`maxReplicas: 2` in [its `hpa.yaml`](../../../infra/k8s/prod/escala-api/hpa.yaml)). The second pod of `escala-api` or of the worker starts when the processor stays above 80% of its request of 150m, which is 0.12 of a processor, for 5 minutes. At 100 people per second opening the week, `escala-api` used 0.4 to 0.5 here.
 
