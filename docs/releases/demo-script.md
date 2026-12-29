@@ -88,7 +88,7 @@ In PowerShell, set `$env:AI_ENABLED = "true"` first, then run the two `docker co
 | 2.4 | 0:30 | `docker compose unpause elegibilidade-worker` | The late answer changes nothing: what the member saved stays |
 | 2.5 | 0:30 | `docker compose exec rabbitmq rabbitmqctl list_queues -q name messages` | Every dead-letter queue is at 0: nothing was lost |
 
-**Another choice: IPMA down.** The [IPMA rehearsal](../operations/rehearsals/2026-12-26-ipma-down.md) shows the last fire risk with a warning when it is more than 3 hours old. The warning needs a value that is really 3 hours old, so the simulator must be stopped 3 hours before. Screenshots: [before](../operations/rehearsals/2026-12-26-ipma-down/01-before.png), [warning](../operations/rehearsals/2026-12-26-ipma-down/03-past-3h-warning.png) and [recovered](../operations/rehearsals/2026-12-26-ipma-down/04-recovered.png).
+**Another choice: IPMA down.** The [IPMA rehearsal](../operations/rehearsals/2026-12-26-ipma-down.md) shows the last fire risk with a warning when it is more than 3 hours old. The age counts from the time inside the forecast (07:45 in the rehearsal), not from the moment IPMA stops. To show the warning, the simulator needs a forecast published more than 3 hours before, as in the record. Screenshots: [before](../operations/rehearsals/2026-12-26-ipma-down/01-before.png), [warning](../operations/rehearsals/2026-12-26-ipma-down/03-past-3h-warning.png) and [recovered](../operations/rehearsals/2026-12-26-ipma-down/04-recovered.png).
 
 ## 3. Dashboard
 
@@ -108,7 +108,7 @@ Grafana, `https://escala-grafana.duckdns.org`, folder *Escala*, dashboard *Escal
 
 | Step | Time | Open | Say |
 |---|---|---|---|
-| 4.1 | 0:40 | A merged pull request, tab *Checks* [TODO: which one] | Every change is built and tested before it is merged, with an end-to-end test of the journey just shown |
+| 4.1 | 0:40 | A merged pull request, tab *Checks* [TODO: which one] | Every pull request is built and tested before it is merged. An end-to-end test publishes a week, tells the member, and covers a shift, as in part 1 |
 | 4.2 | 0:40 | *Actions*, the last *Deploy QA* and *Deploy PROD* runs | A release branch goes to qa. Publishing the release sends the same images to prod: nothing is built again |
 | 4.3 | 0:20 | The history of the branch `deploy/prod` | Everything that was on prod, and when |
 | 4.4 | 0:20 | `https://escala-prod.duckdns.org/api/actuator/health`, and the [release notes](final-release-draft.md) | The version on prod is the one of the notes, and the way back is written there |

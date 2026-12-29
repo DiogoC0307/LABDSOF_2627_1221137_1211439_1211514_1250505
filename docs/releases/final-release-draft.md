@@ -156,6 +156,8 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 
 "Rows no" means that the new version writes values that 0.5.0 cannot read. The SQL in [Rollback](#rollback) puts them back.
 
+"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. Part of it was also [tried](#what-was-tested-and-what-was-not): 0.5.0 created a shift and started a publication on V30. Registering a member with 0.5.0 on V30, and its worker on V5, were not tried.
+
 ### `elegibilidade-worker` (`apps/elegibilidade-worker/src/main/resources/db/migration`)
 
 | Version | What it does | PR | Safe for 0.5.0? |
@@ -287,7 +289,9 @@ Then click **Sync** on `escala-prod`. A rollback does not undo the database, so 
      'SHIFT_TIMES_CHANGED', 'SHIFT_CANCELLED', 'SLOT_OPENED', 'COVER_REQUESTED', 'COVER_ESCALATED', 'COVER_FILLED');
    -- V21: nobody answered in time; for 0.5.0, the member can't come
    UPDATE slot SET presence_status = 'CANNOT_COME' WHERE presence_status = 'NO_ANSWER';
-   -- V26: covers waiting for the supervisor are open again
+   -- V26: covers waiting for the supervisor are open again, and the member who accepted can accept again
+   UPDATE cover_offer o SET status = 'OFFERED', accepted_at = NULL FROM cover_request r
+     WHERE r.id = o.cover_request_id AND r.status = 'AWAITING' AND o.member_id = r.awaiting_member_id;
    UPDATE cover_request SET status = 'OPEN', awaiting_member_id = NULL, awaiting_since = NULL WHERE status = 'AWAITING';
    UPDATE cover_offer SET withdrawn_reason = 'UNAVAILABLE' WHERE withdrawn_reason = 'REJECTED';
    COMMIT;
@@ -306,16 +310,26 @@ Then click **Sync** on `escala-prod`. A rollback does not undo the database, so 
 
 ### What was tested, and what was not
 
-The SQL was tested on 2026-12-29 with `escala-api` built from `bc34682` and from `a17f498`, on one PostgreSQL 17 made for the test. There was no broker, no worker and no cluster, and all the data was synthetic.
+The SQL was tested on 2026-12-29 with `escala-api` built from `bc34682` and from `a17f498`, on one PostgreSQL 17 made for the test. All the data was synthetic.
+
+The new version wrote its own rows, through its API and its scheduler: a cover waiting for the supervisor, a cover that the supervisor rejected, and a member who did not answer in time. No broker and no worker were running, so SQL put in what the worker would have answered.
 
 | Step | Result |
 |---|---|
 | 0.5.0 creates the database, then the new version starts on it | Flyway applied V17 to V30; readiness `200` |
-| 0.5.0 on that database, with rows of the new version and **no SQL** | It starts and **readiness is `200`**, but the notifications, the week and the accepting of a cover answer `500` (`No enum constant … NO_ANSWER`, and `changed_at` without a value) |
-| The SQL, twice, then 0.5.0 again | The same three requests answer `200`, and 0.5.0 writes the assignment |
-| The new version again, with no SQL | Readiness `200`, and the same three requests answer `200` |
+| 0.5.0 on that database, with those rows and **no SQL** | It starts and **readiness is `200`**. The notifications, the week with the unanswered shift, the accepting of a cover and the publishing of a week answer `500` (`No enum constant … NO_ANSWER`, and `changed_at` without a value) |
+| The SQL, twice, then 0.5.0 again | The notifications and the weeks answer `200`. The member who was waiting for the supervisor accepts again (`200`), the one who was rejected cannot (`409`), and the cover of the unanswered shift is accepted (`200`). A new shift is created (`201`), and a publication starts (`202`) |
+| The new version again, with no SQL | Readiness `200`. The notifications and the three weeks answer `200`, and a new shift is created |
 
-**Not tested:** the workflow with these versions, the cluster, the worker of 0.5.0 on V5, and the time that it takes. A rollback has never been rehearsed on prod. [TODO: rehearse X.Y.Z → 0.5.0 → X.Y.Z on qa before 2027-01-02, Diogo Costa]
+An earlier test the same day put one row of each of the 16 new notification types in by SQL: the same SQL removes them all.
+
+**Not tested:**
+
+- the end of a publication on 0.5.0, which needs the answer of the worker, and the worker of 0.5.0 on V5;
+- swaps that are waiting. 0.5.0 has no swaps, so they stay in their table until the new version returns;
+- the workflow with these versions, the cluster, and the time that it takes.
+
+A rollback has never been rehearsed on prod. [TODO: rehearse X.Y.Z → 0.5.0 → X.Y.Z on qa before 2027-01-02, Diogo Costa]
 
 ### Two ways back, with different manifests
 
