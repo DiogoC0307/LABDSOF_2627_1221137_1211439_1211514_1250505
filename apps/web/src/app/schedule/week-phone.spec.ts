@@ -346,12 +346,12 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       expect(ids(page(fixture))).toEqual([]);
       expect(words(page(fixture).querySelector('output.notice'))).toBe(
         "You said you can't come. Friday 27 November, 08:00 – 20:00. " +
-          'The supervisor was told, and colleagues are being asked to cover.',
+          'The supervisor was told. Escala is now looking for someone to cover it.',
       );
       expect(document.activeElement).toBe(page(fixture).querySelector('.week-grid'));
     });
 
-    it('TC-SCRUM-182-29 the supervisor who marks a colleague reads that the others are being asked', async () => {
+    it('TC-SCRUM-182-29 the supervisor who marks a colleague reads that someone is being looked for', async () => {
       const fixture = open('SUPERVISOR', [friday]);
       openShift(fixture);
       press(fixture, 'Synthetic Member');
@@ -364,7 +364,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       weekRequest().flush([shift('p-fri', '2026-11-27', [rita, nobody('CREW_MEMBER')])]);
       fixture.detectChanges();
       expect(words(page(fixture).querySelector('output.notice'))).toBe(
-        "Synthetic Member is marked as can't come. Friday 27 November, 08:00 – 20:00. Colleagues are being asked to cover.",
+        "Synthetic Member is marked as can't come. Friday 27 November, 08:00 – 20:00. Escala is now looking for someone to cover it.",
       );
     });
 
