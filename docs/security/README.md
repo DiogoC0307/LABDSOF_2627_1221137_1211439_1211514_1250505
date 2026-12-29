@@ -96,6 +96,7 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 | GET | `/api/v1/members/{id}/cover-balance` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-82-02) |
 | PUT | `/api/v1/members/{id}/cover-balance` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-82-02) |
 | GET | `/api/v1/certification-types` | ❌ | ❌ | ✅ | ✅ | |
+| GET | `/api/v1/expiring-certifications` | ❌ | ❌ | ❌ | ✅ | |
 | GET | `/api/v1/unavailabilities` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-64-04) |
 | POST | `/api/v1/unavailabilities` | ❌ | ✅ | ✅ | ✅ | Only for oneself: the member comes from the token |
 | GET | `/api/v1/unavailabilities/team` | ❌ | ❌ | ✅ | ❌ | |
