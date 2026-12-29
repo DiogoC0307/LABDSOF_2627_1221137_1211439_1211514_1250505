@@ -76,6 +76,25 @@ export interface InvalidField {
   code: string;
 }
 
+/** A certification to renew: one that expires soon, or already did (SCRUM-81). */
+export interface ExpiringCertification {
+  memberId: string;
+  memberName: string;
+  certificationCode: string;
+  certificationName: string;
+  expiresOn: string;
+  /** 0 when it expires today, below 0 once expired. */
+  daysLeft: number;
+  expired: boolean;
+}
+
+/** GET /api/v1/expiring-certifications, for the admin only (SCRUM-81). */
+export interface ExpiringCertifications {
+  today: string;
+  withinDays: number;
+  certifications: ExpiringCertification[];
+}
+
 /** The members API (SCRUM-77). */
 @Injectable({ providedIn: 'root' })
 export class MemberService {
@@ -87,6 +106,11 @@ export class MemberService {
 
   get(id: string): Observable<Member> {
     return this.http.get<Member>(`/api/v1/members/${id}`);
+  }
+
+  /** The certifications to renew, earliest first: the expired ones come first (SCRUM-81). */
+  expiringCertifications(): Observable<ExpiringCertifications> {
+    return this.http.get<ExpiringCertifications>('/api/v1/expiring-certifications');
   }
 
   certificationTypes(): Observable<CertificationType[]> {
