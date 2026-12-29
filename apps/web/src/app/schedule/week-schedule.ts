@@ -63,6 +63,7 @@ import {
 import { NewShift, NewShiftData, NewShiftDialog } from './new-shift-dialog';
 import { LoadError, noNetwork, whyNot } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
+import { DraftNotChecked } from './draft-not-checked';
 import { Sheet } from '../shared/sheet';
 import { DayStrip, StripDay } from './day-strip';
 import { ShiftCard, ShiftCardView } from './shift-card';
@@ -165,8 +166,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly keptNote = signal<string | null>(null); // The week shown is one loaded before, and why
   protected readonly tryingAgain = signal(false); // For a week that is shown meanwhile
   private loadMode: 'open' | 'published' = 'open'; // Of the last load, for "Try again"
-  // Mondays of the weeks kept on the device: nobody knows yet whether the supervisor has a draft of them on the server
-  private readonly draftNotKnown = signal<readonly string[]>([]);
+  private readonly draftNotChecked = inject(DraftNotChecked);
   private readonly loadedWeek = signal<string | null>(null); // Last time the Monday of the week was loaded
 
   /**
@@ -395,7 +395,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
 
     const published = this.weekShifts().length === 0 ? 'No shifts yet' : 'Published';
-    if (this.draftNotKnown().includes(this.monday())) {
+    if (this.draftNotChecked.has(this.monday())) {
       return { text: `${published} · draft not checked`, tone: 'grey' };
     }
 
@@ -500,10 +500,6 @@ export class WeekSchedule implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    // So the draft is asked for when they come back
-    this.draftNotKnown()
-      .filter((monday) => this.askDraftAgain(monday))
-      .forEach((monday) => this.drafts.forget(monday));
     this.media?.removeEventListener('change', this.onMediaChange);
     this.reloadAfterAnswer.unsubscribe();
     this.request?.unsubscribe();
@@ -839,11 +835,6 @@ export class WeekSchedule implements OnInit, OnDestroy {
     );
   }
 
-  // A week kept on the device, until the supervisor changes it: then what is on the device stays
-  private askDraftAgain(monday: string): boolean {
-    return this.draftNotKnown().includes(monday) && this.drafts.changes(monday) === 0;
-  }
-
   /**
    * Loads the API from the server
    *
@@ -860,9 +851,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     });
     // Only the supervisor has a draft
     const withDraft =
-      mode === 'open' &&
-      this.auth.isSupervisor() &&
-      (this.drafts.week(monday) === undefined || this.askDraftAgain(monday));
+      mode === 'open' && this.auth.isSupervisor() && this.drafts.week(monday) === undefined;
     const saved: Observable<SavedDraft | null | undefined> = withDraft
       ? this.savedDrafts.get(week)
       : of(undefined);
@@ -877,11 +866,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
           this.keptNote.set(null);
           this.tryingAgain.set(false);
           this.loadedWeek.set(monday);
-          if (draft !== undefined && this.askDraftAgain(monday)) {
-            this.drafts.forget(monday); // The one kept on the device, with no draft
-          }
           if (draft !== undefined || mode === 'published') {
-            this.draftNotKnown.update((all) => all.filter((each) => each !== monday));
+            this.draftNotChecked.set(monday, false);
           }
           if (mode === 'published') {
             this.drafts.replace(monday, toDraft(list));
@@ -904,7 +890,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
             this.keptNote.set(keptNote(error, cached.savedAt, this.today));
             this.loadedWeek.set(monday);
             if (this.auth.isSupervisor() && !this.drafts.week(monday)) {
-              this.draftNotKnown.update((all) => [...all, monday]);
+              this.draftNotChecked.set(monday, true);
             }
             this.drafts.load(monday, toDraft(cached.piquetes)); // Without the saved draft: edits stay on this device
             return;

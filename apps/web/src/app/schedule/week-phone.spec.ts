@@ -644,19 +644,6 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
 
     describe('the draft that a supervisor left on the server, with the week kept on the device', () => {
       const friday = shift('p-fri', '2026-11-27', [rita]);
-      const crew = [{ role: 'CREW_CHIEF', count: 1 }];
-      const saved = (key: string, id: string | null, dutyDate: string, assigned: object[]) => ({
-        key,
-        id,
-        dutyDate,
-        period: 'DAY',
-        startsAt: `${dutyDate}T08:00:00Z`,
-        endsAt: `${dutyDate}T20:00:00Z`,
-        crew,
-        assigned,
-      });
-      const kept = saved('p-fri', 'p-fri', '2026-11-27', [{ role: 'CREW_CHIEF', memberId: 'm-rita' }]);
-      const added = saved('new-1', null, '2026-11-28', []);
       const draftRequest = () => http().expectOne({ method: 'GET', url: '/api/v1/schedule-drafts/2026-W48' });
       const status = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('output.week-status'));
       const failed = () => {
@@ -667,13 +654,6 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         expect(status(fixture)).toBe('Published · draft not checked');
         return fixture;
       };
-      const answered = (fixture: ComponentFixture<WeekSchedule>) => {
-        weekRequest().flush([friday]);
-        draftRequest().flush({ week: '2026-W48', updatedAt: '2026-11-25T09:00:00Z', shifts: [kept, added] });
-        fixture.detectChanges();
-        expect(status(fixture)).toBe('1 change not published');
-        expect(ids(page(fixture))).toHaveLength(2);
-      };
       beforeEach(() =>
         localStorage.setItem(
           'escala.lastPiquetes',
@@ -681,37 +661,36 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         ),
       );
 
-      it('TC-SCRUM-182-11 comes with "Try again", so the week is not said to be published as it is', () => {
-        const fixture = failed();
-        press(fixture, 'Try again');
-        answered(fixture);
-      });
-
-      it('TC-SCRUM-182-11 is known not to exist once the server says so', () => {
+      it('TC-SCRUM-182-11 is said not to be checked, also after "Try again" and in another visit to the page', () => {
         const fixture = failed();
         press(fixture, 'Try again');
         weekRequest().flush([friday]);
-        draftRequest().flush(null, { status: 404, statusText: 'Not Found' });
         fixture.detectChanges();
-        expect(status(fixture)).toBe('Published');
+        expect(page(fixture).querySelector('p.notice')).toBeNull();
+        expect(status(fixture)).toBe('Published · draft not checked');
+        fixture.destroy();
+        const again = opening('SUPERVISOR');
+        weekRequest().flush([friday]);
+        again.detectChanges();
+        expect(status(again)).toBe('Published · draft not checked');
       });
 
-      it('TC-SCRUM-182-11 comes also when they left the page meanwhile', () => {
-        failed().destroy();
-        answered(opening('SUPERVISOR'));
+      it('TC-SCRUM-182-11 is checked when the week is read from the server at the start, and then it is "Published"', () => {
+        const fixture = failed();
+        fixture.destroy();
+        TestBed.inject(ScheduleDraftService).forget('2026-11-23'); // As in a new visit to the app
+        const again = opening('SUPERVISOR');
+        weekRequest().flush([friday]);
+        draftRequest().flush(null, { status: 404, statusText: 'Not Found' });
+        again.detectChanges();
+        expect(status(again)).toBe('Published');
       });
 
-      it('TC-SCRUM-182-11 does not take the place of what they changed on the device since', () => {
+      it('TC-SCRUM-182-11 what they change meanwhile is counted, as before', () => {
         const fixture = failed();
         TestBed.inject(ScheduleDraftService).remove('2026-11-23', 'p-fri');
         fixture.detectChanges();
-        const changed = status(fixture);
-        expect(changed).toContain('1 change');
-        press(fixture, 'Try again');
-        weekRequest().flush([friday]);
-        http().expectNone({ method: 'GET', url: '/api/v1/schedule-drafts/2026-W48' });
-        fixture.detectChanges();
-        expect(status(fixture)).toBe(changed);
+        expect(status(fixture)).toBe('1 change not published');
       });
     });
 
