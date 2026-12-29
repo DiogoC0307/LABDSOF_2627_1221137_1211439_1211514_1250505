@@ -70,12 +70,13 @@ class SwapRequestService {
 	private final SwapNotice notice;
 	private final CorpsSettingsService settings;
 	private final UnavailabilityPeriods unavailabilities;
+	private final SlotRepository slots;
 
-	@SuppressWarnings("java:S107") // The requests, shifts, members, checks, alerts, clock, notice, settings and periods
+	@SuppressWarnings("java:S107") // The requests, shifts, members, checks, alerts, clock, notice, settings, periods, slots
 	SwapRequestService(SwapRequestRepository requests, AssignmentRepository assignments, MemberRepository members,
 			Notifications notifications, SwapCheckRepository swapChecks, SwapChecks evaluations, Clock clock,
 			@Value("${escala.swap.minimum-notice:PT2H}") Duration minimumNotice, CorpsSettingsService settings,
-			UnavailabilityPeriods unavailabilities) {
+			UnavailabilityPeriods unavailabilities, SlotRepository slots) {
 		this.requests = requests;
 		this.assignments = assignments;
 		this.members = members;
@@ -86,6 +87,7 @@ class SwapRequestService {
 		this.notice = new SwapNotice(minimumNotice);
 		this.settings = settings;
 		this.unavailabilities = unavailabilities;
+		this.slots = slots;
 	}
 
 	/** The caller's own requests and the ones a colleague sent them, newest first. */
@@ -420,6 +422,7 @@ class SwapRequestService {
 	private void exchange(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
 		requesterShift.giveTo(request.getColleagueId());
 		colleagueShift.giveTo(request.getRequesterId());
+		moveConfirmations(requesterShift, colleagueShift);
 		Instant now = clock.instant();
 		requesterShift.noteChange(now);
 		colleagueShift.noteChange(now);
@@ -427,6 +430,19 @@ class SwapRequestService {
 		tellApplied(request);
 		log.info("swap applied id={} requesterId={} colleagueId={}", request.getId(), request.getRequesterId(),
 				request.getColleagueId());
+	}
+
+	/**
+	 * Nobody has asked the two members about the shift they take, whatever the one before them answered (SCRUM-222). Two
+	 * who swap their roles on one shift were already asked about it: each keeps their own answer.
+	 */
+	private void moveConfirmations(Assignment requesterShift, Assignment colleagueShift) {
+		Slot requesterSlot = slots.findById(requesterShift.getSlotId()).orElseThrow();
+		Slot colleagueSlot = slots.findById(colleagueShift.getSlotId()).orElseThrow();
+		boolean sameShift = requesterShift.getPiqueteId().equals(colleagueShift.getPiqueteId());
+		Slot.Confirmation ofRequester = requesterSlot.getConfirmation();
+		requesterSlot.setConfirmation(sameShift ? colleagueSlot.getConfirmation() : Slot.Confirmation.NOT_ASKED);
+		colleagueSlot.setConfirmation(sameShift ? ofRequester : Slot.Confirmation.NOT_ASKED);
 	}
 
 	private void requireFunctions(Member requester, Assignment requesterShift, Member colleague,
