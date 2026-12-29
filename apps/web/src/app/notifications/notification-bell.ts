@@ -66,13 +66,13 @@ import { AppNotification, NotificationService, NotificationType } from './notifi
 const EXTRA_HOURS_PAGE = '/extra-hours';
 
 // What happened to the member's own shifts: they open the week it is about (SCRUM-221)
-const OPENS_ITS_WEEK: readonly NotificationType[] = [
+const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
   'WEEKLY_SCHEDULE_PUBLISHED',
   'ADDED_TO_SHIFT',
   'REMOVED_FROM_SHIFT',
   'SHIFT_TIMES_CHANGED',
   'SHIFT_CANCELLED',
-];
+]);
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
@@ -371,7 +371,7 @@ export class NotificationBell {
     if (found?.extraHoursId) {
       void this.openPage(EXTRA_HOURS_PAGE);
     }
-    const monday = found && OPENS_ITS_WEEK.includes(found.type) ? mondayOfWeek(found.week) : null;
+    const monday = found && OPENS_ITS_WEEK.has(found.type) ? mondayOfWeek(found.week) : null;
     if (monday) {
       this.openWeek(monday);
     }
