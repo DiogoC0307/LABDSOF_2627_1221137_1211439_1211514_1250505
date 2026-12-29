@@ -209,15 +209,24 @@ interface Refusal {
 }
 
 /**
- * Why the rules do not let the member have a cover (SCRUM-204): 'pending' while they are being checked again with the
- * shifts they have now, or the API's sentence. Null when the answer says something else.
+ * When the rules do not let the member have a cover (SCRUM-204): they are being checked again with the shifts they have
+ * now, or the API's sentence says why, after `cannot`. Null when the answer says something else.
  */
-function rulesAnswer({ code, message, errors }: Refusal): string | null {
-  if (code || errors || typeof message !== 'string' || !message) {
+function rulesAnswer(
+  status: number,
+  { code, message, errors }: Refusal,
+  whose: string,
+  cannot: string,
+  refused: Omit<CoverAnswer, 'note'>,
+): CoverAnswer | null {
+  if (status !== 409 || code || errors || typeof message !== 'string' || !message) {
     return null;
   }
+  if (message === 'Check pending') {
+    return { note: `Escala is checking ${whose} shifts again. Try again in a moment.`, done: false };
+  }
   // The API sends the code of a rule that it has no sentence for
-  return message === 'Check pending' ? 'pending' : message.replace(/\bRN\d+\b/g, 'A rule refuses it ($&).');
+  return { note: `${cannot} ${message.replace(/\bRN\d+\b/g, 'A rule refuses it ($&).')}`, ...refused };
 }
 
 /**
@@ -229,12 +238,9 @@ export function decisionAnswer(decision: 'approve' | 'reject', status: number, b
     return { note: decision === 'approve' ? 'Approved.' : 'Rejected.', done: true };
   }
   const refusal = (body ?? {}) as Refusal;
-  const rules = status === 409 ? rulesAnswer(refusal) : null;
-  if (rules === 'pending') {
-    return { note: "Escala is checking this member's shifts again. Try again in a moment.", done: false };
-  }
+  const rules = rulesAnswer(status, refusal, "this member's", "Can't be approved.", { done: false, rejectOnly: true });
   if (rules) {
-    return { note: `Can't be approved. ${rules}`, done: false, rejectOnly: true };
+    return rules;
   }
   // Still waiting, but it can't be approved: the supervisor can still reject it
   if (status === 409 && refusal.code === 'no_longer_eligible') {
@@ -275,12 +281,9 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
     return { note: WAITING_FOR_SUPERVISOR, done: true };
   }
   const refusal = (body ?? {}) as Refusal;
-  const rules = status === 409 ? rulesAnswer(refusal) : null;
-  if (rules === 'pending') {
-    return { note: 'Escala is checking your shifts again. Try again in a moment.', done: false };
-  }
+  const rules = rulesAnswer(status, refusal, 'your', "You can't take it.", { done: true });
   if (rules) {
-    return { note: `You can't take it. ${rules}`, done: true };
+    return rules;
   }
   if (status === 409 && refusal.code === 'awaiting_approval') {
     return { note: "Another member's answer is waiting for the supervisor.", done: true };
@@ -292,16 +295,20 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
     return { note: 'The shift has already started.', done: true };
   }
   if (status === 409 && refusal.code === 'no_longer_eligible') {
-    if (refusal.reason === 'REJECTED') {
-      return { note: 'The supervisor rejected your answer, so you can no longer take it.', done: true };
-    }
-    const why = refusal.reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
-    return { note: `You can no longer take it: ${why}.`, done: true };
+    return { note: noLongerFree(refusal.reason), done: true };
   }
   if (status === 404) {
     return { note: 'This cover is no longer open.', done: true };
   }
   return { note: 'Could not accept. Try again.', done: false };
+}
+
+function noLongerFree(reason?: string | null): string {
+  if (reason === 'REJECTED') {
+    return 'The supervisor rejected your answer, so you can no longer take it.';
+  }
+  const why = reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
+  return `You can no longer take it: ${why}.`;
 }
 
 /** The icon and colours of a notification's type. */
