@@ -16,7 +16,7 @@ Threat Dragon has only the states Open and Mitigated. A threat that is accepted 
 | T-02 | Fake messages published to the broker | Mitigated | `infra/rabbitmq/setup.sh`, `infra/k8s/*/shared/networkpolicy.yaml`. No test yet |
 | T-03 | Member acts on someone else's shift | Mitigated | TC-SCRUM-172-01, TC-SCRUM-73-05, TC-SCRUM-84-06, `SwapRequestServiceTest` |
 | T-04 | Two members take the same cover | Mitigated | TC-SCRUM-73-02, TC-SCRUM-74-04 |
-| T-05 | Wrong certification lets an unqualified member drive | Partly mitigated | TC-SCRUM-77-05, `EligibilityRulesTest` (RN02, RN03), TC-SCRUM-187-01, TC-SCRUM-187-02 |
+| T-05 | Wrong certification lets an unqualified member drive | Partly mitigated | TC-SCRUM-77-05, TC-SCRUM-168-02 to 168-06, TC-SCRUM-161-03, TC-SCRUM-187-01, TC-SCRUM-187-02 |
 | T-06 | Member or supervisor denies an action | Partly mitigated | TC-SCRUM-177-05 (hour limits), `SwapApprovalServiceTest` (who decided a swap). No test yet for the other records |
 | T-07 | Free text with a health detail leaks | Partly mitigated | TC-SCRUM-75-04, 75-07, 75-08, 75-17 and 75-25, TC-SCRUM-94-01 to 94-06, TC-SCRUM-97-08, TC-SCRUM-195-02 |
 | T-08 | Member reads other members' data | Mitigated | `MemberAccessIT`, TC-SCRUM-64-04, TC-SCRUM-82-02, TC-SCRUM-187-05 |
@@ -50,7 +50,7 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 |---|---|:---:|:---:|:---:|:---:|---|
 | GET | `/api/v1/auth/mock-users` | ✅ | ✅ | ✅ | ✅ | |
 | POST | `/api/v1/auth/mock-sign-in` | ✅ | ✅ | ✅ | ✅ | Only an active member gets a token (TC-SCRUM-63-03) |
-| GET | `/api/v1/piquetes` | ❌ | ✅ | ✅ | ✅ | |
+| GET | `/api/v1/piquetes` | ❌ | ✅ | ✅ | ✅ | Shows the name, the function and the presence answer of each member on a shift |
 | POST | `/api/v1/piquetes` | ❌ | ❌ | ✅ | ❌ | |
 | GET | `/api/v1/piquetes/{id}` | ❌ | ✅ | ✅ | ✅ | |
 | PUT | `/api/v1/piquetes/{id}` | ❌ | ❌ | ✅ | ❌ | |
