@@ -119,11 +119,12 @@ Open on 2026-12-29. None of this is in `main` at `a17f498`.
 | Issue | Pull requests | Note |
 |---|---|---|
 | **SCRUM-202 Publishing a week undoes a cover or a swap accepted while the supervisor was editing it** | #168 | The bug is in `main`. See [Known problems](#known-problems) |
-| SCRUM-204 A member can accept two covers that together break the minimum rest or the weekly hours | #172 (after #168), #175 (draft, web part) | The bug is in `main` |
+| SCRUM-204 A member can accept two covers that together break the minimum rest or the weekly hours | #172 (after #168), #175 (web part, after #173) | The bug is in `main` |
 | SCRUM-81 Warn about certifications that expire soon | #165 | Brings the migration `V31__certification_warning.sql` |
 | SCRUM-182 Improve the design and make the app responsive (feedback) | #169, #173 | Web only |
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, then #167 | Web only; changes labels used in the QA checklist |
-| SCRUM-190 Performance and scalability evidence | #171, #174, #176 (draft) | #174 changes the nginx configuration of the three environments |
+| SCRUM-189 Accessibility review | #178 (after #175) | Web only: ten corrections. The part that a person tests is not done yet |
+| SCRUM-190 Performance and scalability evidence | #171, #174, #176 (draft) | #174 changes the nginx configuration of the three environments. #176 is the load test, and also changes `escala-api`: opening a week reads its slots in one query, not one for each shift |
 | SCRUM-195 Security review and updated threat model | #170 | Document and tests |
 | No issue key | #138 (Dependabot, `css-what`) | Conflicts with `main` |
 
