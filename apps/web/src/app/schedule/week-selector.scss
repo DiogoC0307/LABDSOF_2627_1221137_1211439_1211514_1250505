@@ -45,7 +45,11 @@
 
 .week-arrow {
   width: 44px;
-  height: 60px;
+  height: 48px;
+
+  @media (min-width: 64rem) {
+    height: 60px;
+  }
 }
 
 .calendar-arrow {
@@ -56,7 +60,12 @@
 
 // Week label in the middle of the bar, opens the calendar
 .week-toggle {
-  height: 60px;
+  height: 48px;
+
+  @media (min-width: 64rem) {
+    height: 60px;
+  }
+
   padding: 0;
   font: inherit;
   background: transparent;

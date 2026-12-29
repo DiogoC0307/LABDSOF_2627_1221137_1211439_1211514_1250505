@@ -1,7 +1,7 @@
 <!-- Week bar (previous week arrow, week label that opens the calendar, next week arrow) -->
-<div>
+<div class="bg-surface border border-line rounded-[18px] overflow-hidden">
   <div
-    class="week-bar flex items-center gap-1 p-1.5 max-[359px]:gap-0 max-[359px]:px-0 bg-surface border border-line rounded-[18px]"
+    class="week-bar flex items-center gap-1 px-1.5 py-1 lg:py-1.5 max-[359px]:gap-0 max-[359px]:px-0"
     cdkOverlayOrigin
     #bar="cdkOverlayOrigin"
   >
@@ -31,7 +31,7 @@
         >&ngsp;
         <span
           id="week-range"
-          class="text-[18px] font-bold leading-tight text-ink whitespace-nowrap max-[359px]:text-[16px] max-[359px]:whitespace-normal"
+          class="text-[18px] font-bold leading-tight text-ink max-[359px]:text-[16px] lg:whitespace-nowrap"
           >{{ range() }}</span
         >&ngsp;
         <span class="sr-only">Choose week</span>
@@ -45,6 +45,8 @@
       </svg>
     </button>
   </div>
+  <!-- The days of the week, on a phone (SCRUM-184) -->
+  <ng-content />
 </div>
 
 <!-- Calendar to choose a week -->

@@ -107,6 +107,22 @@ describe('Navbar', () => {
     }
   });
 
+  it('TC-SCRUM-184-11a from 768px each entry has its icon over its name, and beside it from 1280px, closer when they are five', async () => {
+    await render('ADMIN', '/', true);
+    const { desktop } = navs();
+    const entries = Array.from(desktop.querySelectorAll('a'));
+    expect(entries).toHaveLength(5);
+    entries.forEach((entry) => {
+      expect(entry.classList).toContain('flex-col');
+      expect(entry.classList).toContain('xl:flex-row');
+    });
+    expect(desktop.classList).not.toContain('xl:gap-5');
+
+    TestBed.resetTestingModule();
+    await render('SUPERVISOR');
+    expect(navs().desktop.classList).toContain('xl:gap-5');
+  });
+
   it('marks only the current page, also under it, and Schedule only on its own route', async () => {
     await render('ADMIN', '/members/new');
     expect(labels(navs().tabBar, 'a[aria-current="page"]')).toEqual(['Members']);

@@ -1,6 +1,6 @@
 <app-week-schedule [mine]="view() === 'mine'" (showWeek)="show('week')">
   <!-- My Shifts or Weekly Schedule, on the right of the week selector -->
-  @if (!auth.isSupervisor()) { <!-- For everyone but the supervisor -->
+  @if (!auth.isSupervisor()) {
     <fieldset week-view class="view-switch" aria-label="Schedule view">
       <span
         class="view-switch__thumb"
@@ -23,10 +23,13 @@
 
   <!-- Today's fire risk, for the supervisor, on the right of the week bar above its buttons (SCRUM-76) -->
   @if (riskLine(); as line) {
-    <div week-risk class="flex max-w-[36rem] flex-col items-center gap-1 text-center lg:items-end lg:text-right">
-      <p class="risk m-0">
-        {{ line }}
-        (<a href="https://www.ipma.pt/" rel="noopener noreferrer">www.ipma.pt</a>)
+    <div week-risk class="flex w-full max-w-[21.5rem] flex-col gap-1 lg:w-auto lg:max-w-[36rem]">
+      <p class="risk">
+        <strong>{{ line.level }}</strong>&ngsp;
+        <span
+          ><a href="https://www.ipma.pt/" rel="noopener noreferrer">IPMA<span class="sr-only"> (www.ipma.pt)</span></a
+          >, {{ line.updated }}</span
+        >
       </p>
       @if (risk()?.assumedHigher) {
         <!-- An output is announced like role="status" -->

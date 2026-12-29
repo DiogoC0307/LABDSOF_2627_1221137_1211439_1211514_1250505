@@ -71,8 +71,8 @@ describe('Names on a shift', () => {
   }
 
   function names(fixture: ComponentFixture<WeekSchedule>) {
-    return Array.from(panel(fixture).querySelectorAll('.person > div > span:first-child')).map((each) =>
-      each.textContent?.replace(/\s+/g, ' ').trim(),
+    return Array.from(panel(fixture).querySelectorAll('.person:not(.person--open)')).map((each) =>
+      Array.from(each.querySelectorAll('strong, .you-tag'), (part) => part.textContent?.trim()).join(' '),
     );
   }
 
@@ -105,8 +105,7 @@ describe('Names on a shift', () => {
   it('TC-SCRUM-175-03 shows a slot with nobody assigned as open, not as "Unknown member" (boundary)', () => {
     const text = panel(openShift('MEMBER')).textContent?.replace(/\s+/g, ' ');
 
-    expect(text).toContain('0 of 1 · Needs 1');
-    expect(text).toContain('Nobody yet.');
+    expect(text).toContain('Crew chief Nobody yet Needed');
     expect(text).not.toContain('Unknown member');
   });
 });

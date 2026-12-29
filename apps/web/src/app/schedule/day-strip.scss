@@ -1,0 +1,78 @@
+:host {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 4px;
+  border-top: 1px solid var(--app-divider);
+}
+
+.strip-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  min-height: 56px;
+  padding: 5px 0 6px;
+  font: inherit;
+  line-height: 1.2;
+  color: var(--mat-sys-on-surface);
+  background: transparent;
+  border: 0;
+  border-radius: var(--app-field-shape);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-background);
+  }
+}
+
+.weekday {
+  font-size: min(0.8125rem, 4vw); // Seven beside each other, also when the text is made larger
+}
+
+.number {
+  font-size: min(1rem, 5.5vw);
+  font-weight: 700;
+}
+
+.strip-day--past {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.strip-day--today,
+.strip-day--today:hover {
+  color: var(--mat-sys-on-primary);
+  background: var(--mat-sys-primary);
+}
+
+// Full: a dot. Needs people: a ring, as an open place. No shifts: nothing
+.mark {
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+
+.mark--full {
+  background: var(--app-ok-dot);
+}
+
+.mark--short {
+  border: 2.5px solid var(--app-warn-dot);
+}
+
+.strip-day--past .mark--full {
+  background: var(--mat-sys-outline);
+}
+
+.strip-day--past .mark--short {
+  border-color: var(--mat-sys-outline);
+}
+
+.strip-day--today .mark--full {
+  background: var(--mat-sys-on-primary);
+}
+
+.strip-day--today .mark--short {
+  border-color: var(--mat-sys-on-primary);
+}
