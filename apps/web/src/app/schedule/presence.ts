@@ -118,7 +118,8 @@ export class PresenceAnswers {
           this.given.update((all) => ({ ...all, [slotId]: presenceStatus }));
           const words = decision === 'COMING' ? 'coming' : "can't come";
           const you = decision === 'COMING' ? "You said you're coming" : "You said you can't come";
-          const text = `${member ? `${member} is marked as ${words}` : you}. ${shift}.`;
+          const who = member ? `${member} is marked as ${words}` : you;
+          const text = `${who}. ${shift}.`;
           this.said.set({ text, gaveUp: decision === 'CANNOT_COME' });
           this.answered.next(slotId);
         },
