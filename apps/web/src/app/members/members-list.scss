@@ -84,3 +84,34 @@ dt {
 dd {
   margin: 0;
 }
+
+// SCRUM-81: the certifications to renew, for the admin; an expired one says so in words, not only in colour
+.expiring {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--mat-sys-surface);
+
+  li + li {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  a {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 56px;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .when {
+    flex: none;
+    font-weight: 600;
+  }
+
+  .expired .when {
+    color: var(--mat-sys-error);
+  }
+}
