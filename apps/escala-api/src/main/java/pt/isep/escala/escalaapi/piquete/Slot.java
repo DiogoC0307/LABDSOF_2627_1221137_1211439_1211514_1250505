@@ -203,8 +203,25 @@ class Slot {
 	 */
 	void covered() {
 		this.status = SlotStatus.FILLED;
-		this.presenceStatus = PresenceStatus.UNCONFIRMED;
-		this.confirmationPromptSentAt = null;
+		setConfirmation(Confirmation.NOT_ASKED);
+	}
+
+	/**
+	 * What the member on a slot answered, and when they were asked. It belongs to them: whoever takes the slot after
+	 * them is asked (SCRUM-222).
+	 */
+	record Confirmation(PresenceStatus answer, Instant askedAt) {
+
+		static final Confirmation NOT_ASKED = new Confirmation(PresenceStatus.UNCONFIRMED, null);
+	}
+
+	Confirmation getConfirmation() {
+		return new Confirmation(presenceStatus, confirmationPromptSentAt);
+	}
+
+	void setConfirmation(Confirmation confirmation) {
+		this.presenceStatus = confirmation.answer();
+		this.confirmationPromptSentAt = confirmation.askedAt();
 	}
 
 	// Returns the state of a published slot in a shift: FILLED when a member holds it, OPEN otherwise.

@@ -12,8 +12,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests',
+  // Two files at a time, the tests of a file in their order (SCRUM-224): what a file may write is in the README
   fullyParallel: false,
-  workers: 1,
+  workers: 2,
   retries: 0,
   forbidOnly: !!process.env['CI'],
   // the whole run must stay under 5 minutes (SCRUM-100)
