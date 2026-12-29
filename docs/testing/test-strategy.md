@@ -255,11 +255,11 @@ One row per boundary, and a new one whenever a rule is refined.
 | Swap accepted, checked or approved in the minute one of its shifts starts | RF24 | `409` `already_closed`; nothing is applied | TC-SCRUM-187-06 [A] |
 | Cover or swap accepted while the supervisor edits the week, or while it is `CHECKING`, on a shift they did not change | RF17, RF46 | Whoever accepted keeps the shift; nobody is told of a change | TC-SCRUM-202-01, -02, -04 [A] |
 | The same, on a shift the supervisor changed or deleted | RF17, RF46 | Nothing is published; the answer says which shift changed and who is on it now | TC-SCRUM-202-03, -04 [A] |
-| Member asked for two covers that break the rest or the weekly hours together | RF17, RF24, RN07, RN12 | Once they have one, the other is checked again and can't be accepted nor approved until the rules accept it | TC-SCRUM-204-01, -02, -04 [A] |
-| The same member accepts both in the same instant | RF17, RN05, RN07 | Only one is accepted; the other answers `409` | TC-SCRUM-204-07 [A] |
 | A publication puts a member on a slot whose cover is still open, or waits for the supervisor | RF17, RF46, RNF05 | The request is closed; accepting answers `409 already_filled`, approving `409 not_awaiting`, and whoever was asked is told | TC-SCRUM-205-01, -02, -04 [A] |
 | An acceptance, or its approval, in the same instant as that publication | RF17, RF46, RNF05 | One member is on the slot, whichever is stored first; the other side is told | TC-SCRUM-205-03 [A] |
 | The week is published with the slot, or an alike slot of the shift, still open | RF17 | The request stays open and can be accepted | TC-SCRUM-205-05 [A] |
+| Member asked for two covers that break the rest or the weekly hours together | RF17, RF24, RN07, RN12 | Once they have one, the other is checked again and can't be accepted nor approved until the rules accept it | TC-SCRUM-204-01, -02, -04 [A] |
+| The same member accepts both in the same instant | RF17, RN05, RN07 | Only one is accepted; the other answers `409` | TC-SCRUM-204-07 [A] |
 | Certification expiry before its issue date | RF02 | `400` and nothing is saved | TC-SCRUM-77-02 [A] |
 | IPMA silent for 3 h | RF29, ADR 0013 | Last value with its age and a warning; the schedule is unchanged | TC-SCRUM-76-02 [A] |
 

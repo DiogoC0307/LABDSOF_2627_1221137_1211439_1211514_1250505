@@ -19,13 +19,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -73,7 +71,7 @@ class PublicationClosesCoverIT extends CoverITSupport {
 	private record Placed(String role, UUID member) {
 	}
 
-	private final ExecutorService pool = Executors.newFixedThreadPool(2);
+	private final ScheduledExecutorService pool = Executors.newScheduledThreadPool(2);
 	private LocalDate wednesday;
 	private String week;
 	private UUID shift;
@@ -414,10 +412,9 @@ class PublicationClosesCoverIT extends CoverITSupport {
 			UUID last = allButOneChecked(publication);
 
 			long ahead = (round % 9 - 4) * 2L;
-			CyclicBarrier go = new CyclicBarrier(2);
-			Future<MockHttpServletResponse> answering = pool.submit(after(go, -ahead,
-					() -> approves ? approve(cover) : accept(cover, carla)));
-			Future<Boolean> publishing = pool.submit(after(go, ahead, () -> check(last)));
+			Future<MockHttpServletResponse> answering = pool.schedule(
+					() -> approves ? approve(cover) : accept(cover, carla), Math.max(0, -ahead), TimeUnit.MILLISECONDS);
+			Future<Boolean> publishing = pool.schedule(() -> check(last), Math.max(0, ahead), TimeUnit.MILLISECONDS);
 			assertThat(publishing.get(30, TimeUnit.SECONDS)).isTrue();
 
 			String winner = outcome.of(cover, answering.get(30, TimeUnit.SECONDS), publication);
@@ -427,16 +424,6 @@ class PublicationClosesCoverIT extends CoverITSupport {
 		}
 		log.info("SCRUM-205 race {}: {} rounds, stored first: {}", action, ROUNDS, first);
 		assertThat(first.values().stream().mapToInt(Integer::intValue).sum()).isEqualTo(ROUNDS);
-	}
-
-	private static <T> Callable<T> after(CyclicBarrier go, long delayMs, Callable<T> work) {
-		return () -> {
-			go.await(15, TimeUnit.SECONDS);
-			if (delayMs > 0) {
-				TimeUnit.MILLISECONDS.sleep(delayMs);
-			}
-			return work.call();
-		};
 	}
 
 	// ---- What the people do ----
