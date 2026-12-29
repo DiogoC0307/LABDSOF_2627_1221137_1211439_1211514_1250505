@@ -13,8 +13,17 @@ import pt.isep.escala.escalaapi.member.LicenceClass;
  * 
  * A shift of the week left out is deleted. 
  * Shifts on days that have passed are never changed nor deleted.
+ *
+ * seen is who the supervisor last saw on each published shift, also on those they deleted, so nobody who accepted a
+ * cover or a swap meanwhile is taken off without the supervisor knowing (SCRUM-202). Null from a page or a draft from
+ * before it.
  */
-record PublicationRequest(String week, List<PublishedShift> shifts) {
+record PublicationRequest(String week, List<PublishedShift> shifts,
+		@JsonInclude(JsonInclude.Include.NON_NULL) List<SeenShift> seen) {
+}
+
+// Who the supervisor last saw on a published shift
+record SeenShift(UUID shiftId, List<AssignedMember> assigned) {
 }
 
 // A shift with the members assigned to it
@@ -56,12 +65,15 @@ record AssignedMember(SlotRole role, UUID memberId, @JsonInclude(JsonInclude.Inc
 record PublicationResponse(UUID id, String week, WeekPublication.Status status, List<PublicationConflict> conflicts) {
 }
 
-// Conflict/Why a shift cannot be published. engineVersion is the version of the rules that refused the member (SCRUM-80)
+// Conflict/Why a shift cannot be published. engineVersion is the version of the rules that refused the member (SCRUM-80).
+// On a shift that changed since the supervisor saw it, onShift is who is on it now (SCRUM-202)
 record PublicationConflict(
 		PublicationConflict.Type type, String shiftKey, UUID shiftId, LocalDate dutyDate, UUID memberId,
-		SlotRole role, List<String> rules, String engineVersion) {
+		SlotRole role, List<String> rules, String engineVersion,
+		@JsonInclude(JsonInclude.Include.NON_NULL) List<MemberNow> onShift) {
 
 	enum Type {
+		SHIFT_CHANGED,
 		EMPTY_SHIFT,
 		INELIGIBLE,
 		NOT_CHECKED
@@ -69,6 +81,12 @@ record PublicationConflict(
 }
 
 
+// Who is on a shift now, by name, so the supervisor reads it at once
+record MemberNow(SlotRole role, UUID memberId, String memberName,
+		@JsonInclude(JsonInclude.Include.NON_NULL) Boolean requiresTas) {
+}
+
 // Weekly schedule draft, as it was last saved
-record ScheduleDraftResponse(String week, List<PublishedShift> shifts, Instant updatedAt) {
+record ScheduleDraftResponse(String week, List<PublishedShift> shifts,
+		@JsonInclude(JsonInclude.Include.NON_NULL) List<SeenShift> seen, Instant updatedAt) {
 }
