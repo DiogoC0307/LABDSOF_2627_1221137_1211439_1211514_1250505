@@ -239,8 +239,9 @@ class ApiContractIT {
 		String body = """
 				{"week":"2026-W52","shifts":[{"key":"new-1","id":null,"dutyDate":"2026-12-23","period":"DAY",
 				 "startsAt":"2026-12-23T08:00:00Z","endsAt":"2026-12-23T20:00:00Z",
-				 "crew":[{"role":"CREW_MEMBER","count":1}],"assigned":[{"role":"CREW_MEMBER","memberId":"%s"}]}]}
-				""".formatted(MockTokens.MEMBER_ID);
+				 "crew":[{"role":"CREW_MEMBER","count":1}],"assigned":[{"role":"CREW_MEMBER","memberId":"%1$s"}]}],
+				 "seen":[{"shiftId":"%2$s","assigned":[{"role":"CREW_MEMBER","memberId":"%1$s"}]}]}
+				""".formatted(MockTokens.MEMBER_ID, UUID.randomUUID());
 		assertThat(call("GET", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(404);
 		assertThat(call("PUT", template, drafts, MockTokens.supervisor(), body).statusCode()).isEqualTo(200);
 		assertThat(call("GET", template, drafts, MockTokens.supervisor(), null).statusCode()).isEqualTo(200);

@@ -12,8 +12,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Spring AMQP's default error handler with a different log line: it writes the queue, the exception classes and
- * the event's IDs, never the message body or the exception messages (SCRUM-94). Rejecting or requeueing the
+ * Spring AMQP's default error handler with a different log line: it writes the queue, the exception classes, the
+ * place in the code and the event's IDs, never the message body or the exception messages (SCRUM-94). Rejecting or requeueing the
  * message is left to {@link ConditionalRejectingErrorHandler}.
  */
 public class SafeListenerErrorHandler extends ConditionalRejectingErrorHandler {
@@ -37,7 +37,8 @@ public class SafeListenerErrorHandler extends ConditionalRejectingErrorHandler {
 	protected void log(Throwable t) {
 		Message message = t instanceof ListenerExecutionFailedException failed ? failed.getFailedMessage() : null;
 		if (log.isWarnEnabled()) {
-			log.warn("listener failed {} exception={}", describe(message), SafeLogValues.exceptionClasses(t));
+			log.warn("listener failed {} exception={} at={}", describe(message), SafeLogValues.exceptionClasses(t),
+					SafeLogValues.place(t));
 		}
 	}
 

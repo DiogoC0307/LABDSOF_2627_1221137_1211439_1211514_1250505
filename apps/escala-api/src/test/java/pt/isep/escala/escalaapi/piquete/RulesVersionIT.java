@@ -47,7 +47,7 @@ class RulesVersionIT extends CoverITSupport {
 	private static final String CONFIRM = "/api/v1/assignments/{id}/confirm";
 
 	/** Each publication here has its own week, far from the shifts of the other cover tests: it replaces a whole week. */
-	private static int weeksAhead = 8;
+	private static int weeksAhead = 60;
 
 	@Test
 	@DisplayName("TC-SCRUM-80-01 a candidate, an assignment, a swap and a cover check each keep the version of the rules that answered")

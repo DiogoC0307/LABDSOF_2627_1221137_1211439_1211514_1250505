@@ -18,7 +18,8 @@ import pt.isep.escala.escalaapi.settings.CorpsSettingsService;
  * Accepting a cover request in one tap (SCRUM-73, ADR 0021). The answer is given at once (200): the member was already
  * checked by the eligibility rules when they were asked, and an offer whose facts changed since then was withdrawn
  * (CoverRequestService.withdraw), so no rule runs here. Of two members accepting at once, only the first stored answer
- * fills the request; the other gets 409 already_filled and is told the slot is covered.
+ * fills the request; the other gets 409 already_filled and is told the slot is covered. A member whose shifts near this
+ * one changed since the check is checked again and waits for the answer (409, SCRUM-204).
  *
  * <p>When the corps requires the supervisor's approval (SCRUM-74 AC4), the first acceptance stored makes the request
  * wait for the supervisor instead (202): nothing is assigned until they approve (CoverApprovalService).
@@ -136,8 +137,12 @@ class CoverAcceptService {
 				.register(registry);
 	}
 
-	@Transactional
+	// A refusal keeps the check it asked for
+	@Transactional(noRollbackFor = CheckBlocked.class)
 	Outcome accept(UUID coverRequestId, UUID memberId) {
+		// Before anything is read: another cover this member accepts now, or a shift they are given, is waited for
+		offers.holdRequests(coverRequestId, memberId);
+		offers.holdOffersOf(memberId);
 		CoverOffer offer = offers.findByCoverRequestIdAndMemberId(coverRequestId, memberId).orElseThrow(NotAsked::new);
 		if (offer.isAccepted()) {
 			// A second tap, or a retry: the slot is already theirs, or their acceptance already waits for the supervisor
@@ -147,12 +152,8 @@ class CoverAcceptService {
 			}
 			return accepted(request);
 		}
-		if (offer.getEvaluationState() == CoverOffer.EvaluationState.PENDING) {
-			throw new CheckBlocked(AssignmentBlock.CHECK_PENDING);
-		}
-		if (offer.getEvaluationState() == CoverOffer.EvaluationState.FAILED
-				|| CoverOffer.INELIGIBLE.equals(offer.getResult())) {
-			throw new CheckBlocked(RuleReasons.text(offer.getViolatedRules()));
+		if (offer.refusal() != null) {
+			throw new CheckBlocked(offer.refusal());
 		}
 		if (offer.getWithdrawnReason() != null) {
 			throw new Refused(Refusal.NO_LONGER_ELIGIBLE, offer.getWithdrawnReason());
@@ -163,6 +164,9 @@ class CoverAcceptService {
 		CoverRequest request = requests.findById(coverRequestId).orElseThrow(NotAsked::new);
 		Instant now = clock.instant();
 		refuseUnlessOpen(request.getStatus(), request.getStartsAt(), now);
+		if (covers.checkAgainIfShiftsChanged(request, offer)) {
+			throw new CheckBlocked(AssignmentBlock.CHECK_PENDING);
+		}
 		if (settings.approvalRequired()) {
 			return awaitApproval(request, offer, memberId, now);
 		}
