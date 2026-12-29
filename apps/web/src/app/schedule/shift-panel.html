@@ -287,8 +287,9 @@
           }
         </ul>
         @if (offer.notChecked.length > 0) {
-          <div class="not-checked flex flex-wrap items-center gap-2" role="status">
-            <p class="error m-0">Couldn't check {{ offer.notChecked.join(', ') }}.</p>&ngsp;
+          <!-- With "!", as the global output rule is in no layer -->
+          <output class="not-checked m-0! flex! flex-wrap items-center gap-2">
+            <span class="error">Couldn't check {{ offer.notChecked.join(', ') }}.</span>&ngsp;
             <button
               mat-button
               type="button"
@@ -298,7 +299,7 @@
             >
               Check again
             </button>
-          </div>
+          </output>
         }
         @if (offer.hidden > 0) {
           <button
