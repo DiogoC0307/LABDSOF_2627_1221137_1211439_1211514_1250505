@@ -478,6 +478,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await again.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Extra hours', exact: true })).toBeFocused();
+    await expect(again).toHaveCount(0); // The one that was pressed, still there for an instant
     await own.noNetwork();
     await expect(again).toBeVisible();
     await page.keyboard.press('Tab');
