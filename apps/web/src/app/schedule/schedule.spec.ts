@@ -315,4 +315,14 @@ describe('Schedule', () => {
     expect(risk).toContain('out of date');
     expect(risk).toContain('The schedule is unchanged.');
   });
+
+  it.each([
+    [3.2, '3 h ago'],
+    [0.4, 'less than 1 h ago'], // IPMA answered something that can't be used
+  ])('TC-SCRUM-221-09 says once how old the fire risk is and what that means, %s h after', (dataAgeHours, age) => {
+    const page = withRisk({ rcm: 4, fetchedAt: '2026-11-21T07:00:00Z', dataAgeHours, assumedHigher: true });
+    expect(page.querySelector('[week-risk] output')!.textContent!.trim()).toBe(
+      `IPMA last updated this ${age}, so it may be out of date and the risk may be higher now. The schedule is unchanged.`,
+    );
+  });
 });

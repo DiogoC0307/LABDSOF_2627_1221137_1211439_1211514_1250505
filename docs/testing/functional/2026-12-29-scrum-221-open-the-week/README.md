@@ -7,7 +7,7 @@
 - **Browser and device:** Chromium on Windows 11, headless, with windows of 320, 360 and 1280 px. Not a real phone and not a real screen reader.
 - **Data:** synthetic only. The people do not exist.
 
-**Result:** the four points of this step are corrected. SCRUM-221 has more lines, which wait for the tests with people. What is new or left is [below](#left).
+**Result:** the five points of this step are corrected. SCRUM-221 has more lines, which wait for the tests with people. What is new or left is [below](#left).
 
 ## What changed
 
@@ -17,6 +17,7 @@
 | L14 of the same | "Could not update shift confirmation.", which stayed when the network was back | "Could not send your answer.", why and what to do. "There is no network" goes away when it is back, and any of them when the answer is sent | TC-SCRUM-221-05 | [02](02-answer-not-sent-before-after-360.png) |
 | Being covered | "Others are being asked to cover." and "others are being asked.", also when nobody could be asked | "The supervisor was told, and Escala started looking for someone to cover it.", and for the supervisor "Escala started looking for someone to cover it." | TC-SCRUM-221-06 | [03](03-being-covered-before-after-360.png) |
 | A computer, a week with nothing to show | "Weekly Schedule" with nothing published was an empty grid. "My covers" was at the bottom of the window | "No shifts are published for this week yet.", as on a phone. "My covers" is right under what is said. While the week loads the grid is there, as before | TC-SCRUM-221-07, 08 | [04](04-nothing-to-show-before-after-1280.png) |
+| The notice of an old fire risk, for the supervisor | "This fire risk may be out of date (20 h). Fire risk from IPMA last updated 20 h. Level may be higher than shown. The schedule is unchanged." | "IPMA last updated this 20 h ago, so it may be out of date and the risk may be higher now. The schedule is unchanged." In the first hour, "less than 1 h ago", and not "0 h". AC2 of SCRUM-76 asks for the age and for a warning that it may be out of date: both stay, and TC-SCRUM-76-02 passes as it was | TC-SCRUM-221-09 | [07](07-fire-risk-before-after-360.png) |
 
 ## From the bell to the week, and back
 
@@ -48,7 +49,7 @@ An answer that was not sent is never sent by itself when the network is back: "I
 
 | What | Result |
 |---|---|
-| `npx ng test --watch=false` | 626 of 626, in 34 files |
+| `npx ng test --watch=false` | 628 of 628, in 34 files |
 | `npx ng build` | Done. It warns that the first load is 770 kB and the budget 500 kB. It was 767 kB before |
-| `npx playwright test`, on the Compose stack | 143 of 143, in one run of 4.6 minutes on this computer, at `322b368e`. The 5 new ones take 6 seconds together. They passed again, on the same build, once TC-SCRUM-221-01, 03 and 04 also read the name that the week has for a screen reader |
-| The new tests on the version from before | They fail: 18 unit tests (the other 608 pass) and the 5 browser tests. TC-SCRUM-221-05 stops there at the sentence, before the network is back, so that the message stayed was measured apart, on that version: it was still there 5 seconds after. With no shifts, "My covers" was 374 px under the card at 1280 x 800 px; it is 32 px or less now |
+| `npx playwright test`, on the Compose stack | 143 of 143, in one run of 4.6 minutes on this computer, at `322b368e`, before the sentence of the fire risk changed. The CI runs all of them on each push. The 5 new ones take 6 seconds together. They passed again, on the same build, once TC-SCRUM-221-01, 03 and 04 also read the name that the week has for a screen reader |
+| The new tests on the version from before | They fail: 20 unit tests (the other 608 pass) and the 5 browser tests. TC-SCRUM-221-05 stops there at the sentence, before the network is back, so that the message stayed was measured apart, on that version: it was still there 5 seconds after. With no shifts, "My covers" was 374 px under the card at 1280 x 800 px; it is 32 px or less now |

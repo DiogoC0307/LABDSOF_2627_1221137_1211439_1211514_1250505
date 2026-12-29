@@ -77,7 +77,7 @@ export class Schedule implements OnInit {
     if (hours == null) {
       return null;
     }
-    return `${Math.floor(hours)} h`;
+    return hours < 1 ? 'less than 1 h' : `${Math.floor(hours)} h`;
   });
 
   constructor() {
