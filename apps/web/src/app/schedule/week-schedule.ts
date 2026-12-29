@@ -383,9 +383,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
       return { text: 'Publishing · checking members', tone: 'amber' };
     }
 
+    const notChecked = this.draftNotChecked.has(this.monday()) ? ' · draft not checked' : '';
     if (changes > 0) {
+      // Short, as on a phone it is beside "Discard" and "Publish"
       return {
-        text: `${changes} ${changes === 1 ? 'change' : 'changes'} not published`,
+        text: `${changes} ${changes === 1 ? 'change' : 'changes'}${notChecked || ' not published'}`,
         tone: 'amber',
       };
     }
@@ -395,11 +397,10 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
 
     const published = this.weekShifts().length === 0 ? 'No shifts yet' : 'Published';
-    if (this.draftNotChecked.has(this.monday())) {
-      return { text: `${published} · draft not checked`, tone: 'grey' };
-    }
-
-    return { text: published, tone: published === 'Published' ? 'green' : 'grey' };
+    return {
+      text: `${published}${notChecked}`,
+      tone: published === 'Published' && !notChecked ? 'green' : 'grey',
+    };
   });
 
   // Edit schedule, Stop editing or Discard changes
@@ -835,11 +836,16 @@ export class WeekSchedule implements OnInit, OnDestroy {
     );
   }
 
+  // The week came from the device, and the supervisor changed nothing in it: their draft can still take its place
+  private canCheckDraft(monday: string): boolean {
+    return this.draftNotChecked.has(monday) && this.drafts.changes(monday) === 0;
+  }
+
   /**
    * Loads the API from the server
    *
-   * Open: with the supervisor's draft saved on the server over it, the first time the week is shown; after that, the
-   * published week again, keeping the supervisor's edits
+   * Open: with the supervisor's draft saved on the server over it, the first time the week is shown, and while the draft
+   * is not checked; after that, or once they changed something, the published week again, keeping the supervisor's edits
    * Published: the week as members now see it, with no draft left
    */
   private load(mode: 'open' | 'published' = 'open'): void {
@@ -851,7 +857,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
     });
     // Only the supervisor has a draft
     const withDraft =
-      mode === 'open' && this.auth.isSupervisor() && this.drafts.week(monday) === undefined;
+      mode === 'open' &&
+      this.auth.isSupervisor() &&
+      (this.drafts.week(monday) === undefined || this.canCheckDraft(monday));
     const saved: Observable<SavedDraft | null | undefined> = withDraft
       ? this.savedDrafts.get(week)
       : of(undefined);
@@ -866,15 +874,17 @@ export class WeekSchedule implements OnInit, OnDestroy {
           this.keptNote.set(null);
           this.tryingAgain.set(false);
           this.loadedWeek.set(monday);
-          if (draft !== undefined || mode === 'published') {
-            this.draftNotChecked.set(monday, false);
+          if (draft !== undefined && this.canCheckDraft(monday)) {
+            this.drafts.forget(monday); // Still nothing changed: the draft is loaded below
           }
           if (mode === 'published') {
             this.drafts.replace(monday, toDraft(list));
+            this.draftNotChecked.set(monday, false);
           } else if (this.drafts.week(monday)) {
             this.drafts.refresh(monday, toDraft(list));
           } else {
             this.drafts.load(monday, toDraft(list), draft);
+            this.draftNotChecked.set(monday, false);
           }
           writeCache({ week, piquetes: list, savedAt: new Date().toISOString() });
         },

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { animationsDone, axe } from './axe';
-import { cut, small } from './layout-checks';
+import { cut, small, widestLetters } from './layout-checks';
 import { bell, openWithNotifications } from './made-up-notifications';
 import { openWeek } from './made-up-week';
 import { appKeptOffline } from './service-worker';
@@ -138,6 +138,74 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await week.answers();
     await expect(note).toHaveCount(0);
     await expect(page.locator('.shift-card').first()).toBeVisible();
+  });
+
+  test('TC-SCRUM-182-27 "Try again" brings the draft of the supervisor too, and never over what they changed meanwhile', async ({ page }) => {
+    await openWeek(page, 'Synthetic Supervisor');
+    // The draft on the server is the one that the app saves here
+    let draft: object | null = null;
+    const writes: string[] = [];
+    await page.route('**/api/v1/schedule-drafts/*', async (route) => {
+      const request = route.request();
+      if (request.method() === 'GET') {
+        await (draft ? route.fulfill({ json: { ...draft, updatedAt: '2026-12-24T09:00:00Z' } }) : route.fallback());
+        return;
+      }
+      writes.push(request.method());
+      draft = request.method() === 'PUT' ? (request.postDataJSON() as object) : null;
+      await route.fallback();
+    });
+    const status = page.locator('output.week-status');
+    const saturday = page.locator('[data-shift-id="sat"]').first();
+    const again = page.getByRole('button', { name: 'Try again' });
+    const details = page.getByRole('region', { name: 'Shift details' });
+    const assign = async (name: string) => {
+      await page.getByRole('button', { name: 'Edit schedule' }).click();
+      await saturday.click();
+      await details.getByRole('button', { name: /^Driver Nobody yet/ }).click();
+      await details.getByRole('button', { name: `Assign ${name} as Driver` }).click();
+      await page.getByRole('button', { name: 'Close shift details' }).click();
+    };
+    await assign('Tiago Vaz');
+    await expect(status).toHaveText('1 change not published');
+    await expect.poll(() => writes).toEqual(['PUT']);
+
+    const week = await hold(page, WEEK);
+    const openOffline = async () => {
+      await page.reload();
+      await week.noNetwork();
+      await expect(status).toHaveText('Published · draft not checked');
+    };
+    // Nothing changed on the device: the draft comes with the week
+    await openOffline();
+    await again.click();
+    await week.answers();
+    await expect(status).toHaveText('1 change not published');
+    await expect(again).toHaveCount(0);
+    await expect(saturday.locator('app-person-circle[data-initials="TV"]')).toBeVisible();
+
+    // Something changed with no network: it stays, and so does the draft on the server
+    await openOffline();
+    await assign('Inês Moreira');
+    await expect(status).toHaveText('1 change · draft not checked');
+    await again.click();
+    await week.answers();
+    await expect(again).toHaveCount(0);
+    await expect(status).toHaveText('1 change · draft not checked');
+    await expect(saturday.locator('app-person-circle[data-initials="IM"]')).toBeVisible();
+    await expect(saturday.locator('app-person-circle[data-initials="TV"]')).toHaveCount(0);
+    expect(writes).toEqual(['PUT']);
+    expect(await axe(page, 'changes, and a draft not checked')).toEqual([]);
+
+    // The status fits beside its buttons, and at 320 px in the three lines that "1 change not published" takes
+    await page.setViewportSize({ width: 320, height: 740 });
+    expect((await status.boundingBox())!.height).toBeLessThanOrEqual(60);
+    await widestLetters(page);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 740 });
+      expect(await cut(page, '', ':is(.publish-bar, div:has(> .week-status))'), `${width} px`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width} px`).toBeLessThanOrEqual(0);
+    }
   });
 
   test('TC-SCRUM-182-18 Extra hours: who they are, and then their list', async ({ page }) => {

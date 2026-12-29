@@ -643,8 +643,29 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     }
 
     describe('the draft that a supervisor left on the server, with the week kept on the device', () => {
+      const DRAFT = '/api/v1/schedule-drafts/2026-W48';
       const friday = shift('p-fri', '2026-11-27', [rita]);
-      const draftRequest = () => http().expectOne({ method: 'GET', url: '/api/v1/schedule-drafts/2026-W48' });
+      const crew = [{ role: 'CREW_CHIEF', count: 1 }];
+      const added = {
+        key: 'new-1',
+        id: null,
+        dutyDate: '2026-11-28',
+        period: 'DAY',
+        startsAt: '2026-11-28T08:00:00Z',
+        endsAt: '2026-11-28T20:00:00Z',
+        crew,
+        assigned: [],
+      };
+      const kept = {
+        ...added,
+        key: 'p-fri',
+        id: 'p-fri',
+        dutyDate: '2026-11-27',
+        startsAt: '2026-11-27T08:00:00Z',
+        endsAt: '2026-11-27T20:00:00Z',
+        assigned: [{ role: 'CREW_CHIEF', memberId: 'm-rita' }],
+      };
+      const draftRequest = () => http().expectOne({ method: 'GET', url: DRAFT });
       const status = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('output.week-status'));
       const failed = () => {
         const fixture = opening('SUPERVISOR');
@@ -654,6 +675,18 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         expect(status(fixture)).toBe('Published · draft not checked');
         return fixture;
       };
+      // The server answers with the published week, and with a draft that has one more shift
+      const answerWithDraft = (fixture: ComponentFixture<WeekSchedule>) => {
+        weekRequest().flush([friday]);
+        draftRequest().flush({ week: '2026-W48', updatedAt: '2026-11-25T09:00:00Z', shifts: [kept, added] });
+        fixture.detectChanges();
+      };
+      const changeOnDevice = (fixture: ComponentFixture<WeekSchedule>) => {
+        TestBed.inject(ScheduleDraftService).remove('2026-11-23', 'p-fri');
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('1 change · draft not checked');
+        expect(ids(page(fixture))).toEqual([]);
+      };
       beforeEach(() =>
         localStorage.setItem(
           'escala.lastPiquetes',
@@ -661,36 +694,65 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         ),
       );
 
-      it('TC-SCRUM-182-11 is said not to be checked, also after "Try again" and in another visit to the page', () => {
+      it('TC-SCRUM-182-11 comes with "Try again" when they changed nothing on the device', () => {
+        const fixture = failed();
+        press(fixture, 'Try again');
+        answerWithDraft(fixture);
+        expect(page(fixture).querySelector('p.notice')).toBeNull();
+        expect(status(fixture)).toBe('1 change not published');
+        expect(ids(page(fixture))).toHaveLength(2);
+      });
+
+      it('TC-SCRUM-182-11 is known not to be there after "Try again", and then the week is "Published"', () => {
         const fixture = failed();
         press(fixture, 'Try again');
         weekRequest().flush([friday]);
+        draftRequest().flush(null, { status: 404, statusText: 'Not Found' });
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('Published');
+        fixture.destroy();
+        opening('SUPERVISOR');
+        weekRequest().flush([friday]);
+        http().expectNone({ method: 'GET', url: DRAFT }); // Known now, so it is not asked for again
+      });
+
+      it('TC-SCRUM-182-11 does not take the place of what they changed on the device, and is said not to be checked', () => {
+        const fixture = failed();
+        changeOnDevice(fixture);
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        http().expectNone(() => true); // Not asked for, not saved over and not deleted
         fixture.detectChanges();
         expect(page(fixture).querySelector('p.notice')).toBeNull();
-        expect(status(fixture)).toBe('Published · draft not checked');
-        fixture.destroy();
-        const again = opening('SUPERVISOR');
-        weekRequest().flush([friday]);
-        again.detectChanges();
-        expect(status(again)).toBe('Published · draft not checked');
+        expect(status(fixture)).toBe('1 change · draft not checked');
+        expect(ids(page(fixture))).toEqual([]);
       });
 
-      it('TC-SCRUM-182-11 is checked when the week is read from the server at the start, and then it is "Published"', () => {
+      it('TC-SCRUM-182-11 does not take the place of a change made while it was coming', () => {
         const fixture = failed();
-        fixture.destroy();
-        TestBed.inject(ScheduleDraftService).forget('2026-11-23'); // As in a new visit to the app
-        const again = opening('SUPERVISOR');
-        weekRequest().flush([friday]);
-        draftRequest().flush(null, { status: 404, statusText: 'Not Found' });
-        again.detectChanges();
-        expect(status(again)).toBe('Published');
+        press(fixture, 'Try again');
+        changeOnDevice(fixture);
+        answerWithDraft(fixture);
+        http().expectNone(() => true);
+        expect(status(fixture)).toBe('1 change · draft not checked');
+        expect(ids(page(fixture))).toEqual([]);
       });
 
-      it('TC-SCRUM-182-11 what they change meanwhile is counted, as before', () => {
+      it('TC-SCRUM-182-11 is still said not to be checked when the server gives the week and not the draft', () => {
         const fixture = failed();
-        TestBed.inject(ScheduleDraftService).remove('2026-11-23', 'p-fri');
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        draftRequest().flush(null, { status: 503, statusText: 'Service Unavailable' });
         fixture.detectChanges();
-        expect(status(fixture)).toBe('1 change not published');
+        expect(note(fixture)).toContain('Escala is not answering.');
+        expect(status(fixture)).toBe('Published · draft not checked');
+      });
+
+      it('TC-SCRUM-182-11 comes also when they went to another page and back', () => {
+        failed().destroy();
+        const again = opening('SUPERVISOR');
+        answerWithDraft(again);
+        expect(status(again)).toBe('1 change not published');
       });
     });
 
