@@ -73,6 +73,19 @@ describe('Notifications', () => {
       expect(words('EXTRA_HOURS_REJECTED_AGAIN', 'No').detail).toBe(`${when}. Rejected: No. This is final in Escala.`);
     });
 
+    it.each(['EXTRA_HOURS_REJECTED', 'EXTRA_HOURS_REJECTED_AGAIN'] as const)(
+      'TC-SCRUM-182-31 a reason that ends a sentence gets no second full stop (%s)',
+      (type) => {
+        const detail = (note: string) =>
+          notificationCopy(
+            notification({ type, note, extraHoursId: 'x-1', startsAt: '2026-12-08T21:00:00Z', endsAt: '2026-12-08T23:00:00Z' }),
+          ).detail;
+        expect(detail('Already counted. ')).toMatch(/Rejected: Already counted\. (Open|This)/);
+        expect(detail('Which shift?')).toMatch(/Rejected: Which shift\? (Open|This)/);
+        expect(detail('Already counted')).toMatch(/Rejected: Already counted\. (Open|This)/);
+      },
+    );
+
     it('TC-SCRUM-83-01 warns the supervisor with the sentence the API wrote, which names only that member', () => {
       const sentence =
         "Ana Silva has covered 5 shifts in December, more than twice the corps' average (2). Consider asking other members.";
@@ -97,14 +110,14 @@ describe('Notifications', () => {
       ).toEqual({ title: 'Can you cover a shift?', detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day)' });
     });
 
-    it('TC-SCRUM-72-06 tells the supervisor a slot opened, and why nobody covers it yet', () => {
+    it('TC-SCRUM-72-06 TC-SCRUM-182-32 tells the supervisor a place opened, and why nobody covers it yet', () => {
       const slot = { role: 'CREW_CHIEF' as const, startsAt: '2026-12-05T20:00:00Z', endsAt: '2026-12-06T08:00:00Z' };
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'CANNOT_COME', ...slot }))).toEqual({
-        title: 'A slot is open',
+        title: 'A place is open',
         detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member can't come; others are being asked.",
       });
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'NO_ANSWER', ...slot }))).toEqual({
-        title: 'A slot is open',
+        title: 'A place is open',
         detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member didn't confirm; others are being asked.",
       });
       expect(notificationCopy(notification({ type: 'COVER_ESCALATED', reason: 'NO_CANDIDATES', ...slot }))).toEqual({
@@ -1103,7 +1116,7 @@ describe('Notifications', () => {
     });
 
     describe('a shift not confirmed in time (SCRUM-71)', () => {
-      it('TC-SCRUM-71-02 tells the member the slot was opened', () => {
+      it('TC-SCRUM-71-02 TC-SCRUM-182-32 tells the member their place was opened', () => {
         answer([]);
         const copy = notificationCopy(
           notification({
@@ -1115,7 +1128,7 @@ describe('Notifications', () => {
           }),
         );
         expect(copy.title).toBe('You did not confirm your shift');
-        expect(copy.detail).toContain('The slot was opened for others to cover.');
+        expect(copy.detail).toContain('Your place was opened for others to cover.');
       });
 
       it("TC-SCRUM-71-01 tells the supervisor the member can't come, or didn't confirm", () => {

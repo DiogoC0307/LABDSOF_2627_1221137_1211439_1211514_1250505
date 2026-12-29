@@ -333,7 +333,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       expect(page(fixture).querySelectorAll('.answers button').length).toBe(2);
     });
 
-    it('sends it once confirmed; the shift leaves My Shifts and the page says what was answered', async () => {
+    it('TC-SCRUM-182-29 sends it once confirmed; the shift leaves My Shifts and the page says who was told', async () => {
       const fixture = open('MEMBER', [friday]);
       await ask(fixture);
       await choose(fixture, "I can't come");
@@ -345,9 +345,27 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
 
       expect(ids(page(fixture))).toEqual([]);
       expect(words(page(fixture).querySelector('output.notice'))).toBe(
-        "You said you can't come. Friday 27 November, 08:00 – 20:00.",
+        "You said you can't come. Friday 27 November, 08:00 – 20:00. " +
+          'The supervisor was told, and colleagues are being asked to cover.',
       );
       expect(document.activeElement).toBe(page(fixture).querySelector('.week-grid'));
+    });
+
+    it('TC-SCRUM-182-29 the supervisor who marks a colleague reads that the others are being asked', async () => {
+      const fixture = open('SUPERVISOR', [friday]);
+      openShift(fixture);
+      press(fixture, 'Synthetic Member');
+      press(fixture, "Mark as can't come");
+      await fixture.whenStable();
+      await choose(fixture, "Mark as can't come");
+      http()
+        .expectOne({ method: 'POST', url: '/api/v1/slots/p-fri-1/presence' })
+        .flush({ slotId: 'p-fri-1', presenceStatus: 'CANNOT_COME', slotStatus: 'OPEN', slotFreed: true });
+      weekRequest().flush([shift('p-fri', '2026-11-27', [rita, nobody('CREW_MEMBER')])]);
+      fixture.detectChanges();
+      expect(words(page(fixture).querySelector('output.notice'))).toBe(
+        "Synthetic Member is marked as can't come. Friday 27 November, 08:00 – 20:00. Colleagues are being asked to cover.",
+      );
     });
 
     it('says when it could not be sent, and keeps the two answers', async () => {

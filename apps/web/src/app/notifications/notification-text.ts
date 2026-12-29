@@ -99,7 +99,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       return { title: 'Can you cover a shift?', detail: slotWords(notification) };
     case 'SLOT_OPENED':
       return {
-        title: 'A slot is open',
+        title: 'A place is open',
         detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}; others are being asked.`,
       };
     case 'COVER_FILLED':
@@ -112,7 +112,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'SHIFT_CONFIRMATION_EXPIRED':
       return {
         title: 'You did not confirm your shift',
-        detail: `${shiftWords(notification)}. The slot was opened for others to cover.`,
+        detail: `${shiftWords(notification)}. Your place was opened for others to cover.`,
       };
     case 'COVER_ESCALATED':
       return notification.reason === 'NO_ACCEPTANCE'
@@ -161,12 +161,12 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'EXTRA_HOURS_REJECTED':
       return {
         title: 'Extra hours rejected',
-        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. Open to contest it.`,
+        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} Open to contest it.`,
       };
     case 'EXTRA_HOURS_REJECTED_AGAIN':
       return {
         title: 'Extra hours rejected again',
-        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. This is final in Escala.`,
+        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} This is final in Escala.`,
       };
     // SCRUM-83: to the supervisor only; the API writes the sentence, which names only that member
     case 'COVER_OVERLOAD':
@@ -175,6 +175,12 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         detail: notification.note ?? 'A member has covered much more than the corps\' average this month.',
       };
   }
+}
+
+/** What someone wrote, before another sentence: with a full stop only when it has no end of its own (SCRUM-182). */
+function sentence(note?: string | null): string {
+  const text = (note ?? 'no reason given').trim();
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
 
 /** What the member sees under a shift confirmation after answering it (SCRUM-70). */
@@ -388,7 +394,7 @@ function shiftWords(notification: AppNotification): string {
 // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": the open slot's function and its shift
 function slotWords(notification: AppNotification): string {
   if (!notification.role) {
-    return `A slot, ${shiftWords(notification)}`;
+    return `A place, ${shiftWords(notification)}`;
   }
   return formatShift(notification.role, notification.startsAt, notification.endsAt);
 }

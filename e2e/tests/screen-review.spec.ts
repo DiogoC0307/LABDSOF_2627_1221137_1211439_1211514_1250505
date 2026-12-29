@@ -313,6 +313,41 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     expect(1024 - first.x - first.width).toBeLessThanOrEqual(first.y + first.height <= last.y ? 24 : 1024);
   });
 
+  test('TC-SCRUM-182-34 on a computer the arrows of the week stay where they are, whatever the week', async ({ page }) => {
+    for (const width of [1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await openWeek(page, 'Synthetic Supervisor');
+      const next = page.getByRole('button', { name: 'Next week', exact: true });
+      const places: number[] = [];
+      const ranges = new Set<string>();
+      for (let week = 0; week < 4; week++) {
+        places.push(Math.round((await next.boundingBox())!.x));
+        ranges.add(await page.locator('#week-range').innerText());
+        await next.click();
+      }
+      expect(ranges.size, 'four different weeks').toBe(4);
+      expect(new Set(places).size, `x of the arrow at ${width} px: ${places}`).toBe(1);
+    }
+  });
+
+  test('TC-SCRUM-182-35 on a phone, an open place says what a tap on it shows, and its words are not cut', async ({ page }) => {
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      await openWeek(page, 'Synthetic Supervisor');
+      const place = page.locator('app-shift-panel').getByRole('listitem').filter({ hasText: 'Nobody yet' });
+      await page.locator('[data-shift-id="sat"]').click();
+      await expect(place).not.toContainText('See who can come'); // It can only be read
+      await page.getByRole('button', { name: 'Close shift details' }).click();
+
+      await page.getByRole('button', { name: 'Edit schedule' }).click();
+      await page.locator('[data-shift-id="sat"]').click();
+      await expect(place).toContainText('Nobody yet. See who can come');
+      expect(await place.locator('*').evaluateAll((parts) => parts.filter((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0).length)).toBe(0);
+      await place.getByRole('button').click();
+      await expect(page.locator('app-shift-panel').getByRole('heading', { name: 'Add a driver' })).toBeVisible();
+    }
+  });
+
   test('TC-SCRUM-182-26 the second button is the same in the whole app: blue, with a line of 2 px, as high as the first', async ({
     page,
   }) => {

@@ -1,8 +1,9 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { MyServiceType } from '../extra-hours/my-service-type';
-import { serviceType, signInAs, testProviders } from '../testing/test-support';
+import { flushWeekRequests, serviceType, signInAs, testProviders } from '../testing/test-support';
 import { Navbar } from './navbar';
 
 /**
@@ -143,6 +144,24 @@ describe('Navbar', () => {
     expect(labels(navs().tabBar, 'a[aria-current="page"]')).toEqual(['Schedule']);
     expect(labels(navs().desktop, 'a[aria-current="page"]')).toEqual(['Schedule']);
     expect(page().querySelectorAll('a[aria-current]')).toHaveLength(2);
+  });
+
+  it('TC-SCRUM-182-28 Schedule stays marked when the member goes to "Weekly Schedule" and back to "My Shifts"', async () => {
+    await render('MEMBER');
+    const schedule = await RouterTestingHarness.create('/');
+    flushWeekRequests();
+    schedule.detectChanges();
+
+    for (const view of ['Weekly Schedule', 'My Shifts']) {
+      const options = Array.from(schedule.routeNativeElement!.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'));
+      options.find((option) => option.textContent!.trim() === view)!.click();
+      await schedule.fixture.whenStable();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(labels(navs().tabBar, 'a[aria-current="page"]'), view).toEqual(['Schedule']);
+      expect(labels(navs().desktop, 'a[aria-current="page"]'), view).toEqual(['Schedule']);
+    }
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
   it("TC-SCRUM-183-02a: the account is at the right end of both bars, with the user's name and role", async () => {

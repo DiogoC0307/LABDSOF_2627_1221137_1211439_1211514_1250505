@@ -3,10 +3,12 @@
 // Layout and type are Tailwind classes in the template. The global `button` rule (styles.scss) outranks Tailwind, so
 // the buttons' background, border, padding and font are set here.
 
-// Week bar, just wide enough for the longest range ("28 Dec 2026 – 3 Jan 2027") so the arrows don't move
+// Week bar, just wide enough for the longest range ("28 Dec 2026 – 3 Jan 2027") so the arrows don't move. Not
+// min(100%, …): on a computer the box around it is as wide as its content, and the bar shrank to each week's dates
 :host {
   display: block;
-  width: min(100%, 21.5rem);
+  width: 21.5rem;
+  max-width: 100%;
 }
 
 .week-heading {

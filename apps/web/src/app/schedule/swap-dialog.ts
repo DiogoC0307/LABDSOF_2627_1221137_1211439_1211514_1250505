@@ -27,7 +27,7 @@ import { SlotRole } from './piquete';
 import { RosterChanges } from './roster-changes';
 
 /** Ask to swap one of my published slots, or open a request to see it and decline. */
-export type SwapDialogData = { kind: 'ask'; slotId: string } | { kind: 'request'; requestId: string };
+export type SwapDialogData = { kind: 'ask'; slotId: string; shift: string } | { kind: 'request'; requestId: string };
 
 export interface SwapView {
   id: string;
@@ -115,10 +115,11 @@ export class SwapDialog {
   protected readonly options = signal<SwapOption[]>([]);
   protected readonly request = signal<SwapView | null>(null);
   protected readonly asking = signal(false);
-  protected readonly asked = signal(false);
+  protected readonly asked = signal<string | null>(null); // Who was asked
   // What the colleague who accepted reads while the swap is checked
   private readonly checkNote = signal<string | null>(null);
   private slotId: string | null = this.data.kind === 'ask' ? this.data.slotId : null;
+  protected readonly giving = signal(this.data.kind === 'ask' ? this.data.shift : null); // That shift, in words
 
   constructor() {
     this.load();
@@ -208,7 +209,7 @@ export class SwapDialog {
       .subscribe({
         next: () => {
           this.asking.set(false);
-          this.asked.set(true);
+          this.asked.set(option.memberName);
           this.options.set([]);
           this.keepFocus('h2');
         },
@@ -268,8 +269,9 @@ export class SwapDialog {
     if (!request) {
       return;
     }
+    this.giving.set(this.yours());
     this.request.set(null);
-    this.asked.set(false);
+    this.asked.set(null);
     this.slotId = request.requesterSlotId;
     this.loadOptions(request.requesterSlotId);
     this.keepFocus('h2');

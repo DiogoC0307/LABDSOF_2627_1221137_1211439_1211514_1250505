@@ -271,7 +271,7 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
     await page.locator('[data-shift-id="sat"]').last().click();
     await page.getByRole('button', { name: 'Ask to swap' }).click();
     await swapDialog(page).getByRole('button', { name: 'Ask Inês Moreira Crew member, Thu 24 Dec, 20:00 – 08:00 (next day)' }).click();
-    await expect(swapDialog(page)).toContainText("Asked. They'll see both shifts in their notifications.");
+    await expect(swapDialog(page)).toContainText("Asked Inês Moreira. They'll see both shifts in their notifications.");
     expect(sent).toEqual(['POST swaps {"requesterSlotId":"sat-3","colleagueSlotId":"thu-night-2"}']);
     await swapDialog(page).getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Close shift details' }).click();
@@ -370,7 +370,7 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
     await bell(page).click();
     const toAnswer = page.getByRole('list', { name: 'Need your answer' }).getByRole('listitem');
     await expect(toAnswer).toHaveCount(2);
-    await expect(page.getByRole('list', { name: 'Earlier' }).getByRole('listitem')).toContainText(['A slot is open']);
+    await expect(page.getByRole('list', { name: 'Earlier' }).getByRole('listitem')).toContainText(['A place is open']);
 
     await button(page, 'Approve swap?', 'Reject').click();
     await button(page, 'Approve swap?', 'Reject').click(); // With no reason
