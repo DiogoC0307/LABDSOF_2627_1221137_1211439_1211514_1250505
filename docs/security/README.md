@@ -4,7 +4,7 @@ State of `main` at `a17f4983`, checked on 2026-12-29 (SCRUM-195). T-07 and the J
 
 - `escala-threat-model.json` is the threat model (STRIDE): two data-flow diagrams and threats T-01 to T-17. It is edited in OWASP Threat Dragon v2 (open the JSON file there).
 - `escala-threat-model-report.pdf`, `dfd-1-application-data-flow.svg` and `dfd-2-delivery-and-operations.svg` were exported from that model with Threat Dragon 2.6.2 on 2026-12-29. Export them again when the model changes.
-- Confluence page "09 · Security and Privacy Assessment" has the data inventory and the retention periods. Its threat table is of 2026-11-29 and stops at T-14.
+- Confluence page "09 · Security and Privacy Assessment" has the data inventory and the retention periods. Its threat table was updated on 2026-12-29 and has T-01 to T-17.
 
 ## Threats
 
@@ -122,13 +122,14 @@ Open without a token, and not in the table because they are not endpoints of a c
 | T-01 Mocked sign-in | High: anyone with the link acts as supervisor or admin | Synthetic data only | Real sign-in before any real data | SCRUM-213 | TODO: team |
 | T-05 Old certification not kept | High: no proof of what was valid on a past shift | Only the admin edits; the worker checks at the shift date | Keep the old value, who changed it and when | SCRUM-207 | TODO: team |
 | T-06 Records with gaps | Medium: an action can be denied | Publications, swaps, covers, extra hours and hour limits are recorded | Who answered a shift confirmation for a member; who changed a member; earlier approval settings | SCRUM-207 | TODO: team |
-| T-07 Free text in the log of PostgreSQL | High, but unlikely: a health detail in a log | The two services never log it, not even in an unexpected error; it is deleted; no request, message or scheduled job that makes PostgreSQL refuse a row with free text was found in the code; synthetic text only | Keep the refused row out of the log of PostgreSQL, and out of the traces (see below) | None | TODO: team |
+| T-07 Free text in the log of PostgreSQL | High, but unlikely: a health detail in a log | The two services never log it, not even in an unexpected error; it is deleted; no request, message or scheduled job that makes PostgreSQL refuse a row with free text was found in the code; synthetic text only | Keep the refused row out of the log of PostgreSQL, and out of the traces (see below) | SCRUM-220 | TODO: team |
 | T-09 Secret scan does not block | High: a secret can be merged | The scan runs on every pull request and shows the finding | Make the scan stop a merge | SCRUM-209 | TODO: team |
 | T-13 Argo CD and Grafana on the Internet | High: control of the deployments, or access to the logs | TLS; the first password was changed; no sign-up | Allowed addresses only, or single sign-on | SCRUM-210 | TODO: team |
 | T-14 Backups in the same cluster | Medium: the data and its copies are lost together | A backup every night, kept 7 days | A copy outside the cluster and a tested restore | SCRUM-91 | TODO: team |
 | T-15 Health detail in a reason | Medium: colleagues or supervisors read it, and it is never deleted | At most 500 characters; the reason of extra hours is not logged | A hint on the screens; a date to delete the reasons | SCRUM-211 | TODO: team |
 | T-16 Admin weakens a rule | Medium: tired or unsuitable members on a shift | Hour limits from 1 to 168 h, and each change is kept | Keep each change of the approval and overload settings | SCRUM-207 | TODO: team |
 | T-17 Schedule on the phone | Medium: the next person on the phone reads names and shifts | The copy lasts 7 days at most | Merge pull request #166 | SCRUM-184 | TODO: team |
+| A member who left stays in the app | High with real data, none today | Synthetic data only | Deactivate the account at once; anonymise the personal data after 12 months, when the command confirms, or on request | SCRUM-214 | TODO: team |
 | OpenTelemetry API 1.60.1 | Medium: a request can use more processor time or memory | The servers limit the size of the headers | Update the API and the Java agent together (see below) | SCRUM-212 | TODO: team |
 
 **T-07, the log of PostgreSQL.** When a row fails a `CHECK` or a `NOT NULL`, PostgreSQL writes `Failing row contains (…)` in its own log, with the first 64 bytes of each value. This was tried on 2026-12-29 with Docker Compose, on `unavailability_message` and `extra_hours_request`: the text of the member was in the log of PostgreSQL, and not in the log of `escala-api`. The log of RabbitMQ did not have the text either, with the message in its queue and then in its dead-letter queue. A repeated key, a missing foreign key and a text that is too long do not write the row. On Kubernetes, Alloy sends the logs of every pod of the `escala-*` namespaces to Loki, which keeps them 90 days. With `log_error_verbosity=terse`, a row refused in a request is not written; SQL typed by hand still is, with its values. It is not set in any environment.
