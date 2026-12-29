@@ -1,27 +1,29 @@
-@startuml
+@startuml c4-system-context
+' C4 level 1. Every box and arrow has a file that proves it: see "Where each box comes from" in technical-design.md.
+!include <C4/C4_Context>
+LAYOUT_LEFT_RIGHT()
+skinparam dpi 130
+skinparam nodesep 40
+skinparam ranksep 90
+
 title Escala — System context (C4 level 1)
 
-skinparam componentStyle rectangle
-left to right direction
+Person(member, "Member", "Role MEMBER")
+Person(supervisor, "Supervisor / duty chief", "Role SUPERVISOR")
+Person(commander, "Commander", "Role ADMIN")
 
-actor "Member" as MEM
-actor "Supervisor / duty chief" as SUP
-actor "Commander" as CMD
+System(escala, "Escala", "The roster of one volunteer fire corps: published weeks, unavailability, swaps, covers and extra hours")
 
-rectangle "Escala\npublished roster, unavailability, swaps and cover" as ESCALA #E3F2FD
+System_Ext(ipma, "IPMA open data", "Rural fire risk (RCM) of the municipality. Information only")
+System_Ext(claude, "Claude Haiku (Anthropic)", "Reads the dates in a member's free text. Never decides who is eligible")
+System_Ext(dispatch, "Dispatch and incident systems", "Out of scope: never connected")
 
-rectangle "IPMA open data\nRCM and warnings (information only)" as IPMA #EEEEEE
-rectangle "Language model\nunavailability extraction (feature-flagged)" as LLM #EEEEEE
+Rel(member, escala, "Sees the roster, says when they can't come, swaps, confirms presence, accepts covers", "HTTPS")
+Rel(supervisor, escala, "Builds and publishes the week; approves extra hours and, if the corps requires it, swaps and covers", "HTTPS")
+Rel(commander, escala, "Edits members, certifications, hour limits and the corps settings", "HTTPS")
 
-rectangle "Out of scope" #FFCDD2 {
-  rectangle "Dispatch, call-out and incident systems\nnever connected" as DIS
-}
-
-MEM --> ESCALA : own roster, unavailability, swap,\nconfirm presence, accept cover
-SUP --> ESCALA : builds and publishes schedule;\ninformed of changes (approval: D-01)
-CMD --> ESCALA : members and certifications
-ESCALA --> IPMA : polls hourly over HTTPS
-ESCALA --> LLM : extraction requests when AI_ENABLED
-ESCALA -[hidden]-> DIS
-
+Rel(escala, ipma, "Asks for today's risk every hour", "HTTPS")
+Rel(escala, claude, "Sends the free text and the reference date, only with AI on", "Claude Code CLI, HTTPS")
+escala -[hidden]-> dispatch
+HIDE_STEREOTYPE()
 @enduml
