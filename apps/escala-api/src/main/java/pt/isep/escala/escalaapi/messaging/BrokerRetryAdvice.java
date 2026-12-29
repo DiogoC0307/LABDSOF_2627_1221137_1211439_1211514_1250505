@@ -64,8 +64,9 @@ public class BrokerRetryAdvice implements MethodInterceptor {
 			int count = retryCount(message);
 			if (count < this.stages.size()) {
 				this.retryPublisher.publish(message, queue + "." + this.stages.get(count), count + 1);
-				log.warn("listener failed, retry {} of {} {} exception={}", count + 1, this.stages.size(),
-						SafeListenerErrorHandler.describe(message), SafeLogValues.exceptionClasses(failure));
+				log.warn("listener failed, retry {} of {} {} exception={} at={}", count + 1, this.stages.size(),
+						SafeListenerErrorHandler.describe(message), SafeLogValues.exceptionClasses(failure),
+						SafeLogValues.place(failure));
 				return null;
 			}
 			retriesExhausted(queue, message);
@@ -82,8 +83,8 @@ public class BrokerRetryAdvice implements MethodInterceptor {
 		try {
 			handler.handle(message);
 		} catch (RuntimeException e) {
-			log.warn("retries exhausted, handler failed {} exception={}", SafeListenerErrorHandler.describe(message),
-					SafeLogValues.exceptionClasses(e));
+			log.warn("retries exhausted, handler failed {} exception={} at={}", SafeListenerErrorHandler.describe(message),
+					SafeLogValues.exceptionClasses(e), SafeLogValues.place(e));
 		}
 	}
 

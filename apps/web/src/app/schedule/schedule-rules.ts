@@ -12,7 +12,7 @@ import {
   onTasOf,
   tasOf,
 } from './schedule-model';
-import type { PublishedShift } from './schedule-publication';
+import type { AssignedMember, PublishedShift, SeenShift } from './schedule-publication';
 import { lisbonTime } from './shift-time';
 
 // Schedule page's rules
@@ -432,31 +432,65 @@ export function shiftMinutes(
  * Shifts on days that have passed are as published. A saved shift that is no longer published (deleted by a later
  * publication) is left out
  * 
- * A saved shift is edited when it differs from the published one
+ * A saved shift is edited when it differs from the published one, unless only the people on it changed since the
+ * supervisor saw it: then it is as published (SCRUM-202)
+ *
+ * seen is who they saw on each published shift, left out by a draft saved before SCRUM-202. A shift missing from it was
+ * published after they saved the draft, so they did not delete it; it can be a new shift of the draft itself.
  */
 export function restoredWeek(
   published: DraftShift[],
   saved: PublishedShift[],
   today: string,
+  seen?: SeenShift[],
 ): WeekDraft {
   const byId = new Map(published.map((shift) => [shift.id, shift]));
+  const seenOn = new Map(seen?.map((shift) => [shift.shiftId, shift.assigned]));
   const kept = saved
     .filter((shift) => shift.dutyDate >= today)
-    .map((shift) => fromSaved(shift, shift.id ? byId.get(shift.id) : undefined))
+    .map((shift) => fromSaved(shift, shift.id ? byId.get(shift.id) : undefined, seenOn.get(shift.id ?? '')))
     .filter((shift): shift is DraftShift => shift !== null);
   const keptIds = new Set(kept.map((shift) => shift.id));
+  const left = published.filter((shift) => shift.dutyDate >= today && !keptIds.has(shift.id));
+  const neverSeen = left.filter((shift) => seen !== undefined && !seenOn.has(shift.id));
 
   return {
     published,
-    shifts: [...published.filter((shift) => shift.dutyDate < today), ...kept],
-    deleted: published
-      .filter((shift) => shift.dutyDate >= today && !keptIds.has(shift.id))
-      .map((shift) => shift.id),
+    shifts: [...published.filter((shift) => shift.dutyDate < today), ...withShown(kept, neverSeen)],
+    deleted: left.filter((shift) => !neverSeen.includes(shift)).map((shift) => shift.id),
   };
 }
 
-// A saved shift as a draft shift
-function fromSaved(saved: PublishedShift, original: DraftShift | undefined): DraftShift | null {
+/**
+ * The draft's shifts and those published that the supervisor had not seen. A new shift of theirs that is one of these
+ * was published after the page stopped waiting for the checks: it is the published one, not a second shift.
+ */
+export function withShown(shifts: DraftShift[], published: DraftShift[]): DraftShift[] {
+  return [
+    ...shifts.filter((shift) => shift.change !== 'new' || !published.some((each) => sameShift(shift, each))),
+    ...published,
+  ];
+}
+
+// The members on a saved shift, by role, and those on the slots that require TAS
+function peopleOn(saved: AssignedMember[]): { assigned: Assigned; onTas: Assigned } {
+  const assigned = emptyAssigned();
+  const onTas = emptyAssigned();
+  for (const each of saved) {
+    assigned[each.role].push(each.memberId);
+    if (each.requiresTas) {
+      onTas[each.role].push(each.memberId);
+    }
+  }
+  return { assigned, onTas };
+}
+
+// A saved shift as a draft shift; seen is who the supervisor saw on it, when it is known
+function fromSaved(
+  saved: PublishedShift,
+  original: DraftShift | undefined,
+  seen: AssignedMember[] | undefined,
+): DraftShift | null {
   if (saved.id && !original) {
     return null;
   }
@@ -474,14 +508,6 @@ function fromSaved(saved: PublishedShift, original: DraftShift | undefined): Dra
       tas[need.role] += need.count;
     }
   }
-  const assigned = emptyAssigned();
-  const onTas = emptyAssigned();
-  for (const each of saved.assigned) {
-    assigned[each.role].push(each.memberId);
-    if (each.requiresTas) {
-      onTas[each.role].push(each.memberId);
-    }
-  }
 
   const shift: DraftShift = {
     id: saved.id ?? saved.key,
@@ -489,9 +515,8 @@ function fromSaved(saved: PublishedShift, original: DraftShift | undefined): Dra
     start: times.start,
     end: times.end,
     crew,
-    assigned,
+    ...peopleOn(saved.assigned),
     tas,
-    onTas,
     ...(saved.driverLicenceClass ? { licence: saved.driverLicenceClass } : {}),
     slots: original?.slots ?? [],
     change: 'published',
@@ -499,10 +524,13 @@ function fromSaved(saved: PublishedShift, original: DraftShift | undefined): Dra
   if (!original) {
     return { ...shift, change: 'new' };
   }
+  if (seen && sameShift(shift, { ...original, ...peopleOn(seen) })) {
+    return original; // The supervisor did not change it: whoever is on it now stays
+  }
   return sameShift(shift, original) ? shift : { ...shift, change: 'edited' };
 }
 
-function sameShift(a: DraftShift, b: DraftShift): boolean {
+export function sameShift(a: DraftShift, b: DraftShift): boolean {
   const sorted = (list: string[]) => [...list].sort((x, y) => x.localeCompare(y)).join(',');
   return (
     a.dutyDate === b.dutyDate &&
