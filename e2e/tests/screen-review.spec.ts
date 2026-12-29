@@ -13,6 +13,12 @@ import { openWeek } from './made-up-week';
 const DIALOG = 'mat-dialog-container';
 const box = async (part: Locator) => (await part.boundingBox())!;
 
+/** Where each part is, all at the same moment: something that loads can still move the page between two measures. */
+async function boxes(...parts: Locator[]): Promise<DOMRect[]> {
+  const all = await Promise.all(parts.map((each) => each.elementHandle()));
+  return parts[0].page().evaluate((elements) => elements.map((each) => each!.getBoundingClientRect().toJSON()), all);
+}
+
 /** One request of extra hours to decide, made up: the page asks for nothing else about it. */
 async function openExtraHours(page: Page): Promise<void> {
   const request = {
@@ -37,7 +43,7 @@ async function openExtraHours(page: Page): Promise<void> {
 
 /** What makes two buttons look the same, and where the second one is from the first. */
 async function look(first: Locator, second: Locator): Promise<object> {
-  const [left, right] = [await box(first), await box(second)];
+  const [left, right] = await boxes(first, second);
   const styles = [];
   for (const button of [first, second]) {
     styles.push(
@@ -94,7 +100,7 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
       expect(cards.length).toBe(4);
       expect(new Set(cards), `at ${width} px`).toEqual(new Set([width - 32]));
       // The status is still beside the first title, and not over it
-      const [status, title] = [await box(page.locator('output.week-status')), await box(page.locator('.day-title').first())];
+      const [status, title] = await boxes(page.locator('output.week-status'), page.locator('.day-title').first());
       expect(status.y).toBeLessThan(title.y + title.height);
       expect(status.x).toBeGreaterThanOrEqual(title.x + title.width);
     }
@@ -249,11 +255,11 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     for (const width of [320, 360, 1280]) {
       await page.setViewportSize({ width, height: 740 });
       await animationsDone(page);
-      const [all, title, x] = [await box(dialog), await box(dialog.getByRole('heading')), await box(close)];
+      const [all, title, x] = await boxes(dialog, dialog.getByRole('heading'), close);
       expect(Math.min(x.width, x.height), `${width} px`).toBeGreaterThanOrEqual(44);
       expect(x.y + x.height / 2, `${width} px`).toBeLessThan(title.y + title.height);
       expect(all.x + all.width - x.x - x.width, `${width} px`).toBeLessThanOrEqual(24);
-      const [accept, decline] = [await box(dialog.getByRole('button', { name: 'Accept' })), await box(dialog.getByRole('button', { name: 'Decline' }))];
+      const [accept, decline] = await boxes(dialog.getByRole('button', { name: 'Accept' }), dialog.getByRole('button', { name: 'Decline' }));
       expect(Math.abs(accept.y + accept.height / 2 - decline.y - decline.height / 2), `${width} px`).toBeLessThanOrEqual(1);
     }
     await close.click();
@@ -269,7 +275,7 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     await page.locator('[data-shift-id="sun"]').click();
     const row = page.getByRole('button', { name: /^Filipe Simões/ });
     await expect(row).toContainText('Not answered');
-    const [all, name, answer, arrow] = await Promise.all([box(row), box(row.locator('strong')), box(row.locator('.answer')), box(row.locator('.expand'))]);
+    const [all, name, answer, arrow] = await boxes(row, row.locator('strong'), row.locator('.answer'), row.locator('.expand'));
     expect(answer.y).toBeGreaterThanOrEqual(name.y + name.height);
     expect(Math.abs(answer.x - name.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(arrow.y + arrow.height / 2 - all.y - all.height / 2)).toBeLessThanOrEqual(2);
@@ -289,7 +295,7 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     await expect(role).toHaveCSS('background-color', 'rgb(214, 231, 250)');
     await expect(role.locator('svg')).toBeVisible();
     const section = page.locator('.role-section').first();
-    const [frame, tas] = [await box(section), await box(section.locator('.tas-switch'))];
+    const [frame, tas] = await boxes(section, section.locator('.tas-switch'));
     expect(frame.y + frame.height - tas.y - tas.height).toBeLessThanOrEqual(16);
   });
 
@@ -302,7 +308,7 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     await page.getByRole('button', { name: 'Edit schedule' }).click();
     const status = page.locator('output.week-status');
     const publish = page.getByRole('button', { name: /^Publish/ });
-    const [first, last] = [await box(status), await box(publish)];
+    const [first, last] = await boxes(status, publish);
     expect(Math.abs(first.x + first.width - last.x - last.width)).toBeLessThanOrEqual(first.y + first.height <= last.y ? 1 : 1024);
     expect(1024 - last.x - last.width).toBeLessThanOrEqual(24);
     expect(1024 - first.x - first.width).toBeLessThanOrEqual(first.y + first.height <= last.y ? 24 : 1024);
