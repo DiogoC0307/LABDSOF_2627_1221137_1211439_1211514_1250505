@@ -1,0 +1,21 @@
+' The style shared by the pictures of domain_model.puml.
+hide circle
+hide empty members
+hide methods
+skinparam dpi 130
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam packageBorderColor #90A4AE
+skinparam packageFontColor #37474F
+skinparam classFontStyle bold
+skinparam classBackgroundColor #E3F2FD
+skinparam classBorderColor #1168BD
+skinparam arrowColor #546E7A
+skinparam arrowFontSize 12
+skinparam classBackgroundColor<<worker>> #FFF3E0
+skinparam classBorderColor<<worker>> #B26A00
+skinparam classBackgroundColor<<elsewhere>> #ECEFF1
+skinparam classBorderColor<<elsewhere>> #90A4AE
+skinparam classBackgroundColor<<table>> #E3F2FD
+hide <<worker>> stereotype
+hide <<elsewhere>> stereotype
