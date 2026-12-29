@@ -4,7 +4,7 @@ import { http, isDraftRequest, signInAs, testProviders } from '../testing/test-s
 import { ScheduleDraftService } from './schedule-draft.service';
 import { DraftShift, emptyAssigned } from './schedule-model';
 import { SlotRole } from './piquete';
-import { PublishedShift } from './schedule-publication';
+import { PublicationConflict, PublicationRequest, PublishedShift } from './schedule-publication';
 
 const MONDAY = '2026-11-30';
 const CREW = { CREW_CHIEF: 1, DRIVER: 0, CREW_MEMBER: 2 };
@@ -322,5 +322,222 @@ describe('ScheduleDraftService on the server', () => {
     expect(a.slots[0].presenceStatus).toBe('COMING');
     expect(drafts.changes(MONDAY)).toBe(1);
     expect(open().length).toBe(0);
+  });
+
+  describe('when someone accepts a cover or a swap meanwhile (SCRUM-202)', () => {
+    // A published shift with these people on it, in a crew of 1 chief, 1 driver and 3 crew members
+    function onShift(id: string, on: Partial<Record<SlotRole, string[]>>): DraftShift {
+      return { ...published(id), assigned: { ...emptyAssigned(), ...on } };
+    }
+
+    function changed(shiftId: string, ...on: [SlotRole, string][]): PublicationConflict {
+      return {
+        type: 'SHIFT_CHANGED',
+        shiftKey: shiftId,
+        shiftId,
+        dutyDate: '2026-12-01',
+        onShift: on.map(([role, memberId]) => ({ role, memberId, memberName: `Synthetic ${memberId}` })),
+      };
+    }
+
+    function shift(id: string): DraftShift {
+      return drafts.shifts(MONDAY).find((each) => each.id === id)!;
+    }
+
+    // The week as it was last sent to the server
+    function lastSaved(): PublicationRequest {
+      let body: PublicationRequest | null = null;
+      for (let sent = open(); sent.length > 0; sent = open()) {
+        sent.forEach((request) => {
+          body = request.request.body;
+          request.flush({});
+        });
+      }
+      return body!;
+    }
+
+    it('TC-SCRUM-202-01, -02 shows who is on the shifts not changed, and one published meanwhile', () => {
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', { DRIVER: ['m-ana'] })], null);
+      drafts.setNeeded(MONDAY, 'b', 'CREW_MEMBER', 2);
+      lastSaved();
+
+      drafts.refresh(MONDAY, [
+        onShift('a', { DRIVER: ['m-marta'] }),
+        onShift('b', { DRIVER: ['m-joao'] }),
+        onShift('c', { DRIVER: ['m-ines'] }),
+      ]);
+
+      expect(drafts.shifts(MONDAY).map((each) => [each.id, each.change, each.assigned.DRIVER])).toEqual([
+        ['a', 'published', ['m-marta']],
+        ['b', 'edited', ['m-ana']], // Theirs, and the API says it changed when they publish
+        ['c', 'published', ['m-ines']],
+      ]);
+      expect(drafts.week(MONDAY)?.seen).toEqual({
+        a: [{ role: 'DRIVER', memberId: 'm-marta' }],
+        b: [{ role: 'DRIVER', memberId: 'm-ana' }],
+        c: [{ role: 'DRIVER', memberId: 'm-ines' }],
+      });
+      expect(drafts.changes(MONDAY)).toBe(1);
+    });
+
+    it('leaves out a shift no longer published, and never brings back one the supervisor deleted', () => {
+      drafts.load(MONDAY, [published('a'), published('b'), published('c')], null);
+      drafts.remove(MONDAY, 'b');
+      drafts.setNeeded(MONDAY, 'c', 'DRIVER', 2);
+      lastSaved();
+
+      drafts.refresh(MONDAY, [published('b'), published('c')]);
+      expect(drafts.shifts(MONDAY).map((each) => each.id)).toEqual(['c']);
+      expect(drafts.week(MONDAY)?.deleted).toEqual(['b']);
+    });
+
+    it('a new shift published after the page stopped waiting is that shift, not a second one', () => {
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', {}), onShift('gone', {})], null);
+      drafts.remove(MONDAY, 'gone');
+      const added = drafts.add(MONDAY, '2026-12-02', 8 * 60, 20 * 60, { CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 0 });
+      drafts.assign(MONDAY, added.id, 'DRIVER', 'm-ines');
+      drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-carlos');
+      drafts.setNeeded(MONDAY, 'b', 'DRIVER', 2);
+      lastSaved();
+
+      // The publication ended after the wait: the new shift has an id now, a is as the supervisor had it, one is deleted
+      drafts.refresh(MONDAY, [
+        onShift('a', { CREW_CHIEF: ['m-carlos'], DRIVER: ['m-rui'] }),
+        onShift('b', {}),
+        { ...shift(added.id), id: 'c', change: 'published' },
+      ]);
+
+      expect(drafts.shifts(MONDAY).map((each) => [each.id, each.change])).toEqual([
+        ['a', 'published'],
+        ['b', 'edited'],
+        ['c', 'published'],
+      ]);
+      expect(drafts.changes(MONDAY)).toBe(1); // Only b
+    });
+
+    it('TC-SCRUM-202-03 saves who the supervisor saw with the draft, and reads it back', () => {
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', { DRIVER: ['m-ana'] })], null);
+      drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-carlos');
+      drafts.remove(MONDAY, 'b');
+      const sent = lastSaved();
+      const seen = [
+        { shiftId: 'a', assigned: [{ role: 'DRIVER', memberId: 'm-rui' }] },
+        { shiftId: 'b', assigned: [{ role: 'DRIVER', memberId: 'm-ana' }] },
+      ];
+      expect(sent.seen).toEqual(seen);
+
+      // Opened again on another device, after Marta accepted Rui's cover
+      drafts.forget(MONDAY);
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-marta'] }), onShift('b', { DRIVER: ['m-ana'] })], {
+        ...sent,
+        updatedAt: '2026-11-25T09:00:00Z',
+      });
+      expect(shift('a').assigned).toMatchObject({ CREW_CHIEF: ['m-carlos'], DRIVER: ['m-rui'] });
+      drafts.setNeeded(MONDAY, 'a', 'CREW_MEMBER', 2);
+      expect(lastSaved().seen).toEqual(seen); // Not Marta: the supervisor was not told of her yet
+    });
+
+    it('TC-SCRUM-202-03 once shown, who accepted is on the changed shift with the edits, and the draft is saved', () => {
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'], CREW_MEMBER: ['m-pedro', 'm-ines'] })], null);
+      drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-carlos');
+      drafts.unassign(MONDAY, 'a', 'CREW_MEMBER', 'm-ines');
+      lastSaved();
+
+      drafts.sawChanges(MONDAY, [
+        changed('a', ['DRIVER', 'm-marta'], ['CREW_MEMBER', 'm-pedro'], ['CREW_MEMBER', 'm-ines']),
+      ]);
+
+      // Carlos added and Inês taken off by the supervisor; Marta instead of Rui by the cover
+      expect(shift('a').assigned).toEqual({
+        CREW_CHIEF: ['m-carlos'],
+        DRIVER: ['m-marta'],
+        CREW_MEMBER: ['m-pedro'],
+      });
+      expect(shift('a').change).toBe('edited');
+      expect(lastSaved().seen).toEqual([
+        {
+          shiftId: 'a',
+          assigned: [
+            { role: 'DRIVER', memberId: 'm-marta' },
+            { role: 'CREW_MEMBER', memberId: 'm-pedro' },
+            { role: 'CREW_MEMBER', memberId: 'm-ines' },
+          ],
+        },
+      ]);
+    });
+
+    it('TC-SCRUM-202-05 keeps the people the supervisor chose when who accepted does not fit too', () => {
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', { DRIVER: ['m-ana'] })], null);
+      // Another driver in Rui's place, and Marta herself in another role
+      drafts.unassign(MONDAY, 'a', 'DRIVER', 'm-rui');
+      drafts.assign(MONDAY, 'a', 'DRIVER', 'm-joao');
+      drafts.assign(MONDAY, 'b', 'CREW_MEMBER', 'm-marta');
+      lastSaved();
+
+      drafts.sawChanges(MONDAY, [changed('a', ['DRIVER', 'm-marta']), changed('b', ['DRIVER', 'm-marta'])]);
+
+      expect(shift('a').assigned.DRIVER).toEqual(['m-joao']);
+      expect(shift('b').assigned).toMatchObject({ DRIVER: ['m-ana'], CREW_MEMBER: ['m-marta'] });
+      const { seen } = lastSaved(); // Marta was shown: publishing again takes her off
+      expect(seen).toContainEqual({ shiftId: 'a', assigned: [{ role: 'DRIVER', memberId: 'm-marta' }] });
+    });
+
+    it('keeps the slots that require TAS with who accepted', () => {
+      const withTas = (memberId: string): DraftShift => ({
+        ...onShift('a', { DRIVER: [memberId] }),
+        tas: { CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 0 },
+        onTas: { ...emptyAssigned(), DRIVER: [memberId] },
+      });
+      drafts.load(MONDAY, [withTas('m-rui')], null);
+      drafts.assign(MONDAY, 'a', 'CREW_CHIEF', 'm-carlos');
+      lastSaved();
+
+      const conflict = changed('a', ['DRIVER', 'm-marta']);
+      drafts.sawChanges(MONDAY, [{ ...conflict, onShift: [{ ...conflict.onShift![0], requiresTas: true }] }]);
+      expect(shift('a').onTas?.DRIVER).toEqual(['m-marta']);
+      expect(lastSaved().seen).toEqual([
+        { shiftId: 'a', assigned: [{ role: 'DRIVER', memberId: 'm-marta', requiresTas: true }] },
+      ]);
+    });
+
+    it('a draft saved before SCRUM-202 keeps its people as they are, and is asked about only once', () => {
+      drafts.load(
+        MONDAY,
+        [onShift('a', { DRIVER: ['m-marta'] })],
+        saved(savedShift('a', 'a', [{ role: 'DRIVER', memberId: 'm-rui' }])),
+      );
+      expect(drafts.week(MONDAY)?.seen).toEqual({}); // Not known
+
+      drafts.sawChanges(MONDAY, [changed('a', ['DRIVER', 'm-marta'])]);
+      expect(shift('a').assigned.DRIVER).toEqual(['m-rui']);
+      expect(lastSaved().seen).toEqual([
+        { shiftId: 'a', assigned: [{ role: 'DRIVER', memberId: 'm-marta' }] },
+      ]);
+    });
+
+    it('a shift deleted in a draft saved before SCRUM-202 stays deleted after another edit', () => {
+      const week = [onShift('a', { DRIVER: ['m-rui'] }), onShift('b', { DRIVER: ['m-ana'] })];
+      drafts.load(MONDAY, week, saved(savedShift('a', 'a', [{ role: 'DRIVER', memberId: 'm-rui' }])));
+      expect(drafts.week(MONDAY)?.deleted).toEqual(['b']);
+      drafts.setNeeded(MONDAY, 'a', 'CREW_MEMBER', 2);
+      const sent = lastSaved();
+      expect(sent.seen).toContainEqual({ shiftId: 'b', assigned: [] }); // Not known: the API asks once
+
+      drafts.forget(MONDAY);
+      drafts.load(MONDAY, week, { ...sent, updatedAt: '2026-11-25T09:00:00Z' });
+      expect(drafts.week(MONDAY)?.deleted).toEqual(['b']);
+    });
+
+    it('other conflicts, or a week that is not loaded, change nothing', () => {
+      drafts.sawChanges(MONDAY, [changed('a', ['DRIVER', 'm-marta'])]);
+      expect(drafts.week(MONDAY)).toBeUndefined();
+
+      drafts.load(MONDAY, [onShift('a', { DRIVER: ['m-rui'] })], null);
+      drafts.sawChanges(MONDAY, [
+        { type: 'EMPTY_SHIFT', shiftKey: 'a', shiftId: 'a', dutyDate: '2026-12-01' },
+      ]);
+      expect(shift('a').assigned.DRIVER).toEqual(['m-rui']);
+      expect(open().length).toBe(0);
+    });
   });
 });

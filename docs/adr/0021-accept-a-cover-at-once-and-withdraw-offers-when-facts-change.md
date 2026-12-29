@@ -55,4 +55,5 @@ RF17, RF20 and RF24 (eligibility evaluated by the worker only); UC03 step 3b; th
 - Requirements: RF17, RF20, RF24; UC03
 - Supersedes: —
 - Other ADRs or pages: 0007 (deterministic eligibility in the worker), 0009 (outbox), 0019 (Flyway); [Technical design](../architecture/technical-design.md)
+- Added on 2026-12-29 (SCRUM-204), the decision does not change: a shift near the cover, not at the same time, does not withdraw the offer: the worker checks the member again with it. Until the answer is back, accepting or approving that cover answers 409 with "Check pending".
 - Date evidence: decided by Diogo Pereira on 2026-11-28 when the plan for SCRUM-72 and SCRUM-73 was approved; proposed in the pull request for SCRUM-73. Accepted when that pull request (#109) was approved and merged on 2026-11-29; the status was updated on 2026-12-06 (SCRUM-101).
