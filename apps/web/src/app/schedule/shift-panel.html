@@ -84,6 +84,7 @@
           mat-flat-button
           type="button"
           class="confirm-coming wide"
+          disabledInteractive
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'COMING')"
         >
@@ -100,6 +101,7 @@
           mat-stroked-button
           type="button"
           class="confirm-cannot-come"
+          disabledInteractive
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'CANNOT_COME')"
         >
@@ -150,6 +152,7 @@
                     mat-stroked-button
                     type="button"
                     class="confirm-coming"
+                    disabledInteractive
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'COMING')"
                   >
@@ -161,6 +164,7 @@
                     mat-stroked-button
                     type="button"
                     class="confirm-cannot-come"
+                    disabledInteractive
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'CANNOT_COME')"
                   >

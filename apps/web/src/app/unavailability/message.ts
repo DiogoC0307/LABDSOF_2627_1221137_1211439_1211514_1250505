@@ -117,7 +117,7 @@ export class UnavailabilityMessage implements OnDestroy {
     return other ? (ERRORS[other.code] ?? ERRORS['not_saved']) : null;
   });
   protected readonly sendError = signal<string | null>(null);
-  /** True while the text, or the confirmation, is in flight: its button is disabled (SCRUM-158). */
+  /** True while the text, or the confirmation, is in flight: its button is off, but keeps the focus (SCRUM-158). */
   protected readonly sending = signal(false);
   protected readonly confirming = signal(false);
 

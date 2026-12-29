@@ -20,6 +20,7 @@ import {
   swapRefusedText,
 } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
+import { keepFocus } from '../shared/focus';
 import { LoadError, whyNot } from '../shared/load-error';
 import { PersonCircle } from '../shared/person-circle';
 import { SlotRole } from './piquete';
@@ -106,6 +107,7 @@ export class SwapDialog {
   private readonly data = inject<SwapDialogData>(MAT_DIALOG_DATA);
   private readonly auth = inject(AuthService);
   private readonly roster = inject(RosterChanges);
+  private readonly keepFocus = keepFocus();
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -208,6 +210,7 @@ export class SwapDialog {
           this.asking.set(false);
           this.asked.set(true);
           this.options.set([]);
+          this.keepFocus('h2');
         },
         error: (error: HttpErrorResponse) => {
           this.asking.set(false);
@@ -230,6 +233,7 @@ export class SwapDialog {
         this.checkNote.set(isBeingChecked(updated) ? SWAP_CHECK_PENDING : null);
         this.request.set(updated);
         this.roster.changed.next();
+        this.keepFocus('h2');
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
@@ -250,6 +254,7 @@ export class SwapDialog {
       next: (updated) => {
         this.asking.set(false);
         this.request.set(updated);
+        this.keepFocus('h2');
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
@@ -267,6 +272,7 @@ export class SwapDialog {
     this.asked.set(false);
     this.slotId = request.requesterSlotId;
     this.loadOptions(request.requesterSlotId);
+    this.keepFocus('h2');
   }
 
   protected close(): void {

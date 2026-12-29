@@ -13,7 +13,7 @@ import { todayInLisbon } from '../schedule/iso-week';
 import { lisbonTime } from '../schedule/shift-time';
 import { failureText, fieldError, fieldErrors, period } from './extra-hours-text';
 import { ExtraHours, ExtraHoursRegistration, ExtraHoursService } from './extra-hours.service';
-import { focusAfterRender } from './focus';
+import { focusAfterRender } from '../shared/focus';
 import { MomentField } from './moment-field';
 import { ReasonField } from './reason-field';
 

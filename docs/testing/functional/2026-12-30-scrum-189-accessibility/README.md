@@ -1,14 +1,14 @@
 # Functional test: accessibility review, the part a machine can do (SCRUM-189)
 
 - **Date:** 2026-12-29 for the part below. The part for a person is [ready to be done](#the-part-for-a-person), and **not done yet**.
-- **Version:** "Before" is branch `fix/SCRUM-204-cover-reason` (PR #175, at `073fc2f`); "After" is branch `test/SCRUM-189-accessibility-review`, which starts from it.
+- **Version:** "Before" is branch `fix/SCRUM-204-cover-reason` (PR #175, at `073fc2f`); "After" is branch `test/SCRUM-189-accessibility-review`, which starts from it. [The focus when the pressed button goes away](#the-focus-when-the-pressed-button-goes-away) came after, on branch `fix/SCRUM-189-keep-focus`, which starts from the second one.
 - **Who:** Diogo Pereira, with AI assistance (Claude), driving the PWA with Playwright.
 - **Where:** the Docker Compose stack, with its simulated sign-in; most answers of the API were made up in the browser, to open every state.
 - **Browser and device:** Chromium on Windows 11, headless, with windows of 360 x 740 and 1280 x 900 px, and of 320 x 256 px, which is a window of 1280 x 1024 px at 400% zoom. Not a real phone.
 - **Rules:** WCAG 2.1, levels A and AA (RNF10), with axe-core 4.14.1.
 - **Data:** synthetic only. The people do not exist.
 
-**Result:** 91 states of the screens were opened at the two widths, before and after, by a script that was used once and is not in the branch. axe found 12 serious or critical before and none after. Ten problems were corrected; [what is left](#what-is-left) is ten smaller problems, none of which stops anyone.
+**Result:** 91 states of the screens were opened at the two widths, before and after, by a script that was used once and is not in the branch. axe found 12 serious or critical before and none after. Ten problems were corrected, and three more after them (C11 to C13); [what is left](#what-is-left) is eight smaller problems, none of which stops anyone.
 
 This does not close SCRUM-189. A machine finds only part of the problems: the keyboard, a real phone, the contrast in the street and a screen reader are for a person (AC2).
 
@@ -89,7 +89,7 @@ axe-core 4.14.1, with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `b
 
 The tests of the CI fail for what is serious or critical, and write the rest as annotations in the HTML report.
 
-axe could not decide the contrast of 653 texts, on 102 of the pages: what a dialog, a list or a bar covers in part, and the number on the bell, which is too short for it. Worked out from the colour of each text and of what is behind it, all of them pass: the closest to its limit has 6.1 to 1, for the 4.5 of the rule. It also asks someone to look at the invisible points at the two ends of a dialog, with which Angular keeps the focus inside: Tab does not stop on them, but for L3.
+axe could not decide the contrast of 653 texts, on 102 of the pages: what a dialog, a list or a bar covers in part, and the number on the bell, which is too short for it. Worked out from the colour of each text and of what is behind it, all of them pass: the closest to its limit has 6.1 to 1, for the 4.5 of the rule. It also asks someone to look at the invisible points at the two ends of a dialog, with which Angular keeps the focus inside: Tab does not stop on them, but for the list of notifications on a computer, which is now C12.
 
 ## What axe does not see
 
@@ -98,9 +98,9 @@ Checked on the same states at the two widths, except where it says so.
 | What | Rule | Before | After |
 |---|---|---|---|
 | Each page has its own title | 2.4.2 | **Failed:** every page was "Escala" | Passed: "Members – Escala", "When I can't – Escala", "Sign in – Escala" |
-| What has the focus can be seen, and the bars do not hide it | 2.4.7 | **Failed:** at 360 px, 31 of 643 stops of Tab were under the tabs or "Publish", 22 of them whole; at 1280 px, some were under the top bar, going back with Shift+Tab | Passed: nothing is under the bars (TC-SCRUM-189-04). In "Add shift", at 360 px, one box is a third under the buttons of the dialog: L9 |
+| What has the focus can be seen, and the bars do not hide it | 2.4.7 | **Failed:** at 360 px, 31 of 643 stops of Tab were under the tabs or "Publish", 22 of them whole; at 1280 px, some were under the top bar, going back with Shift+Tab | Passed: nothing is under the bars (TC-SCRUM-189-04). In "Add shift", at 360 px, one box was a third under the buttons of the dialog: now C13 |
 | The order of the focus | 2.4.3 | Passed: it follows the page, stays inside what opens over it, and reaches every control | Passed. The people on a shift are one more stop (C7) |
-| Closing a dialog gives the focus back | 2.4.3 | Passed: about 110 ways to close something (Escape, Cancel, Close, the answer), at the two widths | The same. When the button that was pressed goes away, or is off for a moment, the focus is lost: L1 and L10 |
+| Closing a dialog gives the focus back | 2.4.3 | Passed: about 110 ways to close something (Escape, Cancel, Close, the answer), at the two widths | The same. When the button that was pressed went away, or was off for a moment, the focus was lost: now C11, and what is left of L1, and L10 |
 | More space between letters, words, lines and paragraphs | 1.4.12 | Passed, but for L4 and L5 | The same |
 | Zoom at 400% | 1.4.10 | No page scrolls sideways. **Failed:** the last buttons of the dialogs, of the calendar and of a shift were off the screen, with no way to see them | Passed: every control comes to the screen with the focus |
 | Messages are announced and the focus stays | 4.1.3 | Every answer and every error was. **Failed:** "Asked. They'll see both shifts…" and most "Loading…" were not | They are in an `<output>`, which is a `status` for a screen reader, but for L7. Whether each one is really spoken is for a person to hear: lines 5 and 6 of [the script](#the-part-for-a-person) |
@@ -125,24 +125,59 @@ Severity: **high** when someone cannot do what they came for; **medium** when it
 | C8 | Medium | "Asked. They'll see both shifts…" and "Loading…" were plain text, which a screen reader does not announce | 4.1.3 | They are in a `status`, as the other answers of the app |
 | C9 | Low | The Schedule had no main heading, and the list of notifications was a second banner | 1.3.1, best practice | A heading that only a screen reader finds, and no second banner |
 | C10 | Low | Two arrows turned with "reduce motion" on | 2.3.3 | They do not |
+| C11 | Medium | When the button that was pressed went away, the focus was on nothing. It was L1 | 2.4.3 | It goes to the next control of the same block, or to its title: [the table is below](#the-focus-when-the-pressed-button-goes-away). Members, Settings and publishing are still L1 |
+| C12 | Low | On a computer, with no notifications or before they load, Tab stopped on a point that nobody sees. It was L3 | 2.4.3 | "Close notifications" is there too, as on a phone ([05](05-close-notifications-at-1280.png)) |
+| C13 | Low | In "Add shift", at 360 px, the number of drivers with TAS took the focus with a third of its box under the buttons of the dialog. It was L9 | 2.4.7 | What takes the focus in a dialog of the Schedule stops 16 px before its edges, so the ring is whole |
 
 [03](03-now-at-320-and-360.png) and [04](04-now-at-1280.png) are the screens that changed, as they are now.
 
+## The focus when the pressed button goes away
+
+The rule, everywhere: the focus goes to the next control of the same block; if there is none, to the title of the block; never to the top of the page. Measured with a real press on each button, at 360 px, with the keyboard, the mouse and a finger: of 39 cases with the keyboard, the focus was lost in 23 when the answer came, and in 34 while it was coming. Now it is lost in none.
+
+| Where | Button | Where the focus goes |
+|---|---|---|
+| A card of My Shifts | "I'm coming" | The card, which opens the shift (as before) |
+| | "I can't come" | The week (as before) |
+| A shift, member | "I'm coming" | The next action: "Ask to swap" |
+| | "I can't come" | The week, as the shift closes (as before) |
+| A shift, supervisor | "Mark as coming" | "Mark as can't come" of the same person |
+| | "Mark as can't come" | The title of the shift, as the person leaves it |
+| Add someone | "Check again" | The title, "Who can come" |
+| | "Show … more" | The first person that was not shown |
+| A swap | "Ask", "Accept", "Decline", "Ask someone else" | The title, "Swap a shift" |
+| Notifications | "Yes, I can", "Not this time", "I'm coming", "Accept", "Decline", "Approve", and "Reject" when it is sent | The notification that was answered |
+| | "Reject" | With the keyboard, the box of the reason. With the mouse or a finger, the notification, as going to the box would open the keyboard of the phone |
+| | "Cancel" of the reason | "Reject" |
+| | "Try again" | The title, "Notifications" |
+| When I can't | "Save", "Yes, save it" and "Remove" | The title "Dates I can't serve", over what was saved. With the mouse or a finger "Save" keeps it |
+| | "Save", when it was not saved | It stays on "Save" |
+| | "Send" | The dates that were read |
+| | "Send" or "Try again", when the AI was turned off meanwhile | The first day of the form |
+| My Shifts | "See the weekly schedule" | The week |
+| | "Hide" and "Show" | It stays on the button |
+| Schedule, supervisor | "Edit schedule" | "Stop editing", in its place |
+| | "Stop editing", "Discard" | "Edit schedule", in its place; in a week with nothing published, where it is not there, the week |
+| Sign in | The person | The title of the page |
+| Your account | "Sign out" | The title, "Who are you?" |
+
+- **While the answer is coming**, the button is `aria-disabled` and no longer `disabled`: it keeps the focus, a screen reader says that it is off, and pressing it again sends nothing.
+- **The answer is announced once.** It is in one `status`, and what takes the focus does not have its words (TC-SCRUM-189-08 to 13). Whether a screen reader stops one to say the other is for a person to hear: lines 3, 5, 6, 10 and 13 of [the script](#the-part-for-a-person).
+- **With the mouse and a finger nothing new is drawn**: no ring, no colour, and the page does not scroll to where the focus went. A button that already had the ring of the keyboard, and is then pressed with a finger, passes the ring on: that is how the browser does it.
+
 ## What is left
 
-No Jira issue was created: this list is for the team to decide which ones deserve one (AC3). **Small** is under half a day, **medium** about a day.
+L3 and L9 are corrected (C12 and C13), and the others keep their numbers. No Jira issue was created: this list is for the team to decide which ones deserve one (AC3). **Small** is under half a day, **medium** about a day.
 
 | # | Severity | Rule | Screen | Problem | Proposal | Size |
 |---|---|---|---|---|---|---|
-| L1 | Medium | 2.4.3 | Where the button that was pressed goes away: "I'm coming"; "Mark as coming" and "Mark as can't come"; "Check again"; "Accept", "Decline", "Ask" and "Ask someone else" in a swap; "Reject", and leaving it, in the notifications; "See the weekly schedule" and "Hide" in My Shifts; "Save" and "Remove" of a member; "Save" in "When I can't"; "Edit schedule", "Stop editing" and "Discard"; publishing; signing in and out | The focus is on nothing. The answer is announced, and in Chromium the next Tab nearly always goes on from the same place, but a screen reader may go back to the top | Move the focus to the next control or to the title, as `focusAfterRender()` already does in other screens; and `disabledInteractive` on the buttons that wait for an answer | Medium |
+| L1 | Medium | 2.4.3 | Where the button that was pressed goes away, or is off for a moment: "Save member", and "Remove" of a licence or of a certification; "Save changes" in Settings; "Publish" | The focus is on nothing. The answer is announced, and in Chromium the next Tab nearly always goes on from the same place, but a screen reader may go back to the top | `keepFocus()` of `shared/focus.ts` and `disabledInteractive`, as in the other screens now. Members and Settings once PR #165 is in, and publishing once #168 is | Small |
 | L2 | Medium | 2.4.3 | Schedule, supervisor | Closing "The week changed while you were editing" leaves the focus on no button. It comes with PR #168, which is not in `main` yet | Give the focus back to "Publish" when it closes, once #168 is in | Small |
-| L3 | Low | 2.4.3 | Notifications on a computer, with none or not loaded yet | Tab stops on a point that nobody sees, the end of the panel | A "Close" button there too, as on a phone | Small |
 | L4 | Low | 1.4.12 | Schedule on a computer, being edited, beside an open shift | With more space between letters, the times of a short free slot are cut. The name of its button has them | Accept, or only the "+" there | Small |
 | L5 | Low | 1.4.12 | The top bar, on a computer | With more space between letters, a long name ends in "…". "Your account" has all of it | Accept | – |
 | L6 | Low | 2.3.3 (AAA) | Settings | The switch of Angular Material moves for 75 ms with "reduce motion" on | Accept, or turn it off in `corps-settings`, which PR #165 is changing | Small |
 | L7 | Low | 4.1.3 | Settings | "Loading…" of the hour limits is not announced | An `<output>`, as in the other screens; its tests look for the first one of the page | Small |
 | L8 | Low | 2.4.7 | Every page and dialog | A title that takes the focus when its page opens has no ring around it. It cannot be pressed, so it is not a failure | Accept | – |
-| L9 | Low | 2.4.7 | "Add shift", at 360 px, with a driver who needs TAS | With the keyboard, the number of drivers with TAS takes the focus with a third of its box under the buttons of the dialog. The rest is seen, so it is not a failure | Room for the buttons in the part that scrolls, as the bars of the page have now | Small |
 | L10 | Low | 2.4.3 | Schedule, supervisor: closing "The schedule has conflicts", and when publishing fails | Now and then (6 times in 24; the version from before does it too) the focus does not go back to "Publish", which is off while the week is being published | `disabledInteractive` on "Publish", so that it can always take the focus | Small |
 
 ## The part for a person
@@ -195,3 +230,17 @@ On 2026-12-29:
 | `npx playwright test`, on Docker Compose | 124 passed, 11 of them new (TC-SCRUM-189-03 to 07), in 4 min 42 s with the computer busy, and in 4 min 52 s in the CI. The limit is 5 minutes, so two tests of "When I can't" no longer wait 10 s each: they move the clock of the browser on |
 
 The new browser tests fail on the version from before where there was something to correct: the bars, the titles, the motion, "Asked." and the zoom.
+
+For the focus when the pressed button goes away, on the same day and on branch `fix/SCRUM-189-keep-focus`:
+
+| What | Result |
+|---|---|
+| `npx ng test --watch=false` | 575 passed; those of the notifications, the swap and "When I can't" now look for `aria-disabled` |
+| `npx ng build` | Passed; the first download is 765 kB |
+| `npx playwright test`, on Docker Compose | 130 passed, 6 of them new (TC-SCRUM-189-08 to 13), in 4.3 minutes. The limit is 5 |
+| The six new tests on the version from before, served beside this one | The six fail |
+| The six new tests, 6 times each, 3 at the same time | 36 passed |
+| 39 presses at 360 px, with the keyboard, the mouse and a finger, by a script that is not in the branch | With the keyboard the focus is never lost. With the mouse and a finger there is no new ring or colour |
+| "Add shift" at 360 px, from the box to the edge of the part that scrolls | 8 px, for a ring of 4 px; it was 0 |
+
+[06](06-focus-after-the-answer-at-320-and-360.png) and [07](07-focus-after-the-answer-at-1280.png) are where the focus is after an answer, with the keyboard. In the swap it is on the title, which has no ring (L8).

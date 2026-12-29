@@ -19,7 +19,7 @@
       <p id="text-error" class="error m-0!" role="alert">{{ sendError() }}</p>
     }
     @if (state() !== 'proposed') {
-      <button type="submit" class="send" [disabled]="sending()">Send</button>
+      <button type="submit" class="send" [attr.aria-disabled]="sending() || null">Send</button>
     }
   </form>
 
@@ -101,7 +101,7 @@
         <p class="error m-0!" role="alert">{{ proposalError() }}</p>
       }
 
-      <button type="button" class="confirm" [disabled]="confirming()" (click)="confirm()">Yes, save it</button>
+      <button type="button" class="confirm" [attr.aria-disabled]="confirming() || null" (click)="confirm()">Yes, save it</button>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="secondary change flex-auto px-3" [attr.aria-expanded]="editing()" (click)="toggleEditor()">
           Change dates

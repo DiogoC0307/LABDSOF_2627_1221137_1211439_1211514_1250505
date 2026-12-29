@@ -130,6 +130,55 @@ async function tabTo(page: Page, control: Locator): Promise<void> {
   await expect(control, 'reached with Tab').toBeFocused();
 }
 
+/**
+ * Pressed with the keyboard, and again while its answer comes: the button has the focus until then, and the answer is
+ * asked for once (what was sent is checked by who calls).
+ */
+async function pressTwice(page: Page, control: Locator, address: string | RegExp): Promise<void> {
+  let answer!: () => void;
+  const asked = new Promise<void>((done) => (answer = done));
+  await page.route(address, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await asked;
+    }
+    await route.fallback();
+  });
+  await press(page, control);
+  await expect(control).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(control).toBeFocused();
+  answer();
+}
+
+async function press(page: Page, control: Locator): Promise<void> {
+  await control.focus();
+  await page.keyboard.press('Enter');
+}
+
+/** The words are in one live region, and what has the focus now does not say them again (4.1.3). */
+async function saidOnce(page: Page, words: string): Promise<void> {
+  await expect(page.locator('output, [role="status"], [role="alert"]').filter({ hasText: words })).toHaveCount(1);
+  const focused = await page.evaluate(() => {
+    const at = document.activeElement!;
+    const described = (at.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+    return [at.ariaLabel, at.textContent, ...described].join(' ');
+  });
+  expect(focused).not.toContain(words);
+}
+
+/** After a mouse or a finger the focus is somewhere, and nothing on the screen says where: no ring, no colour of Material's. */
+async function noMark(page: Page): Promise<void> {
+  await settled(page);
+  const marked = await page.evaluate(() => {
+    const at = document.activeElement!;
+    if (at === document.body) {
+      return 'the focus is on nothing';
+    }
+    return at.matches(':focus-visible, .cdk-keyboard-focused, .cdk-program-focused') ? at.outerHTML.slice(0, 120) : null;
+  });
+  expect(marked).toBeNull();
+}
+
 test.describe('Accessibility review (SCRUM-189)', () => {
   test.use({ actionTimeout: 15_000, viewport: PHONE });
 
@@ -562,5 +611,297 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     // Two frames, so that what would move has started
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual([]);
+  });
+
+  test.describe('the focus when the pressed button goes away', () => {
+    test.use({ hasTouch: true });
+
+    const swapNow = (over: object) => ({
+      id: 'swap-1',
+      status: 'PENDING',
+      requesterId: 'other',
+      requesterName: 'Filipe Simões',
+      requesterRole: 'CREW_MEMBER',
+      requesterStartsAt: '2026-12-27T08:00:00Z',
+      requesterEndsAt: '2026-12-27T20:00:00Z',
+      requesterSlotId: 'sun-2',
+      colleagueId: 'other',
+      colleagueName: 'Inês Moreira',
+      colleagueRole: 'CREW_MEMBER',
+      colleagueStartsAt: '2026-12-26T08:00:00Z',
+      colleagueEndsAt: '2026-12-26T20:00:00Z',
+      colleagueSlotId: 'sat-3',
+      week: '2026-W52',
+      ...over,
+    });
+
+    test('TC-SCRUM-189-08 on a shift: the next answer or action, and the title when there is none', async ({ page }) => {
+      const sent = await openWeek(page, 'Synthetic Member');
+      await shift(page, 'sat').click();
+      await pressTwice(page, panel(page).getByRole('button', { name: "I'm coming" }), '**/presence');
+      await expect(button(page, 'Ask to swap')).toBeFocused();
+      await saidOnce(page, "You said you're coming.");
+      expect(sent).toEqual(['sat-3 COMING']);
+
+      await page.unrouteAll();
+      await page.evaluate(() => localStorage.clear());
+      const marked = await openWeek(page, 'Synthetic Supervisor');
+      await shift(page, 'sun').click();
+      await panel(page).getByRole('button', { name: /^Filipe Simões/ }).click();
+      await pressTwice(page, button(page, /^Mark as coming/), '**/presence');
+      const cannot = button(page, /^Mark as can't come/);
+      await expect(cannot).toBeFocused();
+      await saidOnce(page, 'Filipe Simões is marked as coming.');
+      await page.keyboard.press('Enter');
+      await press(page, page.getByRole('alertdialog').locator('.dialog-destructive'));
+      await expect(panel(page).getByRole('heading', { name: '08:00 – 20:00' })).toBeFocused();
+      await saidOnce(page, "Filipe Simões is marked as can't come.");
+      expect(marked).toEqual(['sun-2 COMING', 'sun-2 CANNOT_COME']);
+      await button(page, 'Close shift details').click();
+
+      await button(page, 'Edit schedule').click();
+      await shift(page, 'thu').click();
+      await panel(page).getByRole('button', { name: /^Crew member Nobody yet/ }).click();
+      const assign = panel(page).locator('.btn-assign');
+      await expect(assign).toHaveCount(3);
+      await press(page, button(page, /^Show \d+ more/));
+      await expect(assign.nth(3)).toBeFocused();
+      await button(page, 'Close shift details').click();
+
+      await fails(page, '**/api/v1/candidate-checks');
+      await shift(page, 'sat').click();
+      await panel(page).getByRole('button', { name: /^Driver Nobody yet/ }).click();
+      const title = panel(page).locator('#offer-title');
+      await press(page, button(page, /^Check again/));
+      await expect(title).toBeFocused();
+      await expect(button(page, /^Check again/)).toBeVisible();
+      await button(page, /^Check again/).tap();
+      await expect(title).toBeFocused();
+      await noMark(page);
+    });
+
+    test('TC-SCRUM-189-09 in the notifications: the reason, "Reject" again, or the notification itself', async ({ page }) => {
+      const sent = await openWithNotifications(page, 'Synthetic Member');
+      await bell(page).click();
+      await pressTwice(page, item(page, 'Can you cover a shift?').getByRole('button', { name: 'Yes, I can' }), '**/accept');
+      await expect(page.locator('[data-notification="cover"]')).toBeFocused();
+      await saidOnce(page, 'You are covering this shift.');
+      expect(sent.filter((each) => each.endsWith('cover-1/accept'))).toHaveLength(1);
+
+      await page.unrouteAll();
+      await page.evaluate(() => localStorage.clear());
+      await page.setViewportSize(COMPUTER);
+      const decided = await openWithNotifications(page, 'Synthetic Supervisor');
+      await bell(page).click();
+      const swap = item(page, 'Approve swap?');
+      const reject = swap.locator('.reject');
+      const cancel = swap.getByRole('button', { name: 'Cancel' });
+      for (const how of ['tap', 'click'] as const) {
+        await reject[how](); // Not to the reason, which would open the keyboard of the phone
+        await expect(page.locator('[data-notification="approve-swap"]')).toBeFocused();
+        await noMark(page);
+        await cancel[how]();
+        await expect(reject).toBeFocused();
+        await noMark(page);
+      }
+      await press(page, reject);
+      await expect(swap.getByLabel('Reason (required)')).toBeFocused();
+      await press(page, cancel);
+      await expect(reject).toBeFocused();
+      await reject.click();
+      await swap.getByLabel('Reason (required)').fill('Synthetic reason');
+      await pressTwice(page, swap.locator('.send-reject'), '**/reject');
+      await expect(page.locator('[data-notification="approve-swap"]')).toBeFocused();
+      expect(decided.filter((each) => each.includes('/reject'))).toHaveLength(1);
+
+      // On a computer too there is always something to press, with none and when they do not load (L3)
+      await fails(page, '**/api/v1/notifications');
+      await page.reload();
+      await bell(page).click();
+      await press(page, list(page).getByRole('button', { name: 'Try again' }));
+      await expect(list(page).getByRole('heading', { name: 'Notifications' })).toBeFocused();
+      await page.unroute('**/api/v1/notifications');
+      await answers(page, '**/api/v1/notifications', []);
+      await page.reload();
+      await bell(page).click();
+      await expect(page.getByText("You're all caught up")).toBeVisible();
+      const close = list(page).getByRole('button', { name: 'Close notifications' });
+      for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+        await page.keyboard.press(key);
+        await expect(close).toBeFocused();
+      }
+      await page.keyboard.press('Enter');
+      await expect(bell(page)).toBeFocused();
+    });
+
+    test('TC-SCRUM-189-10 in a swap: the title of the dialog', async ({ page }) => {
+      const sent = await openWithNotifications(page, 'Synthetic Member');
+      const title = dialog(page).getByRole('heading', { name: 'Swap a shift' });
+      const opened = async () => {
+        await expect(title).toBeVisible();
+        await animationsDone(page);
+      };
+      await shift(page, 'sat').click();
+      await button(page, 'Ask to swap').click();
+      await opened();
+      await pressTwice(page, dialog(page).getByRole('button', { name: /^Ask Filipe Simões/ }), '**/api/v1/swaps');
+      await expect(title).toBeFocused();
+      await saidOnce(page, 'Asked.');
+      expect(sent.filter((each) => each.startsWith('POST swaps'))).toHaveLength(1);
+      await page.keyboard.press('Escape');
+      await button(page, 'Close shift details').click();
+
+      await bell(page).click();
+      const asked = item(page, 'Swap with Filipe Simões?').getByRole('button').first();
+      await asked.click();
+      await opened();
+      await pressTwice(page, dialog(page).getByRole('button', { name: 'Accept' }), '**/accept');
+      await expect(title).toBeFocused();
+      await saidOnce(page, 'Done');
+      expect(sent.filter((each) => each.endsWith('/accept'))).toHaveLength(1);
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+
+      const me = await page.evaluate(() => (JSON.parse(localStorage.getItem('escala.session')!) as { memberId: string }).memberId);
+      const swap = item(page, /Swap with/).getByRole('button').first();
+      await answers(page, '**/api/v1/swaps/swap-1', swapNow({ colleagueId: me }));
+      await answers(page, '**/swap-1/decline', swapNow({ colleagueId: me, status: 'DECLINED' }));
+      await swap.click();
+      await opened();
+      await dialog(page).getByRole('button', { name: 'Decline' }).click();
+      await expect(dialog(page).getByRole('status')).toHaveText('Declined');
+      await expect(title).toBeFocused();
+      await noMark(page);
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+
+      await answers(page, '**/api/v1/swaps/swap-1', swapNow({ requesterId: me, requesterSlotId: 'sat-3', status: 'DECLINED' }));
+      await swap.click();
+      await opened();
+      await press(page, button(page, 'Ask someone else'));
+      await expect(dialog(page).getByRole('button', { name: /^Ask Filipe Simões/ })).toBeVisible();
+      await expect(title).toBeFocused();
+    });
+
+    test('TC-SCRUM-189-11 when I can\'t: the dates that were saved, or "Save" when they were not', async ({ page }) => {
+      const saved: object[] = [];
+      await page.route('**/api/v1/unavailabilities', (route) => {
+        if (route.request().method() === 'GET') {
+          return route.fulfill({ json: saved });
+        }
+        saved.push({ id: `u${saved.length}`, ...(route.request().postDataJSON() as object) });
+        return route.fulfill({ status: 201, json: saved.at(-1) });
+      });
+      await answers(page, '**/api/v1/unavailability-messages/settings', { aiEnabled: true });
+      await openWeek(page, 'Synthetic Member');
+      await page.goto('/unavailability');
+      const dates = page.getByRole('heading', { name: "Dates I can't serve" });
+      const save = button(page, 'Save');
+      const fill = async (day: string) => {
+        await page.getByLabel('First day').fill(day);
+        await page.getByLabel('Last day').fill(day);
+      };
+      await button(page, 'Pick the dates myself').click();
+      await fill('2031-02-02');
+      await pressTwice(page, save, '**/api/v1/unavailabilities');
+      await expect(dates).toBeFocused();
+      expect(saved).toHaveLength(1);
+      await fill('2031-02-03');
+      await save.click();
+      await expect(page.locator('.periods li')).toHaveCount(2);
+      await noMark(page);
+      await fill('2031-02-04');
+      await page.route('**/api/v1/unavailabilities', (route) => route.fulfill({ status: 503, body: '' }), { times: 1 });
+      await press(page, save);
+      await saidOnce(page, 'The dates were not saved.');
+      await expect(save).toBeFocused();
+
+      const message = { id: 'm1', status: 'PROPOSED', method: 'MODEL', periods: [{ startDate: '2031-02-05', endDate: '2031-02-05' }] };
+      const posted: string[] = [];
+      page.on('request', (request) => {
+        if (request.method() === 'POST') {
+          posted.push(request.url().split('/api/v1/')[1]);
+        }
+      });
+      await answers(page, /unavailability-messages$/, { ...message, status: 'PENDING', periods: [] });
+      await answers(page, /unavailability-messages\/m1$/, message);
+      await answers(page, /unavailability-messages\/m1\/confirm$/, {});
+      await page.getByLabel("When can't you serve?").fill('não posso dia 5');
+      await pressTwice(page, button(page, 'Send'), /unavailability-messages$/);
+      await expect(page.locator('.proposal')).toBeFocused();
+      await pressTwice(page, button(page, 'Yes, save it'), /confirm$/);
+      await expect(dates).toBeFocused();
+      expect(posted).toEqual(['unavailability-messages', 'unavailability-messages/m1/confirm']);
+    });
+
+    test('TC-SCRUM-189-12 editing the week: the button in its place, or the week; and room for the ring in "Add shift"', async ({ page }) => {
+      await openWeek(page, 'Synthetic Supervisor');
+      const edit = button(page, 'Edit schedule');
+      const stop = button(page, 'Stop editing');
+      await edit.tap();
+      await expect(stop).toBeFocused();
+      await noMark(page);
+      await press(page, stop);
+      await expect(edit).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(stop).toBeFocused();
+      await shift(page, 'sat').click();
+      await button(page, 'Edit times and places').click();
+      await panel(page).getByRole('button', { name: 'Crew chief', exact: true }).click(); // No crew chief needed: a change
+      await button(page, 'Close shift details').click();
+      await expect(shift(page, 'sat')).toBeFocused(); // Before "Discard" is pressed: it comes after the panel is gone
+      await press(page, button(page, 'Discard'));
+      await expect(edit).toBeFocused();
+
+      // In a later week there is nothing in the place of "Discard"
+      await button(page, 'Next week').click();
+      await page.locator('.add-first').click();
+      await animationsDone(page);
+      await dialog(page).getByRole('button', { name: 'Driver', exact: true }).click();
+      await dialog(page).getByLabel('Driver requires TAS').check();
+      const box = dialog(page).getByLabel('Driver with TAS');
+      await expect(box).toBeVisible();
+      await dialog(page).getByLabel('Driver requires TAS').focus();
+      await page.keyboard.press('Tab');
+      await expect(box).toBeFocused();
+      // The ring is 4 px around the box: whole over the buttons of the dialog (L9)
+      const room = await box.evaluate(
+        (each) => each.closest('mat-dialog-content')!.getBoundingClientRect().bottom - each.getBoundingClientRect().bottom,
+      );
+      expect(room).toBeGreaterThanOrEqual(4);
+      await button(page, 'Create shift').click();
+      await button(page, 'Close shift details').click();
+      await expect(page.locator('[data-shift-id]').last()).toBeFocused();
+      await press(page, button(page, 'Discard'));
+      await expect(page.locator('.week-grid')).toBeFocused();
+    });
+
+    test('TC-SCRUM-189-13 in and out of the app, and in My Shifts: the title or what is shown now', async ({ page }) => {
+      await openWeek(page, 'Synthetic Member');
+      let asked = 0;
+      await page.route('**/cover-balance', (route) => route.fulfill({ status: 503, body: '' }).then(() => asked++));
+      const hide = button(page, 'Hide');
+      await pressTwice(page, hide, '**/cover-balance');
+      await saidOnce(page, 'Could not save. Try again.');
+      await expect(hide).toBeFocused();
+      expect(asked).toBe(1);
+      await button(page, 'Next week').click();
+      await press(page, button(page, 'See the weekly schedule'));
+      await expect(page.locator('.week-grid')).toBeFocused();
+
+      await page.locator('app-account-menu button').first().click();
+      await press(page, button(page, 'Sign out'));
+      await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused();
+      const me = page.getByRole('button', { name: /^Synthetic Member/ });
+      await press(page, me);
+      await expect(page.getByRole('heading', { level: 1, name: 'Schedule' })).toBeFocused();
+      await page.locator('app-account-menu button').first().click();
+      await button(page, 'Sign out').click();
+      await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused();
+      await noMark(page);
+      await me.tap();
+      await expect(page.getByRole('heading', { level: 1, name: 'Schedule' })).toBeFocused();
+      await noMark(page);
+    });
   });
 });

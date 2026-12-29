@@ -138,11 +138,11 @@ describe('Unavailability', () => {
     fixture.detectChanges();
 
     const post = http().expectOne({ method: 'POST', url: '/api/v1/unavailabilities' });
-    expect(save.disabled).toBe(true);
+    expect(save.getAttribute('aria-disabled')).toBe('true');
     post.flush({ status: 400, errors: [{ field: 'endsAt', code: 'in_the_past' }] }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
 
-    expect(save.disabled).toBe(false);
+    expect(save.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('TC-SCRUM-185-04 without dates, each day says what is missing, and the first one has the focus', async () => {

@@ -1,4 +1,4 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { CdkTrapFocus, FocusMonitor } from '@angular/cdk/a11y';
 import {
   CdkConnectedOverlay,
   CdkOverlayOrigin,
@@ -34,6 +34,7 @@ import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
 import { SwapDialog } from '../schedule/swap-dialog';
 import { BackSteps } from '../shared/back-steps';
+import { pressedByKeyboard } from '../shared/focus';
 import {
   AskedRequest,
   RequestNow,
@@ -136,6 +137,8 @@ export class NotificationBell {
   private readonly router = inject(Router);
   private readonly roster = inject(RosterChanges);
   private readonly window = inject(DOCUMENT).defaultView!;
+  private readonly focusMonitor = inject(FocusMonitor);
+  private readonly byKeyboard = pressedByKeyboard();
   protected readonly skeletons = [0, 1, 2];
   protected readonly open = signal(false);
   // The whole screen or a dropdown, decided when it opens: a phone turned on its side keeps what it had
@@ -379,6 +382,9 @@ export class NotificationBell {
 
   /** "Not this time" only marks the request read: the API has no "no", and the member can still say yes. */
   protected notThisTime(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
     this.markRead(item);
     this.setCover(item.id, { accepting: false, answer: { note: NOT_THIS_TIME, done: false } });
   }
@@ -454,10 +460,15 @@ export class NotificationBell {
 
   /** SCRUM-74: Reject opens a required reason before anything is sent. */
   protected startReject(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
     this.rejecting.update((all) => new Set([...all, item.id]));
+    this.keepFocus(item.id, 'textarea');
   }
 
   protected cancelReject(item: Row): void {
+    this.keepFocus(item.id, '.reject');
     this.rejecting.update((all) => new Set([...all].filter((id) => id !== item.id)));
     this.emptyReasons.update((all) => new Set([...all].filter((id) => id !== item.id)));
   }
@@ -537,17 +548,31 @@ export class NotificationBell {
     }
   }
 
-  // The button pressed is gone or can't be used now: the focus goes to its notification, not out of the list
-  private keepFocus(id: string): void {
+  // The button pressed is gone: the focus goes to what took its place, or to its notification, and not out of the list
+  private keepFocus(id: string, next?: string): void {
     afterNextRender(
       () => {
         const panel = this.panel()?.nativeElement;
         if (panel && this.dialog.openDialogs.length === 0 && !panel.contains(panel.ownerDocument.activeElement)) {
-          panel.querySelector<HTMLElement>(`[data-notification="${id}"]`)?.focus();
+          const row = panel.querySelector<HTMLElement>(`[data-notification="${id}"]`);
+          const keyboard = this.byKeyboard();
+          const control = next ? row?.parentElement?.querySelector<HTMLElement>(next) : null;
+          // With a finger, the box of the reason would open the keyboard of the phone
+          const target = control && (keyboard || !control.matches('textarea')) ? control : row;
+          if (target) {
+            const preventScroll = !keyboard && next !== undefined; // What was pressed is on the screen already
+            this.focusMonitor.focusVia(target, keyboard ? 'keyboard' : 'mouse', { preventScroll }); // No ring with a finger
+          }
         }
       },
       { injector: this.injector },
     );
+  }
+
+  // "Try again" goes away while the notifications load
+  protected retry(): void {
+    this.title()?.nativeElement.focus();
+    this.notifications.retry();
   }
 
   // The requests to cover move to "Earlier"; focus goes to the title, as the button it was on goes away

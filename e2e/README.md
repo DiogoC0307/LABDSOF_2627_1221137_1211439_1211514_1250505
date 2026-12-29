@@ -127,6 +127,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-189-05 | With the keyboard only, at 360 and 1280 px: a member opens a shift, says they are coming, then that they can't, and hears each answer |
 | TC-SCRUM-189-06 | With the keyboard only, at 360 and 1280 px: a member goes to "When I can't" and saves a day |
 | TC-SCRUM-189-07 | With "reduce motion" on, nothing moves in the week, the calendar, a shift and the notifications |
+| TC-SCRUM-189-08 to 13 | When the button that was pressed goes away, the focus goes to the next control or to the title, never to the top of the page: on a shift (08), in the notifications (09, with "Close" on a computer), in a swap (10), in "When I can't" (11), editing the week (12, with the room for the ring in "Add shift"), and signing in and out and My Shifts (13). The button keeps the focus while its answer comes, pressing it again sends nothing, the answer is in one `status`, and after a mouse or a finger there is no ring |
 
 `tests/axe.ts` is what every spec calls. It fails a test for what is serious or critical in WCAG 2.1 A and AA; what is moderate or minor, and axe's best practices, are written as annotations of the test in the HTML report.
 

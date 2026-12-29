@@ -304,6 +304,11 @@ describe('Notifications', () => {
       )!;
     }
 
+    // While its answer comes, a button can't be used but keeps the focus (SCRUM-189): aria-disabled, not disabled
+    function isOff(each: HTMLButtonElement): boolean {
+      return each.getAttribute('aria-disabled') === 'true';
+    }
+
     it('asks for the notifications at once and every 30 seconds, and shows how many are unread', () => {
       answer([notification({ id: 'n-1' }), notification({ id: 'n-2', read: true })]);
       expect(bell().getAttribute('aria-label')).toBe('Notifications, 1 unread');
@@ -901,7 +906,8 @@ describe('Notifications', () => {
         openList();
 
         accept();
-        expect(button('Yes, I can').disabled).toBe(true);
+        expect(isOff(button('Yes, I can'))).toBe(true);
+        accept(); // Sends nothing: one POST is expected below
         accepted({ coverRequestId: 'c-1', slotId: 's-1', assignmentId: 'a-1' });
 
         expect(button('Yes, I can')).toBeUndefined();
@@ -948,7 +954,7 @@ describe('Notifications', () => {
         accept();
         accepted({}, 503, 'Service Unavailable');
 
-        expect(button('Yes, I can').disabled).toBe(false);
+        expect(isOff(button('Yes, I can'))).toBe(false);
         expect(note()).toBe('Could not accept. Try again.');
       });
 
@@ -959,7 +965,7 @@ describe('Notifications', () => {
         accepted({ status: 409, message: 'Check pending' }, 409, 'Conflict');
 
         expect(note()).toBe('Escala is checking your shifts again. Try again in a moment.');
-        expect(button('Yes, I can').disabled).toBe(false);
+        expect(isOff(button('Yes, I can'))).toBe(false);
 
         // The check is back: the slot is theirs
         accept();
@@ -1076,7 +1082,7 @@ describe('Notifications', () => {
 
         press("I'm coming", 'COMING', 500);
         expect(note()).toBe('Could not send your answer. Try again.');
-        expect(button("I'm coming").disabled).toBe(false);
+        expect(isOff(button("I'm coming"))).toBe(false);
       });
 
       it('TC-SCRUM-172-01 says the shift is no longer theirs when the API refuses (403)', () => {
@@ -1149,7 +1155,8 @@ describe('Notifications', () => {
         expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Swap with Rui Costa?');
 
         accept();
-        expect(button('Accept').disabled).toBe(true);
+        expect(isOff(button('Accept'))).toBe(true);
+        accept(); // Sends nothing: one POST is expected below
         http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-30/read').flush(null);
         http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept').flush({});
         fixture.detectChanges();
@@ -1198,7 +1205,7 @@ describe('Notifications', () => {
         it('TC-SCRUM-187-02 says the swap is done only once it is applied, also after a read that failed', () => {
           acceptedAndChecking();
           expect(note()).toBe('Checking both shifts…');
-          expect(button('Accept').disabled).toBe(true);
+          expect(isOff(button('Accept'))).toBe(true);
 
           read(null, 503);
           read(pending);
@@ -1234,7 +1241,7 @@ describe('Notifications', () => {
           read({ ...pending, checkFailed: true });
 
           expect(note()).toBe("We couldn't check this swap. Try again.");
-          expect(button('Accept').disabled).toBe(false);
+          expect(isOff(button('Accept'))).toBe(false);
           vi.advanceTimersByTime(5000);
           http().expectNone('/api/v1/swaps/swap-1');
 
@@ -1257,7 +1264,7 @@ describe('Notifications', () => {
           fixture.detectChanges();
 
           expect(note()).toBe('Check pending. Your shift will update when the check completes.');
-          expect(button('Accept').disabled).toBe(false);
+          expect(isOff(button('Accept'))).toBe(false);
         });
       });
 
@@ -1408,7 +1415,7 @@ describe('Notifications', () => {
           approve({ status: 409, message: 'Check pending' });
 
           expect(note()).toBe("Escala is checking this member's shifts again. Try again in a moment.");
-          expect(button('Reject').disabled).toBe(false);
+          expect(isOff(button('Reject'))).toBe(false);
           approve({}, 200);
           expect(note()).toBe('Approved.');
         });
@@ -1439,8 +1446,8 @@ describe('Notifications', () => {
           approve(body);
 
           expect(note()).toBe('Could not send. Try again.');
-          expect(button('Approve').disabled).toBe(false);
-          expect(button('Reject').disabled).toBe(false);
+          expect(isOff(button('Approve'))).toBe(false);
+          expect(isOff(button('Reject'))).toBe(false);
         });
 
         it.each(['not_awaiting', 'closed'])('TC-SCRUM-204-15 has no answers left once the cover is %s', (code) => {

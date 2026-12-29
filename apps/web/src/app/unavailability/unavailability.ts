@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { todayInLisbon } from '../schedule/iso-week';
 import { FieldError, focusFirstInvalid } from '../shared/field-error';
+import { keepFocus, pressedByKeyboard } from '../shared/focus';
 import { LoadError, whyNot } from '../shared/load-error';
 import { lisbonToUtc, nextDay } from './lisbon-time';
 import { UnavailabilityMessage } from './message';
@@ -56,6 +57,8 @@ export class Unavailability implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly keepFocus = keepFocus();
+  private readonly byKeyboard = pressedByKeyboard();
 
   /** Whether AI is on; null until escala-api answers, and neither way of choosing dates is shown before that. */
   protected readonly ai = signal<boolean | null>(null);
@@ -74,7 +77,7 @@ export class Unavailability implements OnInit {
   );
   protected readonly loadError = signal<string | null>(null);
   protected readonly removeError = signal<string | null>(null);
-  /** True while the period is being saved: the button is disabled, so a second click sends nothing (SCRUM-158). */
+  /** True while the period is being saved: the button is off but keeps the focus, and a second click sends nothing (SCRUM-158). */
   protected readonly saving = signal(false);
 
   protected startDate = '';
@@ -95,6 +98,12 @@ export class Unavailability implements OnInit {
     if (this.formOpen()) {
       this.focus('[name="startDate"]');
     }
+  }
+
+  /** AI is off now, and the message went with the button that was pressed: on to the form that takes its place. */
+  protected turnedOff(): void {
+    this.ai.set(false);
+    this.keepFocus('[name="startDate"]');
   }
 
   /** What is wrong with a field, in words. */
@@ -134,6 +143,9 @@ export class Unavailability implements OnInit {
           this.startTime = '';
           this.endDate = '';
           this.endTime = '';
+          if (this.byKeyboard()) {
+            this.focus('.saved-title'); // Where the new dates are, as after "Yes, save it"
+          }
           this.reload();
         },
         error: (error: unknown) => this.showErrors(this.apiErrors(error)),
