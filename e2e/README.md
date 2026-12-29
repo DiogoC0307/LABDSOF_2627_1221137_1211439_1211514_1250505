@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -83,6 +83,18 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-06 | The weeks of the calendar and the "+" of each day are 44 px or more; on a low screen the calendar scrolls to its last button. "Licence class" is beside its list |
 | TC-SCRUM-182-07 | Every page, for each role, at 320, 360, 768, 1024 and 1280 px: nothing cut, no sideways scroll, and titles of one size |
 | TC-SCRUM-182-08 | With the widest letters, the dates of the week are not cut in their bar at 320, 360, 390 and 1280 px, also in a week of two years |
+
+`tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-190-01 | The first visit, and a shift that is opened, ask for no file of another page |
+| TC-SCRUM-190-02 | At 360 and 1280 px, each page opened for the first time has the bar and "Loading…" at once, and nothing jumps when it comes; the focus and the title of the tab are as before |
+| TC-SCRUM-190-03, 04 | With no network, or when a new version took the old files off the server, the page says what to do, and its button opens it |
+| TC-SCRUM-190-05 | Going back to the Schedule while a page is coming keeps the Schedule |
+| TC-SCRUM-190-06, 07 | At 360 and 1280 px, the times of a shift are "Loading…" in the place of their boxes, and say so when they do not come |
+| TC-SCRUM-190-08 | "Extra hours" from the notifications of a phone, with a slow network, stays, and Back goes to the Schedule |
+| TC-SCRUM-190-09 | With the service worker, after the first visit every page opens with no network, from its link and loaded again |
 
 ## Run it locally
 

@@ -4,7 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { axe } from './axe';
 import { cut } from './layout-checks';
 import { appKeptOffline } from './service-worker';
-import { account, signIn } from './sign-in';
+import { account, signIn, signOut as signOutHere } from './sign-in';
 
 /**
  * The look and the shell of the app on a phone (SCRUM-183, which closes SCRUM-163): one set of colours, the bars and
@@ -530,11 +530,10 @@ async function stillChecking(page: Page): Promise<void> {
   await page.clock.fastForward(61_000);
 }
 
+/** From the Schedule, as a view can leave a list or a dialog open over the page. */
 async function signOut(page: Page): Promise<void> {
   await openSchedule(page);
-  await account(page).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+  await signOutHere(page);
 }
 
 /** The names that the icon font shows as a word: an icon is exactly as wide as its font size. */

@@ -50,7 +50,7 @@ import {
   timeLabel,
 } from './schedule-rules';
 export type { PresenceDecision } from './presence'; // The notifications list reads it from here (SCRUM-184 part B)
-import { TimeField, WHOLE_HOURS, endHours, endLabel } from './time-field';
+import { ShiftTimes, endLabel } from './shift-times';
 
 // Number of candidates to show before the "Show all" button appears
 const NUM_CANDIDATES = 3;
@@ -118,7 +118,7 @@ function groupName(group: Group): string {
  */
 @Component({
   selector: 'app-shift-panel',
-  imports: [MatButton, MatIcon, MatIconButton, NgTemplateOutlet, PersonCircle, RegisterExtension, TimeField],
+  imports: [MatButton, MatIcon, MatIconButton, NgTemplateOutlet, PersonCircle, RegisterExtension, ShiftTimes],
   templateUrl: './shift-panel.html',
   styleUrl: './shift-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -158,12 +158,6 @@ export class ShiftPanel {
   protected readonly editing = computed(() => this.editPressed() && this.editable());
   protected readonly openRow = signal<string | null>(null); // The person whose actions are shown, by place
   private readonly chosen = signal<Group | null>(null); // The open place pressed
-
-  // Start and end time input fields values and dropdown options
-  protected readonly startShown = computed(() => timeLabel(this.shift().start));
-  protected readonly endShown = computed(() => endLabel(this.shift().end));
-  protected readonly startOptions = WHOLE_HOURS;
-  protected readonly endOptions = computed(() => endHours(this.shift().start));
 
   // A new start keeps the end time; when the end is then at or before the start, it is the next day's.
   protected readonly takeStart = (text: string): string | null => {

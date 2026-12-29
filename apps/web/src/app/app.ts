@@ -1,10 +1,23 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { Router, RouterOutlet } from '@angular/router';
+import {
+  NavigationCancel,
+  NavigationEnd,
+  NavigationError,
+  NavigationSkipped,
+  RouteConfigLoadStart,
+  Router,
+  RouterOutlet,
+} from '@angular/router';
+import { filter, map } from 'rxjs';
 import { AuthService } from './auth/auth.service';
 import { Navbar } from './navbar/navbar';
 import { SignIn } from './sign-in/sign-in';
 import { AppUpdate } from './update/app-update';
+
+/** From when the files of a page start to come until the page is there, or the user went somewhere else (SCRUM-190). */
+const PAGE_EVENTS = [RouteConfigLoadStart, NavigationEnd, NavigationCancel, NavigationError, NavigationSkipped];
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -25,6 +38,13 @@ export class App implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   protected readonly update = inject(AppUpdate);
   private readonly router = inject(Router);
+  protected readonly pageLoading = toSignal(
+    this.router.events.pipe(
+      filter((event) => PAGE_EVENTS.some((type) => event instanceof type)),
+      map((event) => event instanceof RouteConfigLoadStart),
+    ),
+    { initialValue: false },
+  );
   private deferredInstall: BeforeInstallPromptEvent | null = null;
   private readonly onBeforeInstall = (event: Event) => this.captureInstallPrompt(event);
 

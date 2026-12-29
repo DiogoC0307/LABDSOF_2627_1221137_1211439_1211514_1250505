@@ -10,7 +10,12 @@ export async function appKeptOffline(page: Page): Promise<void> {
           const app = Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'), (each) =>
             each instanceof HTMLScriptElement ? each.src : (each as HTMLLinkElement).href,
           );
-          const files = ['/index.html', '/icons/material-symbols.woff2', ...app];
+          // and the pages that open later, which are not on this one (SCRUM-190)
+          const { assetGroups } = (await (await fetch('/ngsw.json')).json()) as {
+            assetGroups: { installMode: string; urls: string[] }[];
+          };
+          const listed = assetGroups.filter((group) => group.installMode === 'prefetch').flatMap((group) => group.urls);
+          const files = ['/index.html', '/icons/material-symbols.woff2', ...app, ...listed];
           const cached = await Promise.all(files.map((file) => caches.match(file)));
           return navigator.serviceWorker.controller !== null && cached.every((file) => file !== undefined);
         }),
