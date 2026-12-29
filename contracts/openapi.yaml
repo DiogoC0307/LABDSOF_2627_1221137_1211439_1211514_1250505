@@ -1872,10 +1872,12 @@ paths:
         the slot through a CONFIRMED assignment of the request, and the member who couldn't come, the others asked and the
         supervisors get COVER_FILLED. No rule runs here: the member was checked by the eligibility rules when they were
         asked (ADR 0007), and an offer whose member declared an unavailability or took another shift at the same time
-        since then is withdrawn. Of two members accepting at once, only the first stored answer takes the slot. Accepting
-        again what is already yours answers 200 with the same assignment. The member comes from the token; a member who
-        was not asked for this request, or a request that does not exist, answers 404. Any signed-in role, as long as it
-        was asked.
+        since then is withdrawn. A member whose other shifts near this one changed since the check (another cover, a swap,
+        a published week) is checked again with them: 409 with the message "Check pending" until the answer is back, then
+        the reason if the rules refuse them (SCRUM-204). Of two members accepting at once, only the first stored answer
+        takes the slot. Accepting again what is already yours answers 200 with the same assignment. The member comes from
+        the token; a member who was not asked for this request, or a request that does not exist, answers 404. Any
+        signed-in role, as long as it was asked.
       operationId: acceptCover
       parameters:
         - name: id
@@ -1913,7 +1915,9 @@ paths:
             The slot cannot be the member's: already_filled (another member's answer was stored first), closed (the shift
             has started), awaiting_approval (another member's acceptance waits for the supervisor, SCRUM-74), or
             no_longer_eligible with the reason (UNAVAILABLE: the member declared an unavailability at that
-            time; ON_DUTY: the member is now on another shift at that time; UC03 step 3b)
+            time; ON_DUTY: the member is now on another shift at that time; UC03 step 3b). Without a code, the check of
+            the member does not let them have it, and message says why: "Check pending" while the answer is not back
+            (accepting again later may work), or the rules that refuse them, such as RN07 and RN12 (SCRUM-79, SCRUM-204)
           content:
             application/json:
               schema:
@@ -1955,8 +1959,10 @@ paths:
         Only a supervisor who may approve (RN11), and not the member who couldn't come nor the one who accepted; 403
         otherwise. The member who accepted takes the slot as on an acceptance without approval (SCRUM-73), only if they
         declared no unavailability and took no other shift at that time since (RNF04: 409 no_longer_eligible with the
-        reason). They are told (COVER_APPROVED); the member who couldn't come, the others asked and the supervisors get
-        COVER_FILLED. Approving again answers 200 with the same assignment (RNF05).
+        reason), and only if the eligibility rules accept them with the other shifts they have now: when those changed
+        since the check, they are checked again first (409 with the message "Check pending", SCRUM-204). They are told
+        (COVER_APPROVED); the member who couldn't come, the others asked and the supervisors get COVER_FILLED. Approving
+        again answers 200 with the same assignment (RNF05).
       operationId: approveCover
       parameters:
         - name: id
@@ -1983,7 +1989,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: not_awaiting (the request is not waiting for the supervisor), closed, or no_longer_eligible
+          description: >
+            not_awaiting (the request is not waiting for the supervisor), closed, or no_longer_eligible. Without a code,
+            the check of the member does not let them have it, and message says why: "Check pending" while the answer is
+            not back (approving again later may work), or the rules that refuse them. The request still waits, and can be
+            rejected (SCRUM-204)
           content:
             application/json:
               schema:
@@ -3595,11 +3605,17 @@ components:
       allOf:
         - $ref: "#/components/schemas/ErrorResponse"
         - type: object
-          required: [code]
+          description: With a code, or with a message when the check of the member does not let them have the slot
           properties:
             code:
               type: string
               enum: [already_filled, closed, no_longer_eligible, awaiting_approval, not_awaiting]
+            message:
+              type: string
+              description: >
+                Why the check does not let the member have the slot, to show as it is: "Check pending", or a sentence for
+                each rule that refuses them (SCRUM-79, SCRUM-204). Only without a code
+              example: Not enough rest between this shift and another one.
             reason:
               type: string
               enum: [UNAVAILABLE, ON_DUTY, REJECTED]

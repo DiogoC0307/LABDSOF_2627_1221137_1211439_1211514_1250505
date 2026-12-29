@@ -6,14 +6,18 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * One member checked for a cover request (SCRUM-72). Its id is the assignmentId of AvaliacaoPedida (purpose COVER).
  * The member is asked (OFFERED) only when the eligibility rules accept them (ADR 0007); a refusal, or a check that could
  * not be made, leaves them NOT_OFFERED. The member who takes the slot is ACCEPTED (SCRUM-73). An offer whose member
- * became unavailable or took another shift at the same time is withdrawn: NOT_OFFERED with the reason (ADR 0021).
+ * became unavailable or took another shift at the same time is withdrawn: NOT_OFFERED with the reason (ADR 0021). One
+ * whose member's other shifts changed near this one is replaced by another, checked with those they have now (SCRUM-204).
  */
 @Entity
 @Table(name = "cover_offer")
@@ -96,6 +100,33 @@ class CoverOffer {
 		this.createdAt = createdAt;
 	}
 
+	/**
+	 * The id of the check of this member with these other shifts, made from them (as for a swap, SCRUM-187): an offer with
+	 * another id was checked with other shifts, and the answer to a check from before finds no offer.
+	 */
+	static UUID checkId(UUID coverRequestId, UUID memberId, List<ConfirmedShift> otherShifts) {
+		String shifts = otherShifts.stream()
+				.map(other -> other.startsAt() + "/" + other.endsAt() + "/" + other.period())
+				.sorted()
+				.collect(Collectors.joining(","));
+		return UUID.nameUUIDFromBytes((coverRequestId + " " + memberId + " " + shifts).getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * This offer, to be checked again with the member's shifts of now (SCRUM-204). An acceptance waiting for the supervisor
+	 * still waits.
+	 *
+	 * @param stillAsked whether the member keeps having been asked, so that they are not told of this cover twice
+	 */
+	CoverOffer checkedAgain(UUID newId, boolean stillAsked, Instant at) {
+		CoverOffer again = new CoverOffer(newId, coverRequestId, memberId, at);
+		again.offeredAt = stillAsked ? offeredAt : null;
+		if (isAccepted()) {
+			again.accept(acceptedAt);
+		}
+		return again;
+	}
+
 	UUID getId() {
 		return id;
 	}
@@ -134,9 +165,9 @@ class CoverOffer {
 		return evaluationState;
 	}
 
-	java.util.List<String> getViolatedRules() {
+	List<String> getViolatedRules() {
 		return violatedRules == null || violatedRules.isBlank()
-				? java.util.List.of()
+				? List.of()
 				: java.util.Arrays.asList(violatedRules.split(","));
 	}
 
@@ -156,9 +187,20 @@ class CoverOffer {
 		return status == Status.CHECKING;
 	}
 
+	/** Why the check does not let the member have the slot, in the words to show; null when the rules accept them. */
+	String refusal() {
+		if (evaluationState == EvaluationState.PENDING) {
+			return AssignmentBlock.CHECK_PENDING;
+		}
+		return evaluationState == EvaluationState.FAILED || INELIGIBLE.equals(result)
+				? RuleReasons.text(getViolatedRules())
+				: null;
+	}
+
 	/**
 	 * The worker's answer. The member is asked only when the rules accept them and the request is still open; false
-	 * when the offer was already answered or the answer is not one.
+	 * when the offer was already answered or the answer is not one. An acceptance waiting for the supervisor still waits:
+	 * the approval reads the answer (SCRUM-204).
 	 */
 	boolean evaluated(String answer, String violated, String engine, Instant at, boolean requestOpen) {
 		if (evaluationState != EvaluationState.PENDING || !(ELIGIBLE.equals(answer) || INELIGIBLE.equals(answer))) {
@@ -169,9 +211,12 @@ class CoverOffer {
 		this.violatedRules = violated;
 		this.engineVersion = engine;
 		this.evaluatedAt = at;
+		if (isAccepted()) {
+			return true;
+		}
 		if (ELIGIBLE.equals(answer) && requestOpen && withdrawnReason == null) {
 			this.status = Status.OFFERED;
-			this.offeredAt = at;
+			this.offeredAt = offeredAt == null ? at : offeredAt;
 		} else {
 			this.status = Status.NOT_OFFERED;
 		}
@@ -185,7 +230,9 @@ class CoverOffer {
 		}
 		this.evaluationState = EvaluationState.FAILED;
 		this.evaluatedAt = at;
-		this.status = Status.NOT_OFFERED;
+		if (!isAccepted()) {
+			this.status = Status.NOT_OFFERED;
+		}
 		return true;
 	}
 
