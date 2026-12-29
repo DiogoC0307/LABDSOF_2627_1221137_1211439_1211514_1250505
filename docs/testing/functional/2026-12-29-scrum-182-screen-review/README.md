@@ -156,7 +156,7 @@ The second round, on the final code of `fix/SCRUM-182-screen-review-2`:
 |---|---|
 | `npx ng test --watch=false` | 558 passed, in 33 files (578 with PR #168 joined, which changes the same page) |
 | `npx ng build` | Pass: the first download is 759 kB, for a limit of 900 |
-| `npx playwright test`, on the Compose stack | 109 passed in 3.5 minutes, 21 of them new. The limit of the CI is 5 minutes. With PR #168 joined, its API too, the 45 of the Schedule, of the states of each screen and of the principal journey passed |
+| `npx playwright test`, on the Compose stack | 109 passed in 3.4 minutes, 21 of them new. The limit of the CI is 5 minutes. With PR #168 joined, its API too, the 45 of the Schedule, of the states of each screen and of the principal journey passed |
 | The new tests on the version from before | They fail, as they should: 72 without a browser for the first group, with those of the lists changed for it, and the 6 of the second group. Those of the supervisor's draft fail on `9b50d0f9` |
 
 The first round:
