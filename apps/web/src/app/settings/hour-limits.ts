@@ -113,7 +113,8 @@ export class HourLimits implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly edited = output<void>();
-  readonly loadFailed = output<void>();
+  /** Why the limits are not here: the page says it, with "Try again". */
+  readonly loadError = signal<string | null>(null);
 
   protected readonly groups = GROUPS;
   protected readonly limits = signal<HourLimitsView | null>(null);
@@ -129,12 +130,17 @@ export class HourLimits implements OnInit {
   protected readonly historyError = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.loadError.set(null);
     this.http.get<HourLimitsView>('/api/v1/hour-limits').subscribe({
       next: (limits) => {
         this.limits.set(limits);
         this.values.set(textsOf(limits));
       },
-      error: () => this.loadFailed.emit(),
+      error: (error: unknown) => this.loadError.set(`Could not load the hour limits. ${whyNot(error)}`),
     });
   }
 

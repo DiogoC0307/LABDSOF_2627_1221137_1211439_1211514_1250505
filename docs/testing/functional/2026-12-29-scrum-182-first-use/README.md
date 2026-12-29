@@ -82,7 +82,7 @@ In Jira since 29 December: L1 is SCRUM-219, L3 is SCRUM-218, L15 is part of SCRU
 | L10 | Annoys | This week does not say that a week ahead has an open place | A number on the arrow, or a notification to the supervisor. New |
 | L11 | Annoys | For the supervisor, "Extra hours to approve … Open to decide." stays the same after it is decided | API: what was decided, in the notification |
 | L12 | Annoys | The example "não posso sábado de manhã" is in Portuguese in an app in English. "Dates I can't serve" and "last loaded roster" are not words that a newcomer uses | To decide: members will write in Portuguese, so the example may be right. "Dates I can't come", "last loaded schedule" |
-| L13 | Annoys | Members: nothing says that the member was added, and the licence class starts at "B" | "Demo Newcomer was added." and "Choose…" first. In `members/` |
+| L13 | Annoys | Members: nothing says that the member was added, and the licence class starts at "B" | "Demo Newcomer was added." and "Choose…" first. [Corrected](../2026-12-29-scrum-182-members-settings/README.md) after this review |
 | L14 | Annoys | "Could not update shift confirmation." is long, and stays on the screen when the network is back | "Could not send your answer.", and take it away when the network is back |
 | L15 | Annoys | With the names of the demo data, the three circles of a shift can all say "DA" | Names with other initials in the command of SCRUM-217 (#183) |
 | L16 | Delays | A tap on "Schedule published… You are on 2 shifts." only marks it as read ([14](14-left-published-leads-nowhere-360.png)), and "See the weekly schedule" opens the same empty week | The notification opens its week, and with nothing published the button is "See next week". Both are new |

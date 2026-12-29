@@ -222,7 +222,7 @@ test.describe("When I can't, Members and the member form on a phone (SCRUM-185)"
     await expect(name).toBeFocused();
     await expect(name).toHaveAccessibleDescription('Enter the name.');
     const invalid = page.locator('[aria-invalid="true"]');
-    await expect(invalid).toHaveCount(5);
+    await expect(invalid).toHaveCount(6); // The licence class too: it starts at "Choose…" (TC-SCRUM-182-42)
     for (const field of await invalid.all()) {
       const box = (await field.boundingBox())!;
       const problem = page.locator(`[id="${await field.getAttribute('aria-describedby')}"]`);

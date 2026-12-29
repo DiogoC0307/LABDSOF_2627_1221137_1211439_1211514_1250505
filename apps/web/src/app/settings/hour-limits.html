@@ -71,8 +71,8 @@
             <li class="py-2 text-[15px] text-ink-muted">No changes yet.</li>
           }
         </ul>
-      } @else {
-        <p class="m-0 text-[15px] text-ink-muted">Loading…</p>
+      } @else if (historyOpen()) {
+        <output class="m-0 text-[15px] text-ink-muted">Loading…</output>
       }
     </div>
   </section>

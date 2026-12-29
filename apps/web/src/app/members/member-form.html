@@ -120,6 +120,7 @@
             [attr.aria-describedby]="'error-licences[' + i + '].licenceClass'"
             [attr.aria-invalid]="text('licences[' + i + '].licenceClass') ? true : null"
           >
+            <option value="" disabled>Choose…</option>
             @for (value of licenceClasses; track value) {
               <option [value]="value">{{ value }}</option>
             }
@@ -235,5 +236,6 @@
     <p class="error m-0!" role="alert">{{ formError() }}</p>
   }
 
-  <button type="submit" [disabled]="!ready() || saving()">Save member</button>
+  <!-- While it saves it is off, but still with the focus -->
+  <button type="submit" [disabled]="!ready()" [attr.aria-disabled]="saving() ? true : null">Save member</button>
 </form>

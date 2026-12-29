@@ -61,6 +61,9 @@ describe('Schedule', () => {
     'TC-SCRUM-63-01 "%s" signed in sees the week but cannot add shifts, and no fire risk',
     (role) => {
       const page = render(role);
+      // My Shifts says that there are none (TC-SCRUM-182-39): the week is in the weekly schedule
+      page.querySelector<HTMLButtonElement>('.view-switch__option[aria-pressed="false"]')!.click();
+      TestBed.tick();
       expect(page.querySelectorAll('.day-column').length).toBe(7);
       expect(page.querySelectorAll('.add-slot').length).toBe(0);
       expect(page.textContent).not.toContain('Edit schedule');

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { animationsDone } from './axe';
+import { animationsDone, axeAtBothWidths } from './axe';
 import { cut, small, widestLetters } from './layout-checks';
+import { signInAsAdmin } from './made-up-admin';
 import { bell, item, openWithNotifications } from './made-up-notifications';
 import { openWeek } from './made-up-week';
 
@@ -349,6 +350,49 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
       await expect(panel.getByRole('heading', { name: 'Add a driver' })).toBeVisible();
     });
   }
+
+  test('TC-SCRUM-182-41 Members and Settings from 320 to 1280 px: fields side by side are level, and nothing is cut', async ({ page }) => {
+    const SWITCH = 'mat-slide-toggle, mat-slide-toggle *, div:has(> mat-slide-toggle)'; // The circle it draws when touched is wider
+    await signInAsAdmin(page);
+    const found: string[] = [];
+    for (const path of ['/members', '/settings']) {
+      await page.goto(path);
+      await expect(page.locator(path === '/members' ? '.expiring li' : '#overloadMinimum, #weekly-volunteer')).toHaveCount(2);
+      const save = page.getByRole('button', { name: 'Save changes' });
+      if (path === '/settings') {
+        // A field with an error under it stays level with the other
+        await page.getByLabel('Times the average').fill('0');
+        await save.press('Enter'); // A click leaves the circle of Material, which is wider than the button
+        await expect(page.getByLabel('Times the average')).toBeFocused();
+      }
+      for (const width of [320, 360, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 740 });
+        const level = await page.locator('main .grid').evaluateAll((rows) =>
+          rows
+            .map((row) => Array.from(row.querySelectorAll('input'), (field) => Math.round(field.getBoundingClientRect().top)))
+            .filter((tops) => new Set(tops).size > 1),
+        );
+        // The rank that may approve is read whole in its closed list
+        const rank = await page.locator('#approvingRank').evaluateAll((lists) =>
+          (lists as HTMLSelectElement[]).filter((list) => {
+            const style = getComputedStyle(list);
+            const text = document.createElement('canvas').getContext('2d')!;
+            text.font = style.font;
+            const room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20; // Its arrow
+            return text.measureText(list.selectedOptions[0].text.trim()).width > room;
+          }).length,
+        );
+        found.push(
+          ...level.map((tops) => `${path}, ${width} px: not level, ${tops.join(' and ')}`),
+          ...(rank > 0 ? [`${path}, ${width} px: the rank is cut`] : []),
+          ...(await cut(page, SWITCH)).map((part) => `${path}, ${width} px: cut ${part}`),
+          ...(await small(page)).map((part) => `${path}, ${width} px: small ${part}`),
+        );
+      }
+      found.push(...(await axeAtBothWidths(page, path)));
+    }
+    expect(found).toEqual([]);
+  });
 
   test('TC-SCRUM-182-26 the second button is the same in the whole app: blue, with a line of 2 px, as high as the first', async ({
     page,

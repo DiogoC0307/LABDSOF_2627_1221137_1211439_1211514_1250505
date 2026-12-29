@@ -2,6 +2,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
   OnInit,
   computed,
   inject,
@@ -12,6 +14,9 @@ import { MatButton } from '@angular/material/button';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { firstValueFrom } from 'rxjs';
 import { RANKS } from '../members/member.service';
+import { focusFirstInvalid } from '../shared/field-error';
+import { RANK_LABELS, inWords } from '../shared/labels';
+import { LoadError, whyNot } from '../shared/load-error';
 import { HourLimits, changedText } from './hour-limits';
 
 /** The corps' settings as GET and PUT /api/v1/corps-settings carry them (SCRUM-74). */
@@ -37,16 +42,23 @@ export interface CorpsSettingsView {
  */
 @Component({
   selector: 'app-corps-settings',
-  imports: [HourLimits, MatButton, MatSlideToggle],
+  imports: [HourLimits, LoadError, MatButton, MatSlideToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './corps-settings.html',
 })
 export class CorpsSettings implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly injector = inject(Injector);
+  private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly hourLimits = viewChild.required(HourLimits);
 
   protected readonly ranks = RANKS;
-  protected readonly loadError = 'Could not load the settings.';
+  protected readonly rankLabels = RANK_LABELS;
+  protected readonly words = inWords;
+  /** With "reduce motion", Material's switch still changes the size of its handle for 75 ms (SCRUM-189). */
+  protected readonly noMotion =
+    'motion-reduce:**:transition-none! motion-reduce:**:before:transition-none! motion-reduce:**:after:transition-none!';
+  protected readonly settingsError = signal<string | null>(null);
   protected readonly settings = signal<CorpsSettingsView | null>(null);
   /** The settings as the API has them, to send them only when they changed. */
   private readonly stored = signal<CorpsSettingsView | null>(null);
@@ -62,6 +74,21 @@ export class CorpsSettings implements OnInit {
   protected readonly warningDaysError = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  /** Asks again only for what did not come: what the admin is writing in the rest stays. */
+  protected tryAgain(limits: HourLimits): void {
+    if (this.settingsError()) {
+      this.load();
+    }
+    if (limits.loadError()) {
+      limits.load();
+    }
+  }
+
+  private load(): void {
+    this.settingsError.set(null);
     this.http.get<CorpsSettingsView>('/api/v1/corps-settings').subscribe({
       next: (settings) => {
         this.settings.set(settings);
@@ -72,7 +99,7 @@ export class CorpsSettings implements OnInit {
         });
         this.warningDays.set(String(settings.certificationWarningDays ?? 30));
       },
-      error: () => this.error.set(this.loadError),
+      error: (error: unknown) => this.settingsError.set(`Could not load the settings. ${whyNot(error)}`),
     });
   }
 
@@ -115,6 +142,7 @@ export class CorpsSettings implements OnInit {
     const overloadValid = this.checkOverload();
     const warningDaysValid = this.checkWarningDays();
     if (!limits.isValid() || !overloadValid || !warningDaysValid) {
+      focusFirstInvalid(this.page, this.injector);
       return;
     }
     this.saving.set(true);

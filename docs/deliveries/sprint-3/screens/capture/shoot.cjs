@@ -65,7 +65,7 @@ function answer(version, who, options, method, path, search) {
   if (path === 'unavailability-messages/settings') return { aiEnabled: !!options.ai };
   if (path === 'unavailability-messages') return { ...READ, status: 'PENDING', periods: [] };
   if (path === 'unavailability-messages/msg-1') return READ;
-  if (path === 'corps-settings') return { approvalRequired: false, approvingRank: null, overloadMultiple: 2, overloadMinimum: 3, updatedBy: 'Luís Prata', updatedAt: '2027-01-02T11:20:00Z' };
+  if (path === 'corps-settings') return { approvalRequired: false, approvingRank: null, overloadMultiple: 2, overloadMinimum: 3, certificationWarningDays: 30, updatedBy: 'Luís Prata', updatedAt: '2027-01-02T11:20:00Z' };
   if (path === 'hour-limits') return { weeklyHours: { professional: 40, volunteer: 24 }, extraHours: { professional: 10, volunteer: 8 }, changedBy: 'Luís Prata', changedAt: '2027-01-02T11:20:00Z' };
   return undefined;
 }
@@ -113,7 +113,7 @@ const SHOTS = {
     await page.locator('.btn-publish').click();
     await expect(page.getByRole('dialog', { name: /^Publish/ })).toBeVisible();
   }],
-  '12-settings': ['new', 'admin', { width: 1280, height: 1000 }, {}, async (page) => { await page.goto(page.base + '/settings'); await expect(page.locator('#weekly-volunteer')).toBeVisible(); }],
+  '12-settings': ['new', 'admin', { width: 1280, height: 1240 }, {}, async (page) => { await page.goto(page.base + '/settings'); await expect(page.locator('#weekly-volunteer')).toBeVisible(); }],
   'before-my-shifts': ['old', 'member', { width: 360, height: 880 }, {}, async () => {}],
   'before-when-i-cant': ['old', 'member', PHONE, {}, async (page) => { await page.goto(page.base + '/unavailability'); await page.locator('[name="startDate"]').fill('2027-01-16'); await page.locator('[name="endDate"]').fill('2027-01-17'); }],
   'before-week': ['old', 'supervisor', COMPUTER, {}, async () => {}],
