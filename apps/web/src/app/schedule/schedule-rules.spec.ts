@@ -378,6 +378,68 @@ describe('schedule-rules', () => {
     });
   });
 
+  describe('restoredWeek and who the supervisor saw (SCRUM-202)', () => {
+    const driver = (memberId: string) => ({ ...emptyAssigned(), DRIVER: [memberId] });
+    const on = (memberId: string) => [{ role: 'DRIVER' as const, memberId }];
+    const saved = (id: string, memberId: string, drivers = 1) => ({
+      key: id,
+      id,
+      dutyDate: '2026-11-26',
+      period: 'DAY' as const,
+      startsAt: '2026-11-26T08:00:00Z',
+      endsAt: '2026-11-26T20:00:00Z',
+      crew: [{ role: 'DRIVER' as const, count: drivers }],
+      assigned: on(memberId),
+    });
+    const crew = { CREW_CHIEF: 0, DRIVER: 1, CREW_MEMBER: 0 };
+    // Marta accepted Rui's cover on both shifts after the draft was saved
+    const published = ['a', 'b'].map((id) => shift({ id, crew, assigned: driver('m-marta') }));
+    const seen = ['a', 'b'].map((shiftId) => ({ shiftId, assigned: on('m-rui') }));
+
+    it('TC-SCRUM-202-01 a shift they did not change is as published now; one they changed keeps their edits', () => {
+      const week = restoredWeek(published, [saved('a', 'm-rui'), saved('b', 'm-rui', 2)], '2026-11-25', seen);
+      expect(week.shifts.map((each) => [each.id, each.change, each.assigned.DRIVER])).toEqual([
+        ['a', 'published', ['m-marta']],
+        ['b', 'edited', ['m-rui']],
+      ]);
+      expect(week.deleted).toEqual([]);
+    });
+
+    it('a shift published after the draft was saved is not one they deleted', () => {
+      const week = restoredWeek([...published, shift({ id: 'c' })], [saved('a', 'm-rui')], '2026-11-25', seen);
+      expect(week.shifts.map((each) => [each.id, each.change])).toEqual([
+        ['a', 'published'],
+        ['c', 'published'],
+      ]);
+      expect(week.deleted).toEqual(['b']);
+    });
+
+    it('a new shift of the draft that was published meanwhile is not there twice', () => {
+      const sent = { ...saved('new-1', 'm-ana'), id: null };
+      const other = { ...saved('new-2', 'm-ines'), id: null };
+      const week = restoredWeek(
+        [...published, shift({ id: 'c', crew, assigned: driver('m-ana') })],
+        [saved('a', 'm-rui'), saved('b', 'm-rui'), sent, other],
+        '2026-11-25',
+        seen,
+      );
+      expect(week.shifts.map((each) => [each.id, each.change])).toEqual([
+        ['a', 'published'],
+        ['b', 'published'],
+        ['new-2', 'new'],
+        ['c', 'published'],
+      ]);
+    });
+
+    it('a draft saved before SCRUM-202 does not say who they saw: another person on a shift is still an edit', () => {
+      const week = restoredWeek([...published, shift({ id: 'c' })], [saved('a', 'm-rui')], '2026-11-25');
+      expect(week.shifts.map((each) => [each.id, each.change, each.assigned.DRIVER])).toEqual([
+        ['a', 'edited', ['m-rui']],
+      ]);
+      expect(week.deleted).toEqual(['b', 'c']);
+    });
+  });
+
   describe('Licence class (SCRUM-161)', () => {
     it('TC-SCRUM-161-07 reads the licence class the Driver role needs from the API', () => {
       const published = fromPiquete({
