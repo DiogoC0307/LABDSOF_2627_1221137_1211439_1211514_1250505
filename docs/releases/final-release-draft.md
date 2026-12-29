@@ -40,7 +40,7 @@ What is lost:
 
 1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. Two things make up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
-   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. [TODO: result and date, Diogo Pereira]
+   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-29**, with #166 to #188 together: Flyway applied V17 to V31 in `escala-api` and V4 and V5 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, and the logs had no `ERROR`.
 2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
@@ -310,7 +310,11 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    kubectl -n escala-prod exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages
    ```
 3. Publish the GitHub Release `vX.Y.Z` with `release/X.Y.Z` as the target. The pipeline gives the images of step 3 the tag `X.Y.Z` and publishes `deploy/prod`. Approve `production` if asked.
-4. Click **Sync** on `escala-prod`. [TODO: how long the API does not answer, from the rehearsal on Docker Compose, Diogo Pereira]
+4. **Warn the corps, then click Sync on `escala-prod`. Until the new API answers, nobody publishes a week or accepts a cover.**
+   - On Docker Compose the API did not answer for 25 seconds (rehearsal of 2026-12-29). Docker Compose stops the old version before it starts the new one.
+   - On prod the old version answers until the new one is ready (`maxSurge: 1` and `maxUnavailable: 0` in `infra/k8s/prod/escala-api/deployment.yaml`), so no stop is expected. During that time 0.5.0 works on the migrated database, and every new assignment fails (V20). This was read in the files and not tried. [TODO: confirm, Diogo Costa]
+   - How long it takes on the VM: on dev, the Sync of 2026-12-29 at 23:38 UTC was *Healthy* again after 2 minutes.
+   - A cover that was already open in 0.5.0 can answer "Escala is checking your shifts again. Try again in a moment." to the first "Yes, I can". In the rehearsal the second one, a second later, was accepted.
 5. **Check prod (AC3).** This is the first time that this version starts on a database of 0.5.0:
    - `/api/actuator/health` answers `200`;
    - `git fetch origin && git log -n 1 origin/deploy/prod` shows `X.Y.Z`;

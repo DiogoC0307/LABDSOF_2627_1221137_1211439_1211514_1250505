@@ -12,9 +12,8 @@ The hand tests of the final release, done **on dev** before it goes to prod (SCR
 | Date and time (UTC) | |
 | Tester | |
 | Phone and browser | |
-| Is #168 in that commit? | |
 
-> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `a17f498` (2026-12-28), read in the code. This list has not been run from start to end yet. #165 was merged after that: it adds a part to "Settings" and a box to "Members", and changes no step. Pull requests #166, #167, #169, #173, #175, #178, #180, #184, #186 and #188 change some screens: if they enter the release, read these steps again. The two texts that #184 changes, in 3.2 and 4.2, are here both ways. #186 and #188 change no text that is quoted here. [TODO: update before the tests, Diogo Pereira]
+> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `85b9370` (2026-12-29), checked in the code. On the same day an AI followed steps 0.4 to 5.5 in a browser, on Docker Compose, with the same pull requests: they passed. Steps 5.2 and 5.3 were not done, because AI was off there. The list has not been run on dev yet, and the [other checks](#other-checks) were not followed step by step. If a pull request that changes a screen is merged after that commit, read its steps again. [TODO: check before the tests, Diogo Pereira]
 
 ## Before you start
 
@@ -45,15 +44,15 @@ Why three new members: the seeded *Synthetic Member* is a volunteer, so the rule
 
 ## Principal journeys
 
-Do them in this order, on the same week. **Do not publish that week again after journey 3 starts.** If #168 is not in the tested commit, a second publish undoes the swap and the cover (SCRUM-202).
+Do them in this order, on the same week, and publish that week only once. If it is published again, the swap and the cover already accepted are kept (SCRUM-202, #168).
 
 ### 1. Publish a week
 
 | # | Who | Do | Expect | Result |
 |---|---|---|---|---|
-| 1.1 | Synthetic Supervisor, computer | Sign in | The Schedule opens, with a line "Fire risk: … Source: IPMA" | |
+| 1.1 | Synthetic Supervisor, computer | Sign in | The Schedule opens, with a line that starts with "Fire risk today:" and ends with "IPMA" and a time. If the forecast is more than 3 hours old, a warning below starts with "IPMA last updated this" | |
 | 1.2 | Synthetic Supervisor | "Next week", until a week that starts at least 3 days from today and says "No shifts yet" | The dates of that week, and "No shifts yet" | |
-| 1.3 | Synthetic Supervisor | Add a shift on Tuesday, from 08:00 to 20:00, with one "Crew member". "Create shift" | "Shift details" opens. After "Checking who can come…", *Test Member A*, *B* and *C* can be assigned. *Synthetic Member* cannot | |
+| 1.3 | Synthetic Supervisor | Add a shift on Tuesday, from 08:00 to 20:00, with one "Crew member". "Create shift" | "Shift details" opens. After "Checking who can come…", the page says how many "can come" and shows the first three; the button below shows the rest. *Test Member A*, *B* and *C* are there. *Synthetic Member* is further down, in the list that says how many "can't come" | |
 | 1.4 | Synthetic Supervisor | "Assign" on *Test Member A* | The member is on the shift, and the shift says "1 of 1 firefighter" and "Full" | |
 | 1.5 | Synthetic Supervisor | The same on Friday with *Test Member B*, and on Sunday with *Test Member A* | Three full shifts | |
 | 1.6 | Synthetic Supervisor | "Publish schedule", then "Publish" | "Publishing · checking members", then "Published" | |
@@ -74,8 +73,8 @@ Do them in this order, on the same week. **Do not publish that week again after 
 | # | Who | Do | Expect | Result |
 |---|---|---|---|---|
 | 3.1 | Test Member A, phone | In the shift of Tuesday, "Ask to swap" | "Swap a shift", with the Friday shift of *Test Member B* in the list | |
-| 3.2 | Test Member A | Ask *Test Member B* | "Asked. They'll see both shifts in their notifications." If #184 is in the tested commit: "Asked Test Member B. They'll see both shifts in their notifications. You keep your shift until the swap is done." | |
-| 3.3 | Test Member B, phone | Sign in and open the bell | "Can you swap shifts?", with both shifts | |
+| 3.2 | Test Member A | Ask *Test Member B* | "Asked Test Member B. They'll see both shifts in their notifications. You keep your shift until the swap is done." | |
+| 3.3 | Test Member B, phone | Sign in and open the bell | "Swap with Test Member A?", with both shifts | |
 | 3.4 | Test Member B | "Accept" | After the check of both members, "Swap done." | |
 | 3.5 | Test Member B | "My Shifts", in the week | Tuesday, and no longer Friday | |
 | 3.6 | Test Member A | Sign in and open the bell, then "My Shifts" | "Swap done" in the bell. Friday and Sunday in the week | |
@@ -84,12 +83,12 @@ Do them in this order, on the same week. **Do not publish that week again after 
 
 | # | Who | Do | Expect | Result |
 |---|---|---|---|---|
-| 4.1 | Test Member A, phone | "Weekly Schedule". Open the shift of Sunday, "I can't come" | "Nobody yet.", and the shift shows "0 of 1 firefighter" | |
-| 4.2 | Synthetic Supervisor, computer | Open the bell | "A slot is open", with the function and the shift. If #184 is in the tested commit: "A place is open" | |
+| 4.1 | Test Member A, phone | "Weekly Schedule". Open the shift of Sunday, "I can't come". The page asks "Tell them you can't come?": press "I can't come" again | "Nobody yet", and the shift shows "0 of 1 firefighter" | |
+| 4.2 | Synthetic Supervisor, computer | Open the bell | "A place is open", with the function and the shift | |
 | 4.3 | Test Member C, phone | Sign in and open the bell. The question can take up to a minute | "Can you cover a shift?", with "Crew member" and the Sunday | |
-| 4.4 | Test Member C | "Accept" | "You are covering this shift." | |
+| 4.4 | Test Member C | "Yes, I can". Beside it there is "Not this time" | "You are covering this shift." | |
 | 4.5 | Test Member C | "My Shifts", in the week | The shift of Sunday | |
-| 4.6 | Test Member C | Open the shift, "I'm coming" | The shift says "Presence: COMING", and "I'm coming" goes away | |
+| 4.6 | Test Member C | Open the shift, "I'm coming" | "Coming" beside their name, and the button "I'm coming" goes away | |
 | 4.7 | Test Member B, phone | Open the bell | The same question, now with "Already covered." | |
 | 4.8 | Synthetic Supervisor | Open the bell, then the week | "Shift covered", and *Test Member C* on the shift of Sunday | |
 
@@ -100,8 +99,8 @@ Do them in this order, on the same week. **Do not publish that week again after 
 | 5.1 | Test Member C, phone | "When I can't", "Pick the dates myself". Choose the Wednesday of the **week after** the test week, with no times. "Save" | The day is under "Dates I can't serve" | |
 | 5.2 | Test Member C | In "Say it in your own words", write that they can't come on the Thursday of that same week, with its date. "Send" | "Reading…", then "Is this right?" with that date | |
 | 5.3 | Test Member C | "Yes, save it" | The day is in the list too. If no date is found, or the answer takes too long, the form opens and the text is still there: write that in the result | |
-| 5.4 | Synthetic Supervisor, computer | In that week, add a shift on Wednesday, from 08:00 to 20:00, with one "Crew member" | *Test Member C* is under "Can't come during this shift", without a reason, and cannot be assigned. *Test Member A* and *B* can | |
-| 5.5 | Synthetic Supervisor | "Delete", then "Delete shift". Do not publish | The shift is gone | |
+| 5.4 | Synthetic Supervisor, computer | In that week, add a shift on Wednesday, from 08:00 to 20:00, with one "Crew member" | *Test Member C* is in the list that says how many "can't come", with "Said they can't come during this shift." and nothing about why. *Test Member A* and *B* can be assigned | |
+| 5.5 | Synthetic Supervisor | "Edit times and places", then "Delete shift". The page asks "Delete this shift?": press "Delete shift" again. Do not publish | The shift is gone | |
 
 ## Other checks
 
