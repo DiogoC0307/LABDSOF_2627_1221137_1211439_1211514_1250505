@@ -85,7 +85,7 @@ describe('Extra hours', () => {
     });
 
     it("TC-SCRUM-84-02 adds the request to the week's approved hours, next to the limit", () => {
-      expect(weekLine(week)).toBe('7 – 13 December 2026: 3 h approved + 2 h 30 min now = 5 h 30 min. The limit is 10 h.');
+      expect(weekLine(week)).toBe('7 – 13 December 2026: 3\u00a0h approved + 2\u00a0h\u00a030\u00a0min now = 5\u00a0h\u00a030\u00a0min. The limit is 10\u00a0h.');
     });
   });
 
@@ -272,7 +272,7 @@ describe('Extra hours', () => {
       const text = element(fixture).textContent!;
       expect(text).toContain('Off-hours call-out');
       expect(text).toContain('Waiting for approval');
-      expect(text).toContain('Tue 8 Dec, 21:00 – 23:30 (2 h 30 min)');
+      expect(text).toContain('Tue 8 Dec, 21:00 – 23:30 (2\u00a0h\u00a030\u00a0min)');
       expect(text).toContain('After the shift Tue 8 Dec, 09:00 – 21:00');
       expect(text).not.toContain('To decide');
       expect(button(fixture, 'Register call-out')).toBeDefined();
@@ -393,7 +393,7 @@ describe('Extra hours', () => {
       const text = element(fixture).textContent!;
       expect(text).toContain('Synthetic Member');
       expect(text).toContain('Reason: Synthetic reason');
-      expect(text).toContain('3 h approved + 2 h 30 min now = 5 h 30 min. The limit is 10 h.');
+      expect(text).toContain('3\u00a0h approved + 2\u00a0h\u00a030\u00a0min now = 5\u00a0h\u00a030\u00a0min. The limit is 10\u00a0h.');
       expect(element(fixture).querySelector('.over-limit')).toBeNull();
       expect(text).not.toContain('My extra hours');
 
