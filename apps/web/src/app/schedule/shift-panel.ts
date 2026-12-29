@@ -426,7 +426,8 @@ export class ShiftPanel {
 
   protected askSwap(row: PlaceRow): void {
     if (row.place) {
-      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: row.place.slotId }, 'dialog'));
+      const shift = `${row.roleName}, ${row.place.shift}`;
+      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: row.place.slotId, shift }, 'dialog'));
     }
   }
 

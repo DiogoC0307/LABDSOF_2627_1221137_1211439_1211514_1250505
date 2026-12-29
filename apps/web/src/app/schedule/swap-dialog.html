@@ -9,7 +9,10 @@
   } @else if (loadError(); as text) {
     <app-load-error [text]="text" [title]="title" (retry)="load()" />
   } @else if (asked()) {
-    <output class="m-0!">Asked. They'll see both shifts in their notifications.</output>
+    <output class="m-0!"
+      >Asked {{ asked() }}. They'll see both shifts in their notifications. You keep your shift until the swap is
+      done.</output
+    >
   } @else if (request(); as swap) {
     <!-- The two shifts, one over the other: what I give, and what I take -->
     <dl class="swap-shifts">
@@ -29,7 +32,12 @@
       <output class="swap-status">{{ status }}</output>
     }
   } @else if (options().length > 0) {
-    <p class="m-0">Choose a colleague's shift. They need the function of yours, and you need the function of theirs.</p>
+    <p class="m-0">
+      @if (giving(); as shift) {
+        You give: {{ shift }}.
+      }
+      Choose the shift you want instead. The rules are checked when they accept.
+    </p>
     <ul class="swap-options">
       @for (option of options(); track option.slotId) {
         <li>

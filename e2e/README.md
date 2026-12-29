@@ -96,6 +96,8 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-24 | A chosen role is light blue with its tick, and there is no empty space under "Requires TAS" |
 | TC-SCRUM-182-25 | At 1024 px, with the widest letters, the status and the buttons of the week are on the right |
 | TC-SCRUM-182-26 | The second button is the same on the Schedule, in a dialog, in Extra hours and in "When I can't", and as high as the first |
+| TC-SCRUM-182-34 | At 1024 and 1280 px the arrows of the week stay where they are in four weeks with dates of different lengths |
+| TC-SCRUM-182-35 | At 320 and 360 px an open place says "Nobody yet. Add someone" while the supervisor edits, its words are not cut, and a tap shows who can come |
 
 `tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
 

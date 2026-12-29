@@ -313,6 +313,43 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     expect(1024 - first.x - first.width).toBeLessThanOrEqual(first.y + first.height <= last.y ? 24 : 1024);
   });
 
+  for (const width of [1024, 1280]) {
+    test(`TC-SCRUM-182-34 at ${width} px the arrows of the week stay where they are, whatever the week`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openWeek(page, 'Synthetic Supervisor');
+      const next = page.getByRole('button', { name: 'Next week', exact: true });
+      const dates = page.locator('#week-range');
+      const places: number[] = [];
+      for (let week = 0; week < 4; week++) {
+        places.push(Math.round((await next.boundingBox())!.x));
+        const shown = await dates.innerText();
+        await next.click();
+        await expect(dates).not.toHaveText(shown); // Measured only when the next week is on the screen
+      }
+      expect(new Set(places).size, `where the arrow is: ${places}`).toBe(1);
+    });
+  }
+
+  for (const width of [320, 360]) {
+    test(`TC-SCRUM-182-35 at ${width} px an open place says what a tap on it shows, and its words are not cut`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await openWeek(page, 'Synthetic Supervisor');
+      const panel = page.locator('app-shift-panel');
+      const place = panel.getByRole('listitem').filter({ hasText: 'Nobody yet' });
+      await page.locator('[data-shift-id="sat"]').click();
+      await expect(place).toBeVisible();
+      await expect(place).not.toContainText('Add someone'); // It can only be read
+      await page.getByRole('button', { name: 'Close shift details' }).click();
+
+      await page.getByRole('button', { name: 'Edit schedule' }).click();
+      await page.locator('[data-shift-id="sat"]').click();
+      await expect(place).toContainText('Nobody yet. Add someone');
+      expect(await cut(page, '', 'app-shift-panel .row')).toEqual([]);
+      await place.getByRole('button').click();
+      await expect(panel.getByRole('heading', { name: 'Add a driver' })).toBeVisible();
+    });
+  }
+
   test('TC-SCRUM-182-26 the second button is the same in the whole app: blue, with a line of 2 px, as high as the first', async ({
     page,
   }) => {
