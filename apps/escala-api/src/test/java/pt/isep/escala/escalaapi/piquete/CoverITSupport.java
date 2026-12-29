@@ -192,21 +192,23 @@ abstract class CoverITSupport {
 				new Message(body.getBytes(StandardCharsets.UTF_8), properties));
 	}
 
-	// The member's notifications about this cover request, as GET /api/v1/notifications answers them (and the spec says).
+	// The member's notifications about this cover request
 	List<JsonNode> notified(UUID memberId, String role, UUID coverId) throws Exception {
+		return notificationsOf(memberId, role).stream()
+				.filter(each -> coverId.toString().equals(each.path("coverRequestId").asString("")))
+				.toList();
+	}
+
+	// The member's notifications, newest first, as GET /api/v1/notifications answers them (and the spec says).
+	List<JsonNode> notificationsOf(UUID memberId, String role) throws Exception {
 		String body = mockMvc.perform(get("/api/v1/notifications")
 						.header(HttpHeaders.AUTHORIZATION, MockTokens.bearer(memberId, role)))
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
 		assertThat(Contracts.responseErrors("GET", "/api/v1/notifications", 200, "application/json", body)).isEmpty();
-		JsonNode all = objectMapper.readTree(body);
-		List<JsonNode> found = new ArrayList<>();
-		all.forEach(each -> {
-			if (coverId.toString().equals(each.path("coverRequestId").asString(""))) {
-				found.add(each);
-			}
-		});
-		return found;
+		List<JsonNode> all = new ArrayList<>();
+		objectMapper.readTree(body).forEach(all::add);
+		return all;
 	}
 
 	static List<String> types(List<JsonNode> notifications) {

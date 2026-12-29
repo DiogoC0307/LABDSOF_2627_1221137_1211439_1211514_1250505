@@ -31,8 +31,8 @@ class RuleChecksController {
 	}
 
 	/**
-	 * Empty when neither member was checked for the other's shift: the colleague has not accepted yet, or the swap was
-	 * applied with the evaluations the two shifts already had (SwapRequestService.accept, SCRUM-79).
+	 * Empty while the colleague has not accepted: only then is each member checked for the shift they would take, and the
+	 * swap is applied only once both are eligible (SwapRequestService.accept, SCRUM-187).
 	 */
 	@GetMapping("/api/v1/swaps/{id}/checks")
 	List<RuleCheck> ofSwap(@PathVariable UUID id) {
