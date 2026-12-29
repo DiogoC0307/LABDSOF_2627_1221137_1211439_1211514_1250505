@@ -13,7 +13,7 @@
 
 | Point | Before | Now | Test | Picture |
 |---|---|---|---|---|
-| "Can you cover a shift?", for a member who covered it | After a reload, "Yes, I can" was back | "You are covering this shift." in the place of the button | TC-SCRUM-221-10, 11, 14 | [01](01-you-are-covering-before-after-360.png), [06](06-the-same-at-320.png) |
+| "Can you cover a shift?", for a member who covered it | After a reload, "Yes, I can" was back | "You are covering this shift." in the place of the button | TC-SCRUM-221-10, 11, 14 | [01](01-you-are-covering-before-after-360.png), [06](06-the-same-at-320.png), [07](07-the-focus-on-the-request-360.png) |
 | The same, for a member whom the supervisor put on that shift | "Yes, I can" stayed. Who tapped it read "You can no longer take it: you are on another shift then." | "You are on this shift.", within half a minute if the list is open | TC-SCRUM-221-10, 11, 14 | [02](02-you-are-on-this-shift-before-after-360.png), [03](03-you-are-on-this-shift-1280.png) |
 | "Discard changes", with two changes or more | One tap lost them all | "Discard 12 changes?", with "Keep editing" and "Discard". With one change it is as before | TC-SCRUM-221-12, 13, 15 | [04](04-discard-asks-360.png), [05](05-discard-asks-1280.png), [06](06-the-same-at-320.png) |
 
@@ -57,5 +57,5 @@ TC-SCRUM-221-15 does it with the keyboard only, at 360 and 1280 px, on both week
 |---|---|
 | `npx ng test --watch=false` | 667 of 667, in 34 files |
 | `npx ng build` | Done. It warns, as before, that the first load (777 kB) is over the budget (500 kB) |
-| `npx playwright test`, on the Compose stack | 156 of 156, with this branch and `main` at `ee2c0397`. In two goes: this computer ran out of memory after 77 of them, and the files that were left ran after. The CI runs all of them in one go on each push. The 5 new ones passed 25 times in 25 |
-| The new tests on the version from before | They fail: 13 of the 14 unit tests and the 5 browser tests. The other unit test, TC-SCRUM-221-13, keeps what did not change: with one change there is no question |
+| `npx playwright test`, on the Compose stack | 156 of 156, with this branch and `main` at `ee2c0397`, before #175 was merged there. In two goes: this computer ran out of memory after 77 of them, and the files that were left ran after. The CI runs all of them in one go on each push. The 5 new ones passed 25 times in 25 |
+| The new tests on the version from before | They fail: 13 of the 14 unit tests and 4 of the 5 browser tests. The other unit test, TC-SCRUM-221-13, keeps what did not change: with one change there is no question. The fifth browser test, with the keyboard on "Yes, I can" when it goes away, was written after, and failed on the first version of this correction (`4efa3430`) |
