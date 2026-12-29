@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -144,43 +145,69 @@ public class Notifications {
 				null, clock.instant()).aboutSwap(swapRequestId, role, counterpartRole);
 	}
 
-	// Gets member notifications. A shift confirmation already answered carries that answer, so the bell does not ask again.
+	/**
+	 * The member's notifications. A shift confirmation carries the member's own answer, so the bell does not ask again.
+	 * It is left out when there is nothing to answer and that answer is not known (SCRUM-218).
+	 */
 	@Transactional(readOnly = true)
 	List<NotificationResponse> mine(UUID memberId) {
 		List<Notification> found = repository.findTop50ByMemberIdOrderByCreatedAtDesc(memberId);
-		Map<UUID, String> answered = answeredPresence(found);
+		Map<UUID, Confirmation> confirmations = confirmations(memberId, found.stream()
+				.filter(Notifications::isConfirmation)
+				.toList());
 		return found.stream()
-				.map(notification -> toResponse(notification, answeredPresenceOf(answered, notification)))
+				.filter(notification -> !isConfirmation(notification) || confirmations.containsKey(notification.getId()))
+				.map(notification -> toResponse(notification, confirmations.get(notification.getId())))
 				.toList();
 	}
 
-	// COMING, CANNOT_COME or NO_ANSWER for confirmation requests. UNCONFIRMED is left out: the question is still open.
-	private Map<UUID, String> answeredPresence(List<Notification> found) {
-		Set<UUID> slotIds = found.stream()
-				.filter(notification -> notification.getType() == NotificationType.SHIFT_CONFIRMATION_REQUESTED)
-				.map(Notification::getSlotId)
-				.filter(Objects::nonNull)
-				.collect(Collectors.toSet());
-		if (slotIds.isEmpty()) {
-			return Map.of();
-		}
-		Map<UUID, String> presence = new HashMap<>();
-		for (Object[] row : repository.findPresenceBySlotIdIn(slotIds)) {
-			String name = presenceName(row[1]);
-			if (name != null && !"UNCONFIRMED".equals(name)) {
-				presence.put((UUID) row[0], name);
-			}
-		}
-		return presence;
+	/** The slot a confirmation is about and the member's answer: COMING, CANNOT_COME or NO_ANSWER, null while asked. */
+	private record Confirmation(UUID slotId, String answer) {
 	}
 
-	// Map.of() rejects a null key. Week, cover and swap notifications have no slot.
-	private static String answeredPresenceOf(Map<UUID, String> answered, Notification notification) {
-		UUID slotId = notification.getSlotId();
-		if (slotId == null || notification.getType() != NotificationType.SHIFT_CONFIRMATION_REQUESTED) {
-			return null;
+	private static boolean isConfirmation(Notification notification) {
+		return notification.getType() == NotificationType.SHIFT_CONFIRMATION_REQUESTED;
+	}
+
+	/**
+	 * What each confirmation says now, by notification. The slot keeps one answer, of whoever holds it now, so the
+	 * member's own comes first from the cover request opened when they left. Otherwise it is on the slot they hold on
+	 * that shift. None is given for a member who is no longer on the shift.
+	 */
+	private Map<UUID, Confirmation> confirmations(UUID memberId, List<Notification> asked) {
+		if (asked.isEmpty()) {
+			return Map.of();
 		}
-		return answered.get(slotId);
+		List<Object[]> left = repository.findSlotsLeft(memberId, idsOf(asked, Notification::getSlotId));
+		Map<UUID, Confirmation> held = new HashMap<>();
+		for (Object[] row : repository.findSlotsHeld(memberId, idsOf(asked, Notification::getPiqueteId))) {
+			String presence = presenceName(row[2]);
+			held.put((UUID) row[0], new Confirmation((UUID) row[1], "UNCONFIRMED".equals(presence) ? null : presence));
+		}
+		Map<UUID, Confirmation> confirmations = new HashMap<>();
+		for (Notification each : asked) {
+			// Left after this question: the same member may come back to the slot and be asked again
+			Confirmation now = left.stream()
+					.filter(row -> row[0].equals(each.getSlotId()) && !((Instant) row[1]).isBefore(each.getCreatedAt()))
+					.findFirst()
+					.map(row -> new Confirmation(each.getSlotId(), presenceName(row[2])))
+					.orElseGet(() -> onSlotHeld(each, held.get(each.getPiqueteId())));
+			if (now != null) {
+				confirmations.put(each.getId(), now);
+			}
+		}
+		return confirmations;
+	}
+
+	// A later publication may move the member to another slot of the shift. They are asked for that one, but an answer
+	// already on it may be of whoever held it before.
+	private static Confirmation onSlotHeld(Notification asked, Confirmation held) {
+		boolean known = held != null && (held.answer() == null || held.slotId().equals(asked.getSlotId()));
+		return known ? held : null;
+	}
+
+	private static Set<UUID> idsOf(List<Notification> notifications, Function<Notification, UUID> id) {
+		return notifications.stream().map(id).filter(Objects::nonNull).collect(Collectors.toSet());
 	}
 
 	private static String presenceName(Object status) {
@@ -211,14 +238,15 @@ public class Notifications {
 		repository.save(notification);
 	}
 
-	// Converts a notification to a response object. presenceStatus is set only once a confirmation was answered.
-	private static NotificationResponse toResponse(Notification notification, String presenceStatus) {
-		String answered = notification.getType() == NotificationType.SHIFT_CONFIRMATION_REQUESTED ? presenceStatus : null;
+	// Converts a notification to a response object. confirmation is null unless it is a shift confirmation.
+	private static NotificationResponse toResponse(Notification notification, Confirmation confirmation) {
+		UUID slotId = confirmation == null ? notification.getSlotId() : confirmation.slotId();
+		String answered = confirmation == null ? null : confirmation.answer();
 		return new NotificationResponse(notification.getId(), notification.getType(), notification.getWeek(),
 				notification.getPiqueteId(), notification.getStartsAt(), notification.getEndsAt(),
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
 				notification.getCoverRequestId(), notification.getRole(), notification.getReason(),
-				notification.getSlotId(), answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
+				slotId, answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
 				notification.getExtraHoursId(), notification.getNote(), notification.getCreatedAt(),
 				notification.getReadAt() != null);
 	}

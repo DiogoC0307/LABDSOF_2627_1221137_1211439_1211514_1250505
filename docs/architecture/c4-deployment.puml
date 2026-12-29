@@ -1,40 +1,192 @@
-@startuml
-title Escala — Deployment view
+' Two ways to run Escala (ADR 0018), in three pictures:
+'   c4-deployment-compose      Docker Compose, for evaluation and local work
+'   c4-deployment-kubernetes   Kubernetes with Argo CD, for the team: how a version reaches dev, QA and prod
+'   c4-deployment-environment  what runs inside one of those environments, and what watches it
+' Every box and arrow has a file that proves it: see "Where each box comes from" in technical-design.md.
+' No address, user or secret belongs in this file.
 
-skinparam componentStyle rectangle
+@startuml c4-deployment-compose
+!include <C4/C4_Deployment>
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+skinparam dpi 130
+skinparam nodesep 45
+skinparam ranksep 32
+AddRelTag("async", $lineStyle=DashedLine())
+AddRelTag("optional", $lineColor="#B26A00", $textColor="#B26A00", $lineStyle=DashedLine())
+AddElementTag("optional", $bgColor="#FFF3E0", $fontColor="#5D3A00", $borderColor="#B26A00")
 
-rectangle "GitHub Actions" as CI {
-  rectangle "PR: build, test, secret scan" as PR
-  rectangle "main: build images, deploy" as MAIN
+title Escala — Deployment on Docker Compose: evaluation and local work
+
+Person(user, "Teaching staff or developer", "Browser on the same machine")
+System_Ext(ipma, "IPMA open data", "")
+System_Ext(claude, "Claude Haiku (Anthropic)", "")
+
+Deployment_Node(host, "One machine with Docker", "compose.yaml") {
+  Container(web, "web", "nginx, port 8000", "The PWA, and the proxy of /api/")
+  Container(api, "escala-api", "Spring Boot, port 8080", "")
+  Container(worker, "elegibilidade-worker", "Spring Boot, port 8081", "")
+  ContainerDb(apidb, "pg-escala-api", "PostgreSQL 17, volume", "escala-db")
+  ContainerQueue(mq, "rabbitmq", "RabbitMQ 4, volume", "")
+  ContainerDb(workerdb, "pg-elegibilidade-worker", "PostgreSQL 17, volume", "elegibilidade-db")
+
+  Deployment_Node(evaluation, "Profile evaluation", "") {
+    Container(sim, "ipma-sim", "Node.js 24", "Needs no internet", $tags="optional")
+  }
+  Deployment_Node(observability, "Profile observability", "") {
+    Container(tempo, "tempo", "Tempo 2.7", "Traces, with the agent on", $tags="optional")
+    Container(prometheus, "prometheus", "Prometheus 3.7", "Metrics of both services", $tags="optional")
+    Container(grafana, "grafana", "Grafana 11.6, port 3000", "Dashboard", $tags="optional")
+  }
 }
 
-rectangle "Image registry\nGitHub Container Registry" as REG
+Lay_R(user, ipma)
+Lay_R(ipma, claude)
+Lay_R(web, api)
+Lay_R(api, worker)
+Lay_R(apidb, mq)
+Lay_R(mq, prometheus)
+Lay_R(prometheus, tempo)
+Lay_R(tempo, workerdb)
 
-node "Docker Compose host\n(developer laptop / evaluation machine)" as HOST {
-  component "web" as WEB
-  component "escala-api" as API
-  component "elegibilidade-worker" as WK
-  database "escala-db" as ADB
-  database "elegibilidade-db" as WDB
-  queue "RabbitMQ" as MQ
-  component "ipma-sim" as SIM
-  component "Tempo" as TEMPO
-  component "Grafana" as GRAF
+Rel_D(user, web, "Opens the app", "HTTP")
+Rel_R(web, api, "/api/", "HTTP")
+Rel_D(api, apidb, "SQL")
+Rel_D(worker, workerdb, "SQL")
+BiRel_D(api, mq, "Events", "AMQP", $tags="async")
+BiRel_D(worker, mq, "Events", "AMQP", $tags="async")
+Rel_U(worker, ipma, "Every hour, by default", "HTTPS")
+Rel_U(worker, claude, "Only with AI_ENABLED=true; off by default", "HTTPS", $tags="optional")
+Rel_R(worker, sim, "Instead of IPMA", "HTTP", $tags="optional")
+
+Rel_D(api, tempo, "Traces", $tags="optional")
+Rel_D(worker, tempo, "Traces", $tags="optional")
+Rel_U(prometheus, api, "Reads", $tags="optional")
+Rel_U(prometheus, worker, "Reads", $tags="optional")
+Rel_U(grafana, tempo, "Reads", $tags="optional")
+Rel_U(grafana, prometheus, "Reads", $tags="optional")
+
+skinparam legendFontColor #333333
+legend bottom right
+  <color:#666666>Dashed grey line:</color> asynchronous.
+  <color:#B26A00>Orange:</color> only when its profile or setting is on.
+endlegend
+@enduml
+
+@startuml c4-deployment-kubernetes
+!include <C4/C4_Deployment>
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+skinparam dpi 130
+skinparam nodesep 45
+skinparam ranksep 32
+AddElementTag("platform", $bgColor="#E8EAF6", $fontColor="#1A237E", $borderColor="#3949AB")
+AddElementTag("observability", $bgColor="#E8F5E9", $fontColor="#1B5E20", $borderColor="#388E3C")
+
+title Escala — Deployment on Kubernetes with Argo CD: how a version reaches the team's environments
+
+Person(user, "Member, supervisor, commander", "Browser")
+Person(team, "Team", "Merges and syncs")
+
+Deployment_Node(github, "GitHub", "") {
+  Container(actions, "GitHub Actions", "deploy-dev, deploy-qa, deploy-prod", "Merge to main: dev. Branch release/X.Y.Z: QA. Release vX.Y.Z: prod", $tags="platform")
+  Container(ghcr, "Container registry", "GHCR", "Images of web, escala-api and elegibilidade-worker", $tags="platform")
+  Container(branches, "Git branches", "deploy/dev, deploy/qa, deploy/prod; main", "The manifests, with the secrets sealed", $tags="platform")
+}
+System_Ext(le, "Let's Encrypt", "")
+
+Deployment_Node(cluster, "Kubernetes", "k3s on one virtual machine") {
+  Container(traefik, "Traefik", "ingress", "Ends TLS and sends each host to the web of its environment", $tags="platform")
+  Container(cert, "cert-manager", "ClusterIssuer", "The certificate of each host", $tags="platform")
+  Container(argocd, "Argo CD", "namespace argocd", "Compares the cluster with Git", $tags="platform")
+  Container(sealed, "Sealed Secrets", "namespace kube-system", "Turns each SealedSecret into a Secret of its namespace", $tags="platform")
+  Deployment_Node(envs, "Environments", "the same resources, nothing shared between them") {
+    Container(dev, "dev", "namespace escala-dev", "Every merge to main. AI on")
+    Container(qa, "QA", "namespace escala-qa", "Release candidates. AI on")
+    Container(prod, "prod", "namespace escala-prod", "Releases. AI off, up to 2 pods per service")
+  }
+  Container(obs, "Observability", "namespace observability", "Alloy, Loki, Tempo, Prometheus and Grafana, for the three environments", $tags="observability")
 }
 
-rectangle "IPMA open data" as IPMA
+Lay_R(user, github)
+Lay_R(github, team)
+Lay_R(actions, ghcr)
+Lay_R(traefik, cert)
+Lay_R(cert, argocd)
+Lay_R(argocd, sealed)
+Lay_R(dev, qa)
+Lay_R(qa, prod)
 
-PR --> MAIN
-MAIN --> REG : push images tagged SHA
-REG --> HOST : pull on deploy
-API --> ADB
-WK --> WDB
-API <--> MQ
-WK <--> MQ
-API --> TEMPO : OTLP when agent enabled
-WK --> TEMPO
-GRAF --> TEMPO
-WK --> IPMA : default profile
-WK ..> SIM : evaluation profile
+Rel_R(actions, ghcr, "Pushes images")
+Rel_D(actions, branches, "Writes the manifests")
+Rel_U(argocd, branches, "Reads", "Git, HTTPS")
+Rel_D(team, argocd, "Clicks Sync", "HTTPS")
+Rel_D(user, traefik, "Opens the app", "HTTPS")
+Rel_D(traefik, dev, "HTTP")
+Rel_D(traefik, qa, "HTTP")
+Rel_D(traefik, prod, "HTTP")
+Rel_U(cert, le, "Asks for certificates", "ACME")
+Rel_D(argocd, envs, "Applies the manifests")
+Rel_D(argocd, obs, "Applies, from main")
+Rel_U(cluster, ghcr, "Pulls the images", "HTTPS")
+@enduml
 
+@startuml c4-deployment-environment
+!include <C4/C4_Deployment>
+LAYOUT_LEFT_RIGHT()
+HIDE_STEREOTYPE()
+skinparam dpi 130
+skinparam nodesep 30
+skinparam ranksep 60
+AddRelTag("async", $lineStyle=DashedLine())
+AddRelTag("optional", $lineColor="#B26A00", $textColor="#B26A00", $lineStyle=DashedLine())
+AddElementTag("platform", $bgColor="#E8EAF6", $fontColor="#1A237E", $borderColor="#3949AB")
+AddElementTag("observability", $bgColor="#E8F5E9", $fontColor="#1B5E20", $borderColor="#388E3C")
+AddRelTag("observability", $lineColor="#388E3C", $textColor="#1B5E20")
+
+title Escala — Deployment on Kubernetes: inside one environment, and what watches it
+
+Container(traefik, "Traefik", "ingress of the cluster", "", $tags="platform")
+System_Ext(ipma, "IPMA open data", "")
+System_Ext(claude, "Claude Haiku (Anthropic)", "")
+
+Deployment_Node(env, "One environment", "namespace escala-dev, escala-qa or escala-prod") {
+  Container(web, "web", "Deployment", "nginx: the PWA and the proxy of /api/")
+  Container(api, "escala-api", "Deployment", "")
+  Container(worker, "elegibilidade-worker", "Deployment", "Has the Claude Code CLI")
+  ContainerDb(apidb, "pg-escala-api", "StatefulSet, volume", "Backup every night")
+  ContainerQueue(mq, "rabbitmq", "StatefulSet, volume", "")
+  ContainerDb(workerdb, "pg-elegibilidade-worker", "StatefulSet, volume", "Backup every night")
+}
+Deployment_Node(obs, "Observability", "namespace observability, one for the three environments") {
+  Container(tempo, "Tempo", "traces", "Kept 3 days", $tags="observability")
+  Container(prometheus, "Prometheus", "metrics", "Kept 7 days", $tags="observability")
+  Container(alloy, "Alloy", "log collector", "Reads the logs of every pod of the environments", $tags="observability")
+  Container(loki, "Loki", "logs", "Kept 90 days", $tags="observability")
+  Container(grafana, "Grafana", "dashboard, logs, traces", "Has its own host", $tags="observability")
+}
+
+Rel(traefik, web, "HTTP")
+Rel(web, api, "/api/", "HTTP")
+Rel(api, apidb, "SQL")
+BiRel(api, mq, "Events", "AMQP", $tags="async")
+BiRel(worker, mq, "Events", "AMQP", $tags="async")
+Rel(worker, workerdb, "SQL")
+Rel(worker, ipma, "Every hour", "HTTPS")
+Rel(worker, claude, "dev and QA only", "HTTPS", $tags="optional")
+
+Rel(api, tempo, "Traces", "OTLP", $tags="observability")
+Rel(worker, tempo, "Traces", "OTLP", $tags="observability")
+Rel_Back(api, prometheus, "Reads the metrics", $tags="observability")
+Rel_Back(worker, prometheus, "Reads the metrics", $tags="observability")
+Rel(alloy, loki, "Sends", $tags="observability")
+Rel_Back(tempo, grafana, "Reads", $tags="observability")
+Rel_Back(prometheus, grafana, "Reads", $tags="observability")
+Rel_Back(loki, grafana, "Reads", $tags="observability")
+
+skinparam legendFontColor #333333
+legend bottom left
+  infra/k8s on main, 2026-12-28: the version published to dev.
+  QA and prod get it with the next release after 0.5.0.
+endlegend
 @enduml

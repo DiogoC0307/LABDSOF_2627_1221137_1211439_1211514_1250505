@@ -92,7 +92,7 @@ class ScheduleDraftService {
 
 	private ScheduleDraftResponse response(ScheduleDraft draft) {
 		PublicationRequest plan = objectMapper.readValue(draft.getPlan(), PublicationRequest.class);
-		return new ScheduleDraftResponse(draft.getWeek(), plan.shifts(), draft.getUpdatedAt());
+		return new ScheduleDraftResponse(draft.getWeek(), plan.shifts(), plan.seen(), draft.getUpdatedAt());
 	}
 
 	/**
