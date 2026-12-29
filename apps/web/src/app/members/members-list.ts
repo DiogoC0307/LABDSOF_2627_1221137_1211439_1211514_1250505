@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { keepFocus } from '../shared/focus';
 import { ACCESS_ROLE_LABELS, FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
+import { LoadError, whyNot } from '../shared/load-error';
 import { PersonCircle } from '../shared/person-circle';
 import { ExpiringCertification, ExpiringCertifications, Member, MemberService, SERVICE_TYPES } from './member.service';
 
@@ -17,6 +19,11 @@ const FILTERS = [
 
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 
+/** What the member form gives to the list with the navigation, to be said there. */
+export interface MemberSaved {
+  saved: string;
+}
+
 /**
  * The members, one row each; a row opens with the rest: rank, roster, role, licences, certifications and, where the
  * API gives it, the contact. Search and filter are on the list already loaded (SCRUM-185). Registering and editing are
@@ -24,7 +31,7 @@ const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', 
  */
 @Component({
   selector: 'app-members-list',
-  imports: [FormsModule, MatButtonModule, MatIconModule, PersonCircle, RouterLink],
+  imports: [FormsModule, LoadError, MatButtonModule, MatIconModule, PersonCircle, RouterLink],
   templateUrl: './members-list.html',
   styleUrl: './members-list.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -38,6 +45,10 @@ export class MembersList implements OnInit {
   protected readonly ranks = RANK_LABELS;
   protected readonly rosters = ROSTER_LABELS;
   protected readonly roles = ACCESS_ROLE_LABELS;
+
+  /** What "Save member" did, said here because its form is gone. It comes with the navigation: a reload forgets it. */
+  protected readonly saved = (inject(Router).currentNavigation()?.extras.info as MemberSaved | undefined)?.saved;
+  private readonly keepFocus = keepFocus();
 
   /** Null until the members are loaded. */
   protected readonly list = signal<Member[] | null>(null);
@@ -59,9 +70,17 @@ export class MembersList implements OnInit {
   private readonly open = signal<ReadonlySet<string>>(new Set());
 
   ngOnInit(): void {
+    if (this.saved) {
+      this.keepFocus('.saved');
+    }
+    this.load();
+  }
+
+  protected load(): void {
+    this.error.set(null);
     this.members.list().subscribe({
       next: (list) => this.list.set(list),
-      error: () => this.error.set('Could not load the members.'),
+      error: (error: unknown) => this.error.set(`Could not load the members. ${whyNot(error)}`),
     });
     if (this.isAdmin()) {
       // A list that does not load leaves the members as they are: the box is only a reminder

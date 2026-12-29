@@ -1698,14 +1698,44 @@ describe('WeekSchedule', () => {
       }
     });
 
-    it('on a desktop, shows the empty week with no message when the member has no shift in it', () => {
+    // SCRUM-67 asked for the empty grid and no message. The PO decided on 29 December 2026 that a computer says it too
+    it('TC-SCRUM-182-39 on a desktop, says when the member has no shift in the week, in the place of an empty grid', () => {
       const fixture = renderMine();
-      flushWeek(fixture, '2026-W48', [theirs]);
+      expect(status(fixture)).toBe('Loading…');
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
 
-      expect(cardIds(fixture)).toEqual([]);
-      expect(columns(fixture).length).toBe(7);
-      expect(element(fixture).textContent).not.toContain('You have no shifts this week.');
-      expect(buttonByText(element(fixture), 'See the weekly schedule')).toBeUndefined();
+      flushWeek(fixture, '2026-W48', [theirs]);
+      expect(status(fixture)).not.toBe('Loading…');
+      expect(words(element(fixture).querySelector('.none-mine p'))).toBe('You have no shifts this week.');
+      expect(columns(fixture)).toHaveLength(0);
+
+      const asked = vi.fn();
+      fixture.componentInstance.showWeek.subscribe(asked);
+      press(fixture, 'See the weekly schedule');
+      expect(asked).toHaveBeenCalledTimes(1);
+      fixture.componentRef.setInput('mine', false);
+      fixture.detectChanges();
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
+      expect(columns(fixture)).toHaveLength(7);
+      expect(cardIds(fixture)).toEqual(['p-theirs']);
+    });
+
+    it.each([
+      [503, 'Escala is not answering. Try again in a moment.'],
+      [0, 'There is no network. Check it, then try again.'],
+    ])('TC-SCRUM-182-39 on a desktop, a week that did not load (%i) never says that there are no shifts', (code, why) => {
+      const fixture = renderMine();
+      flushWeek(fixture, '2026-W48', 'fail', { status: code, statusText: 'Failed' });
+      expect(words(element(fixture).querySelector('[role="alert"]'))).toBe(`Could not load the week's schedule. ${why}`);
+      expect(status(fixture)).toBe('Not loaded');
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
+      expect(columns(fixture)).toHaveLength(0);
+
+      press(fixture, 'Try again');
+      expect(status(fixture)).toBe('Loading…');
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
+      flushWeek(fixture, '2026-W48', [theirs]);
+      expect(element(fixture).querySelector('.none-mine')).not.toBeNull();
     });
 
     it('never filters the week for the supervisor', () => {

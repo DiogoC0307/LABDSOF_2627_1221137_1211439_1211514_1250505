@@ -246,14 +246,119 @@ describe('Corps settings', () => {
     expect(router.url).toBe(url);
   });
 
-  it('says when the settings could not be loaded, and has nothing to save', () => {
-    fixture = TestBed.createComponent(CorpsSettings);
-    page = fixture.nativeElement;
-    fixture.detectChanges();
-    http().expectOne(APPROVAL).flush(null, { status: 500, statusText: 'Server Error' });
-    http().expectOne(LIMITS).flush(null, { status: 500, statusText: 'Server Error' });
-    fixture.detectChanges();
-    expect(alert()).toBe('Could not load the settings.');
-    expect(page.querySelector<HTMLButtonElement>('button.save')!.disabled).toBe(true);
+  it('TC-SCRUM-182-37 "Who may approve" has the ranks in words, as in Members', () => {
+    render({ approvalRequired: true, approvingRank: 'SUB_CHIEF' });
+    const rank = page.querySelector<HTMLSelectElement>('#approvingRank')!;
+    expect(Array.from(rank.options, (option) => option.text.trim())).toEqual([
+      'Any supervisor',
+      'Supervisors ranked Cadet or above',
+      'Supervisors ranked Trainee or above',
+      'Supervisors ranked Firefighter, 3rd class or above',
+      'Supervisors ranked Firefighter, 2nd class or above',
+      'Supervisors ranked Firefighter, 1st class or above',
+      'Supervisors ranked Sub-chief or above',
+      'Supervisors ranked Chief or above',
+      'Supervisors ranked Officer or above',
+      'Supervisors ranked Commander or above',
+    ]);
+    expect(rank.value).toBe('SUB_CHIEF');
+  });
+
+  describe('TC-SCRUM-182-38 while it loads, and when it does not', () => {
+    const fail = (url: string, status: number) =>
+      status === 0
+        ? http().expectOne(url).error(new ProgressEvent('error'))
+        : http().expectOne(url).flush(null, { status, statusText: 'Failed' });
+    const saveButton = () => page.querySelector<HTMLButtonElement>('button.save');
+
+    function open(): void {
+      fixture = TestBed.createComponent(CorpsSettings);
+      page = fixture.nativeElement;
+      document.body.append(page);
+      fixture.detectChanges();
+    }
+
+    function tryAgain(): void {
+      const button = page.querySelector<HTMLButtonElement>('app-load-error button')!;
+      expect(button.textContent?.trim()).toBe('Try again');
+      button.click();
+      fixture.detectChanges();
+    }
+
+    afterEach(() => page.remove());
+
+    it.each([
+      [500, 'Escala is not answering. Try again in a moment.'],
+      [0, 'There is no network. Check it, then try again.'],
+    ])('says "Loading…", then why it did not load (%i), has nothing to save, and tries again', (status_, why) => {
+      open();
+      expect(status()).toBe('Loading…');
+      expect(saveButton()).toBeNull();
+      fail(APPROVAL, status_);
+      fail(LIMITS, status_);
+      fixture.detectChanges();
+      expect(alert()).toBe(`Could not load the settings. ${why}`);
+      expect(page.textContent).not.toContain('Loading…');
+      expect(saveButton()).toBeNull();
+
+      tryAgain();
+      expect(alert()).toBeUndefined();
+      expect(status()).toBe('Loading…');
+      expect(document.activeElement).toBe(page.querySelector('h1'));
+      http().expectOne(APPROVAL).flush({ approvalRequired: false, approvingRank: null });
+      http().expectOne(LIMITS).flush(LIMITS_NOW);
+      fixture.detectChanges();
+      expect(page.textContent).not.toContain('Loading…');
+      expect(toggle()).not.toBeNull();
+      expect(page.querySelector('#weekly-volunteer')).not.toBeNull();
+      expect(saveButton()).not.toBeNull();
+    });
+
+    it('only the part that did not come is asked again, and what was written in the other stays', () => {
+      open();
+      http().expectOne(APPROVAL).flush({ approvalRequired: false, approvingRank: null });
+      fail(LIMITS, 503);
+      fixture.detectChanges();
+      expect(alert()).toBe('Could not load the hour limits. Escala is not answering. Try again in a moment.');
+      setValue(page.querySelector<HTMLInputElement>('#certificationWarningDays')!, '45');
+      fixture.detectChanges();
+
+      tryAgain();
+      http().expectNone(APPROVAL);
+      http().expectOne(LIMITS).flush(LIMITS_NOW);
+      fixture.detectChanges();
+      expect(alert()).toBeUndefined();
+      expect(page.querySelector<HTMLInputElement>('#certificationWarningDays')!.value).toBe('45');
+      expect(page.querySelector<HTMLInputElement>('#weekly-volunteer')!.value).toBe('24');
+    });
+  });
+
+  it('TC-SCRUM-182-40 "Save changes" is off while it saves, but keeps the focus, and sends once', async () => {
+    render();
+    toggle().click();
+    await save();
+    const button = page.querySelector<HTMLButtonElement>('button.save')!;
+    expect(button.disabled).toBe(false); // A disabled button loses the focus
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await save();
+    put(APPROVAL).flush(null, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('TC-SCRUM-182-40 "Save changes" with something wrong goes to the first field to correct', async () => {
+    render();
+    document.body.append(page);
+    try {
+      setValue(page.querySelector<HTMLInputElement>('#certificationWarningDays')!, '0');
+      setValue(page.querySelector<HTMLInputElement>('#weekly-volunteer')!, '169');
+      await save();
+      expect(document.activeElement?.id).toBe('certificationWarningDays');
+      setValue(page.querySelector<HTMLInputElement>('#overloadMinimum')!, '0');
+      await save();
+      expect(document.activeElement?.id).toBe('overloadMinimum');
+    } finally {
+      page.remove();
+    }
   });
 });

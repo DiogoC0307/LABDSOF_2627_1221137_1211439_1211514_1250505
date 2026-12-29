@@ -1,5 +1,5 @@
 <header class="mb-3 flex items-center justify-between gap-3">
-  <h1 class="m-0! text-[1.75rem]!">Members</h1>
+  <h1 #title class="m-0! text-[1.75rem]! outline-none" tabindex="-1">Members</h1>
   @if (isAdmin()) {
     <a mat-flat-button class="register" routerLink="/members/new" aria-label="Register member">
       <mat-icon fontSet="material-symbols-outlined" class="m-0!">add</mat-icon>
@@ -8,8 +8,14 @@
   }
 </header>
 
-@if (error()) {
-  <p class="error" role="alert">{{ error() }}</p>
+@if (saved) {
+  <output class="saved notice" tabindex="-1">{{ saved }}</output>
+}
+
+@if (error(); as text) {
+  <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="load()" />
+} @else if (!list()) {
+  <output class="text-ink-muted">Loading…</output>
 }
 
 @if (expiring(); as expiring) {

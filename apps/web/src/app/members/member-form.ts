@@ -15,6 +15,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { FieldError, focusFirstInvalid } from '../shared/field-error';
+import { keepFocus } from '../shared/focus';
 import { LoadError, whyNot } from '../shared/load-error';
 import { FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
 import {
@@ -29,6 +30,7 @@ import {
   SERVICE_FUNCTIONS,
   SERVICE_TYPES,
 } from './member.service';
+import type { MemberSaved } from './members-list';
 
 interface LicenceRow {
   licenceClass: string;
@@ -80,6 +82,7 @@ export class MemberForm implements OnInit {
   private readonly members = inject(MemberService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly keepFocus = keepFocus();
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly memberId = inject(ActivatedRoute).snapshot.paramMap.get('id');
 
@@ -158,12 +161,13 @@ export class MemberForm implements OnInit {
   }
 
   protected addLicence(): void {
-    this.licences.push({ licenceClass: 'B', expiresOn: '' });
+    this.licences.push({ licenceClass: '', expiresOn: '' });
   }
 
   protected removeLicence(index: number): void {
     this.licences.splice(index, 1);
     this.forgetErrors('licences');
+    this.keepFocus('.add-licence');
   }
 
   protected addCertification(): void {
@@ -173,6 +177,7 @@ export class MemberForm implements OnInit {
   protected removeCertification(index: number): void {
     this.certifications.splice(index, 1);
     this.forgetErrors('certifications');
+    this.keepFocus('.add-certification');
   }
 
   protected typeName(code: string): string {
@@ -216,7 +221,10 @@ export class MemberForm implements OnInit {
       : this.members.register(details, qualifications);
     this.saving.set(true);
     request.pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: () => void this.router.navigateByUrl('/members'),
+      next: () => {
+        const saved = this.memberId ? `The changes to ${details.fullName} were saved.` : `${details.fullName} was added.`;
+        void this.router.navigateByUrl('/members', { info: { saved } satisfies MemberSaved });
+      },
       error: (error: unknown) => this.showErrors(this.apiErrors(error)),
     });
   }
@@ -243,6 +251,9 @@ export class MemberForm implements OnInit {
       errors.push({ field: 'serviceType', code: 'required' });
     }
     this.licences.forEach((licence, i) => {
+      if (licence.licenceClass === '') {
+        errors.push({ field: `licences[${i}].licenceClass`, code: 'required' });
+      }
       if (licence.expiresOn === '') {
         errors.push({ field: `licences[${i}].expiresOn`, code: 'required' });
       }

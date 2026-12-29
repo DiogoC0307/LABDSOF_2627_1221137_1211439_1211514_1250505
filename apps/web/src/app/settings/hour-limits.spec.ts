@@ -195,6 +195,7 @@ describe('Hour limits', () => {
     fixture.detectChanges();
     const history = () => page.querySelector('#hour-limits-history')!.textContent!.trim();
     expect(history()).toBe('Loading…');
+    expect(page.querySelector('#hour-limits-history output')).not.toBeNull(); // Announced (TC-SCRUM-189-14)
     http().expectOne(HISTORY).flush(null, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
     expect(page.querySelector('[role="alert"]')?.textContent).toBe(
