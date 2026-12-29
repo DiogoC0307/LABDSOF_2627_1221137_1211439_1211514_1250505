@@ -942,7 +942,9 @@ paths:
         Any signed-in role, only their own. Written when a week is published: the first publication of a week
         tells each member on it how many shifts they have (WEEKLY_SCHEDULE_PUBLISHED); a later one tells only the members
         whose own shifts changed (ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED). The
-        PWA asks every 30 seconds and writes the text itself.
+        PWA asks every 30 seconds and writes the text itself. A SHIFT_CONFIRMATION_REQUESTED is left out when there is
+        nothing to answer and the member's own answer is not known: they gave the shift in a swap, or a later
+        publication took them off it or moved them to a slot that was already answered (SCRUM-218).
       operationId: listNotifications
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -2955,14 +2957,18 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: Set only on SHIFT_CONFIRMATION_REQUESTED, the slot the member confirms or can't come to
+          description: >
+            Set only on SHIFT_CONFIRMATION_REQUESTED, the slot the member confirms or can't come to: the one they hold
+            on that shift now, or the one they left (SCRUM-218)
         presenceStatus:
           type: string
           enum: [COMING, CANNOT_COME, NO_ANSWER]
           nullable: true
           description: >
-            Set on SHIFT_CONFIRMATION_REQUESTED once the slot is no longer UNCONFIRMED, so the bell does not ask
-            "Are you coming?" again after a refresh. Left out while the question is still open.
+            Set on SHIFT_CONFIRMATION_REQUESTED once it was answered, so the bell does not ask "Are you coming?" again
+            after a refresh. Left out while the question is still open. A member who said they can't come, or did not
+            answer in time, keeps that answer when a colleague covers the slot, whatever the colleague answers
+            (SCRUM-218).
         reason:
           type: string
           enum: [CANNOT_COME, NO_ANSWER, NO_CANDIDATES, NO_ACCEPTANCE]
