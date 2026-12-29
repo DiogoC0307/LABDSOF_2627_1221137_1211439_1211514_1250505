@@ -99,6 +99,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-34 | At 1024 and 1280 px the arrows of the week stay where they are in four weeks with dates of different lengths |
 | TC-SCRUM-182-35 | At 320 and 360 px an open place says "Nobody yet. Add someone" while the supervisor edits, its words are not cut, and a tap shows who can come |
 | TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, the rank that may approve is read whole, nothing is cut or under 44 px; axe |
+| TC-SCRUM-182-43 | At 1280 px, a week that a member opens for the first time shows its shifts, and one opens. The error it guards against was seen only in WebKit, the engine of Safari, which CI does not run |
 
 `tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
 

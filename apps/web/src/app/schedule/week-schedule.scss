@@ -55,9 +55,11 @@
   grid-template-columns: 56px repeat(7, minmax(0, 1fr));
 }
 
-// All 24 hours in the height the screen leaves (desktop only)
+// All 24 hours in the height the screen leaves (desktop only). The row says its height: without it, WebKit (Safari)
+// gives none to the days when the grid takes the place of a note, and the week looks empty
 .grid-body {
   flex: 1;
+  grid-template-rows: 100%;
   min-height: 0;
 }
 
