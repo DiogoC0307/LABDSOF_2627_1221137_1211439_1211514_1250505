@@ -6,7 +6,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { ACCESS_ROLE_LABELS, FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
 import { PersonCircle } from '../shared/person-circle';
-import { Member, MemberService, SERVICE_TYPES } from './member.service';
+import { ExpiringCertification, ExpiringCertifications, Member, MemberService, SERVICE_TYPES } from './member.service';
 
 const FILTERS = [
   { code: null, label: 'All' },
@@ -20,7 +20,7 @@ const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', 
 /**
  * The members, one row each; a row opens with the rest: rank, roster, role, licences, certifications and, where the
  * API gives it, the contact. Search and filter are on the list already loaded (SCRUM-185). Registering and editing are
- * for the admin only.
+ * for the admin only, and so is the box of certifications to renew above the list (SCRUM-81).
  */
 @Component({
   selector: 'app-members-list',
@@ -43,6 +43,8 @@ export class MembersList implements OnInit {
   protected readonly list = signal<Member[] | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly isAdmin = computed(() => this.auth.session()?.role === 'ADMIN');
+  /** SCRUM-81: null until loaded, and for anyone but the admin; the box is not there when nothing is to renew. */
+  protected readonly expiring = signal<ExpiringCertifications | null>(null);
 
   protected readonly search = signal('');
   protected readonly only = signal<string | null>(null);
@@ -61,6 +63,24 @@ export class MembersList implements OnInit {
       next: (list) => this.list.set(list),
       error: () => this.error.set('Could not load the members.'),
     });
+    if (this.isAdmin()) {
+      // A list that does not load leaves the members as they are: the box is only a reminder
+      this.members.expiringCertifications().subscribe({
+        next: (expiring) => this.expiring.set(expiring),
+        error: () => this.expiring.set(null),
+      });
+    }
+  }
+
+  /** "Expired", "Expires today", "Expires tomorrow" or "Expires in 12 days". */
+  protected whenExpires(certification: ExpiringCertification): string {
+    if (certification.expired) {
+      return 'Expired';
+    }
+    if (certification.daysLeft === 0) {
+      return 'Expires today';
+    }
+    return certification.daysLeft === 1 ? 'Expires tomorrow' : `Expires in ${certification.daysLeft} days`;
   }
 
   protected isOpen(member: Member): boolean {
