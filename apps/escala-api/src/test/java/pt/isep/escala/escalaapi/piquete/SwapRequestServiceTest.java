@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -95,7 +96,7 @@ class SwapRequestServiceTest {
 		Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 		service = new SwapRequestService(requests, assignments, members, notifications, swapChecks, evaluations, clock,
 				Duration.ofHours(2), settings,
-				org.mockito.Mockito.mock(pt.isep.escala.escalaapi.unavailability.UnavailabilityPeriods.class), slots);
+				mock(pt.isep.escala.escalaapi.unavailability.UnavailabilityPeriods.class), slots);
 		lenient().when(slots.findById(any())).thenAnswer(call -> Optional.of(
 				new Slot(call.getArgument(0), SlotRole.DRIVER, SlotStatus.FILLED, UUID.randomUUID())));
 		http = new SwapController(service);
