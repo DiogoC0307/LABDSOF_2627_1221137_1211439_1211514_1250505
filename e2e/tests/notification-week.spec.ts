@@ -39,6 +39,7 @@ async function isOpen(page: Page, name: string, id: string): Promise<void> {
   await expect(list(page)).toBeHidden();
   await expect(card(page, id)).toBeVisible();
   await expect(week(page)).toHaveText(new RegExp(name));
+  await expect(week(page)).toHaveAccessibleName(new RegExp(name)); // What a screen reader says of it
   await expect(week(page)).toBeFocused();
   await expect(week(page)).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'My Shifts' })).toHaveAttribute('aria-pressed', 'true');

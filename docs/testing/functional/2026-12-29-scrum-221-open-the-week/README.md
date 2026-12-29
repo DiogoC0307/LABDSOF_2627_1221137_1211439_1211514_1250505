@@ -49,6 +49,6 @@ An answer that was not sent is never sent by itself when the network is back: "I
 | What | Result |
 |---|---|
 | `npx ng test --watch=false` | 626 of 626, in 34 files |
-| `npx ng build` | Done. It warns that the first load is 767 kB and the budget 500 kB, as before |
-| `npx playwright test`, on the Compose stack | 143 of 143, in one run of 4.6 minutes on this computer, at `322b368e`. The 5 new ones take 6 seconds together |
-| The new tests on the version from before | They fail, each for its own problem: 18 unit tests (the other 608 pass) and the 5 browser tests. With no shifts, "My covers" was 374 px under the card at 1280 x 800 px; it is 32 px or less now |
+| `npx ng build` | Done. It warns that the first load is 770 kB and the budget 500 kB. It was 767 kB before |
+| `npx playwright test`, on the Compose stack | 143 of 143, in one run of 4.6 minutes on this computer, at `322b368e`. The 5 new ones take 6 seconds together. They passed again, on the same build, once TC-SCRUM-221-01, 03 and 04 also read the name that the week has for a screen reader |
+| The new tests on the version from before | They fail: 18 unit tests (the other 608 pass) and the 5 browser tests. TC-SCRUM-221-05 stops there at the sentence, before the network is back, so that the message stayed was measured apart, on that version: it was still there 5 seconds after. With no shifts, "My covers" was 374 px under the card at 1280 x 800 px; it is 32 px or less now |
