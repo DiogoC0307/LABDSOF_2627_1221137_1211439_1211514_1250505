@@ -1,0 +1,2865 @@
+{
+ "ranOn": {
+  "commit": "a17f4983",
+  "changedApps": "none",
+  "computer": {
+   "processor": "AMD Ryzen 5 5600GT with Radeon Graphics",
+   "threads": 12,
+   "memoryGiB": 29.873,
+   "system": "Windows 11 Home 10.0.22631"
+  },
+  "docker": {
+   "version": "29.10.2",
+   "cpus": 12,
+   "memoryGiB": 5.788
+  },
+  "k6": "grafana/k6@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08",
+  "limits": {
+   "elegibilidade-worker": {
+    "memory": "none",
+    "cpus": "none"
+   },
+   "escala-api": {
+    "memory": "none",
+    "cpus": "none"
+   },
+   "ipma-sim": {
+    "memory": "none",
+    "cpus": "none"
+   },
+   "pg-elegibilidade-worker": {
+    "memory": "none",
+    "cpus": "none"
+   },
+   "pg-escala-api": {
+    "memory": "none",
+    "cpus": "none"
+   },
+   "rabbitmq": {
+    "memory": "none",
+    "cpus": "none"
+   },
+   "web": {
+    "memory": "none",
+    "cpus": "none"
+   }
+  },
+  "apiHeapMaxMiB": 4152,
+  "connectionsMax": 10,
+  "otherContainers": [
+   "sweet_ganguly",
+   "clever_mccarthy",
+   "magical_kapitsa"
+  ]
+ },
+ "runs": [
+  {
+   "round": 1,
+   "scenario": "week",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:31:39.933Z",
+   "arrived": 6001,
+   "notStarted": 0,
+   "mostAtOnce": 1,
+   "requests": 12002,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.008,
+   "requestsPerSecond": 200.007,
+   "week": {
+    "count": 6001,
+    "p50": 6.487,
+    "p95": 8.238,
+    "p99": 9.499,
+    "max": 26.201
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 6001,
+    "p50": 7,
+    "p95": 8,
+    "p99": 10,
+    "max": 31
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 2,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 12,
+    "computerDuring": 22,
+    "computerAfter": 15,
+    "containers": {
+     "web": {
+      "cpuMean": 8,
+      "cpuMax": 10,
+      "mibMax": 20
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 486
+     },
+     "escala-api": {
+      "cpuMean": 44,
+      "cpuMax": 52,
+      "mibMax": 1114
+     },
+     "pg-escala-api": {
+      "cpuMean": 29,
+      "cpuMax": 38,
+      "mibMax": 85
+     },
+     "rabbitmq": {
+      "cpuMean": 17,
+      "cpuMax": 226,
+      "mibMax": 170
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 92
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 13,
+      "cpuMax": 16,
+      "mibMax": 60
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "week",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:32:52.351Z",
+   "arrived": 18001,
+   "notStarted": 0,
+   "mostAtOnce": 4,
+   "requests": 36002,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.007,
+   "requestsPerSecond": 599.96,
+   "week": {
+    "count": 18001,
+    "p50": 6.989,
+    "p95": 9.484,
+    "p99": 12.164,
+    "max": 32.383
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 18001,
+    "p50": 7,
+    "p95": 10,
+    "p99": 13,
+    "max": 41
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 4,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 12,
+    "computerDuring": 44,
+    "computerAfter": 13,
+    "containers": {
+     "web": {
+      "cpuMean": 24,
+      "cpuMax": 30,
+      "mibMax": 22
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 487
+     },
+     "escala-api": {
+      "cpuMean": 134,
+      "cpuMax": 153,
+      "mibMax": 1116
+     },
+     "pg-escala-api": {
+      "cpuMean": 94,
+      "cpuMax": 110,
+      "mibMax": 86
+     },
+     "rabbitmq": {
+      "cpuMean": 13,
+      "cpuMax": 80,
+      "mibMax": 207
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 92
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 37,
+      "cpuMax": 50,
+      "mibMax": 146
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "week",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:34:05.114Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 29,
+   "requests": 72002,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.008,
+   "requestsPerSecond": 1199.878,
+   "week": {
+    "count": 36001,
+    "p50": 9.028,
+    "p95": 16.34,
+    "p99": 29.128,
+    "max": 66.492
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 36001,
+    "p50": 9,
+    "p95": 17,
+    "p99": 31,
+    "max": 66
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 9,
+    "waiting": 4
+   },
+   "cpu": {
+    "computerBefore": 15,
+    "computerDuring": 79,
+    "computerAfter": 13,
+    "containers": {
+     "web": {
+      "cpuMean": 64,
+      "cpuMax": 72,
+      "mibMax": 26
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 486
+     },
+     "escala-api": {
+      "cpuMean": 365,
+      "cpuMax": 398,
+      "mibMax": 1126
+     },
+     "pg-escala-api": {
+      "cpuMean": 257,
+      "cpuMax": 273,
+      "mibMax": 86
+     },
+     "rabbitmq": {
+      "cpuMean": 12,
+      "cpuMax": 74,
+      "mibMax": 230
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 6,
+      "mibMax": 92
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 72,
+      "cpuMax": 92,
+      "mibMax": 283
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "unavailability",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:35:16.357Z",
+   "arrived": 6001,
+   "notStarted": 0,
+   "mostAtOnce": 1,
+   "requests": 6001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.004,
+   "requestsPerSecond": 100.01,
+   "weekFailures": 0,
+   "declare": {
+    "count": 6001,
+    "p50": 3.344,
+    "p95": 4.306,
+    "p99": 5.252,
+    "max": 9.385
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 7,
+    "computerDuring": 18,
+    "computerAfter": 15,
+    "containers": {
+     "web": {
+      "cpuMean": 4,
+      "cpuMax": 7,
+      "mibMax": 23
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 487
+     },
+     "escala-api": {
+      "cpuMean": 16,
+      "cpuMax": 20,
+      "mibMax": 1121
+     },
+     "pg-escala-api": {
+      "cpuMean": 8,
+      "cpuMax": 12,
+      "mibMax": 86
+     },
+     "rabbitmq": {
+      "cpuMean": 21,
+      "cpuMax": 232,
+      "mibMax": 223
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 92
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 9,
+      "cpuMax": 12,
+      "mibMax": 55
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "unavailability",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:36:28.678Z",
+   "arrived": 18001,
+   "notStarted": 0,
+   "mostAtOnce": 4,
+   "requests": 18001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.005,
+   "requestsPerSecond": 299.992,
+   "weekFailures": 0,
+   "declare": {
+    "count": 18001,
+    "p50": 2.912,
+    "p95": 4.398,
+    "p99": 17.233,
+    "max": 38.973
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 9,
+    "computerDuring": 23,
+    "computerAfter": 12,
+    "containers": {
+     "web": {
+      "cpuMean": 10,
+      "cpuMax": 14,
+      "mibMax": 20
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 3,
+      "cpuMax": 25,
+      "mibMax": 502
+     },
+     "escala-api": {
+      "cpuMean": 37,
+      "cpuMax": 47,
+      "mibMax": 1122
+     },
+     "pg-escala-api": {
+      "cpuMean": 20,
+      "cpuMax": 26,
+      "mibMax": 89
+     },
+     "rabbitmq": {
+      "cpuMean": 4,
+      "cpuMax": 50,
+      "mibMax": 214
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 92
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 20,
+      "cpuMax": 24,
+      "mibMax": 134
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "unavailability",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:37:41.166Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 24,
+   "requests": 36001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.003,
+   "requestsPerSecond": 599.983,
+   "weekFailures": 0,
+   "declare": {
+    "count": 36001,
+    "p50": 2.848,
+    "p95": 4.646,
+    "p99": 60.15,
+    "max": 239.629
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 2,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 7,
+    "computerDuring": 34,
+    "computerAfter": 8,
+    "containers": {
+     "web": {
+      "cpuMean": 19,
+      "cpuMax": 25,
+      "mibMax": 22
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 504
+     },
+     "escala-api": {
+      "cpuMean": 71,
+      "cpuMax": 94,
+      "mibMax": 1122
+     },
+     "pg-escala-api": {
+      "cpuMean": 41,
+      "cpuMax": 50,
+      "mibMax": 95
+     },
+     "rabbitmq": {
+      "cpuMean": 32,
+      "cpuMax": 239,
+      "mibMax": 164
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 93
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 37,
+      "cpuMax": 55,
+      "mibMax": 251
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "publish",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:38:53.751Z",
+   "arrived": 12002,
+   "notStarted": 0,
+   "mostAtOnce": 2,
+   "requests": 18003,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.011,
+   "requestsPerSecond": 299.994,
+   "week": {
+    "count": 6001,
+    "p50": 6.93,
+    "p95": 9.273,
+    "p99": 11.144,
+    "max": 22.265
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 6001,
+    "p50": 7,
+    "p95": 9,
+    "p99": 12,
+    "max": 31
+   },
+   "declare": {
+    "count": 6001,
+    "p50": 3.349,
+    "p95": 4.4,
+    "p99": 5.72,
+    "max": 20.32
+   },
+   "declareFailures": 0,
+   "weeksPublished": 5,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 5,
+    "p50": 2309,
+    "p95": 2311,
+    "p99": 2311,
+    "max": 2311
+   },
+   "evaluations": {
+    "requested": 525,
+    "completed": 525,
+    "eligible": 525,
+    "p50": 1.152,
+    "p95": 1.536,
+    "p99": 1.739,
+    "within5s": 1
+   },
+   "connections": {
+    "active": 3,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 13,
+    "computerDuring": 30,
+    "computerAfter": 8,
+    "containers": {
+     "web": {
+      "cpuMean": 11,
+      "cpuMax": 14,
+      "mibMax": 20
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 8,
+      "cpuMax": 69,
+      "mibMax": 518
+     },
+     "escala-api": {
+      "cpuMean": 60,
+      "cpuMax": 94,
+      "mibMax": 1004
+     },
+     "pg-escala-api": {
+      "cpuMean": 42,
+      "cpuMax": 53,
+      "mibMax": 99
+     },
+     "rabbitmq": {
+      "cpuMean": 11,
+      "cpuMax": 131,
+      "mibMax": 236
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 10,
+      "mibMax": 92
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 19,
+      "cpuMax": 23,
+      "mibMax": 103
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "publish",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:40:06.224Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 15,
+   "requests": 54001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.005,
+   "requestsPerSecond": 899.934,
+   "week": {
+    "count": 18000,
+    "p50": 9.459,
+    "p95": 16.6,
+    "p99": 34.603,
+    "max": 145.116
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 18000,
+    "p50": 10,
+    "p95": 17,
+    "p99": 36.01,
+    "max": 146
+   },
+   "declare": {
+    "count": 18001,
+    "p50": 3.6,
+    "p95": 10.463,
+    "p99": 30.47,
+    "max": 115.163
+   },
+   "declareFailures": 0,
+   "weeksPublished": 5,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 5,
+    "p50": 2334,
+    "p95": 2565.4,
+    "p99": 2610.68,
+    "max": 2622
+   },
+   "evaluations": {
+    "requested": 525,
+    "completed": 525,
+    "eligible": 525,
+    "p50": 1.071,
+    "p95": 1.4,
+    "p99": 1.43,
+    "within5s": 1
+   },
+   "connections": {
+    "active": 5,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 13,
+    "computerDuring": 66,
+    "computerAfter": 16,
+    "containers": {
+     "web": {
+      "cpuMean": 45,
+      "cpuMax": 58,
+      "mibMax": 23
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 2,
+      "cpuMax": 20,
+      "mibMax": 530
+     },
+     "escala-api": {
+      "cpuMean": 230,
+      "cpuMax": 277,
+      "mibMax": 1002
+     },
+     "pg-escala-api": {
+      "cpuMean": 191,
+      "cpuMax": 261,
+      "mibMax": 105
+     },
+     "rabbitmq": {
+      "cpuMean": 24,
+      "cpuMax": 246,
+      "mibMax": 206
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 3,
+      "cpuMax": 14,
+      "mibMax": 93
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 14
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 58,
+      "cpuMax": 71,
+      "mibMax": 270
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "scenario": "publish",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:41:17.304Z",
+   "arrived": 61778,
+   "notStarted": 10224,
+   "mostAtOnce": 4001,
+   "requests": 92233,
+   "failures": 1766,
+   "failedAs": {
+    "0": 1766
+   },
+   "servedInSeconds": 63.479,
+   "requestsPerSecond": 1452.97,
+   "week": {
+    "count": 30455,
+    "p50": 2673.535,
+    "p95": 4735.76,
+    "p99": 4939.579,
+    "max": 5322.727
+   },
+   "weekFailures": 470,
+   "open": {
+    "count": 30455,
+    "p50": 2783,
+    "p95": 4793,
+    "p99": 4988,
+    "max": 5329
+   },
+   "declare": {
+    "count": 31323,
+    "p50": 2689.043,
+    "p95": 4736.221,
+    "p99": 4937.793,
+    "max": 5383.647
+   },
+   "declareFailures": 774,
+   "weeksPublished": 4,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 4,
+    "p50": 13951.5,
+    "p95": 17677.8,
+    "p99": 17870.76,
+    "max": 17919
+   },
+   "evaluations": {
+    "requested": 420,
+    "completed": 420,
+    "eligible": 420,
+    "p50": 4.799,
+    "p95": 9.542,
+    "p99": 10.702,
+    "within5s": 0.5285714285714286
+   },
+   "connections": {
+    "active": 10,
+    "waiting": 190
+   },
+   "cpu": {
+    "computerBefore": 13,
+    "computerDuring": 92,
+    "computerAfter": 14,
+    "containers": {
+     "web": {
+      "cpuMean": 130,
+      "cpuMax": 278,
+      "mibMax": 139
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 3,
+      "cpuMax": 25,
+      "mibMax": 538
+     },
+     "escala-api": {
+      "cpuMean": 378,
+      "cpuMax": 422,
+      "mibMax": 1264
+     },
+     "pg-escala-api": {
+      "cpuMean": 332,
+      "cpuMax": 402,
+      "mibMax": 113
+     },
+     "rabbitmq": {
+      "cpuMean": 17,
+      "cpuMax": 163,
+      "mibMax": 194
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 8,
+      "mibMax": 93
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 27
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 37
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 93,
+      "cpuMax": 206,
+      "mibMax": 1594
+     }
+    }
+   },
+   "errors": [
+    "time=\"2026-12-29T04:41:54Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/piquetes?week=2027-W02\\\": EOF\"",
+    "time=\"2026-12-29T04:41:54Z\" level=warning msg=\"Request Failed\" error=\"Post \\\"http://web/api/v1/unavailabilities\\\": EOF\"",
+    "time=\"2026-12-29T04:41:55Z\" level=warning msg=\"Request Failed\" error=\"Post \\\"http://web/api/v1/unavailabilities\\\": EOF\"",
+    "time=\"2026-12-29T04:41:55Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/notifications\\\": EOF\"",
+    "time=\"2026-12-29T04:41:55Z\" level=warning msg=\"Request Failed\" error=\"Post \\\"http://web/api/v1/unavailabilities\\\": EOF\""
+   ]
+  },
+  {
+   "round": 2,
+   "scenario": "week",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T04:43:53.617Z",
+   "arrived": 6000,
+   "notStarted": 0,
+   "mostAtOnce": 2,
+   "requests": 12000,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 59.998,
+   "requestsPerSecond": 200.008,
+   "week": {
+    "count": 6000,
+    "p50": 6.625,
+    "p95": 8.367,
+    "p99": 9.615,
+    "max": 25.957
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 6000,
+    "p50": 7,
+    "p95": 9,
+    "p99": 10,
+    "max": 26
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 2,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 8,
+    "computerDuring": 22,
+    "computerAfter": 7,
+    "containers": {
+     "web": {
+      "cpuMean": 9,
+      "cpuMax": 12,
+      "mibMax": 15
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 431
+     },
+     "escala-api": {
+      "cpuMean": 47,
+      "cpuMax": 66,
+      "mibMax": 979
+     },
+     "rabbitmq": {
+      "cpuMean": 23,
+      "cpuMax": 237,
+      "mibMax": 176
+     },
+     "pg-escala-api": {
+      "cpuMean": 30,
+      "cpuMax": 36,
+      "mibMax": 85
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 62
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 19
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 36
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 17
+     },
+     "k6": {
+      "cpuMean": 13,
+      "cpuMax": 16,
+      "mibMax": 61
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "week",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:01:16.797Z",
+   "arrived": 18000,
+   "notStarted": 0,
+   "mostAtOnce": 5,
+   "requests": 36000,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.003,
+   "requestsPerSecond": 599.965,
+   "week": {
+    "count": 18000,
+    "p50": 7.059,
+    "p95": 9.861,
+    "p99": 13.434,
+    "max": 39.057
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 18000,
+    "p50": 7,
+    "p95": 10,
+    "p99": 14,
+    "max": 48
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 4,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 10,
+    "computerDuring": 45,
+    "computerAfter": 10,
+    "containers": {
+     "web": {
+      "cpuMean": 25,
+      "cpuMax": 31,
+      "mibMax": 17
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 436
+     },
+     "escala-api": {
+      "cpuMean": 139,
+      "cpuMax": 181,
+      "mibMax": 809
+     },
+     "rabbitmq": {
+      "cpuMean": 29,
+      "cpuMax": 233,
+      "mibMax": 106
+     },
+     "pg-escala-api": {
+      "cpuMean": 97,
+      "cpuMax": 127,
+      "mibMax": 84
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 59
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 35,
+      "cpuMax": 40,
+      "mibMax": 151
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "week",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:02:29.536Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 44,
+   "requests": 72002,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.008,
+   "requestsPerSecond": 1199.877,
+   "week": {
+    "count": 36001,
+    "p50": 9.036,
+    "p95": 19.77,
+    "p99": 41.672,
+    "max": 180.103
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 36001,
+    "p50": 9,
+    "p95": 21,
+    "p99": 47,
+    "max": 196
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 8,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 9,
+    "computerDuring": 79,
+    "computerAfter": 6,
+    "containers": {
+     "web": {
+      "cpuMean": 61,
+      "cpuMax": 71,
+      "mibMax": 21
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 435
+     },
+     "escala-api": {
+      "cpuMean": 356,
+      "cpuMax": 387,
+      "mibMax": 881
+     },
+     "rabbitmq": {
+      "cpuMean": 27,
+      "cpuMax": 238,
+      "mibMax": 177
+     },
+     "pg-escala-api": {
+      "cpuMean": 247,
+      "cpuMax": 270,
+      "mibMax": 84
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 6,
+      "mibMax": 60
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 71,
+      "cpuMax": 85,
+      "mibMax": 285
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "unavailability",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:03:40.679Z",
+   "arrived": 6001,
+   "notStarted": 0,
+   "mostAtOnce": 1,
+   "requests": 6001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.004,
+   "requestsPerSecond": 100.01,
+   "weekFailures": 0,
+   "declare": {
+    "count": 6001,
+    "p50": 3.211,
+    "p95": 4.095,
+    "p99": 4.853,
+    "max": 8.223
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 13,
+    "computerDuring": 14,
+    "computerAfter": 7,
+    "containers": {
+     "web": {
+      "cpuMean": 4,
+      "cpuMax": 7,
+      "mibMax": 15
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 436
+     },
+     "escala-api": {
+      "cpuMean": 15,
+      "cpuMax": 19,
+      "mibMax": 882
+     },
+     "rabbitmq": {
+      "cpuMean": 19,
+      "cpuMax": 203,
+      "mibMax": 175
+     },
+     "pg-escala-api": {
+      "cpuMean": 7,
+      "cpuMax": 11,
+      "mibMax": 84
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 59
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 8,
+      "cpuMax": 10,
+      "mibMax": 55
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "unavailability",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:06:26.985Z",
+   "arrived": 18001,
+   "notStarted": 0,
+   "mostAtOnce": 2,
+   "requests": 18001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.004,
+   "requestsPerSecond": 299.999,
+   "weekFailures": 0,
+   "declare": {
+    "count": 18001,
+    "p50": 2.898,
+    "p95": 4.047,
+    "p99": 5.095,
+    "max": 10.376
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 11,
+    "computerDuring": 24,
+    "computerAfter": 14,
+    "containers": {
+     "web": {
+      "cpuMean": 10,
+      "cpuMax": 14,
+      "mibMax": 15
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 438
+     },
+     "escala-api": {
+      "cpuMean": 36,
+      "cpuMax": 45,
+      "mibMax": 883
+     },
+     "rabbitmq": {
+      "cpuMean": 6,
+      "cpuMax": 45,
+      "mibMax": 149
+     },
+     "pg-escala-api": {
+      "cpuMean": 20,
+      "cpuMax": 25,
+      "mibMax": 91
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 60
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 20,
+      "cpuMax": 29,
+      "mibMax": 134
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "unavailability",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:07:39.463Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 29,
+   "requests": 36001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.006,
+   "requestsPerSecond": 599.96,
+   "weekFailures": 0,
+   "declare": {
+    "count": 36001,
+    "p50": 5.199,
+    "p95": 8.774,
+    "p99": 54.552,
+    "max": 173.359
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 4,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 7,
+    "computerDuring": 34,
+    "computerAfter": 7,
+    "containers": {
+     "web": {
+      "cpuMean": 20,
+      "cpuMax": 24,
+      "mibMax": 17
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 439
+     },
+     "escala-api": {
+      "cpuMean": 72,
+      "cpuMax": 87,
+      "mibMax": 884
+     },
+     "rabbitmq": {
+      "cpuMean": 26,
+      "cpuMax": 211,
+      "mibMax": 151
+     },
+     "pg-escala-api": {
+      "cpuMean": 42,
+      "cpuMax": 49,
+      "mibMax": 97
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 58
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 37,
+      "cpuMax": 52,
+      "mibMax": 252
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "publish",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:08:52.072Z",
+   "arrived": 12000,
+   "notStarted": 0,
+   "mostAtOnce": 3,
+   "requests": 18000,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60,
+   "requestsPerSecond": 300.002,
+   "week": {
+    "count": 6000,
+    "p50": 7.231,
+    "p95": 9.671,
+    "p99": 11.672,
+    "max": 23.454
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 6000,
+    "p50": 7,
+    "p95": 10,
+    "p99": 12,
+    "max": 46
+   },
+   "declare": {
+    "count": 6000,
+    "p50": 5.144,
+    "p95": 6.854,
+    "p99": 9.707,
+    "max": 19.447
+   },
+   "declareFailures": 0,
+   "weeksPublished": 5,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 5,
+    "p50": 2263,
+    "p95": 2283,
+    "p99": 2284.6,
+    "max": 2285
+   },
+   "evaluations": {
+    "requested": 525,
+    "completed": 525,
+    "eligible": 525,
+    "p50": 1.256,
+    "p95": 1.738,
+    "p99": 1.842,
+    "within5s": 1
+   },
+   "connections": {
+    "active": 2,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 12,
+    "computerDuring": 29,
+    "computerAfter": 5,
+    "containers": {
+     "web": {
+      "cpuMean": 12,
+      "cpuMax": 15,
+      "mibMax": 15
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 8,
+      "cpuMax": 101,
+      "mibMax": 474
+     },
+     "escala-api": {
+      "cpuMean": 61,
+      "cpuMax": 98,
+      "mibMax": 886
+     },
+     "rabbitmq": {
+      "cpuMean": 21,
+      "cpuMax": 219,
+      "mibMax": 168
+     },
+     "pg-escala-api": {
+      "cpuMean": 42,
+      "cpuMax": 57,
+      "mibMax": 97
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 2,
+      "cpuMax": 11,
+      "mibMax": 58
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 19,
+      "cpuMax": 22,
+      "mibMax": 102
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "publish",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:10:04.585Z",
+   "arrived": 36002,
+   "notStarted": 0,
+   "mostAtOnce": 20,
+   "requests": 54003,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.008,
+   "requestsPerSecond": 899.923,
+   "week": {
+    "count": 18001,
+    "p50": 9.331,
+    "p95": 15.106,
+    "p99": 26.684,
+    "max": 84.921
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 18001,
+    "p50": 10,
+    "p95": 16,
+    "p99": 28,
+    "max": 85
+   },
+   "declare": {
+    "count": 18001,
+    "p50": 3.508,
+    "p95": 8.935,
+    "p99": 21.749,
+    "max": 93.891
+   },
+   "declareFailures": 0,
+   "weeksPublished": 5,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 5,
+    "p50": 2335,
+    "p95": 2367,
+    "p99": 2372.6,
+    "max": 2374
+   },
+   "evaluations": {
+    "requested": 525,
+    "completed": 525,
+    "eligible": 525,
+    "p50": 1.07,
+    "p95": 1.628,
+    "p99": 1.757,
+    "within5s": 1
+   },
+   "connections": {
+    "active": 9,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 14,
+    "computerDuring": 63,
+    "computerAfter": 13,
+    "containers": {
+     "web": {
+      "cpuMean": 42,
+      "cpuMax": 45,
+      "mibMax": 18
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 8,
+      "cpuMax": 66,
+      "mibMax": 468
+     },
+     "escala-api": {
+      "cpuMean": 223,
+      "cpuMax": 249,
+      "mibMax": 888
+     },
+     "rabbitmq": {
+      "cpuMean": 40,
+      "cpuMax": 269,
+      "mibMax": 180
+     },
+     "pg-escala-api": {
+      "cpuMean": 184,
+      "cpuMax": 203,
+      "mibMax": 101
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 2,
+      "cpuMax": 13,
+      "mibMax": 61
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 59,
+      "cpuMax": 78,
+      "mibMax": 269
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "scenario": "publish",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:11:15.635Z",
+   "arrived": 59565,
+   "notStarted": 12436,
+   "mostAtOnce": 4001,
+   "requests": 88814,
+   "failures": 2231,
+   "failedAs": {
+    "0": 2231
+   },
+   "servedInSeconds": 64.158,
+   "requestsPerSecond": 1384.308,
+   "week": {
+    "count": 29249,
+    "p50": 3823.902,
+    "p95": 5008.627,
+    "p99": 5245.756,
+    "max": 5818.027
+   },
+   "weekFailures": 714,
+   "open": {
+    "count": 29249,
+    "p50": 3936,
+    "p95": 5062,
+    "p99": 5299.52,
+    "max": 5819
+   },
+   "declare": {
+    "count": 30316,
+    "p50": 3842.962,
+    "p95": 5001.292,
+    "p99": 5246.346,
+    "max": 5870.781
+   },
+   "declareFailures": 890,
+   "weeksPublished": 4,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 4,
+    "p50": 15268.5,
+    "p95": 16305.1,
+    "p99": 16339.42,
+    "max": 16348
+   },
+   "evaluations": {
+    "requested": 420,
+    "completed": 420,
+    "eligible": 420,
+    "p50": 5.163,
+    "p95": 9.321,
+    "p99": 10.702,
+    "within5s": 0.4785714285714286
+   },
+   "connections": {
+    "active": 10,
+    "waiting": 190
+   },
+   "cpu": {
+    "computerBefore": 9,
+    "computerDuring": 90,
+    "computerAfter": 11,
+    "containers": {
+     "web": {
+      "cpuMean": 98,
+      "cpuMax": 267,
+      "mibMax": 134
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 4,
+      "cpuMax": 23,
+      "mibMax": 469
+     },
+     "escala-api": {
+      "cpuMean": 369,
+      "cpuMax": 427,
+      "mibMax": 1219
+     },
+     "rabbitmq": {
+      "cpuMean": 19,
+      "cpuMax": 135,
+      "mibMax": 182
+     },
+     "pg-escala-api": {
+      "cpuMean": 311,
+      "cpuMax": 348,
+      "mibMax": 104
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 2,
+      "cpuMax": 9,
+      "mibMax": 60
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 18
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 35
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 108,
+      "cpuMax": 178,
+      "mibMax": 1663
+     }
+    }
+   },
+   "errors": [
+    "time=\"2026-12-29T05:11:44Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/piquetes?week=2027-W02\\\": EOF\"",
+    "time=\"2026-12-29T05:11:44Z\" level=warning msg=\"Request Failed\" error=\"Post \\\"http://web/api/v1/unavailabilities\\\": read tcp 192.168.96.9:41008->192.168.96.8:80: read: connection reset by peer\"",
+    "time=\"2026-12-29T05:11:44Z\" level=warning msg=\"Request Failed\" error=\"Post \\\"http://web/api/v1/unavailabilities\\\": EOF\"",
+    "time=\"2026-12-29T05:11:44Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/piquetes?week=2027-W02\\\": EOF\"",
+    "time=\"2026-12-29T05:11:44Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/notifications\\\": EOF\""
+   ]
+  },
+  {
+   "round": 3,
+   "scenario": "week",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:13:51.405Z",
+   "arrived": 6000,
+   "notStarted": 0,
+   "mostAtOnce": 1,
+   "requests": 12000,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 59.998,
+   "requestsPerSecond": 200.005,
+   "week": {
+    "count": 6000,
+    "p50": 6.755,
+    "p95": 8.71,
+    "p99": 10.26,
+    "max": 20.718
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 6000,
+    "p50": 7,
+    "p95": 9,
+    "p99": 11,
+    "max": 32
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 9,
+    "computerDuring": 24,
+    "computerAfter": 14,
+    "containers": {
+     "web": {
+      "cpuMean": 8,
+      "cpuMax": 13,
+      "mibMax": 18
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 379
+     },
+     "escala-api": {
+      "cpuMean": 48,
+      "cpuMax": 55,
+      "mibMax": 985
+     },
+     "rabbitmq": {
+      "cpuMean": 25,
+      "cpuMax": 211,
+      "mibMax": 112
+     },
+     "pg-escala-api": {
+      "cpuMean": 31,
+      "cpuMax": 38,
+      "mibMax": 87
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 61
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 14,
+      "cpuMax": 17,
+      "mibMax": 60
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "week",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:17:04.462Z",
+   "arrived": 18001,
+   "notStarted": 0,
+   "mostAtOnce": 6,
+   "requests": 36002,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.008,
+   "requestsPerSecond": 599.949,
+   "week": {
+    "count": 18001,
+    "p50": 7.131,
+    "p95": 9.956,
+    "p99": 13.353,
+    "max": 48.635
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 18001,
+    "p50": 7,
+    "p95": 10,
+    "p99": 14,
+    "max": 49
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 3,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 19,
+    "computerDuring": 45,
+    "computerAfter": 7,
+    "containers": {
+     "web": {
+      "cpuMean": 25,
+      "cpuMax": 31,
+      "mibMax": 19
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 379
+     },
+     "escala-api": {
+      "cpuMean": 140,
+      "cpuMax": 184,
+      "mibMax": 846
+     },
+     "rabbitmq": {
+      "cpuMean": 33,
+      "cpuMax": 260,
+      "mibMax": 113
+     },
+     "pg-escala-api": {
+      "cpuMean": 97,
+      "cpuMax": 126,
+      "mibMax": 89
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 59
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 36,
+      "cpuMax": 48,
+      "mibMax": 149
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "week",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:18:17.279Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 24,
+   "requests": 72002,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.009,
+   "requestsPerSecond": 1199.85,
+   "week": {
+    "count": 36001,
+    "p50": 9.29,
+    "p95": 18.191,
+    "p99": 32.914,
+    "max": 95.172
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 36001,
+    "p50": 9,
+    "p95": 19,
+    "p99": 35,
+    "max": 100
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 9,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 13,
+    "computerDuring": 80,
+    "computerAfter": 15,
+    "containers": {
+     "web": {
+      "cpuMean": 63,
+      "cpuMax": 81,
+      "mibMax": 23
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 2,
+      "cpuMax": 6,
+      "mibMax": 380
+     },
+     "escala-api": {
+      "cpuMean": 367,
+      "cpuMax": 384,
+      "mibMax": 914
+     },
+     "rabbitmq": {
+      "cpuMean": 25,
+      "cpuMax": 204,
+      "mibMax": 117
+     },
+     "pg-escala-api": {
+      "cpuMean": 257,
+      "cpuMax": 269,
+      "mibMax": 85
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 5,
+      "mibMax": 58
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 73,
+      "cpuMax": 92,
+      "mibMax": 289
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "unavailability",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:19:28.499Z",
+   "arrived": 6001,
+   "notStarted": 0,
+   "mostAtOnce": 1,
+   "requests": 6001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.004,
+   "requestsPerSecond": 100.009,
+   "weekFailures": 0,
+   "declare": {
+    "count": 6001,
+    "p50": 3.349,
+    "p95": 4.311,
+    "p99": 5.506,
+    "max": 8.908
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 8,
+    "computerDuring": 17,
+    "computerAfter": 15,
+    "containers": {
+     "web": {
+      "cpuMean": 4,
+      "cpuMax": 7,
+      "mibMax": 18
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 380
+     },
+     "escala-api": {
+      "cpuMean": 16,
+      "cpuMax": 24,
+      "mibMax": 915
+     },
+     "rabbitmq": {
+      "cpuMean": 2,
+      "cpuMax": 26,
+      "mibMax": 153
+     },
+     "pg-escala-api": {
+      "cpuMean": 8,
+      "cpuMax": 12,
+      "mibMax": 85
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 59
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 8,
+      "cpuMax": 10,
+      "mibMax": 56
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "unavailability",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:20:40.859Z",
+   "arrived": 18001,
+   "notStarted": 0,
+   "mostAtOnce": 6,
+   "requests": 18001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.006,
+   "requestsPerSecond": 299.984,
+   "weekFailures": 0,
+   "declare": {
+    "count": 18001,
+    "p50": 3.343,
+    "p95": 6.151,
+    "p99": 16.594,
+    "max": 42.413
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 12,
+    "computerDuring": 25,
+    "computerAfter": 9,
+    "containers": {
+     "web": {
+      "cpuMean": 10,
+      "cpuMax": 14,
+      "mibMax": 17
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 3,
+      "mibMax": 380
+     },
+     "escala-api": {
+      "cpuMean": 39,
+      "cpuMax": 48,
+      "mibMax": 915
+     },
+     "rabbitmq": {
+      "cpuMean": 11,
+      "cpuMax": 152,
+      "mibMax": 113
+     },
+     "pg-escala-api": {
+      "cpuMean": 21,
+      "cpuMax": 26,
+      "mibMax": 87
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 58
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 20,
+      "cpuMax": 26,
+      "mibMax": 134
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "unavailability",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:21:53.302Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 52,
+   "requests": 36001,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.009,
+   "requestsPerSecond": 599.926,
+   "weekFailures": 0,
+   "declare": {
+    "count": 36001,
+    "p50": 3.984,
+    "p95": 8.493,
+    "p99": 72.72,
+    "max": 297.18
+   },
+   "declareFailures": 0,
+   "connections": {
+    "active": 4,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 11,
+    "computerDuring": 34,
+    "computerAfter": 8,
+    "containers": {
+     "web": {
+      "cpuMean": 20,
+      "cpuMax": 25,
+      "mibMax": 19
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 0,
+      "cpuMax": 1,
+      "mibMax": 380
+     },
+     "escala-api": {
+      "cpuMean": 70,
+      "cpuMax": 86,
+      "mibMax": 922
+     },
+     "rabbitmq": {
+      "cpuMean": 23,
+      "cpuMax": 244,
+      "mibMax": 181
+     },
+     "pg-escala-api": {
+      "cpuMean": 42,
+      "cpuMax": 49,
+      "mibMax": 98
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 58
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 37,
+      "cpuMax": 48,
+      "mibMax": 252
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "publish",
+   "rate": 100,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:23:05.971Z",
+   "arrived": 12000,
+   "notStarted": 0,
+   "mostAtOnce": 4,
+   "requests": 18000,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60,
+   "requestsPerSecond": 299.999,
+   "week": {
+    "count": 6000,
+    "p50": 7.049,
+    "p95": 9.608,
+    "p99": 11.602,
+    "max": 32.446
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 6000,
+    "p50": 7,
+    "p95": 10,
+    "p99": 12,
+    "max": 32
+   },
+   "declare": {
+    "count": 6000,
+    "p50": 3.41,
+    "p95": 5.473,
+    "p99": 6.634,
+    "max": 21.536
+   },
+   "declareFailures": 0,
+   "weeksPublished": 5,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 5,
+    "p50": 2279,
+    "p95": 2303.2,
+    "p99": 2307.84,
+    "max": 2309
+   },
+   "evaluations": {
+    "requested": 525,
+    "completed": 525,
+    "eligible": 525,
+    "p50": 1.124,
+    "p95": 1.651,
+    "p99": 1.762,
+    "within5s": 1
+   },
+   "connections": {
+    "active": 1,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 13,
+    "computerDuring": 30,
+    "computerAfter": 7,
+    "containers": {
+     "web": {
+      "cpuMean": 12,
+      "cpuMax": 16,
+      "mibMax": 17
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 1,
+      "cpuMax": 4,
+      "mibMax": 405
+     },
+     "escala-api": {
+      "cpuMean": 61,
+      "cpuMax": 97,
+      "mibMax": 928
+     },
+     "rabbitmq": {
+      "cpuMean": 25,
+      "cpuMax": 233,
+      "mibMax": 155
+     },
+     "pg-escala-api": {
+      "cpuMean": 42,
+      "cpuMax": 56,
+      "mibMax": 98
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 2,
+      "cpuMax": 10,
+      "mibMax": 59
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 20,
+      "cpuMax": 24,
+      "mibMax": 102
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "publish",
+   "rate": 300,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:24:18.504Z",
+   "arrived": 36001,
+   "notStarted": 0,
+   "mostAtOnce": 13,
+   "requests": 54002,
+   "failures": 0,
+   "failedAs": {},
+   "servedInSeconds": 60.009,
+   "requestsPerSecond": 899.904,
+   "week": {
+    "count": 18001,
+    "p50": 9.464,
+    "p95": 15.658,
+    "p99": 26.665,
+    "max": 126.114
+   },
+   "weekFailures": 0,
+   "open": {
+    "count": 18001,
+    "p50": 10,
+    "p95": 16,
+    "p99": 28,
+    "max": 126
+   },
+   "declare": {
+    "count": 18000,
+    "p50": 3.577,
+    "p95": 8.834,
+    "p99": 23.287,
+    "max": 118.69
+   },
+   "declareFailures": 0,
+   "weeksPublished": 5,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 5,
+    "p50": 2361,
+    "p95": 3168.2,
+    "p99": 3328.84,
+    "max": 3369
+   },
+   "evaluations": {
+    "requested": 525,
+    "completed": 525,
+    "eligible": 525,
+    "p50": 1.264,
+    "p95": 1.718,
+    "p99": 1.862,
+    "within5s": 1
+   },
+   "connections": {
+    "active": 7,
+    "waiting": 0
+   },
+   "cpu": {
+    "computerBefore": 9,
+    "computerDuring": 64,
+    "computerAfter": 8,
+    "containers": {
+     "web": {
+      "cpuMean": 42,
+      "cpuMax": 56,
+      "mibMax": 21
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 5,
+      "cpuMax": 56,
+      "mibMax": 411
+     },
+     "escala-api": {
+      "cpuMean": 229,
+      "cpuMax": 273,
+      "mibMax": 933
+     },
+     "rabbitmq": {
+      "cpuMean": 36,
+      "cpuMax": 248,
+      "mibMax": 189
+     },
+     "pg-escala-api": {
+      "cpuMean": 186,
+      "cpuMax": 209,
+      "mibMax": 105
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 2,
+      "cpuMax": 9,
+      "mibMax": 60
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 58,
+      "cpuMax": 72,
+      "mibMax": 268
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "scenario": "publish",
+   "rate": 600,
+   "seconds": 60,
+   "startedAt": "2026-12-29T05:25:29.532Z",
+   "arrived": 59654,
+   "notStarted": 12347,
+   "mostAtOnce": 4001,
+   "requests": 89063,
+   "failures": 1777,
+   "failedAs": {
+    "0": 1777
+   },
+   "servedInSeconds": 63.749,
+   "requestsPerSecond": 1397.079,
+   "week": {
+    "count": 29409,
+    "p50": 3023.123,
+    "p95": 5192.372,
+    "p99": 5387.361,
+    "max": 5856.611
+   },
+   "weekFailures": 530,
+   "open": {
+    "count": 29409,
+    "p50": 3185,
+    "p95": 5252,
+    "p99": 5436,
+    "max": 5948
+   },
+   "declare": {
+    "count": 30245,
+    "p50": 3081.06,
+    "p95": 5197.707,
+    "p99": 5384.51,
+    "max": 5963.99
+   },
+   "declareFailures": 736,
+   "weeksPublished": 4,
+   "weeksNotPublished": 0,
+   "publish": {
+    "count": 4,
+    "p50": 14243.5,
+    "p95": 19311.3,
+    "p99": 19740.66,
+    "max": 19848
+   },
+   "evaluations": {
+    "requested": 420,
+    "completed": 420,
+    "eligible": 420,
+    "p50": 4.771,
+    "p95": 9.852,
+    "p99": 11.243,
+    "within5s": 0.530952380952381
+   },
+   "connections": {
+    "active": 10,
+    "waiting": 190
+   },
+   "cpu": {
+    "computerBefore": 12,
+    "computerDuring": 92,
+    "computerAfter": 18,
+    "containers": {
+     "web": {
+      "cpuMean": 121,
+      "cpuMax": 300,
+      "mibMax": 137
+     },
+     "elegibilidade-worker": {
+      "cpuMean": 13,
+      "cpuMax": 88,
+      "mibMax": 414
+     },
+     "escala-api": {
+      "cpuMean": 376,
+      "cpuMax": 425,
+      "mibMax": 1288
+     },
+     "rabbitmq": {
+      "cpuMean": 37,
+      "cpuMax": 201,
+      "mibMax": 184
+     },
+     "pg-escala-api": {
+      "cpuMean": 319,
+      "cpuMax": 362,
+      "mibMax": 108
+     },
+     "pg-elegibilidade-worker": {
+      "cpuMean": 3,
+      "cpuMax": 20,
+      "mibMax": 60
+     },
+     "ipma-sim": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 13
+     },
+     "sweet_ganguly": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 34
+     },
+     "clever_mccarthy": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 15
+     },
+     "magical_kapitsa": {
+      "cpuMean": 0,
+      "cpuMax": 0,
+      "mibMax": 16
+     },
+     "k6": {
+      "cpuMean": 124,
+      "cpuMax": 249,
+      "mibMax": 1682
+     }
+    }
+   },
+   "errors": [
+    "time=\"2026-12-29T05:26:03Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/notifications\\\": EOF\"",
+    "time=\"2026-12-29T05:26:03Z\" level=warning msg=\"Request Failed\" error=\"Post \\\"http://web/api/v1/unavailabilities\\\": read tcp 192.168.96.9:54448->192.168.96.8:80: read: connection reset by peer\"",
+    "time=\"2026-12-29T05:26:03Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/piquetes?week=2027-W02\\\": EOF\"",
+    "time=\"2026-12-29T05:26:03Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/piquetes?week=2027-W02\\\": EOF\"",
+    "time=\"2026-12-29T05:26:04Z\" level=warning msg=\"Request Failed\" error=\"Get \\\"http://web/api/v1/piquetes?week=2027-W02\\\": EOF\""
+   ]
+  }
+ ]
+}

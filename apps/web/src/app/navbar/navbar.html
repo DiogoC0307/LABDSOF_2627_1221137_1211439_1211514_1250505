@@ -49,7 +49,8 @@
   }
 </nav>
 
-<!-- A single top bar, on one line, for tablets and desktops from 768px -->
+<!-- A single top bar for tablets and desktops from 768px. Each entry has its icon over its name, as in the tab bar, until
+     1280px, where they fit on one line; five entries (an admin who is a professional) are then closer together -->
 <header class="hidden border-b border-line bg-surface md:block">
   <div class="mx-auto flex max-w-[1200px] items-center justify-between gap-2 px-4 lg:gap-6 lg:px-6">
     <!-- App icon and name-->
@@ -61,10 +62,10 @@
     </span>
 
     <!-- App navigation links-->
-    <nav aria-label="Main" class="flex items-center gap-1 lg:gap-5">
+    <nav aria-label="Main" class="flex items-center gap-1" [class.xl:gap-5]="links().length < 5">
       @for (link of links(); track link.path) {
         <a
-          class="box-border flex h-16 items-center gap-2 border-y-[3px] border-transparent px-2 text-[1.0625rem] font-semibold whitespace-nowrap text-ink-muted no-underline hover:border-b-line hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-b-primary aria-[current=page]:text-ink"
+          class="box-border flex h-16 flex-col items-center justify-center gap-0.5 border-y-[3px] border-transparent px-2 text-[0.8125rem] leading-tight font-semibold xl:flex-row xl:gap-2 xl:text-[1.0625rem] whitespace-nowrap text-ink-muted no-underline hover:border-b-line hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-b-primary aria-[current=page]:text-ink"
           [routerLink]="link.path"
           routerLinkActive
           #rla="routerLinkActive"

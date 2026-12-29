@@ -96,6 +96,11 @@ describe('The week on screen after an accept in the bell', () => {
     bell.detectChanges();
     (bell.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.bell')!.click();
     bell.detectChanges();
+    // The list reads the swap it asks about (SCRUM-184)
+    http()
+      .match('/api/v1/swaps/swap-1')
+      .forEach((read) => read.flush({ status: 'PENDING', requesterName: 'Synthetic Colleague' }));
+    bell.detectChanges();
   }
 
   function answerWeek(expected: string, piquetes: object[]) {

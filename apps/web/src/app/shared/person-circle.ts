@@ -7,20 +7,32 @@ export function initials(fullName: string): string {
   return ends.map((name) => Array.from(name)[0].toLocaleUpperCase('pt-PT')).join('');
 }
 
-/** A person as a circle with their initials, always beside their name or in a control that says it. */
+/**
+ * A person as a circle with their initials, always beside their name or in a control that says it. With no name (null)
+ * it is an open place, a dashed circle with "+" (SCRUM-184).
+ */
 @Component({
   selector: 'app-person-circle',
   template: '',
+  styleUrl: './person-circle.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'aria-hidden': 'true',
-    // Shown by ::before: the letters are a drawing, not text that the control's name would have to repeat (WCAG 2.5.3)
     '[attr.data-initials]': 'letters()',
-    class:
-      'before:content-[attr(data-initials)] flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-[0.9375rem] font-bold text-on-primary-container',
+    '[class.open]': 'name() === null',
+    '[class.you]': 'you()',
+    '[class.past]': 'past()',
+    '[class.small]': 'small()',
   },
 })
 export class PersonCircle {
-  readonly name = input.required<string>();
-  protected readonly letters = computed(() => initials(this.name()));
+  readonly name = input.required<string | null>();
+  readonly you = input(false); // The person signed in
+  readonly past = input(false); // On a shift that has already happened
+  readonly small = input(false); // On a shift card
+
+  protected readonly letters = computed(() => {
+    const name = this.name();
+    return name === null ? '+' : initials(name);
+  });
 }
