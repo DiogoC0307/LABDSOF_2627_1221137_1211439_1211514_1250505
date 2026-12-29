@@ -241,6 +241,7 @@ class WeekPublicationService {
 				.collect(Collectors.partitioningBy(assignment -> plan.keeps(assignment.getPiqueteId())));
 		List<Assignment> applied = checkedByKept.get(false);
 
+		Map<MemberOnShift, Slot.Confirmation> confirmations = confirmations(previous, existing.values());
 		plan.deleted().stream().map(existing::get).filter(Objects::nonNull).forEach(piquetes::delete);
 		Set<UUID> held = applied.stream().map(Assignment::getSlotId).collect(Collectors.toSet());
 		for (PlannedShift shift : plan.shifts()) {
@@ -274,6 +275,10 @@ class WeekPublicationService {
 					slot.setShiftStartsAt(shift.startsAt());
 				}
 				slot.published(held.contains(slot.getId()));
+				if (planSlot.memberId() != null) {
+					slot.setConfirmation(confirmations.getOrDefault(new MemberOnShift(planSlot.memberId(), piquete.getId()),
+							Slot.Confirmation.NOT_ASKED));
+				}
 			}
 			piquetes.save(piquete);
 		}
@@ -288,6 +293,26 @@ class WeekPublicationService {
 		correctTimes(publication.getWeek(), holdersByKept.get(true), checkedByKept.get(true));
 		log.info("week published id={} week={} assignments={} keptShifts={} firstPublication={}", publication.getId(),
 				publication.getWeek(), applied.size(), plan.kept().size(), firstPublication);
+	}
+
+	/**
+	 * What each member answered about their shift, before the publication: who stays on it keeps their answer, also on
+	 * another slot, and anyone else is asked (SCRUM-222). Of two members on one slot, it is not known which one was asked.
+	 */
+	private static Map<MemberOnShift, Slot.Confirmation> confirmations(List<Assignment> holders,
+			Collection<Piquete> shifts) {
+		Map<UUID, Slot> slots = shifts.stream()
+				.flatMap(shift -> shift.getSlots().stream())
+				.collect(Collectors.toMap(Slot::getId, Function.identity()));
+		Map<MemberOnShift, Slot.Confirmation> confirmations = new HashMap<>();
+		holders.stream().collect(Collectors.groupingBy(Assignment::getSlotId)).forEach((slot, onSlot) -> {
+			if (onSlot.size() == 1) {
+				Assignment holder = onSlot.getFirst();
+				confirmations.put(new MemberOnShift(holder.getMemberId(), holder.getPiqueteId()),
+						slots.get(slot).getConfirmation());
+			}
+		});
+		return confirmations;
 	}
 
 	/**
