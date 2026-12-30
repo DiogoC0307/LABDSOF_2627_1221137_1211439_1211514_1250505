@@ -65,7 +65,7 @@ What is lost:
 
 1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. What makes up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
-   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055` and the pull requests #191, #193, #196, #199 and #201 to #206 together ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md)): Flyway applied V17 to V33 in `escala-api` and V4 to V6 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`.
+   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055` and the pull requests #191, #193, #196, #199 and #201 to #206 together ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md)): Flyway applied V17 to V33 in `escala-api` and V4 to V6 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. **It has to be repeated on the final commit:** #199 was in that rehearsal as it was at `8b8eecd`, and it changed on 2026-12-30, after it.
 2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
@@ -92,7 +92,8 @@ None of this is in v0.5.0.
   - driving licence and active-roster age limit;
   - for volunteers, shifts under 12 h and no two night shifts in a row.
 - **Settings page** for the admin: hour limits with their history, supervisor approval, and the warning about members who cover often.
-- **Minimum rest and volunteer shift limit in Settings.** The admin changes the five values without a new deploy, and the history says who changed them. **not on main yet (#199)**
+- **Minimum rest and volunteer shift limit in Settings.** The admin changes the six values without a new deploy: a rest for volunteers, four for professionals, and the longest shift of a volunteer. The list "Changes" says who changed each setting, and when. **not on main yet (#199)**
+- **Who else approves swaps and covers.** With the approval on, every supervisor approves, and the admin can add the admins, or everyone of a rank, also members. The lowest rank of a supervisor, which #144 brought, no longer counts. **not on main yet (#199)**
 - **Expiring certifications.** The admin sees, above the member list, the certifications that have expired or expire within 30 days. The number of days is in Settings.
 - **Extra hours.** Professionals register a shift extension or an off-hours call-out, and a supervisor decides.
 - **New look**, made for the phone: the menu, the Schedule, the shifts, the swaps, the notifications, "When I can't" and Members.
@@ -205,13 +206,13 @@ Open on 2026-12-30. None of this is in `main` at `36af26e`.
 
 | Issue | Pull request | Note |
 |---|---|---|
-| SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Draft. Migrations V32 and V6 |
+| SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Waits for the review. Migrations V32, V32.1 to V32.3, V6 and V7 |
 | SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
 | SCRUM-219 Tell the member who asked when their swap can't be done | #207 | Browser tests only. Without it, TC-SCRUM-219-14 and TC-SCRUM-184-06 can fail by chance and turn *Build* red: on 2026-12-30 it happened once with each of them on `main` |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
-**#201 enters only after #199.** The migration of #201 is V33 and the one of #199 is V32: Flyway does not start the API with an older migration that arrives later. **until #201 is in**
+**#201 enters only after #199.** The migration of #201 is V33 and those of #199 are V32 to V32.3: Flyway does not start the API with an older migration that arrives later. **until #201 is in**
 
 [TODO: when `main` stops, Diogo Costa and Diogo Pereira. Once the tests on dev start, only fixes go into `main`, and each fix means testing again.]
 
@@ -241,11 +242,14 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V30 | Two limits in `corps_settings`; table `cover_overload_warning`; one notification type | #164 | Migration yes, **rows no** |
 | V31 | `corps_settings.certification_warning_days`, default 30 | #165 | Yes |
 | V32 **not on main yet (#199)** | Five columns in `hour_limits`: the four minimum rests and the shift limit of volunteers, with the values that the worker already used (11, 24, 48, 72 and 12 hours). `hour_limit_change` accepts their names | #199 | Yes |
+| V32.1 **not on main yet (#199)** | `corps_settings.admins_approve`, default no; table `corps_settings_approving_rank`. `approving_rank` stays, but the new version does not read it | #199 | Yes |
+| V32.2 **not on main yet (#199)** | Table `corps_setting_change`: the history of the other settings | #199 | Yes |
+| V32.3 **not on main yet (#199)** | `hour_limits.rest_after_volunteer_shift`, which starts with the rest after a shift under 12 hours | #199 | Yes |
 | V33 **not on main yet (#201)** | `notification.cleared_at`, nullable, and an index for the list of the bell | #201 | Yes |
 
 "Rows no" means that the new version writes values that 0.5.0 cannot read. The SQL in [Rollback](#rollback) puts them back.
 
-"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. It was also [tried](#what-was-tested-and-what-was-not) on 2026-12-30: on a database with V17 to V33 and V4 to V6, 0.5.0 and its worker registered a member, checked and published a week, and covered a shift.
+"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. It was also [tried](#what-was-tested-and-what-was-not) on 2026-12-30, before V32.1 to V32.3 and V7 existed: on a database with V17 to V33 and V4 to V6, 0.5.0 and its worker registered a member, checked and published a week, and covered a shift.
 
 ### `elegibilidade-worker` (`apps/elegibilidade-worker/src/main/resources/db/migration`)
 
@@ -254,6 +258,7 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V4 | `outbox_event.traceparent`, nullable | #142 | Yes |
 | V5 | Four nullable columns in `evaluation`, with the hour limits used | #153 | Yes |
 | V6 **not on main yet (#199)** | Five nullable columns in `evaluation`, with the minimum rests and the volunteer limit used | #199 | Yes |
+| V7 **not on main yet (#199)** | One more nullable column in `evaluation`, with the rest of volunteers used | #199 | Yes |
 
 V20 does not keep the rule of [Deploy](../operations/deployment-and-operations.md#deploy) that a migration works with the previous version of the service. A merged migration is never edited, so the fix is either the first line of the rollback SQL or a new migration that gives `changed_at` a default. [TODO: decide, Diogo Costa and the author of SCRUM-79]
 
@@ -418,7 +423,7 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    - a backup also leaves the cluster: `kubectl -n escala-prod create job --from=cronjob/backup-pg-escala-api backup-after-release`, and a minute later `kubectl -n escala-prod logs job/backup-after-release -c offsite-copy` says `off-cluster copy stored` ([more](../operations/deployment-and-operations.md#backups-outside-the-cluster-and-restore-scrum-91));
    - a week that was published before the release still opens, and so do the notifications;
    - *When I can't* shows only the form, because AI is off on prod;
-   - as *Synthetic Admin*, Settings shows 11, 24, 48 and 72 under "Minimum rest", and 12 in "Shift shorter than". **not on main yet (#199)**
+   - as *Synthetic Admin*, Settings shows under "Minimum rest" 11 for volunteers, and 11, 24, 48 and 72 for professionals, and 12 in "Maximum shift hours". **not on main yet (#199)**
 
 ### 5. Finish
 
@@ -506,11 +511,11 @@ These do not come back when the new version returns:
 
 What 0.5.0 does not know and only ignores is still there when the new version returns: the swaps, the extra hours, the settings and the hour limits.
 
-- **The five values and their history stay too.** **not on main yet (#199)**
+- **The six values, who else approves, and the history of both stay too.** **not on main yet (#199)**
 - **What members cleared from the bell shows again while 0.5.0 runs**, and is hidden again when the new version returns. **not on main yet (#201)**
 - **A week that 0.5.0 publishes during a rollback** has the same problem as the ones from before the release: publish it again when the new version returns ([step 4](#4-install-on-prod)).
 - **While 0.5.0 runs, its worker does not check the new rules** of the [Highlights](#highlights): the weekly hours, the minimum rest, the TAS, the driving licence, the age limit and the ones for volunteers.
-- **On dev, going back only to a `main` without #199** needs no SQL. If one of the five values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback). **not on main yet (#199)**
+- **On dev, going back only to a `main` without #199** needs no SQL. If one of the six values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables. Who approves goes back to the lowest rank that was set before: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback). **not on main yet (#199)**
 
 ### What was tested, and what was not
 
