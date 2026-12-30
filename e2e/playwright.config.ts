@@ -18,7 +18,7 @@ export default defineConfig({
   workers: 2,
   retries: 0,
   forbidOnly: !!process.env['CI'],
-  // Stops a run that hangs. The target is still under 5 minutes; it takes about 4 and a half (SCRUM-100)
+  // Stops a run that hangs. The target is still under 5 minutes; it takes 3 and a half to 4 and a half (SCRUM-100)
   globalTimeout: 8 * 60_000,
   timeout: 2 * 60_000,
   expect: { timeout: 10_000 },
