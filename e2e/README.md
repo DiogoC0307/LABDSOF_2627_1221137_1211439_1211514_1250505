@@ -30,6 +30,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-163-04 | The note of a week still being checked starts and ends where the week does, at 360 and 1280 px |
 | TC-SCRUM-183-08 | axe finds nothing serious or critical on any page at 360 and 1280 px, Settings and the Approve and Reject of the notifications too. |
 | TC-SCRUM-183-09 | Every icon the app uses is in the icon file it serves. The list of icons and how to add one are at the top of the file |
+| TC-SCRUM-182-44 | The icon for the home screen of an iPhone is a PNG of 180 px with no transparent part, and `favicon.ico` is the icon of Escala |
 
 `tests/phone-pages.spec.ts` checks "When I can't", Members and the member form (SCRUM-185). What these pages ask the API is answered by the test, so it needs no data, runs with AI on and off, and saves nothing:
 
@@ -79,7 +80,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-204-17 | The member, with the keyboard: while they are checked again, "Yes, I can" stays; once refused, the reason is said in the part that a screen reader already follows, the answers go, and the focus is on the notification. At 320, 360 and 1280 px, with the text at 200% and the widest letters, nothing is cut; axe |
 | TC-SCRUM-204-18 | The same for the supervisor, who can then only reject, and the rejection is sent |
 
-`tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 is in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
+`tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 and 44 are in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
 
 | Test | What it checks |
 |---|---|
@@ -99,6 +100,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-34 | At 1024 and 1280 px the arrows of the week stay where they are in four weeks with dates of different lengths |
 | TC-SCRUM-182-35 | At 320 and 360 px an open place says "Nobody yet. Add someone" while the supervisor edits, its words are not cut, and a tap shows who can come |
 | TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, the rank that may approve is read whole, nothing is cut or under 44 px; axe |
+| TC-SCRUM-182-43 | At 1280 px, a week that a member opens for the first time shows its shifts, and one opens. The error it guards against was seen only in WebKit, the engine of Safari, which CI does not run |
 
 `tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
 
@@ -120,6 +122,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-221-04 | At 1280 px, with the keyboard only, the focus goes from the bell to the name of the week, with its ring; axe |
 | TC-SCRUM-221-05 | "Could not send your answer. There is no network." goes away when it is back, and the answer is not sent by itself |
 | TC-SCRUM-221-07, 08 | At 1280 px, the weekly schedule with nothing published says so in the place of the empty grid; "My covers" is right under a week with nothing to show or that did not load; the grid is there while a week loads; axe |
+
+`tests/two-taps.spec.ts` checks two taps that misled (SCRUM-221), on the made-up week and notifications, at 360 and 1280 px:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-221-14 | "Can you cover a shift?" says "You are covering this shift." after "Yes, I can" and a reload, and "You are on this shift." when the supervisor put the member there, in the place of its answers; axe. If the keyboard was on "Yes, I can" at that moment, the focus goes to the notification |
+| TC-SCRUM-221-15 | With the keyboard only, "Discard changes" asks "Discard 2 changes?". The focus starts on "Keep editing", goes back to "Discard changes" with it and with Escape, and after "Discard" to "Edit schedule", or to the week when nothing takes its place; axe |
 
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 

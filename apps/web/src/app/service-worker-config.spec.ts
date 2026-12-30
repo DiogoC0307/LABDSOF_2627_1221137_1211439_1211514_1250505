@@ -62,7 +62,7 @@ describe('Service worker navigation URLs', () => {
     }
 
     // Angular's defaults are kept: files and URLs with "__" are never answered with index.html.
-    for (const path of ['/main-ABC123.js', '/manifest.webmanifest', '/icons/icon-192x192.png', '/__debug', '/a__b/c']) {
+    for (const path of ['/main-ABC123.js', '/manifest.webmanifest', '/icons/apple-touch-icon.png', '/__debug', '/a__b/c']) {
       expect(servesTheApp(urls, path), path).toBe(false);
     }
   });
