@@ -19,7 +19,7 @@ The [README](../../../README.md#how-to-run) and [Run locally](../deployment-and-
 |---|---|---|---|
 | Clone | `git clone …` | 5.6 s | 132 MB |
 | First start | `docker compose up --build` | 128 s until every service was healthy; 89 s of them to build | Passed |
-| "It works when" | The commands of [Run locally](../deployment-and-operations.md#run-locally) | – | Both health checks `200` and `UP`. The shift is created (`201`), and the list shows its slot `ELIGIBLE`. `401` with no token, `403` as member and as admin |
+| "It works when" | The commands of [Run locally](../deployment-and-operations.md#run-locally) | – | Both health checks `200` and `UP`. The shift is created (`201`), and the list shows its slot `ELIGIBLE`. `401` with no token, `403` as member and as admin. The shift was created again with the simulator and no network, where the health was read from inside the containers, because ports 8080 and 8081 do not open on an internal network |
 | Demo data | `docker compose -f tools/demo-data/compose.yaml run --rm demo-data` | 5.4 s | 12 members, this week and the next one published, and the week after it prepared. The second time it adds nothing |
 | Principal journey | The steps of [tools/demo-data](../../../tools/demo-data/README.md#the-principal-journey), in Chromium | 20 s | 9 of 9 at 360 px and 9 of 9 at 1280 px |
 | Second start, data kept | `docker compose down`, then `docker compose up --build` | 43 s | The data is still there |
