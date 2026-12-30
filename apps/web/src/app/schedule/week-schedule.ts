@@ -19,7 +19,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, Subscription, forkJoin, map, of } from 'rxjs';
+import { Observable, Subscription, finalize, forkJoin, map, of } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES } from './piquete';
@@ -701,6 +701,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // Publish schedule dialog, then publishes the week's draft
   protected confirmPublish(): void {
+    // Off, it can still be pressed: it keeps the focus while the week is published (SCRUM-216). And a second press comes
+    // before the dialog has the focus
+    if (!this.canPublish() || this.dialog.openDialogs.length > 0) {
+      return;
+    }
     const monday = this.monday();
     const data: PublishData = { range: weekRange(monday), changes: this.changes() };
 
@@ -735,12 +740,12 @@ export class WeekSchedule implements OnInit, OnDestroy {
         if (outcome.kind === 'published') {
           // The draft on the server goes first. A new save cannot overwrite it
           this.drafts.published(monday).subscribe(() => {
-            this.publishing.set(false);
             if (this.monday() === monday) {
               this.editing.set(false);
               this.selectedId.set(null);
-              this.load('published');
+              this.load('published'); // Still "Publishing…" until it is read: the page has the draft until then
             } else {
+              this.publishing.set(false);
               this.drafts.forget(monday); // Loaded again, as published, when the supervisor comes back to it
             }
           });
@@ -784,6 +789,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
       .subscribe((shiftKey) => {
         if (shiftKey && this.monday() === monday) {
           this.selectedId.set(shiftKey);
+        } else {
+          // "Publish" has it, unless it went away from a phone while the message was open
+          this.keepFocus('.btn-publish', '.week-actions button', '.week-grid');
         }
       });
   }
@@ -912,9 +920,17 @@ export class WeekSchedule implements OnInit, OnDestroy {
     // A newer week replaces a request still on its way, so a slow answer never fills the wrong week.
     this.request?.unsubscribe();
     this.request = forkJoin([piquetes, saved])
-      .pipe(map(([list, draft]) => ({ list, draft })))
+      .pipe(
+        map(([list, draft]) => ({ list, draft })),
+        finalize(() => {
+          if (mode === 'published') {
+            this.publishing.set(false);
+          }
+        }),
+      )
       .subscribe({
         next: ({ list, draft }) => {
+          const toPublish = this.changes() > 0;
           this.error.set(null);
           this.keptNote.set(null);
           this.tryingAgain.set(false);
@@ -930,6 +946,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
           } else {
             this.drafts.load(monday, toDraft(list), draft);
             this.draftNotChecked.set(monday, false);
+          }
+          if (toPublish && this.changes() === 0) {
+            this.keepFocusOnTheWeek(); // "Publish" is gone from a phone
           }
           writeCache({ week, piquetes: list, savedAt: new Date().toISOString() });
         },
