@@ -14,10 +14,10 @@
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `3ae7055` is not in the tables yet, except the three below. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `3ae7055` is not in the tables yet, except #191, #193, #196, #199, #201, #203, #204 and #205. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 <!-- marks -->
-> **⏳ Three pull requests still wait: #191, #196 and #199.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
+> **⏳ Eight pull requests still wait: #191, #193, #196, #199, #201, #203, #204 and #205.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
 >
 > It is on `main`: the marks go, and so do the lines that it makes untrue.
 >
@@ -33,7 +33,7 @@
 > sed -i "/\*\*not on main yet (#$n)\*\*/d; s/ \*\*until #$n is in\*\*//" docs/releases/*.md
 > ```
 >
-> After the third, the first of these two must print nothing, and the second deletes this box and the one of the checklist:
+> After the last one, the first of these two must print nothing, and the second deletes this box and the one of the checklist:
 >
 > ```bash
 > grep -nE "\*\*(not on main yet|until) [(]?#[0-9]" docs/releases/*.md
@@ -66,6 +66,7 @@ What is lost:
    - the [backup](#4-install-on-prod) of both databases just before;
    - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055`, as it did the day before with an older one: Flyway applied V17 to V31 in `escala-api` and V4 and V5 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`.
    - V32 and V6 were tried on the same day, on a database of 0.5.0 and on one of `main`. They take 0.03 and 0.01 seconds more, and all the data was still there. **not on main yet (#199)**
+   - V33 was not tried on a database of 0.5.0. **not on main yet (#201)**
 2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
@@ -75,12 +76,14 @@ What is lost:
 None of this is in v0.5.0.
 
 - **Swaps.** A member asks a colleague to swap a published shift. The colleague accepts, the worker checks both members, and the two shifts change hands.
+- **Who asked for a swap is told when the rules refuse it**, and can ask someone else from there. **not on main yet (#193)**
 - **My Shifts.** A member opens Schedule on their own week. The view is made for the phone and shows today first.
 - **Covers and presence:**
   - a member gets a notification that asks them to confirm a shift before it starts;
   - a member who does not answer in time frees the slot, and the free and qualified colleagues are asked;
   - each member sees their own cover balance, and the supervisor is warned when someone covers too often.
 - **Supervisor approval** of swaps and covers, when the corps turns it on in Settings.
+- **A swap is checked again when the supervisor approves it**, if a limit or a shift changed after it was checked. **not on main yet (#203)**
 - **What members agree on is not lost.** When the supervisor publishes a week, the covers and swaps accepted while they were editing it stay. If one of them clashes with the new week, nothing is published and the supervisor reads who is on the shift.
 - **Two covers that break the rules together.** A member who gets a shift is checked again for the other covers they were asked, so they can't take two that together break the rest or the weekly hours.
 - **New eligibility rules**, checked before an assignment, a swap or a cover:
@@ -95,10 +98,13 @@ None of this is in v0.5.0.
 - **Extra hours.** Professionals register a shift extension or an off-hours call-out, and a supervisor decides.
 - **New look**, made for the phone: the menu, the Schedule, the shifts, the swaps, the notifications, "When I can't" and Members.
 - **Easier for who starts.** A notification about a member's shifts opens the week it speaks of, "Yes, I can" goes away once the member is on the shift, and "Discard changes" asks first when it would lose two changes or more.
+- **Clear the notifications.** A member clears one, or all of those that need no answer, and can undo it. **not on main yet (#201)**
 - **Faster to open.** The first visit downloads the Schedule and not the other pages, and the app comes compressed: 221 kB in place of 959 kB. On a slow mobile network, simulated on a laptop, a member who opens the app for the first time sees the week after 3.1 seconds in place of 7.2 ([record](../testing/performance/2026-12-29-web-compression/README.md)).
+- **On a slow network, a page says "Loading…"** until it knows the answer, and not that there is nothing. **not on main yet (#204)**
 - **Accessibility.** The review corrected what a machine can find on every screen, and the keyboard focus stays in its place when a button goes away ([record](../testing/functional/2026-12-30-scrum-189-accessibility/README.md)). The part that a person does, with a screen reader and a real phone, is not done yet.
 - **AI.** Prompt v2 reads more ways of saying when a member can't serve. The model has 7 s to answer, then the member gets the form.
 - **Operations.** The broker keeps its messages across a restart, one trace follows a request through the outbox, and IPMA down and AI down were rehearsed.
+- **A reminder comes once**, also with two copies of the API running. prod can have two. **not on main yet (#205)**
 
 ## What changed since v0.5.0
 
@@ -134,6 +140,7 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, #167 |
 | SCRUM-185 "When I can't" and Members redesigned for the phone | #157 |
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app (in progress) **not on main yet (#199)** | #199 |
+| SCRUM-228 Clear one notification, or all of them, from my list (in review) **not on main yet (#201)** | #201 |
 
 ### Bugs
 
@@ -151,11 +158,14 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 | SCRUM-205 A cover request stays open after the supervisor fills the slot by publishing, so two members can end up on it (in review) **not on main yet (#191)** | #191 |
 | SCRUM-206 A swap waiting for its checks or for approval is lost without a word when the supervisor changes one of the shifts (in review) **not on main yet (#196)** | #196 |
 | SCRUM-208 An unexpected error is logged with its message, which may hold what a member wrote (in review) | #182 |
+| SCRUM-215 With two replicas of the API, a member can get the same shift reminder twice (in review) **not on main yet (#205)** | #205 |
 | SCRUM-216 Publishing a week can leave the keyboard focus on nothing (in review) | #190 |
 | SCRUM-218 A member who said they can't come is asked again, or reads "Thanks, you're coming", once a colleague takes the shift (in review) | #185 |
+| SCRUM-219 The member who asked for a swap is never told that the rules refused it (in review) **not on main yet (#193)** | #193 |
 | SCRUM-222 After a swap or a new publication, the member who takes the place can lose the shift without ever being asked to confirm (in review) | #187 |
 | SCRUM-224 The browser tests are close to their 5-minute limit, so a slow CI machine can fail a good pull request (in review) | #189 |
 | SCRUM-226 A discarded message can get its text back if the AI answers at the same moment (in review) | #192 |
+| SCRUM-229 A swap waiting for the supervisor is approved with the hour limits of before, when the admin changed them in between (in review) **not on main yet (#203)** | #203 |
 
 ### Tasks and decisions
 
@@ -180,6 +190,7 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 | SCRUM-201 AI prompt v2, measured on new cases | #158 |
 | SCRUM-217 Load a synthetic corps with one command (in review; a tool outside the apps) | #183 |
 | SCRUM-221 Correct what still delays a newcomer (in progress) | #188, #195 |
+| SCRUM-221, what each page says on a slow network (in progress) **not on main yet (#204)** | #204 |
 
 ### Without an issue key
 
@@ -194,13 +205,18 @@ Open on 2026-12-30. None of this is in `main` at `3ae7055`.
 |---|---|---|
 | SCRUM-205 A cover request stays open after the supervisor fills the slot by publishing **until #191 is in** | #191 | Waits for approval. The bug is in `main`: see [Known problems](#known-problems). `escala-api` only, no migration |
 | SCRUM-206 A swap is lost without a word when the supervisor changes one of the shifts **until #196 is in** | #196 | Waits for approval. The bug is in `main`: see [Known problems](#known-problems). `escala-api` and web, no migration |
+| SCRUM-219 The member who asked for a swap is never told that the rules refused it **until #193 is in** | #193 | Waits for approval. `escala-api` and web, no migration. In conflict with #196: the second one to enter receives `main` |
+| SCRUM-229 A swap waiting for the supervisor is approved with the hour limits of before **until #203 is in** | #203 | Waits for approval. `escala-api`, and one sentence in the web. No migration |
+| SCRUM-221 What each page says on a slow network **until #204 is in** | #204 | Waits for approval. Web only |
+| SCRUM-215 A member can get the same shift reminder twice **until #205 is in** | #205 | Waits for approval. `escala-api` only, no migration |
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Draft. Migrations V32 and V6 |
+| SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
 | SCRUM-91 Copy the database backups outside the cluster and test a restore | #194 | Approved, and in conflict with `main`. It changes the backup jobs of the three environments, and adds a Sealed Secret to each. [TODO: does it enter, and what to check on prod after the Sync, Diogo Costa] |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | SCRUM-216 and SCRUM-100, two browser tests that did not wait for the right moment | #202 | Two files of the browser tests. The app does not change |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
-**For the next sprint, not for this release:** SCRUM-219 (#193) and SCRUM-228 (#201). #201 has the migration V33, so it can only enter after #199: Flyway does not start the API with an older migration that arrives later.
+**#201 enters only after #199.** The migration of #201 is V33 and the one of #199 is V32: Flyway does not start the API with an older migration that arrives later. **until #201 is in**
 
 [TODO: when `main` stops, Diogo Costa and Diogo Pereira. Once the tests on dev start, only fixes go into `main`, and each fix means testing again.]
 
@@ -230,10 +246,11 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V30 | Two limits in `corps_settings`; table `cover_overload_warning`; one notification type | #164 | Migration yes, **rows no** |
 | V31 | `corps_settings.certification_warning_days`, default 30 | #165 | Yes |
 | V32 **not on main yet (#199)** | Five columns in `hour_limits`: the four minimum rests and the shift limit of volunteers, with the values that the worker already used (11, 24, 48, 72 and 12 hours). `hour_limit_change` accepts their names | #199 | Yes |
+| V33 **not on main yet (#201)** | `notification.cleared_at`, nullable, and an index for the list of the bell | #201 | Yes, read in the migration and not tried |
 
 "Rows no" means that the new version writes values that 0.5.0 cannot read. The SQL in [Rollback](#rollback) puts them back.
 
-"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. It was also [tried](#what-was-tested-and-what-was-not) on 2026-12-30: on a database with all of them, 0.5.0 and its worker registered a member, checked and published a week, and covered a shift.
+"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. It was also [tried](#what-was-tested-and-what-was-not) on 2026-12-30: on a database with V17 to V31, V4 and V5, 0.5.0 and its worker registered a member, checked and published a week, and covered a shift.
 
 ### `elegibilidade-worker` (`apps/elegibilidade-worker/src/main/resources/db/migration`)
 
@@ -365,6 +382,7 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    - On prod the old version answers until the new one is ready (`maxSurge: 1` and `maxUnavailable: 0` in `infra/k8s/prod/escala-api/deployment.yaml`), so no stop is expected. But during that time 0.5.0 works on the migrated database. Every new assignment fails (V20). If the new version has already written something that 0.5.0 cannot read, the schedule, the notifications and the accepting of covers can answer `500` (see "rows no" in [Database migrations](#database-migrations)). That 0.5.0 answers `500` on such a database was [seen on Docker Compose](#what-was-tested-and-what-was-not). That the two versions answer at the same time during the Sync was read in the files and not tried. [TODO: confirm, Diogo Costa]
    - How long it takes on the VM: on dev, the Sync of 2026-12-29 at 23:38 UTC was *Healthy* again after 2 minutes. It is not the same case: on dev the old version stops first (`maxSurge: 0`).
    - A cover that was already open in 0.5.0 can answer "Escala is checking your shifts again. Try again in a moment." to the first "Yes, I can". In the rehearsal the second one, a second later, was accepted.
+   - 0.5.0 marks the shifts of the next 24 hours as asked, but tells nobody. The new version does not ask those members again, and opens their places 4 hours before the shift if they did not press "I'm coming" (read in the code, not tried).
 5. **Check prod (AC3).** This is the first time that this version starts on a database of 0.5.0:
    - `/api/actuator/health` answers `200`;
    - `git fetch origin && git log -n 1 origin/deploy/prod` shows `X.Y.Z`;
@@ -436,6 +454,7 @@ These do not come back when the new version returns:
 What 0.5.0 does not know and only ignores is still there when the new version returns: the swaps, the extra hours, the settings and the hour limits.
 
 - **The five values and their history stay too.** **not on main yet (#199)**
+- **What members cleared from the bell shows again while 0.5.0 runs**, and is hidden again when the new version returns (read in the migration, not tried). **not on main yet (#201)**
 - **While 0.5.0 runs, its worker does not check the new rules** of the [Highlights](#highlights): the weekly hours, the minimum rest, the TAS, the driving licence, the age limit and the ones for volunteers.
 - **On dev, going back only to a `main` without #199** needs no SQL. If one of the five values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback). **not on main yet (#199)**
 
@@ -452,7 +471,7 @@ On 2026-12-30 the whole way was done on Docker Compose, with the broker and the 
 | 0.5.0 again, after the SQL | Every notification and every week answers `200`. The member who was waiting for the supervisor accepts again (`200`), the one who was rejected cannot (`409`), and the cover of the unanswered shift is accepted (`200`). A member is registered, a new week is checked by the worker of 0.5.0 and published, and a member who can't come is covered by a colleague |
 | The new version again, with no SQL | Everything opens, with the week that 0.5.0 published. The swap that was waiting for the supervisor is approved, the one that nobody had answered can be accepted, and the extra hours are there |
 
-**The same way was done with #191, #196 and #199 together** on that `main`: the same SQL is enough, with no change.
+**The same way was done with #191, #196 and #199 together** on that `main`: the same SQL is enough, with no change. The later pull requests, #193, #201, #203, #204 and #205, were not there. None of them adds a notification type. [TODO: do it again on the final `main`, Diogo Pereira]
 
 On 2026-12-29 a test put one row of each of the 16 new notification types in by SQL: the same SQL removes them all.
 
@@ -474,8 +493,11 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 - **A cover request can stay open** after the supervisor fills the slot by publishing, so two members can end up on it (SCRUM-205). **until #191 is in**
 - **A swap that is waiting is lost without a message** when the supervisor changes one of its shifts (SCRUM-206). **until #196 is in**
 - **A swap can wait for nothing** when one of its shifts changes without a publication: a member says "I can't come", or another swap of that shift is done first. Accepting it is refused, but nobody is told before that.
-- **The member who asked for a swap is not told that the rules refused it.** The colleague who accepted is told, and the other one keeps waiting (SCRUM-219).
-- **A swap waiting for the supervisor is approved with the limits of before**, when the admin changed them after it was checked (SCRUM-229).
+- **The member who asked for a swap is not told that the rules refused it.** The colleague who accepted is told, and the other one keeps waiting (SCRUM-219). **until #193 is in**
+- **A swap waiting for the supervisor is approved with the limits of before**, when the admin changed them after it was checked (SCRUM-229). **until #203 is in**
+- **A member can get the same reminder twice** when two copies of the API ask at the same moment (SCRUM-215). prod can have two, and dev has one. **until #205 is in**
+- **On a slow network the supervisor can't see who can come**, when each answer takes more than half a second. Above one second, a week that was published says "nobody has been told yet" until the page is loaded again (SCRUM-230).
+- **"Yes, I can" is back after a reload** on a request already read, when the member cleared its "Shift covered". Who presses it reads "Someone else covered it first." **not on main yet (#201)**
 - **A member asked shortly before the deadline can lose the shift a minute later**, and an answer still counts when the hours of the shift change after it (SCRUM-223).
 - **A cover already offered is not checked again** when the member's functions, licence or certifications change, or when a limit changes. It is checked again only when the member's shifts change ([ADR 0021](../adr/0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md)).
 - **"Yes, I can" is back after a reload** while the cover waits for the supervisor. The app does not know that the member already answered.

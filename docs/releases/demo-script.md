@@ -14,7 +14,7 @@ The script of the Sprint 3 technical demonstration (SCRUM-198, AC4). It shows th
 
 The times are a proposal, for 12 minutes. [TODO: correct them after the rehearsal]
 
-On 2026-12-29 an AI followed parts 1 and 2 in a browser, on Docker Compose, with the code of `main` at `85b9370` and #190. Every step works. What entered `main` after that, up to `3ae7055`, changes no step: only what "Discard changes" does, and what an old request says in the bell. Without anyone talking, part 1 took 7 seconds with a reload before each bell, and 80 seconds waiting for it; part 2 took 12 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** Parts 3 and 4, and part 1 on prod, were not tried.
+On 2026-12-30 an AI followed parts 1 and 2 in a browser, on Docker Compose, from an empty database: once with `main` at `3ae7055`, and once with #191, #196 and #199 too. Every step works in both. Without anyone talking, part 1 took 8 seconds with a reload before each bell, 77 seconds waiting for it, and 87 seconds with little signal on the phones; part 2 took 12 to 13 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** Parts 3 and 4, and part 1 on prod, were not tried.
 
 | Part | What it shows | Time | Who shows it | Plan B |
 |---|---|---|---|---|
@@ -53,15 +53,16 @@ In this order. With the images already built, steps 1 to 3 take less than a minu
 
 1. Start from zero: `docker compose down -v`. It deletes **everything** in the Escala of the laptop.
 2. Start Escala with AI on: `AI_ENABLED=true docker compose up -d --wait`. In PowerShell, `$env:AI_ENABLED = "true"` first, then `docker compose up -d --wait`.
-3. Run the command of #183: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. Run it **after 08:00**: on a Tuesday, Thursday, Saturday or Sunday, the shift of that morning has a place that *Alfa*, *Bravo* and *Charlie Demo* can cover, and before that hour they are asked (read in the code, not tried).
+3. Run the command of #183: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. Run it on the day, after 04:00: a place opens only when its member was asked at least 4 hours before the shift.
 4. Sign in only after the command has run. After a start from zero, Alfa, Bravo and Charlie have to sign in again. Every bell must say "You're all caught up".
 5. As *Synthetic Supervisor*, go to the prepared week: the arrow "Next week", twice.
 6. If part 1 is shown or recorded on this laptop, do it now. It needs the worker.
 7. Only then pause the worker, for [part 2](#2-degraded-mode-ai-down).
 
-- **Why on the day:** 4 hours before a shift, Escala opens the place of whoever did not answer, and asks others to cover it. The command publishes shifts from that day on, so an Escala filled the day before has questions in the bells that are not part of this script.
-- **The best time is the morning.** When the forecast of IPMA is more than 3 hours old, the page of the supervisor shows a warning, also in part 1. On 2026-12-29 the forecast was of 09:35, so the warning starts at 12:35.
-- **To see step 1.6 as on prod,** start Escala with `AI_ENABLED=false` for part 1, and change it to `true` before part 2. The change takes 15 to 18 seconds, and everyone stays signed in.
+- **Why on the day:** 4 hours before a shift, Escala opens the place of whoever was asked in time and did not answer, and asks others to cover it. An Escala filled the day before has questions in the bells that are not part of this script. On a Wednesday or a Saturday, the places of the night shift open at 16:00, and the bell of the supervisor says so (read in the code, not seen): finish before that.
+- **Start Escala between 09:40 and 12:30, and finish part 1 before 14:30.** IPMA published its file at 09:35 on 2026-12-29 and 2026-12-30. Escala shows a warning on the page of the supervisor when its last good reading is more than 3 hours old. Started before 09:35 or after 12:35, it can show the warning from the start. Started in between, the warning comes between 14:35 and 15:35 (read in the code, not seen).
+- **On prod, which is always on,** the page has no warning from 10:35 at the latest until 14:35 at the earliest (read in the code; on dev it went away at 10:00 on 2026-12-30).
+- **To see step 1.6 as on prod,** start Escala with `AI_ENABLED=false` for part 1, and change it to `true` before part 2. The change takes 13 to 18 seconds, and everyone stays signed in.
 
 ### 30 minutes before
 
@@ -78,18 +79,20 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 
 | Step | Time | Who | Do | Say |
 |---|---|---|---|---|
-| 1.1 | 1:00 | Supervisor | Open the shift of Sunday. Wait for "can come" ("3 can come" with the data of the command), and press "Assign" beside *Alfa Demo*. Just below, "5 can't come" shows the reasons | The worker checks every member against the rules: hours, rest, licence, unavailability |
+| 1.1 | 1:00 | Supervisor | Open the shift of Sunday. Wait for "can come" ("3 can come" with the data of the command), and press "Assign" beside *Alfa Demo*. Scroll the panel: "5 can't come" shows the reasons | The worker checks every member against the rules: hours, rest, licence, unavailability |
 | 1.2 | 0:30 | Supervisor | "Publish schedule", then "Publish". Wait for "Published". Not "Discard changes", beside it. If you press it, the page asks first: "Keep editing" | The week is checked again before anyone sees it |
 | 1.3 | 0:45 | Alfa, phone | Reload, open the bell and press "Schedule published": the week opens in "My Shifts" | The member has the week in the pocket, and no list to look through |
-| 1.4 | 1:00 | Alfa and Bravo | Alfa opens the shift of Tuesday, "Ask to swap", and scrolls to the end of the list: "Ask Bravo Demo", with the Friday of this week. Bravo reloads, opens the bell, "Swap with Alfa Demo?", and presses "Accept". Wait for "Swap done." | Both members are checked for the shift they take. Nobody calls the supervisor |
+| 1.4 | 1:00 | Alfa and Bravo | Alfa opens the shift of Tuesday, "Ask to swap", and scrolls to the end of the list: "Ask Bravo Demo", the last one, with the Friday of this week. Bravo reloads, opens the bell, "Swap with Alfa Demo?", and presses "Accept". Wait for "Swap done." | Both members are checked for the shift they take. Nobody calls the supervisor |
 | 1.5 | 1:00 | Alfa and Charlie | Alfa closes the shift, opens the one of Sunday, and presses "I can't come", twice: the page asks first. Charlie reloads, opens the bell, and in "Can you cover a shift?", with the date of this Sunday, presses "Yes, I can". Wait for "You are covering this shift." | Only members who are free and qualified are asked. The first answer wins |
-| 1.6 | 0:45 | Charlie | "When I can't". If the free text shows (AI on), press "Pick the dates myself". Choose a weekday of another week in "First day" and in "Last day", "Save" | Only the dates are kept. Nobody sees why |
+| 1.6 | 0:45 | Charlie | "When I can't". If the free text shows (AI on), press "Pick the dates myself". Choose a weekday of another week in "First day" and in "Last day", "Save". Scroll down: the day is in "Dates I can't serve" | Only the dates are kept. Nobody sees why |
 
 **If a step hangs:** without 1.1 and 1.2 the week is not published, and 1.3, 1.4 and 1.5 have nothing to show: go to the recording, and show only 1.6 live. If 1.2 stays in "Publishing", wait and reload. If 1.3, 1.4 or 1.5 hangs, go on with the next one: they do not need one another. If two steps hang, go to the recording.
 
 - AI is off on prod, so step 1.6 shows the form. The free text is shown in part 2.
 - The worker answers in seconds. If "Checking who can come…" stays for 20 seconds, the page says "Couldn't check who can come." and has a "Check again" button.
-- If you record part 1 again, the bell of Charlie still has the old requests. The ones that Charlie accepted say "You are covering this shift." Any other still shows "Yes, I can", so check the date before you press.
+- **If "Check again" says the same and the worker is running, the network of the computer is too slow** (SCRUM-230): with more than half a second for each answer, step 1.1 does not work. Change the network. On Docker Compose on the laptop this does not happen.
+- **With little signal on a phone, every step works,** but step 1.5 takes about 40 seconds. With no network, the page says "You are offline. Showing the last loaded roster", and the bell says "Couldn't load notifications." When the network is back, reload.
+- **Before you record part 1 again,** press "Mark all as read" in every bell. Then press only what has the dates of this week: an old "Schedule published" opens the old week. In the bell of Charlie, an old request says "You are covering this shift." or "Already covered."; one that nobody accepted still shows "Yes, I can".
 
 ## 2. Degraded mode: AI down
 
@@ -108,11 +111,11 @@ In PowerShell, set `$env:AI_ENABLED = "true"` first, then run the two `docker co
 |---|---|---|---|
 | 2.1 | 0:30 | On `http://localhost:8000`, as *Synthetic Member*, open "When I can't" and write "Synthetic test: I cannot come on Saturday 9 January.", or another day still to come | A member can write it in their own words |
 | 2.2 | 0:30 | "Send". "Reading…" shows, and after 10 seconds: "This is taking too long. Your text is still here; pick the dates below." | The AI does not answer. The member is told, and the text is not lost |
-| 2.3 | 0:30 | Choose the date in "First day" and in "Last day", "Save" | The member finishes without the AI. The AI only fills a form that already exists |
+| 2.3 | 0:30 | Choose the date in "First day" and in "Last day", "Save". Scroll down: the day is in "Dates I can't serve" | The member finishes without the AI. The AI only fills a form that already exists |
 | 2.4 | 0:30 | `docker compose unpause elegibilidade-worker` | The late answer changes nothing: what the member saved stays |
 | 2.5 | 0:30 | `docker compose exec rabbitmq rabbitmqctl list_queues -q name messages \| Select-String dlq` (in bash, `grep dlq`) | Every dead-letter queue is at 0: nothing was lost |
 
-**Another choice: IPMA down.** The [IPMA rehearsal](../operations/rehearsals/2026-12-26-ipma-down.md) shows the last fire risk with a warning when it is more than 3 hours old. The age counts from the time inside the forecast (07:45 in the rehearsal), not from the moment IPMA stops. The real IPMA also shows the warning, without the simulator, when its forecast is more than 3 hours old. The file of the simulator in the repository is of 21 November, so its age has to be changed first, as in the record. The screenshots have the text of the warning from before the new look: [before](../operations/rehearsals/2026-12-26-ipma-down/01-before.png), [warning](../operations/rehearsals/2026-12-26-ipma-down/03-past-3h-warning.png) and [recovered](../operations/rehearsals/2026-12-26-ipma-down/04-recovered.png).
+**Another choice: IPMA down.** The [IPMA rehearsal](../operations/rehearsals/2026-12-26-ipma-down.md) shows the last fire risk with a warning when it is more than 3 hours old. The age counts from the time inside the forecast (07:45 in the rehearsal), not from the moment IPMA stops. The real IPMA also shows the warning, without the simulator, when its last good reading is more than 3 hours old. The file of the simulator in the repository is of 21 November, so its age has to be changed first, as in the record. The screenshots have the text of the warning from before the new look: [before](../operations/rehearsals/2026-12-26-ipma-down/01-before.png), [warning](../operations/rehearsals/2026-12-26-ipma-down/03-past-3h-warning.png) and [recovered](../operations/rehearsals/2026-12-26-ipma-down/04-recovered.png).
 
 ## Start again after a mistake
 
@@ -122,12 +125,15 @@ On Docker Compose, with the data of the command. Almost every mistake is repaire
 |---|---|
 | Any mistake after the week is published | Run the command again (1 to 2 seconds). It prepares the next free week: the supervisor goes one week ahead, and part 1 starts again |
 | The wrong person at step 1.1 | Open their row, "Remove", and assign *Alfa Demo* |
-| "Discard changes" | "Keep editing", and nothing is lost. After "Discard", run the command again: it prepares the same week again |
+| "Discard changes" | "Keep editing", and nothing is lost. After "Discard", run the command again and reload the page: it prepares the same week again |
 | "Publish" with nobody on Sunday | The app refuses: "The schedule has conflicts". Press "Show shift" and assign *Alfa Demo* |
 | The week was published with the wrong person | Change the person and publish again. *Alfa Demo* gets "You were assigned to a shift" |
 | Bravo presses "Decline" | Alfa asks again, and Bravo accepts |
 | Charlie presses "Not this time" | "Yes, I can" is still there, and works |
 | Alfa presses "I can't come" on the wrong shift | The supervisor assigns *Alfa Demo* again and publishes |
+| After that, someone who was asked presses "Yes, I can" for that shift **until #191 is in** | It takes the shift from *Alfa Demo*, so nobody presses it. The button is still there after the supervisor publishes |
+| The week was published again while a swap waited for Bravo | If one of the two shifts changed, the swap can't be done any more. Alfa asks again |
+| The same, and Bravo still sees "Accept" **until #196 is in** | "Accept" answers "This swap can't be done: the shifts have changed." |
 | Part 2 | "Remove" beside the saved date, pause the worker, and start part 2 again. Without "Remove" the date shows twice |
 | The worker was not paused before 2.2 | "Escala could not read your message this time. Your text is still here. Pick the dates below." Pause it and send again |
 
