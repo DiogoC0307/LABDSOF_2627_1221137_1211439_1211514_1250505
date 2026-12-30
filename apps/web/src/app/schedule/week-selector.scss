@@ -3,10 +3,12 @@
 // Layout and type are Tailwind classes in the template. The global `button` rule (styles.scss) outranks Tailwind, so
 // the buttons' background, border, padding and font are set here.
 
-// Week bar, just wide enough for the longest range ("28 Dec 2026 – 3 Jan 2027") so the arrows don't move
+// Week bar, just wide enough for the longest range ("28 Dec 2026 – 3 Jan 2027") so the arrows don't move. Not
+// min(100%, …): on a computer the box around it is as wide as its content, and the bar shrank to each week's dates
 :host {
   display: block;
-  width: min(100%, 21.5rem);
+  width: 21.5rem;
+  max-width: 100%;
 }
 
 .week-heading {
@@ -45,7 +47,11 @@
 
 .week-arrow {
   width: 44px;
-  height: 60px;
+  height: 48px;
+
+  @media (min-width: 64rem) {
+    height: 60px;
+  }
 }
 
 .calendar-arrow {
@@ -56,7 +62,12 @@
 
 // Week label in the middle of the bar, opens the calendar
 .week-toggle {
-  height: 60px;
+  min-height: 48px; // Taller when the dates take two lines, in a wide font
+
+  @media (min-width: 64rem) {
+    min-height: 60px;
+  }
+
   padding: 0;
   font: inherit;
   background: transparent;
@@ -82,15 +93,30 @@
   transform: rotate(180deg);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .week-caret {
+    transition: none;
+  }
+}
+
 // Calendar (in the overlay container, outside app-root, so it sets the app's font and colour itself)
 .calendar {
+  // On a low screen it ends inside it and scrolls: it opens under the week bar
+  max-height: calc(100dvh - 9.5rem);
+  overflow-y: auto;
+
+  // On a very short one, as a page zoomed to 400% (WCAG 1.4.10), there is no room under the bar: it goes over it
+  @media (height < 20rem) {
+    max-height: calc(100dvh - 1rem);
+  }
+
   font-family: system-ui, sans-serif;
   color: var(--mat-sys-on-surface);
 }
 
 // Calendar week row, one button for the whole week
 .calendar-week {
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   padding: 0;
   font: inherit;
   background: transparent;
@@ -129,7 +155,7 @@
 }
 
 .calendar-this-week {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0;
   font: inherit;
   font-weight: 700;

@@ -1,7 +1,7 @@
 <!-- Week bar (previous week arrow, week label that opens the calendar, next week arrow) -->
-<div>
+<div class="bg-surface border border-line rounded-[18px] overflow-hidden">
   <div
-    class="week-bar flex items-center gap-1 p-1.5 max-[359px]:gap-0 max-[359px]:px-0 bg-surface border border-line rounded-[18px]"
+    class="week-bar flex items-center gap-1 px-1.5 py-1 lg:py-1.5 max-[389px]:gap-0 max-[389px]:px-0"
     cdkOverlayOrigin
     #bar="cdkOverlayOrigin"
   >
@@ -13,7 +13,8 @@
     </button>
 
     <!-- Week label ("This week" over "23 – 29 November 2026"), opens the calendar below the whole bar -->
-    <h2 class="week-heading flex flex-1 min-w-0">
+    <!-- A notification that opens a week takes the focus here (SCRUM-221) -->
+    <h2 class="week-heading flex flex-1 min-w-0" tabindex="-1">
       <button
         #pickerToggle
         type="button"
@@ -31,7 +32,7 @@
         >&ngsp;
         <span
           id="week-range"
-          class="text-[18px] font-bold leading-tight text-ink whitespace-nowrap max-[359px]:text-[16px] max-[359px]:whitespace-normal"
+          class="text-[18px] font-bold leading-tight text-ink max-[389px]:text-[17px] max-[359px]:text-[16px] lg:whitespace-nowrap"
           >{{ range() }}</span
         >&ngsp;
         <span class="sr-only">Choose week</span>
@@ -45,6 +46,8 @@
       </svg>
     </button>
   </div>
+  <!-- The days of the week, on a phone (SCRUM-184) -->
+  <ng-content />
 </div>
 
 <!-- Calendar to choose a week -->
@@ -53,6 +56,8 @@
   [cdkConnectedOverlayOrigin]="bar"
   [cdkConnectedOverlayOpen]="pickerOpen()"
   [cdkConnectedOverlayPositions]="pickerPositions"
+  [cdkConnectedOverlayPush]="true"
+  [cdkConnectedOverlayViewportMargin]="8"
   cdkConnectedOverlayHasBackdrop
   cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
   (attach)="focusChosenWeek()"
@@ -92,7 +97,7 @@
 
     <!-- Days of the week -->
     <div
-      class="grid grid-cols-7 items-center mb-1 text-center text-[12px] text-ink-muted"
+      class="grid grid-cols-7 items-center mb-1 text-center text-[13px] text-ink-muted"
       aria-hidden="true"
     >
       <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span
@@ -103,7 +108,7 @@
     @for (week of pickerWeeks(); track week.monday) {
       <button
         type="button"
-        class="calendar-week grid grid-cols-7 items-center w-full h-9"
+        class="calendar-week grid grid-cols-7 items-center w-full"
         [class.calendar-week--selected]="week.selected"
         [attr.aria-pressed]="week.selected"
         [attr.aria-label]="week.label"
@@ -116,7 +121,7 @@
             [class.calendar-day--today]="day.today"
             aria-hidden="true"
             >{{ day.day }}</span
-          >
+          >&ngsp;
         }
       </button>
     }
@@ -124,7 +129,7 @@
     <!-- Go back to the week that holds today -->
     <button
       type="button"
-      class="calendar-this-week w-full h-10 mt-2"
+      class="calendar-this-week w-full mt-2"
       (click)="chooseWeek(currentMonday())"
     >
       Go to this week

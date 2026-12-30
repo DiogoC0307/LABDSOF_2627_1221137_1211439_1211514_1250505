@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe } from './axe';
+import { cut, small } from './layout-checks';
 import { signIn } from './sign-in';
 
 /**
@@ -111,30 +112,6 @@ const words = (page: Page) =>
     return [(main as HTMLElement).innerText, ...options].join('\n');
   });
 
-/** The controls of the page under 44 px, a checkbox with its label. */
-const small = (page: Page) =>
-  page.locator('main :is(button, a[href], input, select, textarea):visible').evaluateAll((controls) =>
-    controls
-      .map((control) => ((control as HTMLInputElement).type === 'checkbox' ? control.closest('label')! : control))
-      .filter((control) => control.getBoundingClientRect().height < 44 || control.getBoundingClientRect().width < 44)
-      .map((control) => control.outerHTML.slice(0, 120)),
-  );
-
-/**
- * The parts of the page whose text is wider than their box, or out of the screen. Of a Material button, its label: the
- * layers it draws its focus and touches on are wider than the button.
- */
-const cut = (page: Page) =>
-  page.locator('main *:visible').evaluateAll((parts) =>
-    parts
-      .filter((part) => {
-        const box = part.getBoundingClientRect();
-        const tooWide = part.clientWidth > 1 && part.scrollWidth > part.clientWidth && !part.matches('select, .sr-only, .mat-mdc-button-base');
-        return tooWide || box.left < 0 || box.right > window.innerWidth;
-      })
-      .map((part) => part.outerHTML.slice(0, 120)),
-  );
-
 test.describe("When I can't, Members and the member form on a phone (SCRUM-185)", () => {
   test.use({ actionTimeout: 15_000, viewport: PHONE });
 
@@ -245,7 +222,7 @@ test.describe("When I can't, Members and the member form on a phone (SCRUM-185)"
     await expect(name).toBeFocused();
     await expect(name).toHaveAccessibleDescription('Enter the name.');
     const invalid = page.locator('[aria-invalid="true"]');
-    await expect(invalid).toHaveCount(5);
+    await expect(invalid).toHaveCount(6); // The licence class too: it starts at "Choose…" (TC-SCRUM-182-42)
     for (const field of await invalid.all()) {
       const box = (await field.boundingBox())!;
       const problem = page.locator(`[id="${await field.getAttribute('aria-describedby')}"]`);
@@ -316,13 +293,15 @@ test.describe("When I can't, Members and the member form on a phone (SCRUM-185)"
       await check('no dates found');
 
       await page.unrouteAll();
+      await page.clock.install(); // For the 10 s of "too long"
       await openAgain(page, { ai: true, reads: null, saved: [] });
       await check('no dates yet');
       await page.getByLabel("When can't you serve?").fill(MESSAGE);
       await page.getByRole('button', { name: 'Send' }).click();
       await expect(page.getByText('Reading…')).toBeVisible();
       await check('reading');
-      await expect(page.getByText('This is taking too long.')).toBeVisible({ timeout: 15_000 });
+      await page.clock.fastForward(10_000);
+      await expect(page.getByText('This is taking too long.')).toBeVisible();
       await check('too long');
       expect(found).toEqual([]);
     });

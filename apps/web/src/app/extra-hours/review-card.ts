@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Observable } from 'rxjs';
 import { failureText, fieldError, weekLine } from './extra-hours-text';
 import { ExtraHoursReview, ExtraHoursService } from './extra-hours.service';
-import { focusAfterRender } from './focus';
+import { focusAfterRender } from '../shared/focus';
 import { ReasonField } from './reason-field';
 import { ExtraHoursDetails } from './request-details';
 
@@ -37,13 +37,13 @@ export type ReviewOutcome = { done: string } | { refused: string };
         @if (contested()) {
           <p class="m-0">This is the second rejection, so it will be final.</p>
         }
-        <div class="flex flex-wrap gap-3">
+        <div class="answer-pair">
           <button matButton="filled" type="submit" class="send-reject" [disabled]="sending()">Reject</button>
-          <button matButton type="button" (click)="cancel()">Cancel</button>
+          <button matButton="outlined" type="button" (click)="cancel()">Cancel</button>
         </div>
       </form>
     } @else {
-      <div class="flex flex-wrap gap-3">
+      <div class="answer-pair">
         <button matButton="filled" type="button" class="approve" [attr.aria-describedby]="titleId()" [disabled]="sending()" (click)="approve()">
           Approve
         </button>

@@ -1,0 +1,13 @@
+# The web app alone, twice, for shoot.cjs: "after" is this checkout and "before" is the release v0.4.0.
+# No API and no database: shoot.cjs answers for them, in the browser.
+name: escala-screens
+
+services:
+  after:
+    build: ../../../../../apps/web
+    ports: ["127.0.0.1:8100:80"]
+    volumes: &nginx ["../../../../../infra/compose/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+  before:
+    build: https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505.git#v0.4.0:apps/web
+    ports: ["127.0.0.1:8101:80"]
+    volumes: *nginx
