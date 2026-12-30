@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { Observable, tap } from 'rxjs';
+import { LoadError, whyNot } from '../shared/load-error';
 
 type ServiceType = 'volunteer' | 'professional';
 
@@ -102,7 +103,7 @@ export function changedText(at: string | null | undefined, by?: string | null): 
  */
 @Component({
   selector: 'app-hour-limits',
-  imports: [MatButton],
+  imports: [LoadError, MatButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hour-limits.html',
 })
@@ -112,7 +113,8 @@ export class HourLimits implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly edited = output<void>();
-  readonly loadFailed = output<void>();
+  /** Why the limits are not here: the page says it, with "Try again". */
+  readonly loadError = signal<string | null>(null);
 
   protected readonly groups = GROUPS;
   protected readonly limits = signal<HourLimitsView | null>(null);
@@ -125,15 +127,20 @@ export class HourLimits implements OnInit {
 
   protected readonly historyOpen = signal(false);
   protected readonly history = signal<{ text: string; when: string }[] | null>(null);
-  protected readonly historyFailed = signal(false);
+  protected readonly historyError = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.loadError.set(null);
     this.http.get<HourLimitsView>('/api/v1/hour-limits').subscribe({
       next: (limits) => {
         this.limits.set(limits);
         this.values.set(textsOf(limits));
       },
-      error: () => this.loadFailed.emit(),
+      error: (error: unknown) => this.loadError.set(`Could not load the hour limits. ${whyNot(error)}`),
     });
   }
 
@@ -198,8 +205,8 @@ export class HourLimits implements OnInit {
     }
   }
 
-  private loadHistory(): void {
-    this.historyFailed.set(false);
+  protected loadHistory(): void {
+    this.historyError.set(null);
     this.http.get<HourLimitChange[]>('/api/v1/hour-limits/history').subscribe({
       next: (changes) =>
         this.history.set(
@@ -211,7 +218,7 @@ export class HourLimits implements OnInit {
             };
           }),
         ),
-      error: () => this.historyFailed.set(true),
+      error: (error: unknown) => this.historyError.set(`Could not load the history. ${whyNot(error)}`),
     });
   }
 

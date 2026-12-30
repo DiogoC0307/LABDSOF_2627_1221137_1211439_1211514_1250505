@@ -8,6 +8,7 @@ const GIVE_UP_AFTER_MS = 20_000;
 
 export const CHECKING_SWAP = 'Checking both shifts…';
 export const SWAP_CHECK_PENDING = 'Check pending. Your shift will update when the check completes.';
+export const SWAP_STARTED = 'One of these shifts has started.';
 
 /**
  * Accepts a swap and follows it while the worker checks each member for the shift they would take (SCRUM-187). Emits

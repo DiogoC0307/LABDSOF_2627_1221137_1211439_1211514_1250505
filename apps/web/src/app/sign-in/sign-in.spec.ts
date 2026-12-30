@@ -34,4 +34,27 @@ describe('Sign in', () => {
     ]);
     expect(page.textContent).toContain('Simulated sign-in');
   });
+
+  it('TC-SCRUM-182-17 "Loading…", then an error that can be tried again, and then the people', async () => {
+    await TestBed.configureTestingModule({ imports: [SignIn], providers: testProviders }).compileComponents();
+    const fixture = TestBed.createComponent(SignIn);
+    const page = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Loading…');
+
+    http().expectOne('/api/v1/auth/mock-users').error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(page.textContent).not.toContain('Loading…');
+    expect(page.querySelector('[role="alert"]')!.textContent).toBe(
+      'Could not load the people. There is no network. Check it, then try again.',
+    );
+
+    page.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    fixture.detectChanges();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    http().expectOne('/api/v1/auth/mock-users').flush([{ id: '1', fullName: 'Ana Rocha', role: 'MEMBER' }]);
+    fixture.detectChanges();
+    expect(page.querySelector('.users')!.textContent).toContain('Ana Rocha');
+    expect(page.textContent).not.toContain('Loading…');
+  });
 });

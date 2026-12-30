@@ -1,8 +1,8 @@
-<h1 class="text-[1.75rem]!">When I can't</h1>
+<h1>When I can't</h1>
 <p class="lead">Only the dates are kept. Nobody sees why.</p>
 
 @if (ai()) {
-  <app-unavailability-message (confirmed)="changed()" (byHand)="formOpen.set(true)" (aiOff)="ai.set(false)" />
+  <app-unavailability-message (confirmed)="changed()" (byHand)="formOpen.set(true)" (aiOff)="turnedOff()" />
   <button
     type="button"
     class="secondary by-hand mt-3 w-full"
@@ -57,33 +57,40 @@
     @if (formError()) {
       <p class="error m-0!" role="alert">{{ formError() }}</p>
     }
-    <button type="submit" [disabled]="saving()">Save</button>
+    <button type="submit" [attr.aria-disabled]="saving() || null">Save</button>
   </form>
 }
 
-<h2 class="saved-title mt-6! text-lg!" tabindex="-1">Dates I can't serve</h2>
-@if (loadError()) {
-  <p class="error" role="alert">{{ loadError() }}</p>
+<h2 #savedTitle class="saved-title mt-6! text-lg!" tabindex="-1">Dates I can't serve</h2>
+@if (removeError()) {
+  <p class="error" role="alert">{{ removeError() }}</p>
 }
-<ul class="card-rows periods">
-  @for (period of saved(); track period.id) {
-    <li [attr.data-id]="period.id" class="flex items-center gap-2 py-1.5 pr-1 pl-4">
-      <span class="flex min-w-0 flex-1 flex-col">
-        <strong class="font-semibold">{{ period.days }}</strong>
-        <span class="text-[0.9375rem] text-ink-muted">{{ period.time }}</span>
-      </span>
-      <button
-        type="button"
-        class="delete bg-transparent px-3 text-error"
-        [attr.aria-label]="'Remove ' + period.days + ', ' + period.time"
-        (click)="remove(period.id)"
-      >
-        Remove
-      </button>
-    </li>
-  } @empty {
-    @if (loaded()) {
-      <li class="empty m-0! p-4">No dates yet.</li>
+@if (loadError(); as text) {
+  <app-load-error class="mb-4" [text]="text" [title]="savedTitle" (retry)="reload()" />
+}
+@if (loaded() || !loadError()) {
+  <ul class="card-rows periods">
+    @for (period of saved(); track period.id) {
+      <li [attr.data-id]="period.id" class="flex items-center gap-2 py-1.5 pr-1 pl-4">
+        <span class="flex min-w-0 flex-1 flex-col">
+          <strong class="font-semibold">{{ period.days }}</strong>
+          <span class="text-[0.9375rem] text-ink-muted">{{ period.time }}</span>
+        </span>
+        <button
+          type="button"
+          class="delete bg-transparent px-3 text-error"
+          [attr.aria-label]="'Remove ' + period.days + ', ' + period.time"
+          (click)="remove(period.id)"
+        >
+          Remove
+        </button>
+      </li>
+    } @empty {
+      @if (loaded()) {
+        <li class="empty m-0! p-4">No dates yet.</li>
+      } @else {
+        <li class="empty m-0! p-4"><output class="m-0!">Loading…</output></li>
+      }
     }
-  }
-</ul>
+  </ul>
+}

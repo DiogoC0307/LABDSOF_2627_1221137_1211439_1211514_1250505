@@ -126,6 +126,24 @@ describe('WeekSchedule', () => {
     }
   }
 
+  // The text as it is read, with single spaces
+  function words(root: Element | null | undefined) {
+    return (root?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  // The times, roles and numbers of the shift shown, behind "Edit times and places"
+  function openEditor(fixture: ComponentFixture<WeekSchedule>) {
+    press(fixture, 'Edit times and places');
+  }
+
+  // Opens the row of someone on the shift shown, for what can be done for them
+  function openRow(fixture: ComponentFixture<WeekSchedule>, name: string) {
+    Array.from(panel(fixture)!.querySelectorAll<HTMLButtonElement>('button.row'))
+      .find((row) => words(row).includes(name))!
+      .click();
+    fixture.detectChanges();
+  }
+
   function dialog() {
     return document.querySelector<HTMLElement>('mat-dialog-container');
   }
@@ -287,6 +305,11 @@ describe('WeekSchedule', () => {
     return buttonByText(element(fixture), 'Publish schedule')!;
   }
 
+  // "Publish" says that it is off and keeps the focus (SCRUM-216), so it is not `disabled`
+  function isOff(button: HTMLButtonElement) {
+    return button.getAttribute('aria-disabled') === 'true';
+  }
+
   // A shift on 2026-11-26 (Thursday) from 00:00 to 08:00 that needs one crew member
   const thursdayNight = {
     id: 'p-thu',
@@ -384,7 +407,7 @@ describe('WeekSchedule', () => {
       );
       const rows = calendarRows();
       expect(rows.length).toBe(6);
-      expect(rows[4].getAttribute('aria-label')).toBe('Week of 23 – 29 November 2026');
+      expect(rows[4].getAttribute('aria-label')).toBe('Week of 23 – 29 November 2026: 23 24 25 26 27 28 29');
       expect(rows[4].getAttribute('aria-pressed')).toBe('true');
       expect(document.activeElement).toBe(rows[4]);
     });
@@ -456,12 +479,12 @@ describe('WeekSchedule', () => {
       flushWeek(fixture, '2026-W48', [thursdayNight]);
 
       const card = columns(fixture)[3].querySelector<HTMLButtonElement>('.shift-card')!;
-      expect(card.getAttribute('aria-label')).toBe('Thursday 00:00 to 08:00, 0 of 1 firefighter');
-      expect(card.textContent).toContain('00:00 – 08:00');
-      expect(card.textContent).toContain('Needs 1 crew member');
+      expect(card.hasAttribute('aria-label')).toBe(false);
+      expect(words(card)).toBe('Thursday 26 November 00:00 – 08:00 0 of 1 firefighter Needs 1 crew member');
       expect(card.classList).toContain('shift-card--short');
-      expect(card.style.top).toBe('calc(0% + 2px)');
-      expect(card.style.height).toMatch(/^calc\(33\.33\d*% - 4px\)$/);
+      const box = card.closest<HTMLElement>('app-shift-card')!;
+      expect(box.style.top).toBe('calc(0% + 2px)');
+      expect(box.style.height).toMatch(/^calc\(33\.33\d*% - 4px\)$/);
       expect(card.querySelector('button')).toBeNull();
     });
 
@@ -484,7 +507,7 @@ describe('WeekSchedule', () => {
       expect(element(fixture).querySelector('.status-dot--green')).not.toBeNull();
       expect(element(fixture).querySelectorAll('.add-slot').length).toBe(0);
       expect(element(fixture).querySelectorAll('.day-add').length).toBe(0);
-      expect(publishButton(fixture).disabled).toBe(true);
+      expect(isOff(publishButton(fixture))).toBe(true);
 
       press(fixture, 'Edit schedule');
       expect(status(fixture)).toBe('Editing · no changes yet');
@@ -528,9 +551,9 @@ describe('WeekSchedule', () => {
         'This week is published. Press "Edit schedule" to make changes.',
       );
       expect(panel(fixture)?.textContent).toContain('Thursday 26 November');
-      expect(buttonByText(panel(fixture)!, 'Delete')).toBeUndefined();
-      expect(panel(fixture)?.querySelector('.needed-input')).toBeNull();
-      expect(panel(fixture)?.textContent).toContain('1 needed');
+      expect(buttonByText(panel(fixture)!, 'Edit times and places')).toBeUndefined();
+      expect(panel(fixture)?.querySelector('input')).toBeNull();
+      expect(words(panel(fixture)?.querySelector('.person'))).toBe('Crew member Nobody yet Needed');
 
       press(fixture, 'Edit schedule');
       columns(fixture)[0].querySelector<HTMLButtonElement>('.shift-card')!.click();
@@ -538,7 +561,7 @@ describe('WeekSchedule', () => {
       expect(panel(fixture)?.textContent).toContain(
         "This shift has already happened, so it can't be changed.",
       );
-      expect(buttonByText(panel(fixture)!, 'Delete')).toBeUndefined();
+      expect(buttonByText(panel(fixture)!, 'Edit times and places')).toBeUndefined();
     });
 
     it('closes the panel and gives the focus back to the card', async () => {
@@ -627,9 +650,9 @@ describe('WeekSchedule', () => {
       expect(panel(fixture)?.textContent).toContain('09:00 – 20:00');
       // Before and after the new shift.
       expect(columns(fixture)[0].querySelectorAll('.add-slot').length).toBe(2);
-      expect(status(fixture)).toBe('1 unpublished change');
+      expect(status(fixture)).toBe('1 change not published');
       expect(element(fixture).querySelector('.status-dot--amber')).not.toBeNull();
-      expect(publishButton(fixture).disabled).toBe(false);
+      expect(isOff(publishButton(fixture))).toBe(false);
 
       press(fixture, 'Discard changes');
       expect(columns(fixture)[0].querySelector('.shift-card')).toBeNull();
@@ -640,6 +663,7 @@ describe('WeekSchedule', () => {
     it('assigns people role by role, and the card turns full', async () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0, ['Crew chief', 'Driver', 'Crew member']);
+      openEditor(fixture);
 
       const needed = (role: string) =>
         panel(fixture)!.querySelector<HTMLInputElement>(`[aria-label="${role} needed"]`);
@@ -661,8 +685,11 @@ describe('WeekSchedule', () => {
         'Driver',
       );
 
+      press(fixture, 'Done');
+      expect(words(panel(fixture)?.querySelector('#offer-title'))).toMatch(/^Add a crew chief \d can come$/);
       click(fixture, '[aria-label="Assign Ana Costa as Crew chief"]');
-      expect(panel(fixture)?.textContent).toContain('1 of 1 · Full');
+      expect(words(panel(fixture))).toContain('1 of 2 firefighters Needs 1 crew member');
+      expect(words(panel(fixture)?.querySelector('#offer-title'))).toMatch(/^Add a crew member \d can come$/);
 
       // Ana is on the shift now: she is no longer a candidate for another role.
       expect(
@@ -676,6 +703,7 @@ describe('WeekSchedule', () => {
       expect(card().textContent).toContain('2 of 2 firefighters');
       expect(card().textContent).toContain('Full');
 
+      openRow(fixture, 'Beatriz Lopes');
       click(fixture, '[aria-label="Remove Beatriz Lopes as Crew member"]');
       expect(card().classList).toContain('shift-card--short');
     });
@@ -729,10 +757,9 @@ describe('WeekSchedule', () => {
       checks.forEach((each) => each.flush(workerAnswer(each.request.body as CheckBody)));
       flushDirectory(fixture);
 
-      const text = panel(fixture)!.textContent!;
-      expect(text).toContain('With TAS');
-      expect(text).toContain('Without TAS');
-      expect(text).toContain('0 of 1 · Needs 1');
+      const places = Array.from(panel(fixture)!.querySelectorAll('.person')).map(words);
+      expect(places).toEqual(['Driver with TAS Nobody yet Needed', 'Driver Nobody yet Needed']);
+      expect(words(panel(fixture))).toContain('0 of 2 firefighters');
       // João's TAS has expired: he can be the other driver, not the one with TAS
       expect(element(fixture).querySelector('[aria-label="Assign João Pereira as Driver with TAS"]')).toBeNull();
       click(fixture, '[aria-label="Assign Rui Almeida as Driver with TAS"]');
@@ -793,6 +820,9 @@ describe('WeekSchedule', () => {
       expect(lastSaved()!.shifts[0].driverLicenceClass).toBe('C');
 
       // In the panel: "Not required" asks again without the licence, and the shift is saved without it
+      openRow(fixture, 'Rui Almeida');
+      click(fixture, '[aria-label="Remove Rui Almeida as Driver"]');
+      openEditor(fixture);
       const inPanel = panel(fixture)!.querySelector<HTMLSelectElement>('select#driver-licence-class')!;
       expect(inPanel.labels![0].textContent).toContain('Licence class');
       expect(inPanel.value).toBe('C');
@@ -803,6 +833,7 @@ describe('WeekSchedule', () => {
       expect('licenceClass' in (again.request.body as CheckBody)).toBe(false);
       again.flush(workerAnswer(again.request.body as CheckBody));
       fixture.detectChanges();
+      press(fixture, 'Done');
       expect(element(fixture).querySelector('[aria-label="Assign Marta Silva as Driver"]')).not.toBeNull();
       expect('driverLicenceClass' in lastSaved()!.shifts[0]).toBe(false);
     });
@@ -845,6 +876,7 @@ describe('WeekSchedule', () => {
       fixture.detectChanges();
       flushDirectory(fixture);
 
+      openEditor(fixture);
       // In the panel, a number it can't take is not saved: the box goes back to the shift's own when left
       const inPanel = (label: string) =>
         panel(fixture)!.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
@@ -894,7 +926,7 @@ describe('WeekSchedule', () => {
       const cards = columns(fixture)[0].querySelectorAll('.shift-card');
       expect(cards.length).toBe(2);
       expect(cards[1].textContent).toContain('08:00 – 20:00');
-      expect(status(fixture)).toBe('1 unpublished change');
+      expect(status(fixture)).toBe('1 change not published');
     });
 
     it('adds nothing when the dialog is cancelled, or while a time in it is wrong', async () => {
@@ -921,6 +953,7 @@ describe('WeekSchedule', () => {
     it('takes a written time, not only the whole hours of the list, and says when it is not a time', async () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0);
+      openEditor(fixture);
 
       const box = (name: string) =>
         [...panel(fixture)!.querySelectorAll('mat-form-field')]
@@ -959,6 +992,7 @@ describe('WeekSchedule', () => {
     it('only shows the roles the shift needs, and keeps at least one', async () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0);
+      openEditor(fixture);
 
       const choice = (name: string) =>
         Array.from(panel(fixture)!.querySelectorAll<HTMLButtonElement>('.role-choice')).find(
@@ -986,7 +1020,7 @@ describe('WeekSchedule', () => {
       await addShift(fixture, 1);
 
       const cantCome = panel(fixture)!.querySelector('[aria-labelledby="cant-come-title"]')!;
-      expect(cantCome.textContent).toContain("Can't come during this shift");
+      expect(cantCome.textContent).toContain("1 can't come");
       expect(cantCome.textContent).toContain('Ana Costa');
       expect(cantCome.textContent).not.toContain('Sofia Martins');
       expect(
@@ -1115,7 +1149,8 @@ describe('WeekSchedule', () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0);
 
-      press(fixture, 'Delete');
+      openEditor(fixture);
+      press(fixture, 'Delete shift');
       await fixture.whenStable();
       const dialog = document.querySelector<HTMLElement>('mat-dialog-container')!;
       expect(dialog.getAttribute('role')).toBe('alertdialog');
@@ -1123,7 +1158,8 @@ describe('WeekSchedule', () => {
       expect(dialog.textContent).toContain('Monday 30 November, 08:00 – 20:00.');
       expect(dialog.textContent).not.toContain('will be taken off');
 
-      press(fixture, 'Delete shift');
+      buttonByText(dialog, 'Delete shift')!.click();
+      fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
       expect(columns(fixture)[0].querySelector('.shift-card')).toBeNull();
@@ -1191,7 +1227,7 @@ describe('WeekSchedule', () => {
         },
       ]);
       expect(status(fixture)).toBe('Published');
-      expect(publishButton(fixture).disabled).toBe(true);
+      expect(isOff(publishButton(fixture))).toBe(true);
       expect(element(fixture).querySelector('.tag--change')).toBeNull();
       expect(columns(fixture)[0].querySelector('.shift-card')?.textContent).toContain(
         '1 of 1 firefighter',
@@ -1240,7 +1276,7 @@ describe('WeekSchedule', () => {
       expect(conflicts[1]).toContain(
         "Ana Costa (Crew chief) said they can't come during this shift.",
       );
-      expect(status(fixture)).toBe('2 unpublished changes');
+      expect(status(fixture)).toBe('2 changes not published');
 
       buttonByText(dialog.querySelectorAll('.conflict')[1], 'Show shift')!.click();
       fixture.detectChanges();
@@ -1418,6 +1454,55 @@ describe('WeekSchedule', () => {
       expect(TestBed.inject(ScheduleDraftService).changes('2026-11-30')).toBe(1);
     });
 
+    it('TC-SCRUM-216-03 says that it is publishing, and does nothing when pressed, until the week is read again', async () => {
+      const fixture = await nextWeek();
+      await addShift(fixture, 0);
+      publishButton(fixture).click(); // Twice, before the dialog has the focus: asked once
+      publishButton(fixture).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.querySelectorAll('mat-dialog-container').length).toBe(1);
+      buttonByText(dialog()!, 'Publish')!.click();
+      await fixture.whenStable();
+      const publish = http().expectOne('/api/v1/schedule-publications');
+      fixture.detectChanges();
+      const busy = element(fixture).querySelector<HTMLButtonElement>('.btn-publish')!;
+      const pressed = async () => {
+        busy.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return dialog();
+      };
+
+      expect(words(busy)).toBe('Publishing…');
+      expect(isOff(busy)).toBe(true);
+      expect(busy.disabled).toBe(false); // It would lose the focus
+      expect(await pressed()).toBeNull();
+
+      // Published, but the page still has the draft: publishing now would send the same week again
+      publish.flush({ id: 'pub-1', week: '2026-W49', status: 'PUBLISHED', conflicts: [] });
+      flushDraftRequests();
+      fixture.detectChanges();
+      expect(isOff(busy)).toBe(true);
+      expect(await pressed()).toBeNull();
+
+      flushWeek(fixture, '2026-W49', [driverShift('p-mon', '2026-11-30', 'm-rui')]);
+      expect(words(busy)).toBe('Publish schedule');
+      expect(isOff(busy)).toBe(true); // Nothing to publish
+      expect(await pressed()).toBeNull();
+    });
+
+    it('TC-SCRUM-216-03 can be pressed again when the week was published but could not be read', async () => {
+      const fixture = await nextWeek();
+      await addShift(fixture, 0);
+      (await confirmPublish(fixture)).flush({ id: 'pub-1', week: '2026-W49', status: 'PUBLISHED', conflicts: [] });
+      flushDraftRequests();
+      flushWeek(fixture, '2026-W49', '', { status: 503, statusText: 'Service Unavailable' });
+
+      expect(words(publishButton(fixture))).toBe('Publish schedule');
+      expect(isOff(publishButton(fixture))).toBe(false);
+    });
+
     it('says so when the week could not be sent, and keeps the draft', async () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0);
@@ -1429,8 +1514,8 @@ describe('WeekSchedule', () => {
       expect(element(fixture).textContent).toContain(
         'Could not publish the week. Nothing was published; try again.',
       );
-      expect(status(fixture)).toBe('1 unpublished change');
-      expect(publishButton(fixture).disabled).toBe(false);
+      expect(status(fixture)).toBe('1 change not published');
+      expect(isOff(publishButton(fixture))).toBe(false);
     });
 
     it('keeps the changes when the supervisor looks at another week and comes back', async () => {
@@ -1442,7 +1527,7 @@ describe('WeekSchedule', () => {
       click(fixture, '[aria-label="Next week"]');
       flushWeek(fixture, '2026-W49', [thursdayNight]);
 
-      expect(status(fixture)).toBe('1 unpublished change');
+      expect(status(fixture)).toBe('1 change not published');
       expect(columns(fixture)[0].querySelector('.shift-card')?.textContent).toContain('New');
     });
 
@@ -1467,7 +1552,7 @@ describe('WeekSchedule', () => {
         ],
       });
 
-      expect(status(fixture)).toBe('1 unpublished change');
+      expect(status(fixture)).toBe('1 change not published');
       const card = columns(fixture)[1].querySelector('.shift-card');
       expect(card?.textContent).toContain('New');
       expect(card?.textContent).toContain('1 of 1 firefighter');
@@ -1504,7 +1589,7 @@ describe('WeekSchedule', () => {
       expect(element(fixture).querySelector('.save-failed')?.textContent).toContain(
         'Your latest changes could not be saved.',
       );
-      expect(status(fixture)).toBe('1 unpublished change');
+      expect(status(fixture)).toBe('1 change not published');
     });
   });
 
@@ -1527,7 +1612,16 @@ describe('WeekSchedule', () => {
       ],
     };
 
-    it('lets a member confirm coming or not coming and reloads the week', () => {
+    // "I can't come" asks first; this answers the question
+    async function confirmCannotCome(fixture: ComponentFixture<WeekSchedule>, button = "I can't come") {
+      await fixture.whenStable();
+      buttonByText(dialog()!, button)!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('lets a member confirm coming or not coming and reloads the week', async () => {
       const fixture = render('MEMBER');
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
 
@@ -1544,12 +1638,13 @@ describe('WeekSchedule', () => {
       });
       fixture.detectChanges();
 
-      expect(panel(fixture)?.textContent).toContain('Presence: COMING');
+      expect(words(panel(fixture)?.querySelector('.person--me'))).toContain('Coming');
       expect(panel(fixture)?.querySelector('button.confirm-coming')).toBeNull();
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
 
       click(fixture, '[data-shift-id="p-confirm"]');
       click(fixture, 'button.confirm-cannot-come');
+      await confirmCannotCome(fixture);
 
       const cannotReq = http().expectOne({ method: 'POST', url: '/api/v1/slots/slot-1/presence' });
       expect(cannotReq.request.body).toEqual({ decision: 'CANNOT_COME' });
@@ -1561,7 +1656,7 @@ describe('WeekSchedule', () => {
       });
       fixture.detectChanges();
 
-      expect(panel(fixture)?.textContent).toContain('Presence: CANNOT_COME');
+      expect(panel(fixture)?.textContent).toContain("Can't come");
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
     });
 
@@ -1575,7 +1670,7 @@ describe('WeekSchedule', () => {
 
       click(fixture, '[data-shift-id="p-confirm"]');
 
-      expect(panel(fixture)?.textContent).toContain('Presence: COMING');
+      expect(words(panel(fixture)?.querySelector('.person--me'))).toContain('Coming');
       expect(panel(fixture)?.querySelector('button.confirm-coming')).toBeNull();
       expect(panel(fixture)?.querySelector('button.confirm-cannot-come')).not.toBeNull();
       expect(panel(fixture)?.querySelector('button.ask-swap')).not.toBeNull();
@@ -1586,7 +1681,9 @@ describe('WeekSchedule', () => {
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
 
       click(fixture, '[data-shift-id="p-confirm"]');
+      openRow(fixture, 'Crew member');
       const btn = panel(fixture)!.querySelector<HTMLButtonElement>('button.confirm-coming')!;
+      expect(words(btn)).toMatch(/^Mark as coming/);
       btn.click();
       btn.click();
       fixture.detectChanges();
@@ -1602,7 +1699,7 @@ describe('WeekSchedule', () => {
       });
       fixture.detectChanges();
 
-      expect(panel(fixture)?.textContent).toContain('Presence: COMING');
+      expect(words(panel(fixture)?.querySelector('.person'))).toContain('Coming');
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
     });
 
@@ -1618,16 +1715,17 @@ describe('WeekSchedule', () => {
       fixture.detectChanges();
 
       expect(panel(fixture)?.querySelector('[role="alert"]')?.textContent).toContain(
-        'Could not update shift confirmation.',
+        'Could not send your answer.',
       );
     });
 
-    it('TC-SCRUM-172-01 says only the member on the shift can confirm when the API refuses (403)', () => {
+    it('TC-SCRUM-172-01 says only the member on the shift can confirm when the API refuses (403)', async () => {
       const fixture = render('MEMBER');
       flushWeek(fixture, '2026-W48', [confirmedSlotShift]);
 
       click(fixture, '[data-shift-id="p-confirm"]');
       click(fixture, 'button.confirm-cannot-come');
+      await confirmCannotCome(fixture);
 
       const req = http().expectOne({ method: 'POST', url: '/api/v1/slots/slot-1/presence' });
       req.flush(null, { status: 403, statusText: 'Forbidden' });
@@ -1753,7 +1851,7 @@ describe('WeekSchedule', () => {
       expect(cardIds(fixture)).toEqual(['p-mine', 'p-tas']);
       const cards = Array.from(element(fixture).querySelectorAll<HTMLElement>('.shift-card'));
       expect(cards[0].querySelector('.tag--mine')?.textContent).toBe('You · Driver');
-      expect(cards[0].getAttribute('aria-label')).toContain('you are Driver');
+      expect(words(cards[0])).toContain('You · Driver');
       expect(cards[1].querySelector('.tag--mine')?.textContent).toBe('You · Crew chief with TAS');
       expect(columns(fixture)[3].textContent).toContain('08:00');
 
@@ -1822,14 +1920,65 @@ describe('WeekSchedule', () => {
       }
     });
 
-    it('on a desktop, shows the empty week with no message when the member has no shift in it', () => {
+    // SCRUM-67 asked for the empty grid and no message. The PO decided on 29 December 2026 that a computer says it too
+    it('TC-SCRUM-182-39 on a desktop, says when the member has no shift in the week, in the place of an empty grid', () => {
       const fixture = renderMine();
-      flushWeek(fixture, '2026-W48', [theirs]);
+      expect(status(fixture)).toBe('Loading…');
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
 
-      expect(cardIds(fixture)).toEqual([]);
-      expect(columns(fixture).length).toBe(7);
-      expect(element(fixture).textContent).not.toContain('You have no shifts this week.');
-      expect(buttonByText(element(fixture), 'See the weekly schedule')).toBeUndefined();
+      flushWeek(fixture, '2026-W48', [theirs]);
+      expect(status(fixture)).not.toBe('Loading…');
+      expect(words(element(fixture).querySelector('.none-mine p'))).toBe('You have no shifts this week.');
+      expect(columns(fixture)).toHaveLength(0);
+
+      const asked = vi.fn();
+      fixture.componentInstance.showWeek.subscribe(asked);
+      press(fixture, 'See the weekly schedule');
+      expect(asked).toHaveBeenCalledTimes(1);
+      fixture.componentRef.setInput('mine', false);
+      fixture.detectChanges();
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
+      expect(columns(fixture)).toHaveLength(7);
+      expect(cardIds(fixture)).toEqual(['p-theirs']);
+    });
+
+    it.each([
+      [503, 'Escala is not answering. Try again in a moment.'],
+      [0, 'There is no network. Check it, then try again.'],
+    ])('TC-SCRUM-182-39 on a desktop, a week that did not load (%i) never says that there are no shifts', (code, why) => {
+      const fixture = renderMine();
+      flushWeek(fixture, '2026-W48', 'fail', { status: code, statusText: 'Failed' });
+      expect(words(element(fixture).querySelector('[role="alert"]'))).toBe(`Could not load the week's schedule. ${why}`);
+      expect(status(fixture)).toBe('Not loaded');
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
+      expect(columns(fixture)).toHaveLength(0);
+
+      press(fixture, 'Try again');
+      expect(status(fixture)).toBe('Loading…');
+      expect(element(fixture).querySelector('.none-mine')).toBeNull();
+      flushWeek(fixture, '2026-W48', [theirs]);
+      expect(element(fixture).querySelector('.none-mine')).not.toBeNull();
+    });
+
+    it('TC-SCRUM-221-07 on a desktop, the weekly schedule with nothing published says so, and never before it is here', () => {
+      const fixture = render('MEMBER');
+      expect(columns(fixture)).toHaveLength(7); // As before, while it loads
+      expect(element(fixture).querySelector('.empty-week')).toBeNull();
+
+      flushWeek(fixture, '2026-W48', []);
+      expect(words(element(fixture).querySelector('.empty-week'))).toBe('No shifts are published for this week yet.');
+      expect(columns(fixture)).toHaveLength(0);
+
+      click(fixture, '[aria-label="Previous week"]');
+      flushWeek(fixture, '2026-W47', []);
+      expect(words(element(fixture).querySelector('.empty-week'))).toBe('There were no shifts in this week.');
+    });
+
+    it('TC-SCRUM-221-07 the supervisor keeps the empty grid, where the shifts are added', () => {
+      const fixture = render('SUPERVISOR');
+      flushWeek(fixture, '2026-W48', []);
+      expect(columns(fixture)).toHaveLength(7);
+      expect(element(fixture).querySelector('.empty-week')).toBeNull();
     });
 
     it('never filters the week for the supervisor', () => {
@@ -1850,7 +1999,12 @@ describe('WeekSchedule', () => {
       }));
       try {
         const fixture = renderMine();
-        flushWeek(fixture, '2026-W48', [mine, theirs, mineWithTas]);
+        // Both answered: a shift still to answer is above the days (TC-SCRUM-184-01)
+        const answered = [mine, mineWithTas].map((shift) => ({
+          ...shift,
+          slots: shift.slots.map((slot) => ({ ...slot, presenceStatus: 'COMING' })),
+        }));
+        flushWeek(fixture, '2026-W48', [...answered, theirs]);
 
         const days = Array.from(element(fixture).querySelectorAll<HTMLElement>('.day-list-item'));
         expect(days.map((day) => day.getAttribute('aria-label'))).toEqual([
@@ -1872,7 +2026,7 @@ describe('WeekSchedule', () => {
       flushWeek(fixture, '2026-W47');
 
       expect(status(fixture)).toBe("Past week · can't be changed");
-      expect(publishButton(fixture).disabled).toBe(true);
+      expect(isOff(publishButton(fixture))).toBe(true);
       expect(buttonByText(element(fixture), 'Edit schedule')).toBeUndefined();
       expect(element(fixture).querySelectorAll('.add-slot').length).toBe(0);
     });
@@ -1951,14 +2105,92 @@ describe('WeekSchedule', () => {
       flushWeek(fixture, '2026-W48', [thursdayNight, tuesdayNight]);
 
       expect(columns(fixture)).toEqual([]);
-      const days = Array.from(element(fixture).querySelectorAll<HTMLElement>('.day-list-item'));
-      expect(days.map((day) => day.getAttribute('aria-label'))[0]).toBe('Monday 23 November');
-      expect(days[1].querySelector('.shift-card')?.textContent).toContain('20:00 – 08:00');
-      expect(days[2].querySelector('.shift-card')).toBeNull();
-      expect(days[2].textContent).toContain('No shifts');
-      expect(days[2].querySelector('h3')?.textContent).toContain('Today');
-      expect(days[3].querySelector('.shift-card')?.textContent).toContain('00:00 – 08:00');
+      const days = () => Array.from(element(fixture).querySelectorAll<HTMLElement>('.day-list-item'));
+      // The days that have passed are behind a button
+      expect(days().map((day) => day.getAttribute('aria-label'))[0]).toBe('Wednesday 25 November');
+      expect(days()[0].querySelector('.shift-card')).toBeNull();
+      expect(days()[0].textContent).toContain('No shifts yet.');
+      expect(words(days()[0].querySelector('h3'))).toBe('Today, Wednesday 25');
+      expect(words(days()[1].querySelector('.shift-card'))).toContain('00:00 – 08:00');
+
+      press(fixture, 'Show 2 earlier days');
+      const earlier = days().slice(-2);
+      expect(earlier.map((day) => day.getAttribute('aria-label'))).toEqual([
+        'Monday 23 November',
+        'Tuesday 24 November',
+      ]);
+      expect(words(earlier[1].querySelector('.shift-card'))).toContain('20:00 – 08:00');
+      press(fixture, 'Hide earlier days');
+      expect(days().length).toBe(5);
     });
+
+    // Someone else published what the supervisor was about to: with nothing left to publish, "Publish" goes away on a phone
+    for (const read of ['before', 'after'] as const) {
+      it(`TC-SCRUM-216-01 goes to the week when "Publish" is gone, read again ${read} the message is closed`, async () => {
+        const fixture = render('SUPERVISOR');
+        flushWeek(fixture, '2026-W48');
+        click(fixture, '[aria-label="Next week"]');
+        const onIt = (memberId: string) => ({
+          ...mondayDay,
+          id: 'p-mon',
+          dutyDate: '2026-11-30',
+          startsAt: '2026-11-30T08:00:00Z',
+          endsAt: '2026-11-30T20:00:00Z',
+          slots: [{ id: 's-mon', role: 'DRIVER', status: 'FILLED', memberId }],
+        });
+        flushWeek(fixture, '2026-W49', [onIt('m-rui')]);
+        const drafts = TestBed.inject(ScheduleDraftService);
+        drafts.unassign('2026-11-30', 'p-mon', 'DRIVER', 'm-rui');
+        drafts.assign('2026-11-30', 'p-mon', 'DRIVER', 'm-marta');
+        fixture.detectChanges();
+
+        const publish = () => element(fixture).querySelector<HTMLButtonElement>('.btn-publish');
+        publish()!.focus();
+        publish()!.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        buttonByText(dialog()!, 'Publish')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        http()
+          .expectOne('/api/v1/schedule-publications')
+          .flush({
+            id: 'pub-6',
+            week: '2026-W49',
+            status: 'BLOCKED',
+            conflicts: [
+              {
+                type: 'SHIFT_CHANGED',
+                shiftKey: 'p-mon',
+                shiftId: 'p-mon',
+                dutyDate: '2026-11-30',
+                onShift: [{ role: 'DRIVER', memberId: 'm-marta', memberName: 'Marta Silva' }],
+              },
+            ],
+          });
+        await fixture.whenStable();
+        const close = async () => {
+          buttonByText(dialog()!, 'Back to the schedule')!.click();
+          await vi.waitFor(() => expect(dialog()).toBeNull());
+          await fixture.whenStable(); // The focus moves on the render after the message is gone
+        };
+        const readAgain = async () => {
+          flushWeek(fixture, '2026-W49', [onIt('m-marta')]);
+          await fixture.whenStable();
+        };
+
+        if (read === 'before') {
+          await readAgain();
+          await close();
+        } else {
+          await close();
+          expect(document.activeElement).toBe(publish());
+          await readAgain();
+        }
+        expect(publish()).toBeNull();
+        expect(document.activeElement).toBe(element(fixture).querySelector('.week-grid'));
+      });
+    }
 
     it("shows today's shifts first in this week, and not in another week", () => {
       const fixture = render('SUPERVISOR');
@@ -1971,36 +2203,27 @@ describe('WeekSchedule', () => {
       };
       flushWeek(fixture, '2026-W48', [thursdayNight, wednesday]);
 
-      const today = element(fixture).querySelector<HTMLElement>(
-        '[aria-labelledby="today-heading"]',
-      )!;
-      expect(today.textContent).toContain('Today');
-      expect(today.textContent).toContain('Wednesday 25 November');
-      expect(
-        Array.from(today.querySelectorAll('.shift-card')).map((card) =>
-          card.getAttribute('data-shift-id'),
-        ),
-      ).toEqual(['p-wed']);
-      // Then the whole week, today in it too.
-      expect(today.compareDocumentPosition(element(fixture).querySelector('.day-list')!)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-      expect(element(fixture).querySelectorAll('.day-list .shift-card').length).toBe(2);
+      const first = element(fixture).querySelector<HTMLElement>('.day-list-item')!;
+      expect(words(first.querySelector('h3'))).toBe('Today, Wednesday 25');
+      expect(first.querySelector('h3')?.getAttribute('aria-current')).toBe('date');
+      expect(first.querySelector('.shift-card')?.getAttribute('data-shift-id')).toBe('p-wed');
+      // Each shift once
+      expect(element(fixture).querySelectorAll('.shift-card').length).toBe(2);
 
       click(fixture, '[aria-label="Next week"]');
       flushWeek(fixture, '2026-W49');
-      expect(element(fixture).querySelector('[aria-labelledby="today-heading"]')).toBeNull();
+      expect(element(fixture).textContent).not.toContain('Today');
       // A later week can always change: each day has its own Add shift button.
-      expect(element(fixture).querySelectorAll('.day-list .day-add-text').length).toBe(7);
+      expect(element(fixture).querySelectorAll('.day-list .day-add').length).toBe(7);
     });
 
-    it('opens the shift in a drawer that a tap outside or Escape closes', () => {
+    it('opens the shift in a sheet that a tap outside or Escape closes', () => {
       const fixture = render('SUPERVISOR');
       flushWeek(fixture, '2026-W48', [thursdayNight]);
 
       click(fixture, '[data-shift-id="p-thu"]');
-      expect(element(fixture).querySelector('.shift-aside--drawer')).not.toBeNull();
-      click(fixture, '.drawer-backdrop');
+      expect(element(fixture).querySelector('.sheet--over[role="dialog"]')).not.toBeNull();
+      click(fixture, '.backdrop');
       expect(panel(fixture)).toBeNull();
 
       click(fixture, '[data-shift-id="p-thu"]');

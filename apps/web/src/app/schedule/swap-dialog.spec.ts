@@ -6,12 +6,18 @@ import { http, signInAs, testProviders } from '../testing/test-support';
 import { SwapDialog, SwapDialogData, swapRefusal } from './swap-dialog';
 
 const ME = '00000000-0000-4000-8000-000000000001';
+const NOW = new Date('2026-11-25T10:00:00Z');
 
 /** The swap dialog (SCRUM-68, SCRUM-69): who can be asked, a refusal, a decline, and an accept. */
 describe('SwapDialog', () => {
   let configured = false;
 
+  // Before every shift here; only the date, so what waits still waits
+  const beforeTheShifts = () => vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  beforeEach(beforeTheShifts);
+
   afterEach(() => {
+    vi.useRealTimers();
     if (configured) {
       http()
         .match((req) => req.method === 'GET' || req.method === 'POST')
@@ -35,19 +41,10 @@ describe('SwapDialog', () => {
   });
 
   it('lists a colleague and asks them', async () => {
-    const fixture = await open({ kind: 'ask', slotId: 'slot-mine' });
+    const fixture = await open(ask('slot-mine'));
     http()
       .expectOne((req) => req.url === '/api/v1/swaps/options')
-      .flush([
-        {
-          slotId: 'slot-theirs',
-          memberId: 'm-2',
-          memberName: 'Synthetic Colleague',
-          role: 'CREW_MEMBER',
-          startsAt: '2026-12-01T08:00:00Z',
-          endsAt: '2026-12-01T20:00:00Z',
-        },
-      ]);
+      .flush([option()]);
     fixture.detectChanges();
     expect(text(fixture)).toContain('Ask Synthetic Colleague');
 
@@ -59,13 +56,40 @@ describe('SwapDialog', () => {
     expect(text(fixture)).toContain("They'll see both shifts");
   });
 
+  it('TC-SCRUM-182-30 says which shift the member gives, who was asked, and that they keep it until the swap is done', async () => {
+    const fixture = await open(ask('slot-mine'));
+    http().expectOne((req) => req.url === '/api/v1/swaps/options').flush([option()]);
+    fixture.detectChanges();
+    expect(words(fixture)).toContain(
+      'You give: Crew member, Saturday 28 November, 08:00 – 20:00. Choose the shift you want instead. ' +
+        'The rules are checked when they accept.',
+    );
+
+    fixture.nativeElement.querySelector('button.ask-colleague').click();
+    http().expectOne({ method: 'POST', url: '/api/v1/swaps' }).flush({ id: 'swap-1', status: 'PENDING' });
+    fixture.detectChanges();
+    expect(words(fixture)).toContain(
+      "Asked Synthetic Colleague. They'll see both shifts in their notifications. You keep your shift until the swap is done.",
+    );
+  });
+
+  it('TC-SCRUM-182-30 "Ask someone else" says again which shift the member gives', async () => {
+    const fixture = await open({ kind: 'request', requestId: 'swap-1' });
+    http().expectOne('/api/v1/swaps/swap-1').flush(swap('DECLINED'));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button.ask-someone-else').click();
+    http().expectOne((req) => req.url === '/api/v1/swaps/options').flush([option()]);
+    fixture.detectChanges();
+    expect(words(fixture)).toContain('You give: Driver, Sat 5 Dec, 20:00 – 08:00 (next day). Choose the shift you want instead.');
+  });
+
   it('says when nobody qualifies, and shows the 2 h sentence', async () => {
-    const empty = await open({ kind: 'ask', slotId: 'slot-mine' });
+    const empty = await open(ask('slot-mine'));
     http().expectOne((req) => req.url === '/api/v1/swaps/options').flush([]);
     empty.detectChanges();
     expect(text(empty)).toContain('Nobody with the right function');
 
-    const soon = await open({ kind: 'ask', slotId: 'slot-soon' });
+    const soon = await open(ask('slot-soon'));
     http()
       .expectOne((req) => req.url === '/api/v1/swaps/options')
       .flush({ errors: [{ code: 'too_soon' }] }, { status: 409, statusText: 'Conflict' });
@@ -128,6 +152,66 @@ describe('SwapDialog', () => {
     expect(text(missing)).toContain('Could not open this swap.');
   });
 
+  it('TC-SCRUM-182-14 when the colleagues do not load it says so, not that the swap was refused, and "Try again" asks again', async () => {
+    const fixture = await open(ask('slot-mine'));
+    const options = () => http().expectOne((req) => req.url === '/api/v1/swaps/options');
+    options().flush('fail', { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toBe(
+      "Could not load your colleagues' shifts. Escala is not answering. Try again in a moment.",
+    );
+    expect(text(fixture)).not.toContain('Nobody with the right function');
+
+    fixture.nativeElement.querySelector('app-load-error button').click();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Loading…');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    options().flush([]);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Nobody with the right function');
+  });
+
+  it('TC-SCRUM-182-14 a swap that does not open can be tried again', async () => {
+    const fixture = await open({ kind: 'request', requestId: 'swap-1' });
+    http().expectOne('/api/v1/swaps/swap-1').error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toBe(
+      'Could not open this swap. There is no network. Check it, then try again.',
+    );
+    fixture.nativeElement.querySelector('app-load-error button').click();
+    http().expectOne('/api/v1/swaps/swap-1').flush(swap('PENDING'));
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Waiting for an answer.');
+  });
+
+  it.each([
+    ['accept', 'Could not accept this swap.'],
+    ['decline', 'Could not decline this swap.'],
+  ])('TC-SCRUM-182-14 when "%s" does not reach Escala, the sentence is about that', async (answer, sentence) => {
+    const fixture = await open({ kind: 'request', requestId: 'swap-2' });
+    http().expectOne('/api/v1/swaps/swap-2').flush({ ...swap('PENDING'), id: 'swap-2', requesterId: 'other', colleagueId: ME });
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector(`button.${answer}-swap`).click();
+    http().expectOne({ method: 'POST', url: `/api/v1/swaps/swap-2/${answer}` }).error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toBe(
+      `${sentence} There is no network. Check it, then try again.`,
+    );
+  });
+
+  it.each([
+    ['before the first of the two shifts starts', '2026-12-01T07:59:00Z', true],
+    ['not once it has started', '2026-12-01T08:00:00Z', false],
+  ])('TC-SCRUM-184-06a the colleague can answer %s', async (_, now, offered) => {
+    vi.setSystemTime(new Date(now));
+    const fixture = await open({ kind: 'request', requestId: 'swap-2' });
+    http().expectOne('/api/v1/swaps/swap-2').flush({ ...swap('PENDING'), id: 'swap-2', requesterId: 'other', colleagueId: ME });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.accept-swap') !== null).toBe(offered);
+    expect(fixture.nativeElement.querySelector('.decline-swap') !== null).toBe(offered);
+    expect(text(fixture).includes('One of these shifts has started.')).toBe(!offered);
+  });
+
   it('shows Done when the colleague accepts, and the no-driver sentence when it cannot be done', async () => {
     const accepted = await open({ kind: 'request', requestId: 'swap-3' });
     http().expectOne('/api/v1/swaps/swap-3').flush({
@@ -173,7 +257,7 @@ describe('SwapDialog', () => {
       const fixture = await open({ kind: 'request', requestId: 'swap-5' });
       http().expectOne('/api/v1/swaps/swap-5').flush(asked);
       fixture.detectChanges();
-      vi.useFakeTimers();
+      vi.useFakeTimers({ now: NOW });
       acceptButton(fixture).click();
       http().expectOne({ method: 'POST', url: '/api/v1/swaps/swap-5/accept' }).flush(asked, { status: 202, statusText: 'Accepted' });
       fixture.detectChanges();
@@ -192,7 +276,9 @@ describe('SwapDialog', () => {
     it('TC-SCRUM-187-02 shows Done once the swap is applied, with no reload', async () => {
       const fixture = await accepted();
       expect(text(fixture)).toContain('Checking both shifts…');
-      expect(acceptButton(fixture).disabled).toBe(true);
+      expect(acceptButton(fixture).getAttribute('aria-disabled')).toBe('true'); // It keeps the focus (SCRUM-189)
+      acceptButton(fixture).click();
+      http().expectNone({ method: 'POST', url: '/api/v1/swaps/swap-5/accept' });
 
       read(asked);
       fixture.detectChanges();
@@ -211,7 +297,7 @@ describe('SwapDialog', () => {
       read({ ...asked, checkFailed: true });
       fixture.detectChanges();
       expect(text(fixture)).toContain("We couldn't check this swap. Try again.");
-      expect(acceptButton(fixture).disabled).toBe(false);
+      expect(acceptButton(fixture).getAttribute('aria-disabled')).toBeNull();
       vi.advanceTimersByTime(5000);
       http().expectNone('/api/v1/swaps/swap-5');
 
@@ -220,7 +306,7 @@ describe('SwapDialog', () => {
       read({ ...asked, status: 'ACCEPTED' });
       fixture.detectChanges();
       expect(text(fixture)).toContain('Done');
-      vi.useRealTimers();
+      beforeTheShifts();
 
       const asker = await open({ kind: 'request', requestId: 'swap-6' });
       http().expectOne('/api/v1/swaps/swap-6').flush({ ...swap('PENDING'), checkFailed: true });
@@ -234,7 +320,7 @@ describe('SwapDialog', () => {
       read({ ...asked, refusal: 'Unavailable then.' });
       fixture.detectChanges();
       expect(text(fixture)).toContain("This swap can't be done. Unavailable then.");
-      vi.useRealTimers();
+      beforeTheShifts();
 
       const asker = await open({ kind: 'request', requestId: 'swap-6' });
       http().expectOne('/api/v1/swaps/swap-6').flush({ ...swap('PENDING'), refusal: 'Unavailable then.' });
@@ -287,7 +373,28 @@ describe('SwapDialog', () => {
     return fixture;
   }
 
+  /** What a shift passes to ask to swap it. */
+  function ask(slotId: string): SwapDialogData {
+    return { kind: 'ask', slotId, shift: 'Crew member, Saturday 28 November, 08:00 – 20:00' };
+  }
+
+  /** A colleague's shift that can be asked for. */
+  function option() {
+    return {
+      slotId: 'slot-theirs',
+      memberId: 'm-2',
+      memberName: 'Synthetic Colleague',
+      role: 'CREW_MEMBER',
+      startsAt: '2026-12-01T08:00:00Z',
+      endsAt: '2026-12-01T20:00:00Z',
+    };
+  }
+
   function text(fixture: ComponentFixture<SwapDialog>): string {
     return (fixture.nativeElement as HTMLElement).textContent ?? '';
+  }
+
+  function words(fixture: ComponentFixture<SwapDialog>): string {
+    return text(fixture).replace(/\s+/g, ' ');
   }
 });

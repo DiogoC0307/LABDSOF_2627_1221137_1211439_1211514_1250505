@@ -11,7 +11,7 @@ interface NavLink {
   label: string;
   icon: string;
   roles?: readonly AccessRole[];
-  extraHours?: true; // Supervisors and professionals only (SCRUM-84)
+  extraHours?: true; // Supervisors and professionals only (SCRUM-84), and who Escala could not check (SCRUM-182)
 }
 
 const LINKS: readonly NavLink[] = [
@@ -48,12 +48,17 @@ export class Navbar {
   readonly install = output<void>();
   readonly signOut = output<void>();
 
+  // When their own record did not load, the page says so and can try again
+  private readonly registersExtraHours = computed(
+    () => this.serviceType.professional() ?? this.serviceType.error() !== null,
+  );
+
   protected readonly links = computed(() => {
     const role = this.auth.session()?.role;
     return LINKS.filter(
       (link) =>
         (!link.roles || (role !== undefined && link.roles.includes(role))) &&
-        (!link.extraHours || this.auth.isSupervisor() || this.serviceType.professional()),
+        (!link.extraHours || this.auth.isSupervisor() || this.registersExtraHours()),
     );
   });
 }

@@ -1,10 +1,19 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { NgTemplateOutlet } from '@angular/common';
+import { CdkTrapFocus, FocusMonitor } from '@angular/cdk/a11y';
+import {
+  CdkConnectedOverlay,
+  CdkOverlayOrigin,
+  ConnectedPosition,
+  createBlockScrollStrategy,
+  createRepositionScrollStrategy,
+} from '@angular/cdk/overlay';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   afterRenderEffect,
   computed,
   effect,
@@ -12,31 +21,60 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
+import { Observable, tap } from 'rxjs';
+import { PresenceDecision, askCannotCome } from '../schedule/presence';
+import { RosterChanges } from '../schedule/roster-changes';
+import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
+import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
+import { SwapDialog } from '../schedule/swap-dialog';
+import { mondayOfParam, mondayOfWeek, scheduleOn } from '../schedule/week-address';
+import { BackSteps } from '../shared/back-steps';
+import { pressedByKeyboard } from '../shared/focus';
+import {
+  AskedRequest,
+  RequestNow,
+  SWAP_DECLINED,
+  answeredNote,
+  approvalOf,
+  coverDecisionNote,
+  isAnswered,
+  requestOf,
+  tooLate,
+  whoIsIn,
+} from './notification-request';
 import {
   CoverAnswer,
-  WAITING_FOR_SUPERVISOR,
+  NOT_THIS_TIME,
+  answeredPresenceNote,
   coverAnswer,
   decisionAnswer,
   groupNotifications,
   notificationAge,
   notificationCopy,
   notificationLook,
-  answeredPresenceNote,
   presenceAnswer,
+  shiftInFull,
 } from './notification-text';
-import { PresenceDecision } from '../schedule/shift-panel';
-import { AppNotification, NotificationService } from './notification.service';
-import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
-import { RosterChanges } from '../schedule/roster-changes';
-import { SwapDialog } from '../schedule/swap-dialog';
-import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
+import { AppNotification, NotificationService, NotificationType } from './notification.service';
 
-// How many notifications show before the list scrolls
+const EXTRA_HOURS_PAGE = '/extra-hours';
+
+// What happened to the member's own shifts: they open the week it is about (SCRUM-221)
+const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
+  'WEEKLY_SCHEDULE_PUBLISHED',
+  'ADDED_TO_SHIFT',
+  'REMOVED_FROM_SHIFT',
+  'SHIFT_TIMES_CHANGED',
+  'SHIFT_CANCELLED',
+]);
+
+// How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
 
 // The gap between the bell and the panel, and the space left under the panel above the bottom of the screen
@@ -49,6 +87,9 @@ const BELOW_RIGHT: ConnectedPosition[] = [
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: GAP_BELOW_BELL },
 ];
 
+// On a phone the list is the whole screen: the panel places itself, from the corner of the page
+const WHOLE_SCREEN: ConnectedPosition[] = [{ originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'top' }];
+
 // One notification as the list shows it; a request to cover can be accepted from it (SCRUM-73)
 interface Row {
   id: string;
@@ -60,13 +101,14 @@ interface Row {
   kind: string;
   coverRequestId: string | null;
   canAccept: boolean;
+  canSayNotNow: boolean;
   swapRequestId: string | null;
   canAcceptSwap: boolean;
   accepting: boolean;
   slotId: string | null;
   canConfirm: boolean;
   /** A swap or cover waiting for this supervisor (SCRUM-74): Approve, or Reject with a reason. */
-  approval: { kind: 'swap' | 'cover'; id: string } | null;
+  approval: AskedRequest | null;
   canApprove: boolean;
   canDecide: boolean;
   rejecting: boolean;
@@ -82,266 +124,81 @@ interface CoverState {
 }
 
 /**
- * The bell in the navbar, with how many notifications are unread, and the dropdown list of them.
+ * The bell in the navbar, with how many notifications are unread, and the list of them: those that need an answer
+ * first, each with its answers, and the others under "Earlier" (SCRUM-184). A dropdown on a computer; on a phone, the
+ * whole screen, and the phone's Back closes it.
  *
- * Opening the list marks nothing read: a member marks one read by opening it, or all with "Mark all as read".
- * Those that were unread when the list opened stay under "New" while it is open.
+ * Opening the list marks nothing read: a member marks one read by opening or answering it, or all with "Mark all as
+ * read". One that needed an answer when the list opened stays first while it is open.
  */
 @Component({
   selector: 'app-notification-bell',
   imports: [CdkConnectedOverlay, CdkOverlayOrigin, CdkTrapFocus, MatButton, MatIconButton, MatIcon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './notification-bell.css',
-  template: `
-    <button
-      matIconButton
-      type="button"
-      class="bell"
-      [class.bell--open]="open()"
-      cdkOverlayOrigin
-      #origin="cdkOverlayOrigin"
-      #bellButton
-      [attr.aria-label]="label()"
-      [attr.aria-expanded]="open()"
-      aria-haspopup="dialog"
-      (click)="toggle()"
-    >
-      <mat-icon fontSet="material-symbols-outlined">notifications</mat-icon>
-      @if (notifications.unread() > 0) {
-        <span class="badge" aria-hidden="true">{{ badge() }}</span>
-      }
-    </button>
-
-    <ng-template
-      cdkConnectedOverlay
-      [cdkConnectedOverlayOrigin]="origin"
-      [cdkConnectedOverlayOpen]="open()"
-      [cdkConnectedOverlayPositions]="positions"
-      [cdkConnectedOverlayPush]="true"
-      [cdkConnectedOverlayViewportMargin]="8"
-      [cdkConnectedOverlayHasBackdrop]="true"
-      cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-      (backdropClick)="close()"
-      (detach)="close()"
-      (overlayKeydown)="onKeydown($event)"
-    >
-      <section class="panel" #panel role="dialog" aria-label="Notifications" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
-        <header class="panel-header">
-          <h2 class="panel-title" tabindex="-1" cdkFocusInitial #title>Notifications</h2>
-          @if (notifications.unread() > 0) {
-            <button matButton type="button" class="text-action" (click)="markAllRead()">Mark all as read</button>
-          }
-        </header>
-
-        @switch (view()) {
-          @case ('loading') {
-            <div class="notification-list" aria-busy="true">
-              <span class="sr-only">Loading notifications</span>
-              @for (each of skeletons; track each) {
-                <div class="row row--skeleton motion-safe:animate-pulse" aria-hidden="true">
-                  <span class="row-icon bg-[#ecebe7]"></span>
-                  <span class="row-text gap-2! pt-0.5">
-                    <span class="block h-[17px] w-3/5 rounded-md bg-[#ecebe7]"></span>
-                    <span class="block h-3.5 w-[85%] rounded-md bg-[#ecebe7]"></span>
-                    <span class="block h-3.5 w-[30%] rounded-md bg-[#ecebe7]"></span>
-                  </span>
-                </div>
-              }
-            </div>
-          }
-          @case ('error') {
-            <div class="failed" role="alert">
-              <p>Couldn't load notifications.</p>
-              <button matButton type="button" class="text-action" (click)="notifications.retry()">Try again</button>
-            </div>
-          }
-          @case ('empty') {
-            <div class="empty">
-              <span class="empty-icon" aria-hidden="true">
-                <mat-icon fontSet="material-symbols-outlined">notifications</mat-icon>
-              </span>
-              <p class="empty-title">You're all caught up</p>
-              <p class="empty-text">
-                We'll tell you here when a week's schedule is published or one of your shifts changes.
-              </p>
-            </div>
-          }
-          @default {
-            <div class="notification-list" #list>
-              @if (groups().fresh.length > 0) {
-                <h3 class="group-label" id="notifications-new">New</h3>
-                <ul class="rows" aria-labelledby="notifications-new">
-                  @for (item of groups().fresh; track item.id) {
-                    <ng-container *ngTemplateOutlet="row; context: { $implicit: item }" />
-                  }
-                </ul>
-              }
-              @if (groups().earlier.length > 0) {
-                <h3 class="group-label" id="notifications-earlier">Earlier</h3>
-                <ul class="rows" aria-labelledby="notifications-earlier">
-                  @for (item of groups().earlier; track item.id) {
-                    <ng-container *ngTemplateOutlet="row; context: { $implicit: item }" />
-                  }
-                </ul>
-              }
-            </div>
-          }
-        }
-      </section>
-    </ng-template>
-
-    <ng-template #row let-item>
-      <li>
-        <button type="button" class="row" [class.row--unread]="!item.read" (click)="openItem(item)">
-          <span class="row-icon" [attr.data-kind]="item.kind" aria-hidden="true">
-            <mat-icon fontSet="material-symbols-outlined">{{ item.icon }}</mat-icon>
-          </span>
-          <span class="row-text">
-            <span class="row-title">{{ item.title }}</span>
-            <span class="row-detail">{{ item.detail }}</span>
-            <span class="row-time">{{ item.age }}</span>
-          </span>
-          @if (!item.read) {
-            <span class="dot" role="img" aria-label="Unread"></span>
-          }
-        </button>
-        @if (item.canAccept || item.canAcceptSwap || item.canConfirm || item.canDecide || item.note || item.who) {
-          <div class="cover" [class.cover--unread]="!item.read">
-            @if (item.canAccept) {
-              <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
-                Accept
-              </button>
-            }
-            @if (item.canAcceptSwap) {
-              <button matButton="filled" type="button" class="accept-swap" [disabled]="item.accepting" (click)="acceptSwap(item)">
-                Accept
-              </button>
-            }
-            @if (item.canConfirm) {
-              <button matButton="filled" type="button" class="confirm-coming" [disabled]="item.accepting" (click)="confirm(item, 'COMING')">
-                I'm coming
-              </button>
-              <button matButton="outlined" type="button" class="confirm-cannot-come" [disabled]="item.accepting" (click)="confirm(item, 'CANNOT_COME')">
-                I can't come
-              </button>
-            }
-            @if (item.who) {
-              <p class="approval-who m-0 basis-full text-[15px] leading-[1.4]">{{ item.who }}</p>
-            }
-            @if (item.canDecide && !item.rejecting) {
-              @if (item.canApprove) {
-                <button matButton="filled" type="button" class="approve min-h-11" [disabled]="item.accepting" (click)="decide(item, 'approve')">
-                  Approve
-                </button>
-              }
-              <button matButton="outlined" type="button" class="reject min-h-11" [disabled]="item.accepting" (click)="startReject(item)">
-                Reject
-              </button>
-            }
-            @if (item.canDecide && item.rejecting) {
-              <form class="reject-form flex w-full flex-wrap items-center gap-x-3 gap-y-2" novalidate (submit)="$event.preventDefault(); decide(item, 'reject')">
-                <label class="reject-label basis-full text-[15px] font-semibold" [attr.for]="'reason-' + item.id">Reason (required)</label>
-                <textarea
-                  class="reject-reason basis-full rounded-lg border border-[#6b6b6b] px-2.5 py-2 focus-visible:outline-2 focus-visible:outline-offset-1"
-                  [id]="'reason-' + item.id"
-                  rows="2"
-                  maxlength="500"
-                  required
-                  aria-required="true"
-                  [attr.aria-invalid]="reasonMissing(item.id)"
-                  [attr.aria-describedby]="reasonMissing(item.id) ? 'reason-error-' + item.id : null"
-                  [value]="reasons()[item.id] ?? ''"
-                  (input)="setReason(item.id, $any($event.target).value)"
-                ></textarea>
-                @if (reasonMissing(item.id)) {
-                  <p class="reject-error m-0 basis-full text-sm text-[#b3261e]" role="alert" [id]="'reason-error-' + item.id">Write a reason.</p>
-                }
-                <button matButton="filled" type="submit" class="send-reject min-h-11" [disabled]="item.accepting">Reject</button>
-                <button matButton type="button" class="cancel-reject min-h-11" (click)="cancelReject(item)">Cancel</button>
-              </form>
-            }
-            @if (item.note) {
-              <output class="cover-note">{{ item.note }}</output>
-            }
-          </div>
-        }
-      </li>
-    </ng-template>
-  `,
+  styleUrls: ['./notification-bell.css', './notification-list.css'],
+  templateUrl: './notification-bell.html',
 })
 export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly roster = inject(RosterChanges);
-  protected readonly positions = BELOW_RIGHT;
+  private readonly document = inject(DOCUMENT);
+  private readonly window = this.document.defaultView!;
+  private readonly focusMonitor = inject(FocusMonitor);
+  private readonly byKeyboard = pressedByKeyboard();
   protected readonly skeletons = [0, 1, 2];
   protected readonly open = signal(false);
+  // The whole screen or a dropdown, decided when it opens: a phone turned on its side keeps what it had
+  protected readonly wholeScreen = signal(false);
+  protected readonly positions = computed(() => (this.wholeScreen() ? WHOLE_SCREEN : BELOW_RIGHT));
+  protected readonly scrolling = computed(() =>
+    this.wholeScreen() ? createBlockScrollStrategy(this.injector) : createRepositionScrollStrategy(this.injector),
+  );
 
   private readonly bellButton = viewChild.required('bellButton', { read: ElementRef<HTMLElement> });
   private readonly title = viewChild('title', { read: ElementRef<HTMLElement> });
   private readonly panel = viewChild<string, ElementRef<HTMLElement>>('panel', { read: ElementRef });
   private readonly list = viewChild<string, ElementRef<HTMLElement>>('list', { read: ElementRef });
 
-  // Those that were unread when the list opened: they stay under "New" while it is open
-  private readonly newWhenOpened = signal<ReadonlySet<string>>(new Set());
+  // Those that needed an answer when the list opened, or that the member touched since: they stay first while it is open
+  private readonly kept = signal<ReadonlySet<string>>(new Set());
 
-  // Accept on each request to cover, by notification
+  // What came of the answer to each notification
   private readonly covers = signal<Readonly<Record<string, CoverState>>>({});
 
-  // SCRUM-74: the rows whose Reject is open, the reason typed in each, those sent empty, and, for each notification
-  // asking for an approval, who leaves and who comes in, and the member whose cover acceptance it is
+  // SCRUM-74: the rows whose Reject is open, the reason typed in each, and those sent empty
   private readonly rejecting = signal<ReadonlySet<string>>(new Set());
   protected readonly reasons = signal<Readonly<Record<string, string>>>({});
   private readonly emptyReasons = signal<ReadonlySet<string>>(new Set());
-  private readonly names = signal<Readonly<Record<string, string>>>({});
-  private readonly awaitingMembers = new Map<string, string>();
+
+  // The swap or cover each notification asks about, as it is now, and those already asked for since the list opened
+  private readonly requests = signal<Readonly<Record<string, RequestNow>>>({});
   private readonly asked = new Set<string>();
 
-  // Reads who leaves and who comes in, once for each notification asking for an approval, when the list opens: a
-  // cover rejected and accepted again by another member brings a new notification, read again
-  private readonly readNames = effect(() => {
+  // Reads each swap or cover once when the list opens, until it is answered: who is in it, and whether it still waits.
+  // A cover rejected and accepted again by another member brings a new notification, read again
+  private readonly readRequests = effect(() => {
     if (!this.open()) {
       return;
     }
     for (const each of this.notifications.list()) {
-      const approval = approvalOf(each);
-      if (!approval || this.asked.has(each.id)) {
-        continue;
-      }
-      this.asked.add(each.id);
-      if (approval.kind === 'swap') {
-        this.http.get<{ requesterName: string; colleagueName: string }>(`/api/v1/swaps/${approval.id}`).subscribe({
-          next: (swap) => this.setName(each.id, `${swap.requesterName} and ${swap.colleagueName} exchange these shifts.`),
-          error: () => this.asked.delete(each.id),
-        });
-      } else {
-        this.http
-          .get<{
-            vacatedMemberName: string | null;
-            awaitingMemberId: string | null;
-            awaitingMemberName: string | null;
-          }>(`/api/v1/cover-requests/${approval.id}`)
-          .subscribe({
-            next: (cover) => {
-              if (cover.awaitingMemberId && cover.awaitingMemberName) {
-                this.awaitingMembers.set(each.id, cover.awaitingMemberId);
-                this.setName(each.id, `${cover.vacatedMemberName ?? 'A member'} leaves, ${cover.awaitingMemberName} comes in.`);
-              }
-            },
-            error: () => this.asked.delete(each.id),
-          });
+      if (requestOf(each) && !this.asked.has(each.id)) {
+        this.asked.add(each.id);
+        this.readRequest(each);
       }
     }
   });
 
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
-  protected readonly label = computed(() => {
-    const unread = this.notifications.unread();
-    return unread === 0 ? 'Notifications' : `Notifications, ${unread} unread`;
-  });
+  /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
+  protected readonly label = computed(() =>
+    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+  );
 
   protected readonly view = computed(() => {
     const empty = this.notifications.list().length === 0;
@@ -359,62 +216,41 @@ export class NotificationBell {
   protected readonly groups = computed(() => {
     const now = new Date();
     const list = this.notifications.list();
-    const { fresh, earlier } = groupNotifications(list, this.newWhenOpened());
-    // A request whose shift is covered can no longer be accepted
-    const filled = new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId));
+    const known = knownFrom(list);
     const covers = this.covers();
-    // SCRUM-74: only the newest approval asked for a request can be decided, and none once it was applied
-    const applied = new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId));
-    const newestApproval = new Map<string, AppNotification>();
-    for (const each of list) {
-      const approval = approvalOf(each);
-      const seen = approval ? newestApproval.get(approval.id) : undefined;
-      if (approval && (!seen || Date.parse(each.createdAt) > Date.parse(seen.createdAt))) {
-        newestApproval.set(approval.id, each);
-      }
-    }
     const rejecting = this.rejecting();
-    const names = this.names();
-    const row = (each: AppNotification): Row => {
-      const asked = each.type === 'COVER_REQUESTED' && each.coverRequestId != null;
+    const requests = this.requests();
+    const kept = this.kept();
+    const rows = new Map<string, Row>();
+    const toAnswer = new Set<string>();
+    for (const each of list) {
       const state = covers[each.id];
-      const confirming = each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null;
-      const swap = each.type === 'SWAP_REQUESTED' && each.swapRequestId != null;
-      const covered = asked && filled.has(each.coverRequestId) && !state?.answer;
-      const answered = confirming ? answeredPresenceNote(each.presenceStatus) : null;
-      const approval = approvalOf(each);
-      const decided = approval != null && isDecided(each, approval, newestApproval, applied, filled);
-      const canDecide = approval != null && !decided && !state?.answer?.done;
-      return {
-        id: each.id,
-        read: each.read,
-        ...notificationCopy(each),
+      const request = requests[each.id];
+      const question = questionOf(each, state?.answer ?? null, request, known, now);
+      // A request to cover is only known to be answered by being read: "Not this time" does no more than that
+      const waits = question.open && (question.kind !== 'cover' || !each.read);
+      const first = waits || (kept.has(each.id) && !question.settled);
+      if (first) {
+        toAnswer.add(each.id);
+      }
+      rows.set(each.id, {
+        ...rowOf(each, question, state, request),
         age: notificationAge(each.createdAt, now),
-        ...notificationLook(each.type),
-        coverRequestId: asked ? each.coverRequestId! : null,
-        canAccept: asked && !covered && !state?.answer?.done,
-        swapRequestId: swap ? each.swapRequestId! : null,
-        canAcceptSwap: swap && !state?.answer?.done,
-        accepting: state?.accepting ?? false,
-        slotId: confirming ? each.slotId! : null,
-        canConfirm: confirming && answered == null && !state?.answer?.done,
-        approval,
-        canDecide,
-        canApprove: canDecide && !state?.answer?.rejectOnly,
+        canSayNotNow: question.open && question.kind === 'cover' && first && state?.answer?.note !== NOT_THIS_TIME,
         rejecting: rejecting.has(each.id),
-        who: names[each.id] ?? null,
-        note: covered ? 'Already covered.' : (state?.answer?.note ?? answered),
-      };
-    };
-    return { fresh: fresh.map(row), earlier: earlier.map(row) };
+      });
+    }
+    const groups = groupNotifications(list, (each) => toAnswer.has(each.id));
+    const shown = (each: AppNotification) => rows.get(each.id)!;
+    return { toAnswer: groups.toAnswer.map(shown), earlier: groups.earlier.map(shown) };
   });
 
-  // Whenever the list opens or changes: at most 4 notifications show and the rest scroll, and the panel ends above
+  // Whenever the dropdown opens or changes: at most 4 notifications show and the rest scroll, and the panel ends above
   // the bottom of the screen wherever it starts (the phone's top bar is taller when it offers to install the app)
   private readonly fitToScreen = afterRenderEffect(() => {
     this.groups();
     const panel = this.panel()?.nativeElement;
-    if (!panel) {
+    if (!panel || this.wholeScreen()) {
       return;
     }
     // Measured from the bell: the overlay may not have placed the panel yet when this runs
@@ -434,23 +270,78 @@ export class NotificationBell {
         : '';
   });
 
+  // The question or the swap open over the list
+  private over: MatDialogRef<unknown> | null = null;
+  // On a phone, Back closes what is on top: the question or the swap, then the list
+  private readonly steps = new BackSteps(this.window, () => {
+    if (this.over) {
+      this.over.close();
+      this.over = null;
+    } else {
+      this.closeList();
+    }
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.steps.destroy());
+  }
+
   protected toggle(): void {
     if (this.open()) {
       this.close();
       return;
     }
-    this.newWhenOpened.set(new Set(this.notifications.list().filter((each) => !each.read).map((each) => each.id)));
+    // Without matchMedia (tests) it is a computer
+    this.wholeScreen.set(this.window.matchMedia?.('(width < 48rem)').matches ?? false);
+    for (const each of this.notifications.list()) {
+      if (!this.covers()[each.id]?.answer?.done && !isAnswered(each, this.requests()[each.id])) {
+        this.asked.delete(each.id);
+      }
+    }
+    this.kept.set(new Set());
+    this.kept.set(new Set(this.groups().toAnswer.map((each) => each.id)));
     this.open.set(true);
+    this.updateSteps();
   }
 
   protected close(): void {
-    if (!this.open()) {
-      return;
+    if (this.open()) {
+      this.closeList();
     }
-    this.open.set(false);
-    this.bellButton().nativeElement.focus();
   }
 
+  private closeList(): void {
+    this.open.set(false);
+    this.bellButton().nativeElement.focus();
+    this.updateSteps();
+  }
+
+  private updateSteps(): void {
+    const steps = this.over ? 2 : 1;
+    this.steps.set(this.open() && this.wholeScreen() ? steps : 0);
+  }
+
+  // Over the whole screen Back is followed here, not by the dialog
+  private overConfig(): MatDialogConfig {
+    return { closeOnNavigation: !this.wholeScreen() };
+  }
+
+  private openedOver<R>(dialog: MatDialogRef<unknown, R>): Observable<R | undefined> {
+    this.over = dialog;
+    this.updateSteps();
+    return dialog.afterClosed().pipe(
+      tap(() => {
+        this.over = null;
+        this.updateSteps();
+      }),
+      takeUntilDestroyed(this.destroyRef),
+    );
+  }
+
+  /**
+   * Escape is handled here, not by the overlay, which would leave the page before `open` is read again: a list opened
+   * at once after it would count as open and not show (SCRUM-184, as in the account menu).
+   */
   protected onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -458,21 +349,58 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read. A swap opens the request, and extra hours open their page
-  // (SCRUM-84); the others have nowhere to go yet.
+  // Opening a notification marks it read. A swap opens the request, extra hours open their page (SCRUM-84) and what
+  // happened to the member's shifts opens the week (SCRUM-221); the others have nowhere to go yet.
   protected openItem(item: Row): void {
-    if (!item.read) {
-      this.notifications.markRead(item.id);
-    }
-    const found = this.notifications.list().find((each) => each.id === item.id);
+    this.markRead(item);
+    const found = this.find(item);
     const swapTypes = ['SWAP_REQUESTED', 'SWAP_DECLINED', 'SWAP_REJECTED', 'SWAP_APPROVAL_REQUESTED'];
     if (found && swapTypes.includes(found.type) && found.swapRequestId) {
-      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'request', requestId: found.swapRequestId }, 'dialog'));
+      const swap = this.dialog.open(SwapDialog, {
+        ...scheduleDialogConfig({ kind: 'request', requestId: found.swapRequestId }, 'dialog'),
+        ...this.overConfig(),
+      });
+      this.openedOver(swap).subscribe(() => {
+        this.keepFocus(item.id);
+        // It may have been answered there
+        if (item.canAcceptSwap) {
+          this.readRequest(found, true);
+        }
+      });
     }
     if (found?.extraHoursId) {
-      this.close();
-      void this.router.navigateByUrl('/extra-hours');
+      void this.openPage(EXTRA_HOURS_PAGE);
     }
+    const monday = found && OPENS_ITS_WEEK.has(found.type) ? mondayOfWeek(found.week) : null;
+    if (monday) {
+      this.openWeek(monday);
+    }
+  }
+
+  // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
+  private openPage(address: string): Promise<boolean> {
+    const replaceUrl = this.router.url !== address && this.steps.handOver();
+    this.close();
+    return this.router.navigateByUrl(address, { replaceUrl });
+  }
+
+  private openWeek(monday: string): void {
+    const onScreen = mondayOfParam(this.router.parseUrl(this.router.url).queryParamMap.get('week'));
+    if (onScreen === monday) {
+      this.roster.changed.next(); // It may have been loaded before what the notification tells
+    }
+    // The focus went back to the bell with the list: on to the name of the week, which a screen reader then says
+    void this.openPage(scheduleOn(monday)).then(() =>
+      afterNextRender(
+        () => {
+          const week = this.document.querySelector<HTMLElement>('.week-heading');
+          if (week) {
+            this.focusMonitor.focusVia(week, this.byKeyboard() ? 'keyboard' : 'mouse');
+          }
+        },
+        { injector: this.injector },
+      ),
+    );
   }
 
   // One tap takes the slot (SCRUM-73): the answer says whether it is theirs, and why not
@@ -481,9 +409,7 @@ export class NotificationBell {
       return;
     }
     this.setCover(item.id, { accepting: true, answer: null });
-    if (!item.read) {
-      this.notifications.markRead(item.id);
-    }
+    this.markRead(item);
     this.http.post(`/api/v1/cover-requests/${item.coverRequestId}/accept`, null, { observe: 'response' }).subscribe({
       // 202: the corps requires approval, and the acceptance waits for the supervisor (SCRUM-74)
       next: (response) => this.setCover(item.id, { accepting: false, answer: coverAnswer(response.status, response.body) }),
@@ -492,15 +418,22 @@ export class NotificationBell {
     });
   }
 
+  /** "Not this time" only marks the request read: the API has no "no", and the member can still say yes. */
+  protected notThisTime(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
+    this.markRead(item);
+    this.setCover(item.id, { accepting: false, answer: { note: NOT_THIS_TIME, done: false } });
+  }
+
   /** The colleague accepts: the two published shifts exchange holders (SCRUM-69). */
   protected acceptSwap(item: Row): void {
     if (!item.swapRequestId || item.accepting) {
       return;
     }
     this.setCover(item.id, { accepting: true, answer: { note: CHECKING_SWAP, done: false } });
-    if (!item.read) {
-      this.notifications.markRead(item.id);
-    }
+    this.markRead(item);
     acceptSwap(this.http, item.swapRequestId).subscribe({
       next: (swap) => this.setCover(item.id, { accepting: false, answer: swapAnswer(swap) }),
       error: (failure: HttpErrorResponse) =>
@@ -511,15 +444,45 @@ export class NotificationBell {
     });
   }
 
-  // Says whether the member comes to the shift (SCRUM-70); "I can't come" frees the slot as in SCRUM-71
-  protected confirm(item: Row, decision: PresenceDecision): void {
-    if (!item.slotId || item.accepting) {
+  /** The colleague says no: nothing changes, and who asked can ask someone else (SCRUM-68). */
+  protected declineSwap(item: Row): void {
+    if (!item.swapRequestId || item.accepting) {
       return;
     }
     this.setCover(item.id, { accepting: true, answer: null });
-    if (!item.read) {
-      this.notifications.markRead(item.id);
+    this.markRead(item);
+    this.http.post(`/api/v1/swaps/${item.swapRequestId}/decline`, null).subscribe({
+      next: () => this.setCover(item.id, { accepting: false, answer: { note: SWAP_DECLINED, done: true } }),
+      error: (failure: HttpErrorResponse) =>
+        this.setCover(item.id, {
+          accepting: false,
+          answer: { note: failure.error?.message ?? 'Could not send. Try again.', done: failure.status === 409 },
+        }),
+    });
+  }
+
+  // Says whether the member comes to the shift (SCRUM-70). "I can't come" asks first (SCRUM-184), as on the shift, and
+  // frees the slot as in SCRUM-71
+  protected confirm(item: Row, decision: PresenceDecision): void {
+    const found = this.find(item);
+    if (!found || !item.slotId || item.accepting) {
+      return;
     }
+    if (decision === 'COMING') {
+      this.sendPresence(item, decision);
+      return;
+    }
+    const place = { slotId: item.slotId, shift: shiftInFull(found), member: null };
+    this.openedOver(askCannotCome(this.dialog, place, this.overConfig())).subscribe((confirmed) => {
+      if (confirmed) {
+        this.sendPresence(item, decision);
+      }
+    });
+  }
+
+  private sendPresence(item: Row, decision: PresenceDecision): void {
+    this.setCover(item.id, { accepting: true, answer: null });
+    this.markRead(item);
     this.http.post(`/api/v1/slots/${item.slotId}/presence`, { decision }).subscribe({
       next: () => this.setCover(item.id, { accepting: false, answer: presenceAnswer(decision) }),
       error: (failure: HttpErrorResponse) =>
@@ -535,10 +498,15 @@ export class NotificationBell {
 
   /** SCRUM-74: Reject opens a required reason before anything is sent. */
   protected startReject(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
     this.rejecting.update((all) => new Set([...all, item.id]));
+    this.keepFocus(item.id, 'textarea');
   }
 
   protected cancelReject(item: Row): void {
+    this.keepFocus(item.id, '.reject');
     this.rejecting.update((all) => new Set([...all].filter((id) => id !== item.id)));
     this.emptyReasons.update((all) => new Set([...all].filter((id) => id !== item.id)));
   }
@@ -565,12 +533,11 @@ export class NotificationBell {
       return;
     }
     this.setCover(item.id, { accepting: true, answer: null });
-    if (!item.read) {
-      this.notifications.markRead(item.id);
-    }
+    this.markRead(item);
     const path = item.approval.kind === 'swap' ? 'swaps' : 'cover-requests';
     // A cover's rejection names the member it is for, so a late retry cannot reject the next one's acceptance
-    const memberId = item.approval.kind === 'cover' ? this.awaitingMembers.get(item.id) : undefined;
+    const request = this.requests()[item.id];
+    const memberId = request && 'awaitingMemberId' in request ? request.awaitingMemberId : null;
     const body = decision === 'reject' ? { reason, ...(memberId ? { memberId } : {}) } : null;
     this.http.post(`/api/v1/${path}/${item.approval.id}/${decision}`, body).subscribe({
       next: () => {
@@ -582,44 +549,206 @@ export class NotificationBell {
     });
   }
 
-  private setName(id: string, text: string): void {
-    this.names.update((all) => ({ ...all, [id]: text }));
+  // The swap or cover of a notification, as it is now. A read that fails is tried again when the list opens again
+  private readRequest(each: AppNotification, afterDialog = false): void {
+    const { kind, id } = requestOf(each)!;
+    this.http.get<RequestNow>(`/api/v1/${kind === 'swap' ? 'swaps' : 'cover-requests'}/${id}`).subscribe({
+      next: (request) => {
+        this.requests.update((all) => ({ ...all, [each.id]: request }));
+        if (afterDialog && isAnswered(each, request)) {
+          this.setCover(each.id, { accepting: false, answer: { note: answeredNote(each, request), done: true } });
+        }
+      },
+      error: () => this.asked.delete(each.id),
+    });
+  }
+
+  private find(item: Row): AppNotification | undefined {
+    return this.notifications.list().find((each) => each.id === item.id);
+  }
+
+  private markRead(item: Row): void {
+    this.kept.update((all) => (this.isFirst(item) ? new Set([...all, item.id]) : all));
+    if (!item.read) {
+      this.notifications.markRead(item.id);
+    }
+  }
+
+  private isFirst(item: Row): boolean {
+    return this.groups().toAnswer.some((each) => each.id === item.id);
   }
 
   private setCover(id: string, state: CoverState): void {
     this.covers.update((all) => ({ ...all, [id]: state }));
+    this.keepFocus(id);
     if (state.answer?.done) {
       this.roster.changed.next(); // Taken, or no longer free: the week on screen loads again (SCRUM-176)
     }
   }
 
-  // Everything moves to "Earlier"; focus goes to the title, as the button it was on goes away
+  // The button pressed is gone: the focus goes to what took its place, or to its notification, and not out of the list
+  private keepFocus(id: string, next?: string): void {
+    afterNextRender(
+      () => {
+        const panel = this.panel()?.nativeElement;
+        if (panel && this.dialog.openDialogs.length === 0 && !panel.contains(panel.ownerDocument.activeElement)) {
+          const row = panel.querySelector<HTMLElement>(`[data-notification="${id}"]`);
+          const keyboard = this.byKeyboard();
+          const control = next ? row?.parentElement?.querySelector<HTMLElement>(next) : null;
+          // With a finger, the box of the reason would open the keyboard of the phone
+          const target = control && (keyboard || !control.matches('textarea')) ? control : row;
+          if (target) {
+            const preventScroll = !keyboard && next !== undefined; // What was pressed is on the screen already
+            this.focusMonitor.focusVia(target, keyboard ? 'keyboard' : 'mouse', { preventScroll }); // No ring with a finger
+          }
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
+  // "Try again" goes away while the notifications load
+  protected retry(): void {
+    this.title()?.nativeElement.focus();
+    this.notifications.retry();
+  }
+
+  // The requests to cover move to "Earlier"; focus goes to the title, as the button it was on goes away
   protected markAllRead(): void {
     this.title()?.nativeElement.focus();
-    this.newWhenOpened.set(new Set());
+    this.kept.set(new Set());
     this.notifications.markAllRead();
   }
 }
 
-// An approval can no longer be decided once a newer one was asked for the same request, or the request was applied
-function isDecided(
-  each: AppNotification,
-  approval: { kind: 'swap' | 'cover'; id: string },
-  newestApproval: Map<string, AppNotification>,
-  applied: Set<string | null | undefined>,
-  filled: Set<string | null | undefined>,
-): boolean {
-  const done = approval.kind === 'swap' ? applied : filled;
-  return newestApproval.get(approval.id)?.id !== each.id || done.has(approval.id);
+// What the whole list says of the requests that its notifications ask about
+interface Known {
+  filled: ReadonlySet<string | null | undefined>; // The covers that someone took
+  applied: ReadonlySet<string | null | undefined>; // The swaps that were done
+  coverDecisions: ReadonlyMap<string | null | undefined, string | null>; // What the supervisor said to who accepted a cover
+  newestApproval: ReadonlyMap<string, AppNotification>; // The last approval asked for each request (SCRUM-74)
 }
 
-// The swap or cover a SWAP_APPROVAL_REQUESTED or COVER_APPROVAL_REQUESTED asks the supervisor to decide (SCRUM-74)
-function approvalOf(each: AppNotification): { kind: 'swap' | 'cover'; id: string } | null {
-  if (each.type === 'SWAP_APPROVAL_REQUESTED' && each.swapRequestId) {
-    return { kind: 'swap', id: each.swapRequestId };
+function knownFrom(list: readonly AppNotification[]): Known {
+  const newestApproval = new Map<string, AppNotification>();
+  for (const each of list) {
+    const approval = approvalOf(each);
+    const seen = approval ? newestApproval.get(approval.id) : undefined;
+    if (approval && (!seen || Date.parse(each.createdAt) > Date.parse(seen.createdAt))) {
+      newestApproval.set(approval.id, each);
+    }
   }
-  if (each.type === 'COVER_APPROVAL_REQUESTED' && each.coverRequestId) {
-    return { kind: 'cover', id: each.coverRequestId };
+  return {
+    filled: new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId)),
+    applied: new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId)),
+    coverDecisions: new Map(list.filter(coverDecisionNote).map((each) => [each.coverRequestId, coverDecisionNote(each)])),
+    newestApproval,
+  };
+}
+
+// What a notification asks the member, and what became of it
+interface Question {
+  kind: 'cover' | 'swap' | 'presence' | 'approval' | null;
+  /** It still waits for an answer, and it can be answered. */
+  open: boolean;
+  /** It does not stay first while the list is open: it was answered elsewhere, or decided, or it is too late. */
+  settled: boolean;
+  note: string | null;
+}
+
+function kindOf(each: AppNotification): Question['kind'] {
+  if (each.type === 'COVER_REQUESTED' && each.coverRequestId != null) {
+    return 'cover';
   }
-  return null;
+  if (each.type === 'SWAP_REQUESTED' && each.swapRequestId != null) {
+    return 'swap';
+  }
+  if (each.type === 'SHIFT_CONFIRMATION_REQUESTED' && each.slotId != null) {
+    return 'presence';
+  }
+  return approvalOf(each) ? 'approval' : null;
+}
+
+function questionOf(
+  each: AppNotification,
+  answer: CoverAnswer | null,
+  request: RequestNow | undefined,
+  known: Known,
+  now: Date,
+): Question {
+  const kind = kindOf(each);
+  const decision = kind === 'cover' ? (known.coverDecisions.get(each.coverRequestId) ?? null) : null;
+  // A request whose shift is covered can no longer be accepted
+  const covered = kind === 'cover' && !decision && !answer && known.filled.has(each.coverRequestId);
+  // Answered before the list opened, or on another device
+  const elsewhere = !answer?.done && isAnswered(each, request);
+  const over = [answer?.done, decision, covered, isOver(kind, each, known, elsewhere)].some(Boolean);
+  const late = over ? null : tooLate(each, now);
+  const answered = elsewhere ? request : undefined;
+  return {
+    kind,
+    open: !over && late === null,
+    settled: elsewhere || decision !== null || late !== null,
+    note: covered ? 'Already covered.' : noteOf(each, answered, decision ?? late ?? answer?.note),
+  };
+}
+
+// Nothing is asked, the member answered, or the swap or the approval was answered elsewhere, done or asked again
+function isOver(kind: Question['kind'], each: AppNotification, known: Known, elsewhere: boolean): boolean {
+  switch (kind) {
+    case 'cover':
+      return false;
+    case 'swap':
+      return elsewhere || known.applied.has(each.swapRequestId);
+    case 'presence':
+      return answeredPresenceNote(each.presenceStatus) !== null;
+    case 'approval':
+      return elsewhere || isDecided(each, approvalOf(each)!, known);
+    default:
+      return true;
+  }
+}
+
+// An approval can no longer be decided once a newer one was asked for the same request, or the request was applied
+function isDecided(each: AppNotification, approval: AskedRequest, known: Known): boolean {
+  const done = approval.kind === 'swap' ? known.applied : known.filled;
+  return known.newestApproval.get(approval.id)?.id !== each.id || done.has(approval.id);
+}
+
+// Under the notification: what came of a request answered elsewhere, or what is known here, or the member's answer
+function noteOf(each: AppNotification, answered: RequestNow | undefined, here: string | null | undefined): string | null {
+  if (answered) {
+    return answeredNote(each, answered);
+  }
+  return here ?? (kindOf(each) === 'presence' ? answeredPresenceNote(each.presenceStatus) : null);
+}
+
+function rowOf(
+  each: AppNotification,
+  { kind, open, note }: Question,
+  state: CoverState | undefined,
+  request: RequestNow | undefined,
+): Omit<Row, 'age' | 'canSayNotNow' | 'rejecting'> {
+  const approval = approvalOf(each);
+  const { title, detail } = notificationCopy(each);
+  const canDecide = open && kind === 'approval';
+  return {
+    id: each.id,
+    read: each.read,
+    title: kind === 'swap' && request && 'requesterName' in request ? `Swap with ${request.requesterName}?` : title,
+    detail,
+    ...notificationLook(each.type),
+    coverRequestId: kind === 'cover' ? each.coverRequestId! : null,
+    canAccept: open && kind === 'cover',
+    swapRequestId: kind === 'swap' ? each.swapRequestId! : null,
+    canAcceptSwap: open && kind === 'swap',
+    accepting: state?.accepting ?? false,
+    slotId: kind === 'presence' ? each.slotId! : null,
+    canConfirm: open && kind === 'presence',
+    approval,
+    canDecide,
+    canApprove: canDecide && !state?.answer?.rejectOnly,
+    who: approval && request ? whoIsIn(request) : null,
+    note,
+  };
 }
