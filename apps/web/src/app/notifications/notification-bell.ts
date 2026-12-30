@@ -857,6 +857,7 @@ function questionOf(
   const closed = kind === 'cover' && !onShift && !decision && !answer;
   const covered = closed && known.filled.has(each.coverRequestId);
   const ended = closed && !covered && known.ended.has(each.id) && tooLate(each, now) === null;
+  const endedNote = ended ? 'This cover is no longer open.' : null;
   // Answered before the list opened, or on another device
   const elsewhere = !answer?.done && isAnswered(each, request);
   const over = [onShift, answer?.done, decision, covered, ended, isOver(kind, each, known, elsewhere)].some(Boolean);
@@ -866,9 +867,7 @@ function questionOf(
     kind,
     open: !over && late === null,
     settled: elsewhere || (onShift !== null && !answer?.done) || decision !== null || late !== null,
-    note: covered
-      ? 'Already covered.'
-      : noteOf(each, answered, onShift ?? decision ?? late ?? (ended ? 'This cover is no longer open.' : answer?.note)),
+    note: covered ? 'Already covered.' : noteOf(each, answered, onShift ?? decision ?? late ?? endedNote ?? answer?.note),
   };
 }
 
