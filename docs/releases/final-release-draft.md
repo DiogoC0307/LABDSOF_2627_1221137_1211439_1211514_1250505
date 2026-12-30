@@ -10,36 +10,11 @@
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
 | Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
 | Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
-| Content | `main` at `2492e9b` (2026-12-30) |
+| Content | `main` at `923c470` (2026-12-30) |
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `2492e9b` is not in the tables yet, except #201, which still waits. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
-
-<!-- marks -->
-> **⏳ One pull request still waits: #201.** What it changes is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When it is decided, run **one** of these two blocks in the root of the repository, in Git Bash.
->
-> It is on `main`: the marks go, and so do the lines that it makes untrue.
->
-> ```bash
-> n=201
-> sed -i "s/ \*\*not on main yet (#$n)\*\*//; /\*\*until #$n is in\*\*/d" docs/releases/*.md
-> ```
->
-> It is not in this release: its lines go, and the others stay.
->
-> ```bash
-> n=201
-> sed -i "/\*\*not on main yet (#$n)\*\*/d; s/ \*\*until #$n is in\*\*//" docs/releases/*.md
-> ```
->
-> After it, the first of these two must print nothing, and the second deletes this box and the one of the checklist:
->
-> ```bash
-> grep -nE "\*\*(not on main yet|until) [(]?#[0-9]" docs/releases/*.md
-> sed -i '/^<!-- marks -->/,/^<!-- .marks -->/d' docs/releases/*.md
-> ```
-<!-- /marks -->
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `923c470` is not in the tables yet. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 ## Read this first
 
@@ -98,7 +73,7 @@ None of this is in v0.5.0.
 - **Extra hours.** Professionals register a shift extension or an off-hours call-out, and a supervisor decides.
 - **New look**, made for the phone: the menu, the Schedule, the shifts, the swaps, the notifications, "When I can't" and Members.
 - **Easier for who starts.** A notification about a member's shifts opens the week it speaks of, "Yes, I can" goes away once the member is on the shift, and "Discard changes" asks first when it would lose two changes or more.
-- **Clear the notifications.** A member clears one, or all of those that need no answer, and can undo it. **not on main yet (#201)**
+- **Clear the notifications.** A member clears one, or all of those that need no answer, and can undo it.
 - **Faster to open.** The first visit downloads the Schedule and not the other pages, and the app comes compressed: 221 kB in place of 959 kB. On a slow mobile network, simulated on a laptop, a member who opens the app for the first time sees the week after 3.1 seconds in place of 7.2 ([record](../testing/performance/2026-12-29-web-compression/README.md)).
 - **On a slow network, a page says "Loading…"** until it knows the answer, and not that there is nothing.
 - **On a slow network, the supervisor sees who can come,** and a week that was published says "Published".
@@ -109,7 +84,7 @@ None of this is in v0.5.0.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..2492e9b`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..923c470`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -141,7 +116,7 @@ Issues and pull requests come from the merges in `git log bc34682..2492e9b`; tit
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, #167 |
 | SCRUM-185 "When I can't" and Members redesigned for the phone | #157 |
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app (in progress) | #199 |
-| SCRUM-228 Clear one notification, or all of them, from my list (in review) **not on main yet (#201)** | #201 |
+| SCRUM-228 Clear one notification, or all of them, from my list (in review) | #201 |
 
 ### Bugs
 
@@ -162,7 +137,7 @@ Issues and pull requests come from the merges in `git log bc34682..2492e9b`; tit
 | SCRUM-215 With two replicas of the API, a member can get the same shift reminder twice (in review) | #205 |
 | SCRUM-216 Publishing a week can leave the keyboard focus on nothing (in review) | #190 |
 | SCRUM-218 A member who said they can't come is asked again, or reads "Thanks, you're coming", once a colleague takes the shift (in review) | #185 |
-| SCRUM-219 The member who asked for a swap is never told that the rules refused it (in review) | #193, #207 (browser tests that wait for the right moment) |
+| SCRUM-219 The member who asked for a swap is never told that the rules refused it (in review) | #193, #207 and #209 (browser tests that wait for the right moment) |
 | SCRUM-222 After a swap or a new publication, the member who takes the place can lose the shift without ever being asked to confirm (in review) | #187 |
 | SCRUM-224 The browser tests are close to their 5-minute limit, so a slow CI machine can fail a good pull request (in review) | #189 |
 | SCRUM-226 A discarded message can get its text back if the AI answers at the same moment (in review) | #192 |
@@ -202,18 +177,14 @@ Issues and pull requests come from the merges in `git log bc34682..2492e9b`; tit
 
 ### Not merged yet
 
-Open on 2026-12-30. None of this is in `main` at `2492e9b`.
+Open on 2026-12-30. None of this is in `main` at `923c470`.
 
 | Issue | Pull request | Note |
 |---|---|---|
-| SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Waits for the review. `escala-api` and web. Migration V33 |
-| SCRUM-86 Assign someone directly when nobody accepts a cover | #208 | Waits for the review. All three applications. Migrations V34 and V8 of the worker. Not in these notes yet |
-| SCRUM-199 Show Escala in Portuguese or English | #210 | Includes #208. Not in these notes yet |
-| SCRUM-219 The member who asked for a swap is never told that the rules refused it | #209 | Browser tests only |
+| SCRUM-86 Assign someone directly when nobody accepts a cover | #208 | Approved, in conflict with `main` since #201 entered. All three applications. Migrations V34 and V8 of the worker. Not in these notes yet |
+| SCRUM-199 Show Escala in Portuguese or English | #210 | Approved, in conflict with `main` for the same reason. Includes #208. Not in these notes yet |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
-
-**#201 enters before #208 and #210.** Its migration is V33 and theirs is V34: Flyway does not start the API with an older migration that arrives later. **until #201 is in**
 
 [TODO: when `main` stops, Diogo Costa and Diogo Pereira. Once the tests on dev start, only fixes go into `main`, and each fix means testing again.]
 
@@ -246,7 +217,7 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V32.1 | `corps_settings.admins_approve`, default no; table `corps_settings_approving_rank`. `approving_rank` stays, but the new version does not read it | #199 | Yes |
 | V32.2 | Table `corps_setting_change`: the history of the other settings | #199 | Yes |
 | V32.3 | `hour_limits.rest_after_volunteer_shift`, which starts with the rest after a shift under 12 hours | #199 | Yes |
-| V33 **not on main yet (#201)** | `notification.cleared_at`, nullable, and an index for the list of the bell | #201 | Yes |
+| V33 | `notification.cleared_at`, nullable, and an index for the list of the bell | #201 | Yes |
 
 "Rows no" means that the new version writes values that 0.5.0 cannot read. The SQL in [Rollback](#rollback) puts them back.
 
@@ -513,7 +484,7 @@ These do not come back when the new version returns:
 What 0.5.0 does not know and only ignores is still there when the new version returns: the swaps, the extra hours, the settings and the hour limits.
 
 - **The six values, who else approves, and the history of both stay too.**
-- **What members cleared from the bell shows again while 0.5.0 runs**, and is hidden again when the new version returns. **not on main yet (#201)**
+- **What members cleared from the bell shows again while 0.5.0 runs**, and is hidden again when the new version returns.
 - **A week that 0.5.0 publishes during a rollback** has the same problem as the ones from before the release: publish it again when the new version returns ([step 4](#4-install-on-prod)).
 - **While 0.5.0 runs, its worker does not check the new rules** of the [Highlights](#highlights): the weekly hours, the minimum rest, the TAS, the driving licence, the age limit and the ones for volunteers.
 - **On dev, going back only to a `main` without #199** needs no SQL. If one of the six values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables. Who approves goes back to the lowest rank that was set before: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback).
@@ -556,7 +527,7 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 **In the app:**
 
 - **A swap can wait for nothing** when one of its shifts changes without a publication: a member says "I can't come", or another swap of that shift is done first. Accepting it is refused, but nobody is told before that.
-- **"Yes, I can" is back after a reload** on a request already read, when the member cleared its "Shift covered". Who presses it reads "Someone else covered it first." **not on main yet (#201)**
+- **"Yes, I can" is back after a reload** on a request already read, when the member cleared its "Shift covered". Who presses it reads "Someone else covered it first."
 - **A member asked shortly before the deadline can lose the shift a minute later**, and an answer still counts when the hours of the shift change after it (SCRUM-223).
 - **A cover already offered is not checked again** when the member's functions, licence or certifications change, or when a limit changes. It is checked again only when the member's shifts change ([ADR 0021](../adr/0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md)).
 - **"Yes, I can" is back after a reload** while the cover waits for the supervisor. The app does not know that the member already answered.
