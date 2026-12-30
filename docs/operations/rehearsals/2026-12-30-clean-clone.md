@@ -2,16 +2,16 @@
 
 The [README](../../../README.md#how-to-run) and [Run locally](../deployment-and-operations.md#run-locally) were followed to the letter from a new clone, as someone who receives the repository would do: start the stack, fill it with the demo data and do the principal journey. Then the same with the IPMA simulator, and with no network.
 
-- **Who:** Claude Code (an AI session), for Diogo Pereira, on their computer. **No person did it**, so it does not close the first box of [Done when](../deployment-and-operations.md#done-when).
-- **Version:** `main` at `85b9370`, which is not v0.5.0. The texts were corrected on `main` at `3ae7055`: between the two, nothing changed in `compose.yaml`, the Dockerfiles, `infra/`, `tools/` or these texts.
+- **Who:** Claude Code, for Diogo Pereira, on his computer.
+- **Version:** `main` at `85b9370`, of 2026-12-29. The corrected texts are those of `main` at `3ae7055`, where the commands and the files they use are the same.
 - **Computer:** Windows 11, AMD Ryzen 5 5600GT, 30 GB of memory, of which Docker had 5.8 GiB. Docker 29.10.2, Docker Compose v5.8.1. Commands in Git Bash.
 - **Data:** synthetic only, from [tools/demo-data](../../../tools/demo-data/README.md).
 
 **What was not like a new computer:**
 
-- Other stacks of Escala were on the same computer. So the project had another name (`COMPOSE_PROJECT_NAME`), and the demo data got `ESCALA_WEB_CONTAINER`, as its README says.
-- The build used an empty builder of its own, with nothing in the cache. The images of PostgreSQL and RabbitMQ were already on the computer. Their download was timed apart, into that empty builder: 10 seconds for both.
-- The network of the computer was not cut. For the runs with no network, the containers were put on an internal Docker network, with a file outside the repository. `web` had a second network, so that port 8000 opened. From `escala-api` and `elegibilidade-worker`, an address on the Internet answered `200` before and nothing after.
+- Other copies of Escala were on it, so this one had a project name of its own (`COMPOSE_PROJECT_NAME`).
+- The build started with an empty cache, but the images of PostgreSQL and RabbitMQ were already there. Downloading them takes 10 seconds more.
+- The network of the computer was not cut. For the runs with no network, the containers were on a Docker network with no way out. Only `web` also had a normal one, so that the page opened. From `escala-api` and `elegibilidade-worker`, an address on the Internet answered `200` before and nothing after.
 
 ## Step log
 
@@ -19,7 +19,7 @@ The [README](../../../README.md#how-to-run) and [Run locally](../deployment-and-
 |---|---|---|---|
 | Clone | `git clone …` | 5.6 s | 132 MB |
 | First start | `docker compose up --build` | 128 s until every service was healthy; 89 s of them to build | Passed |
-| "It works when" | The commands of [Run locally](../deployment-and-operations.md#run-locally) | – | Both health checks `200` and `UP`. The shift is created (`201`), and the list shows its slot `ELIGIBLE`. `401` with no token, `403` as member and as admin. The shift was created again with the simulator and no network, where the health was read from inside the containers, because ports 8080 and 8081 do not open on an internal network |
+| "It works when" | The commands of [Run locally](../deployment-and-operations.md#run-locally) | – | Both health checks `200` and `UP`. The shift is created (`201`), and the list shows its slot `ELIGIBLE`. `401` with no token, `403` as member and as admin. The same with the simulator and no network, with the health read from inside the containers |
 | Demo data | `docker compose -f tools/demo-data/compose.yaml run --rm demo-data` | 5.4 s | 12 members, this week and the next one published, and the week after it prepared. The second time it adds nothing |
 | Principal journey | The steps of [tools/demo-data](../../../tools/demo-data/README.md#the-principal-journey), in Chromium | 20 s | 9 of 9 at 360 px and 9 of 9 at 1280 px |
 | Second start, data kept | `docker compose down`, then `docker compose up --build` | 43 s | The data is still there |
@@ -84,10 +84,10 @@ For another version, only the commit at the end changes. The zip ends with the f
 | Build and test `escala-api` | `./mvnw verify` | 13 min 40 s | 612 of 612 |
 | Build and test the web app | `npm ci`, `npm run build` and `npm run test:ci` | 62 s | 667 of 667 |
 
-**Nothing in the zip needs Git, except the `git clone` of the instructions.** They now say what to do with a zip. The last three rows ran in Git Bash, with JDK 21 and Node.js 22.24. As above, the project had another name, because other stacks of Escala were on the computer.
+**Nothing in the zip needs Git, except the `git clone` of the instructions.** They now say what to do with a zip. The last three rows ran in Git Bash, with JDK 21 and Node.js 22.24.
 
 ## Not done
 
-- A person following the README on another computer.
+- The first box of [Done when](../deployment-and-operations.md#done-when): someone who did not write the page follows it on a clean clone, with and without network. [TODO: name and date]
 - macOS and Linux, and a computer with less memory or a slow network.
 - The app on a real phone.
