@@ -51,28 +51,28 @@ interface NotificationRepository extends JpaRepository<Notification, UUID> {
 	@Query("""
 			SELECT n.id FROM Notification n WHERE n.memberId = :memberId AND n.clearedAt IS NULL AND (
 			(n.type = pt.isep.escala.escalaapi.notification.NotificationType.COVER_REQUESTED AND n.readAt IS NULL
-				AND EXISTS (SELECT o.id FROM CoverOffer o JOIN CoverRequest r ON r.id = o.coverRequestId
-					WHERE r.id = n.coverRequestId AND o.memberId = n.memberId AND r.startsAt > :now
-					AND r.status IN (pt.isep.escala.escalaapi.piquete.CoverRequest.Status.OPEN,
-						pt.isep.escala.escalaapi.piquete.CoverRequest.Status.AWAITING)
-					AND o.withdrawnReason IS NULL AND o.offeredAt IS NOT NULL
-					AND o.status IN (pt.isep.escala.escalaapi.piquete.CoverOffer.Status.OFFERED,
-						pt.isep.escala.escalaapi.piquete.CoverOffer.Status.CHECKING)))
+			  AND EXISTS (SELECT o.id FROM CoverOffer o JOIN CoverRequest r ON r.id = o.coverRequestId
+			    WHERE r.id = n.coverRequestId AND o.memberId = n.memberId AND r.startsAt > :now
+			    AND r.status IN (pt.isep.escala.escalaapi.piquete.CoverRequest.Status.OPEN,
+			      pt.isep.escala.escalaapi.piquete.CoverRequest.Status.AWAITING)
+			    AND o.withdrawnReason IS NULL AND o.offeredAt IS NOT NULL
+			    AND o.status IN (pt.isep.escala.escalaapi.piquete.CoverOffer.Status.OFFERED,
+			      pt.isep.escala.escalaapi.piquete.CoverOffer.Status.CHECKING)))
 			OR (n.type = pt.isep.escala.escalaapi.notification.NotificationType.SWAP_REQUESTED
-				AND EXISTS (SELECT s.id FROM SwapRequest s WHERE s.id = n.swapRequestId
-					AND s.status = pt.isep.escala.escalaapi.piquete.SwapRequest.Status.PENDING
-					AND s.requesterStartsAt > :now AND s.colleagueStartsAt > :now
-					AND NOT EXISTS (SELECT c.id FROM SwapCheck c WHERE c.swapRequestId = s.id AND c.result = 'INELIGIBLE'
-						AND c.evaluationState = pt.isep.escala.escalaapi.piquete.Assignment.EvaluationState.EVALUATED)))
+			  AND EXISTS (SELECT s.id FROM SwapRequest s WHERE s.id = n.swapRequestId
+			    AND s.status = pt.isep.escala.escalaapi.piquete.SwapRequest.Status.PENDING
+			    AND s.requesterStartsAt > :now AND s.colleagueStartsAt > :now
+			    AND NOT EXISTS (SELECT c.id FROM SwapCheck c WHERE c.swapRequestId = s.id AND c.result = 'INELIGIBLE'
+			      AND c.evaluationState = pt.isep.escala.escalaapi.piquete.Assignment.EvaluationState.EVALUATED)))
 			OR (n.type = pt.isep.escala.escalaapi.notification.NotificationType.SWAP_APPROVAL_REQUESTED
-				AND EXISTS (SELECT s.id FROM SwapRequest s WHERE s.id = n.swapRequestId
-					AND s.status = pt.isep.escala.escalaapi.piquete.SwapRequest.Status.AWAITING_APPROVAL
-					AND s.requesterStartsAt > :now AND s.colleagueStartsAt > :now))
+			  AND EXISTS (SELECT s.id FROM SwapRequest s WHERE s.id = n.swapRequestId
+			    AND s.status = pt.isep.escala.escalaapi.piquete.SwapRequest.Status.AWAITING_APPROVAL
+			    AND s.requesterStartsAt > :now AND s.colleagueStartsAt > :now))
 			OR (n.type = pt.isep.escala.escalaapi.notification.NotificationType.COVER_APPROVAL_REQUESTED
-				AND EXISTS (SELECT r.id FROM CoverRequest r WHERE r.id = n.coverRequestId AND r.startsAt > :now
-					AND r.status = pt.isep.escala.escalaapi.piquete.CoverRequest.Status.AWAITING)
-				AND NOT EXISTS (SELECT later.id FROM Notification later WHERE later.memberId = n.memberId
-					AND later.type = n.type AND later.coverRequestId = n.coverRequestId AND later.createdAt > n.createdAt)))
+			  AND EXISTS (SELECT r.id FROM CoverRequest r WHERE r.id = n.coverRequestId AND r.startsAt > :now
+			    AND r.status = pt.isep.escala.escalaapi.piquete.CoverRequest.Status.AWAITING)
+			  AND NOT EXISTS (SELECT later.id FROM Notification later WHERE later.memberId = n.memberId
+			    AND later.type = n.type AND later.coverRequestId = n.coverRequestId AND later.createdAt > n.createdAt)))
 			""")
 	Set<UUID> findWaitingForAnswer(UUID memberId, Instant now);
 

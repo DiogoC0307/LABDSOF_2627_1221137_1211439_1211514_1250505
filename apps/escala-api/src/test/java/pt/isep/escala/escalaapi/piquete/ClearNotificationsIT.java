@@ -131,7 +131,7 @@ class ClearNotificationsIT extends CoverITSupport {
 		assertThat(listOf(ana)).containsExactly(second.toString());
 	}
 
-	// ---- What arrives meanwhile (AC4) ----
+	// ---- What arrives meanwhile ----
 
 	@Test
 	@DisplayName("TC-SCRUM-228-04 clearing all goes up to the newest one seen, to the microsecond")
@@ -192,7 +192,7 @@ class ClearNotificationsIT extends CoverITSupport {
 		}
 	}
 
-	// ---- What needs an answer (AC3) ----
+	// ---- What needs an answer ----
 
 	@Test
 	@DisplayName("TC-SCRUM-228-03 a request to cover stays until it is answered or closed, also while the driver is checked again")
@@ -311,7 +311,7 @@ class ClearNotificationsIT extends CoverITSupport {
 		assertThat(listOf(ana)).containsExactly(asked);
 	}
 
-	// ---- Only one's own (AC7), and what is not a moment ----
+	// ---- Only one's own, and what is not a moment ----
 
 	@Test
 	@DisplayName("TC-SCRUM-228-07 another member's notification answers 404, their clear is not undone, and nothing changes")
