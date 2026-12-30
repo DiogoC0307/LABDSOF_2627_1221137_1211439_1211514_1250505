@@ -27,9 +27,10 @@
 > sed -i "/\*\*not on main yet (#$n)\*\*/d; s/ \*\*until #$n is in\*\*//" docs/releases/*.md
 > ```
 >
-> After the third, this one deletes this box and the one of the checklist:
+> After the third, the first of these two must print nothing, and the second deletes this box and the one of the checklist:
 >
 > ```bash
+> grep -nE "\*\*(not on main yet|until) [(]?#[0-9]" docs/releases/*.md
 > sed -i '/^<!-- marks -->/,/^<!-- .marks -->/d' docs/releases/*.md
 > ```
 <!-- /marks -->
@@ -190,7 +191,7 @@ Open on 2026-12-30. None of this is in `main` at `3ae7055`.
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Draft. Migrations V32 and V6 |
 | SCRUM-91 Copy the database backups outside the cluster and test a restore | #194 | Approved, and in conflict with `main`. It changes the backup jobs of the three environments, and adds a Sealed Secret to each. [TODO: does it enter, and what to check on prod after the Sync, Diogo Costa] |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
-| SCRUM-216 Publishing a week can leave the keyboard focus on nothing | #202 | One file of the browser tests. The app does not change |
+| SCRUM-216 and SCRUM-100, two browser tests that did not wait for the right moment | #202 | Two files of the browser tests. The app does not change |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
 **For the next sprint, not for this release:** SCRUM-219 (#193) and SCRUM-228 (#201). #201 has the migration V33, so it can only enter after #199: Flyway does not start the API with an older migration that arrives later.
@@ -355,7 +356,7 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
 3. Publish the GitHub Release `vX.Y.Z` with `release/X.Y.Z` as the target. The pipeline gives the images of step 3 the tag `X.Y.Z` and publishes `deploy/prod`. Approve `production` if asked.
 4. **Warn the team, then click Sync on `escala-prod`. Until the new API answers, nobody publishes a week or accepts a cover.**
    - On Docker Compose the API did not answer for 25 seconds (rehearsal of 2026-12-29). Docker Compose stops the old version before it starts the new one.
-   - On prod the old version answers until the new one is ready (`maxSurge: 1` and `maxUnavailable: 0` in `infra/k8s/prod/escala-api/deployment.yaml`), so no stop is expected. But during that time 0.5.0 works on the migrated database. Every new assignment fails (V20). If the new version has already written something that 0.5.0 cannot read, the schedule, the notifications and the accepting of covers can answer `500` (see "rows no" in [Database migrations](#database-migrations)). This was read in the files and not tried. [TODO: confirm, Diogo Costa]
+   - On prod the old version answers until the new one is ready (`maxSurge: 1` and `maxUnavailable: 0` in `infra/k8s/prod/escala-api/deployment.yaml`), so no stop is expected. But during that time 0.5.0 works on the migrated database. Every new assignment fails (V20). If the new version has already written something that 0.5.0 cannot read, the schedule, the notifications and the accepting of covers can answer `500` (see "rows no" in [Database migrations](#database-migrations)). That 0.5.0 answers `500` on such a database was [seen on Docker Compose](#what-was-tested-and-what-was-not). That the two versions answer at the same time during the Sync was read in the files and not tried. [TODO: confirm, Diogo Costa]
    - How long it takes on the VM: on dev, the Sync of 2026-12-29 at 23:38 UTC was *Healthy* again after 2 minutes. It is not the same case: on dev the old version stops first (`maxSurge: 0`).
    - A cover that was already open in 0.5.0 can answer "Escala is checking your shifts again. Try again in a moment." to the first "Yes, I can". In the rehearsal the second one, a second later, was accepted.
 5. **Check prod (AC3).** This is the first time that this version starts on a database of 0.5.0:
@@ -466,7 +467,7 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 
 - **A cover request can stay open** after the supervisor fills the slot by publishing, so two members can end up on it (SCRUM-205). **until #191 is in**
 - **A swap that is waiting is lost without a message** when the supervisor changes one of its shifts (SCRUM-206). **until #196 is in**
-- **A swap can wait for nothing** when one of its shifts changes without a publication: a member says "I can't come", or another swap of that shift is done first. Accepting it is refused, but nobody is told before that. **not on main yet (#196)**
+- **A swap can wait for nothing** when one of its shifts changes without a publication: a member says "I can't come", or another swap of that shift is done first. Accepting it is refused, but nobody is told before that.
 - **The member who asked for a swap is not told that the rules refused it.** The colleague who accepted is told, and the other one keeps waiting (SCRUM-219).
 - **A swap waiting for the supervisor is approved with the limits of before**, when the admin changed them after it was checked (SCRUM-229).
 - **A member asked shortly before the deadline can lose the shift a minute later**, and an answer still counts when the hours of the shift change after it (SCRUM-223).
