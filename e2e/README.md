@@ -121,6 +121,9 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-221-20 | "Remove" pressed twice sends one request, and the dates go with no error, before the list is read again; the focus goes to its title |
 | TC-SCRUM-221-21 | A shift opened before the members are here says "Loading…" in the place of the name, never "Unknown member" |
 | TC-SCRUM-221-23 | A week seen with no shifts, and published since then, says "Loading…" until it is read again, never "No shifts yet"; axe |
+| TC-SCRUM-221-24 | Opened again, the bar of a professional has "Extra hours" from the first moment, and that of a volunteer does not; no entry moves when their record comes |
+| TC-SCRUM-221-25, 27 | After "Sign out" nothing is left on the device. At the next sign-in the place of "Extra hours" is empty until the record comes, and "When I can't" stays under the finger; axe |
+| TC-SCRUM-221-28 | A past week says "Loading…" until it is here, and its status stays where it is |
 
 `tests/notification-week.spec.ts`, and two tests of `tests/screen-states.spec.ts`, check the way from a notification to its week, and what is said when there is nothing (SCRUM-221), on the made-up week and notifications:
 
