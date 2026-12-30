@@ -86,6 +86,8 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 |---|---|
 | TC-SCRUM-199-01 | In a browser in `pt-PT`, the sign-in screen, the menu and a page are in Portuguese at first open |
 | TC-SCRUM-199-03, 04 | Chosen in the account menu, the page changes at once and keeps a date already written. At 320, 360 and 1280 px, with the widest letters, nothing of the week and the notifications is cut |
+| TC-SCRUM-199-06 | At 320 and 360 px, with the widest letters, how many people each role needs stays inside its card, in "Adicionar turno" and in "Editar horas e vagas" |
+| TC-SCRUM-199-07 | At the same sizes, the five entries of an admin who is a professional are whole in the bar at the bottom |
 
 `tests/cover-refused.spec.ts` checks what the app says when the rules no longer let someone take a cover (SCRUM-204), with the API's answers made up. The longest text is every sentence that the API has for a rule:
 
