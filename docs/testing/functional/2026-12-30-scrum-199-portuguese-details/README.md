@@ -1,6 +1,6 @@
 # Functional test: small corrections to the app in Portuguese on a phone (SCRUM-199)
 
-- **Date:** 2026-12-30, 23:00 to 23:05 UTC; the two texts of Settings at 23:28.
+- **Date:** 2026-12-30, 23:00 to 23:05 UTC; the two texts of Settings at 23:23.
 - **Version:** "Before" is `main` at `3eec9081`. "Now" is commit `8300e932` of branch `fix/SCRUM-199-portuguese-details`, which starts from it, and commit `f474b40b` for the two texts of Settings.
 - **Who:** Diogo Pereira, with AI assistance (Claude), driving the PWA with Playwright.
 - **Where:** the built app on a small local server, with the answers of the API made up in the browser. The Docker Compose stack was not used here; the `e2e` job runs TC-SCRUM-199-06 and 07 on it.
