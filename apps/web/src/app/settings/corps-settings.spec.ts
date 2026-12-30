@@ -106,6 +106,7 @@ describe('Corps settings', () => {
       overloadMultiple: 2,
       overloadMinimum: 3,
       certificationWarningDays: 30,
+      coverAlertWaitMinutes: 0,
     });
     saved.flush({ ...saved.request.body, updatedAt: '2026-12-23T23:30:00Z' });
     await settle();
@@ -202,6 +203,7 @@ describe('Corps settings', () => {
       overloadMultiple: 2.5,
       overloadMinimum: 4,
       certificationWarningDays: 30,
+      coverAlertWaitMinutes: 0,
     });
     saved.flush({ ...saved.request.body, updatedAt: '2026-12-26T10:00:00Z' });
     await settle();
@@ -246,10 +248,43 @@ describe('Corps settings', () => {
       overloadMultiple: 2,
       overloadMinimum: 3,
       certificationWarningDays: 45,
+      coverAlertWaitMinutes: 0,
     });
     saved.flush({ ...saved.request.body, updatedAt: '2026-12-26T10:00:00Z' });
     await settle();
     expect(status()).toBe('Saved.');
+  });
+
+  it.each([
+    ['0', '15'],
+    ['30', '0'],
+    ['0', '120'],
+  ])('TC-SCRUM-86-01 changes the wait before the alert from %s to %s minutes', async (before, after) => {
+    render({ approvalRequired: false, coverAlertWaitMinutes: Number(before) });
+    const wait = page.querySelector<HTMLInputElement>('#coverAlertWaitMinutes')!;
+    expect(page.querySelector('label[for="coverAlertWaitMinutes"]')?.textContent).toBe(
+      'Wait minutes before alerting that nobody can cover',
+    );
+    expect(wait.value).toBe(before);
+    setValue(wait, after);
+    await save();
+    const saved = put(APPROVAL);
+    expect(saved.request.body).toMatchObject({ coverAlertWaitMinutes: Number(after) });
+    saved.flush(saved.request.body);
+    await settle();
+    expect(status()).toBe('Saved.');
+  });
+
+  it.each(['121', '1.5', '-1', ''])('TC-SCRUM-86-01 refuses a wait of "%s" minutes, and saves nothing', async (value) => {
+    render();
+    const wait = page.querySelector<HTMLInputElement>('#coverAlertWaitMinutes')!;
+    setValue(wait, value);
+    await save();
+    http().expectNone((request) => request.method === 'PUT');
+    expect(page.querySelector('#coverAlertWaitMinutes-error')?.textContent?.trim()).toBe(
+      'Write a whole number of minutes from 0 to 120.',
+    );
+    expect(wait.getAttribute('aria-describedby')).toBe('coverAlertWaitMinutes-error');
   });
 
   it.each(['0', '366', '7.5', 'thirty'])('SCRUM-81 refuses %s days under the field, and saves nothing', async (value) => {

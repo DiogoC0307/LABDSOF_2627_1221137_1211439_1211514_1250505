@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-12-24 |
-| Status | Proposed |
+| Status | Accepted |
 | Deciders | Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa |
 
 ## Context
@@ -49,10 +49,10 @@ We will let a supervisor assign a member directly to a slot nobody covered, and 
   - `AvaliacaoConcluida` forbids unknown fields (`additionalProperties: false`), so both schemas, the worker and `escala-api` change in the same pull request, with contract tests. The new fields are optional, so `schemaVersion` stays 1, by the precedent ADR 0022 explains for the rule of ADR 0008. The engine gets a new version.
   - After an RN12 override, another shift added to the same member that week passes without a new reason, up to the cap.
   - Extra hours approved after an override lower the cap. If the week is then above it, publishing it again is blocked until a shift changes.
-  - Publishing fills the slots of a role in the order the members are sent, so a member can move to another slot of the same shift. SCRUM-86 must keep an overridden member on their slot, or the override is lost.
+  - Publishing filled the slots of a role in the order the members are sent, so a member could move to another slot of the same shift and lose the override. Since SCRUM-86 a member who stays on the shift keeps their slot.
   - A swap changes the member on the assignment, so the record must name its own member.
   - Every role reads the schedule, so the API must hide the label and the reason from everyone else, and never log the reason.
-  - Two notes on Assignment in `domain_model.puml` ("never inside a declared unavailability", "confirm only when ELIGIBLE and newer than the last change") stop being true; they change with the SCRUM-86 code.
+  - Two notes on Assignment in `domain_model.puml` ("never inside a declared unavailability", "confirm only when ELIGIBLE and newer than the last change") stopped being true; they changed with the SCRUM-86 code.
 - **Trade-offs:** we accept a member working while unavailable, or above the weekly limit, in exchange for a crew in an emergency. The cap, the reason and the record limit that risk.
 
 ## Assignment requirement served
@@ -65,4 +65,4 @@ RF23 and RF24 (evidence of each evaluation, and no confirmation without a valid 
 - Requirements: RF23, RF24, RNF04, RN06, RN12
 - Supersedes: —
 - Other ADRs or pages: 0007 (deterministic eligibility in the worker), 0008 (events carry the state the consumer needs), 0021 (accepting a cover), 0022 (hour limits); **Investor Decision Log** entry D-02
-- Date evidence: proposed on 2026-12-24 for SCRUM-181. The exceptional assignment with a reason was decided by the PO on 2026-10-31 (D-02, SCRUM-51).
+- Date evidence: proposed on 2026-12-24 for SCRUM-181; accepted by the four deciders on 2026-12-30. The exceptional assignment with a reason was decided by the PO on 2026-10-31 (D-02, SCRUM-51).

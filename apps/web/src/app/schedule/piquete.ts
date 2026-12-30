@@ -23,6 +23,8 @@ export interface Slot {
   memberId?: string | null; // Who holds the slot once its week is published (SCRUM-66)
   memberName?: string | null; // Their name, so members see who is on the shift with them
   presenceStatus?: PresenceStatus | null;
+  exceptionalReason?: string; // Why a supervisor assigned them directly; only for a supervisor and for them (SCRUM-86)
+  alertedCoverRequestId?: string; // The request of a place nobody took, for a supervisor to assign someone
 }
 
 // How many people of a role for a shift. With requiresTas, slots that require TAS

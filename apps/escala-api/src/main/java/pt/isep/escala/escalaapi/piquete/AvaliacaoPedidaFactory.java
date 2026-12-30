@@ -48,10 +48,12 @@ class AvaliacaoPedidaFactory {
 
 	private final ObjectMapper objectMapper;
 	private final CurrentHourLimits hourLimits;
+	private final ApprovedExtraHours approvedExtraHours;
 
-	AvaliacaoPedidaFactory(ObjectMapper objectMapper, CurrentHourLimits hourLimits) {
+	AvaliacaoPedidaFactory(ObjectMapper objectMapper, CurrentHourLimits hourLimits, ApprovedExtraHours approvedExtraHours) {
 		this.objectMapper = objectMapper;
 		this.hourLimits = hourLimits;
+		this.approvedExtraHours = approvedExtraHours;
 	}
 
 	/**
@@ -81,7 +83,7 @@ class AvaliacaoPedidaFactory {
 	 * The check of a real member for a shift, with every fact the rules need (ADR 0008): whether they are on the active roster (RN01), their certifications for a slot that requires one (RN02), their other shifts
 	 * near this one (RN05, RN07) and in the weeks it touches (RN12, see {@link OtherShiftsWindow}), the periods they can't
 	 * come near it (RN06), plus their licences and whether they are a professional or a volunteer (RN07, RN12, RN13,
-	 * RN14; SCRUM-159).
+	 * RN14; SCRUM-159). Their approved extra hours say how far RN12 can be overridden (SCRUM-86, ADR 0023).
 	 *
 	 * @param assignmentId what the answer is matched by: the candidate check, or the assignment
 	 * @param slotId the slot, or the check request while the shift is only a draft
@@ -110,6 +112,9 @@ class AvaliacaoPedidaFactory {
 		periods(candidate.putArray("unavailabilities"), unavailabilities);
 		ArrayNode others = candidate.putArray("otherAssignments");
 		otherAssignments.forEach(other -> put(others.addObject(), other));
+		ArrayNode extraHours = candidate.putArray("approvedExtraHours");
+		approvedExtraHours.minutesInWeeksOf(member.getId(), shift.start(), shift.end()).forEach((monday, minutes) -> extraHours
+				.addObject().put("monday", monday.toString()).put("minutes", minutes));
 		return objectMapper.writeValueAsString(root);
 	}
 

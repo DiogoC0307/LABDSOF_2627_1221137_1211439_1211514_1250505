@@ -250,7 +250,7 @@ class CoverApprovalServiceTest {
 		when(offers.findByCoverRequestIdAndMemberId(id, rejectedBefore)).thenReturn(Optional.of(earlier));
 		UUID neverAsked = UUID.randomUUID();
 
-		CoverApprovalService.CoverView view = new CoverRequestController(null, service).reject(id,
+		CoverApprovalService.CoverView view = new CoverRequestController(null, service, null, null).reject(id,
 				new Rejection("Not this one.", rejectedBefore), new SignedInMember(BOSS, AccessRole.SUPERVISOR));
 
 		assertThat(view.status()).isEqualTo("AWAITING");
@@ -266,7 +266,7 @@ class CoverApprovalServiceTest {
 	@Test
 	@DisplayName("an approval and a rejection sent at once: the second answers 409 not_awaiting")
 	void decidedMeanwhileIsAConflict() {
-		var response = new CoverRequestController(null, service)
+		var response = new CoverRequestController(null, service, null, null)
 				.decidedMeanwhile(new MockHttpServletRequest("POST", "/api/v1/cover-requests/x/approve"));
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 		assertThat(response.getBody()).containsEntry("code", "not_awaiting");
@@ -284,7 +284,7 @@ class CoverApprovalServiceTest {
 		mine.accept(NOW);
 		when(offers.findByCoverRequestIdAndMemberId(id, TAKER)).thenReturn(Optional.of(mine));
 
-		var outcome = new CoverRequestController(accept, service).accept(id, new SignedInMember(TAKER, AccessRole.MEMBER));
+		var outcome = new CoverRequestController(accept, service, null, null).accept(id, new SignedInMember(TAKER, AccessRole.MEMBER));
 		assertThat(outcome.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
 		assertThat(outcome.getBody()).isInstanceOf(CoverAcceptService.Awaiting.class);
 

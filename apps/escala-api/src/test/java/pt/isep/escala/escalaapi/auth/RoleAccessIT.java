@@ -119,6 +119,9 @@ class RoleAccessIT {
 			"POST, /api/v1/cover-requests/{id}/approve",
 			"POST, /api/v1/cover-requests/{id}/reject",
 			"GET, /api/v1/cover-requests/{id}",
+			"POST, /api/v1/cover-requests/{id}/direct-checks",
+			"GET, /api/v1/cover-requests/{id}/direct-checks",
+			"POST, /api/v1/cover-requests/{id}/assign",
 			"POST, /api/v1/assignments/{id}/confirm",
 			"POST, /api/v1/extra-hours/{id}/approve",
 			"POST, /api/v1/extra-hours/{id}/reject"})
@@ -126,15 +129,18 @@ class RoleAccessIT {
 	void supervisorOnlyEndpointsRefuseTheOtherRoles(String method, String path) throws Exception {
 		Map<String, Long> before = rowCounts();
 		String unknown = path.replace("{id}", UUID.randomUUID().toString());
+		String body = """
+				{"reason": "Synthetic reason", "version": 0, "memberId": "%s", "checkId": "%s"}
+				""".formatted(MockTokens.MEMBER_ID, UUID.randomUUID());
 
 		for (String token : List.of(MockTokens.member(), MockTokens.admin())) {
 			mockMvc.perform(request(HttpMethod.valueOf(method), unknown).header(HttpHeaders.AUTHORIZATION, token)
-							.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\",\"version\":0}"))
+							.contentType(MediaType.APPLICATION_JSON).content(body))
 					.andExpect(status().isForbidden());
 		}
 		// the supervisor passes the role check: for them the unknown ID is only not found
 		mockMvc.perform(request(HttpMethod.valueOf(method), unknown).header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor())
-						.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Synthetic reason\",\"version\":0}"))
+						.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isNotFound());
 
 		assertThat(rowCounts()).isEqualTo(before);

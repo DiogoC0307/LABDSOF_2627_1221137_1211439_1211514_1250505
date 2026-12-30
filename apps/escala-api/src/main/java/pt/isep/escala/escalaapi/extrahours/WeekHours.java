@@ -6,8 +6,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
+import java.util.Collection;
+import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Extra hours by week, Monday to Sunday in Lisbon (ADR 0022). They are real minutes between instants (ADR 0012), so a
@@ -29,6 +32,13 @@ final class WeekHours {
 			minutes.put(monday, Duration.between(begin, end).toMinutes());
 		}
 		return minutes;
+	}
+
+	/** The minutes of all these requests in each week, by its Monday. */
+	static SortedMap<LocalDate, Long> total(Collection<ExtraHoursRequest> requests) {
+		return requests.stream()
+				.flatMap(request -> split(request.getStartsAt(), request.getEndsAt()).entrySet().stream())
+				.collect(Collectors.groupingBy(Map.Entry::getKey, TreeMap::new, Collectors.summingLong(Map.Entry::getValue)));
 	}
 
 	static LocalDate mondayOf(Instant instant) {

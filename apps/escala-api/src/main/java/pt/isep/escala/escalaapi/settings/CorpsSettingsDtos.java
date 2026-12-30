@@ -12,16 +12,18 @@ import pt.isep.escala.escalaapi.member.Rank;
  * about (SCRUM-83).
  */
 record CorpsSettingsResponse(boolean approvalRequired, boolean adminsApprove, List<Rank> approvingRanks,
-		BigDecimal overloadMultiple, int overloadMinimum, int certificationWarningDays, UUID updatedBy, Instant updatedAt) {
+		BigDecimal overloadMultiple, int overloadMinimum, int certificationWarningDays, int coverAlertWaitMinutes,
+		UUID updatedBy, Instant updatedAt) {
 }
 
 /**
  * approvalRequired is required. adminsApprove and approvingRanks (who else may approve, besides the supervisors),
- * overloadMultiple (1.0 to 10.0, one decimal), overloadMinimum (1 to 31) and certificationWarningDays (1 to 365,
- * SCRUM-81) are optional: left out, they stay as they are.
+ * overloadMultiple (1.0 to 10.0, one decimal), overloadMinimum (1 to 31), certificationWarningDays (1 to 365,
+ * SCRUM-81) and coverAlertWaitMinutes (0 to 120, whole, SCRUM-86) are optional: left out, they stay as they are.
  */
 record CorpsSettingsChange(Boolean approvalRequired, Boolean adminsApprove, Set<Rank> approvingRanks,
-		BigDecimal overloadMultiple, Integer overloadMinimum, Integer certificationWarningDays) {
+		BigDecimal overloadMultiple, Integer overloadMinimum, Integer certificationWarningDays,
+		BigDecimal coverAlertWaitMinutes) {
 }
 
 /** One change of one setting; APPROVING_ROLES has ADMIN and ranks, with commas. */

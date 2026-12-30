@@ -30,6 +30,7 @@ import pt.isep.escala.escalaapi.notification.NotificationType;
 import pt.isep.escala.escalaapi.notification.Notifications;
 import pt.isep.escala.escalaapi.outbox.OutboxEvent;
 import pt.isep.escala.escalaapi.outbox.OutboxEventRepository;
+import pt.isep.escala.escalaapi.settings.CorpsSettingsService;
 import pt.isep.escala.escalaapi.trace.TraceId;
 import pt.isep.escala.escalaapi.unavailability.UnavailabilityDeclared;
 import pt.isep.escala.escalaapi.unavailability.UnavailabilityPeriods;
@@ -68,14 +69,16 @@ class CoverRequestService {
 	private final Clock clock;
 	private final CoverDeadline deadline;
 	private final CoverOverloadWarnings overload;
+	private final CorpsSettingsService settings;
 
-	@SuppressWarnings("java:S107") // The requests, the slots and members, their periods, the broker and the alerts
+	@SuppressWarnings("java:S107") // The requests, the slots and members, their periods, the broker, the alerts and the settings
 	CoverRequestService(CoverRequestRepository requests, CoverOfferRepository offers, SlotRepository slots,
 			AssignmentRepository assignments, MemberRepository members, UnavailabilityPeriods unavailabilities,
 			AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox, Notifications notifications,
 			EvaluationMetrics metrics, Clock clock,
 			@Value("${escala.cover.no-acceptance-after:PT30M}") Duration noAcceptanceAfter,
-			@Value("${escala.cover.alert-before-shift:PT2H}") Duration alertBeforeShift, CoverOverloadWarnings overload) {
+			@Value("${escala.cover.alert-before-shift:PT2H}") Duration alertBeforeShift, CoverOverloadWarnings overload,
+			CorpsSettingsService settings) {
 		this.requests = requests;
 		this.offers = offers;
 		this.slots = slots;
@@ -89,6 +92,7 @@ class CoverRequestService {
 		this.clock = clock;
 		this.deadline = new CoverDeadline(noAcceptanceAfter, alertBeforeShift);
 		this.overload = overload;
+		this.settings = settings;
 	}
 
 	/**
@@ -116,51 +120,60 @@ class CoverRequestService {
 				slot.getRole(), start, end, vacated, reason, openedAt));
 		tellSupervisors(request, NotificationType.SLOT_OPENED, reason.name());
 
-		ServiceFunction function = ServiceFunction.valueOf(slot.getRole().name());
-		List<Member> candidates = members.findAll().stream()
-				.filter(member -> member.getFunctions().contains(function))
-				.filter(member -> !member.getId().equals(vacated))
-				.toList();
-		// A cover of a slot that requires TAS or a licence class asks it of the member too
-		SlotRequirements requirements = slot.requirements();
-		candidates.forEach(member -> check(request, piquete.getPeriod(), member, requirements));
+		List<Member> candidates = candidates(request);
+		candidates.forEach(member -> check(request, slot, member));
 		if (log.isInfoEnabled()) {
 			log.info("cover request opened id={} slotId={} role={} reason={} candidates={} traceId={}", request.getId(),
 					slot.getId(), slot.getRole(), reason, candidates.size(), TraceId.current());
 		}
 		if (candidates.isEmpty()) {
-			escalate(request, CoverRequest.Escalation.NO_CANDIDATES);
+			escalateWhenNobodyIsLeft(request);
 		}
 		return request.getId();
 	}
 
+	/** Every other member with the slot's function; the rules decide the rest. */
+	List<Member> candidates(CoverRequest request) {
+		ServiceFunction function = ServiceFunction.valueOf(request.getRole().name());
+		return members.findAll().stream()
+				.filter(member -> member.getFunctions().contains(function))
+				.filter(member -> !member.getId().equals(request.getVacatedMemberId()))
+				.toList();
+	}
+
 	/** One AvaliacaoPedida (purpose COVER) for the member, through the outbox, in the same transaction as the offer. */
-	private void check(CoverRequest request, ShiftPeriod period, Member member, SlotRequirements requirements) {
+	private void check(CoverRequest request, Slot slot, Member member) {
 		List<ConfirmedShift> others = othersNear(request, member.getId());
 		CoverOffer offer = offers.save(new CoverOffer(CoverOffer.checkId(request.getId(), member.getId(), others),
 				request.getId(), member.getId(), clock.instant()));
-		ask(offer, request, period, member, requirements, others);
+		ask(offer, request, slot, member, others);
 	}
 
-	private List<ConfirmedShift> othersNear(CoverRequest request, UUID memberId) {
+	List<ConfirmedShift> othersNear(CoverRequest request, UUID memberId) {
 		return assignments.confirmedNear(memberId, request.getStartsAt(), request.getEndsAt());
 	}
 
-	private void ask(CoverOffer offer, CoverRequest request, ShiftPeriod period, Member member,
-			SlotRequirements requirements, List<ConfirmedShift> others) {
+	private void ask(CoverOffer offer, CoverRequest request, Slot slot, Member member, List<ConfirmedShift> others) {
+		UUID eventId = UUID.randomUUID();
+		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
+				pedido(eventId, AvaliacaoPedidaFactory.PURPOSE_COVER, offer.getId(), request, slot, member, others),
+				Instant.now()));
+		metrics.requested(AvaliacaoPedidaFactory.PURPOSE_COVER);
+	}
+
+	/** The AvaliacaoPedida of a member for the slot of this request, with the facts of now and these other shifts. */
+	String pedido(UUID eventId, String purpose, UUID checkId, CoverRequest request, Slot slot, Member member,
+			List<ConfirmedShift> others) {
 		Instant from = request.getStartsAt().minus(NEARBY);
 		Instant to = request.getEndsAt().plus(NEARBY);
 		List<AvaliacaoPedidaFactory.Period> away = unavailabilities.overlapping(member.getId(), from, to).stream()
 				.map(each -> new AvaliacaoPedidaFactory.Period(each.startsAt(), each.endsAt()))
 				.toList();
 		List<AvaliacaoPedidaFactory.Shift> onDuty = others.stream().map(ConfirmedShift::shift).toList();
-		UUID eventId = UUID.randomUUID();
-		outbox.save(new OutboxEvent(eventId, PiqueteService.ROUTING_AVALIACAO_PEDIDA,
-				pedidos.payload(eventId, AvaliacaoPedidaFactory.PURPOSE_COVER, offer.getId(), request.getSlotId(),
-						new AvaliacaoPedidaFactory.Shift(request.getStartsAt(), request.getEndsAt(), period),
-						requirements, member, away, onDuty),
-				Instant.now()));
-		metrics.requested(AvaliacaoPedidaFactory.PURPOSE_COVER);
+		// A cover of a slot that requires TAS or a licence class asks it of the member too
+		return pedidos.payload(eventId, purpose, checkId, request.getSlotId(),
+				new AvaliacaoPedidaFactory.Shift(request.getStartsAt(), request.getEndsAt(), slot.getPiquete().getPeriod()),
+				slot.requirements(), member, away, onDuty);
 	}
 
 	/**
@@ -180,14 +193,15 @@ class CoverRequestService {
 		CoverOffer again = offer.checkedAgain(checkId, request.isOpen(), clock.instant());
 		offers.delete(offer);
 		offers.flush(); // One offer for each member on a request
-		ask(offers.save(again), request, slot.getPiquete().getPeriod(), member, slot.requirements(), others);
+		ask(offers.save(again), request, slot, member, others);
 		log.info("cover checked again, the member's shifts changed coverRequestId={} offerId={}", request.getId(), checkId);
 		return true;
 	}
 
 	/**
 	 * The worker's answer for a cover offer (from AvaliacaoConcluida). The member is asked when the rules accept them;
-	 * when the last answer is back and nobody was asked, the supervisor is alerted at once (SCRUM-72 AC3). False when
+	 * when the last answer is back and nobody was asked, the supervisor is alerted, at once unless the corps set a wait
+	 * (SCRUM-72 AC3, SCRUM-86 AC1). False when
 	 * the assignmentId is not a cover offer, or it was already answered.
 	 */
 	@Transactional
@@ -372,8 +386,8 @@ class CoverRequestService {
 	}
 
 	/**
-	 * Alerts the supervisor when nobody accepted a cover request in time (SCRUM-72 AC4), and closes the requests whose
-	 * shift has started.
+	 * Alerts the supervisor when nobody accepted a cover request in time (SCRUM-72 AC4), or when nobody was left to ask
+	 * for the corps' wait (SCRUM-86 AC1), and closes the requests whose shift has started.
 	 */
 	@Scheduled(fixedDelayString = "${escala.cover.check-ms:60000}", initialDelayString = "${escala.cover.check-ms:60000}")
 	@Transactional
@@ -386,6 +400,8 @@ class CoverRequestService {
 			if (!now.isBefore(request.getStartsAt())) {
 				request.close();
 				log.info("cover request closed, the shift started id={}", request.getId());
+			} else if (request.getNobodyLeftSince() != null) {
+				escalateWhenNobodyIsLeft(request);
 			} else if (request.getEscalation() == null
 					&& deadline.hasPassed(request.getOpenedAt(), request.getStartsAt(), now)) {
 				escalate(request, CoverRequest.Escalation.NO_ACCEPTANCE);
@@ -400,10 +416,17 @@ class CoverRequestService {
 		}
 	}
 
-	// Nobody is asked nor being checked any more: nobody can cover (SCRUM-72 AC3)
+	// Nobody is asked nor being checked any more: nobody can cover (SCRUM-72 AC3). Someone may be again within the corps'
+	// wait, for example once a member's changed shifts are checked
 	private void escalateWhenNobodyIsLeft(CoverRequest request) {
-		List<CoverOffer> all = offers.findByCoverRequestId(request.getId());
-		if (all.stream().noneMatch(CoverOffer::isChecking) && all.stream().noneMatch(CoverOffer::isOffered)) {
+		if (!request.isOpen() || request.getEscalation() != null) {
+			return;
+		}
+		Instant now = clock.instant();
+		request.nobodyLeft(offers.findByCoverRequestId(request.getId()).stream()
+				.noneMatch(offer -> offer.isChecking() || offer.isOffered()), now);
+		if (request.getNobodyLeftSince() != null && !now.isBefore(deadline.ofNobodyLeft(request.getNobodyLeftSince(),
+				settings.coverAlertWait(), request.getOpenedAt(), request.getStartsAt()))) {
 			escalate(request, CoverRequest.Escalation.NO_CANDIDATES);
 		}
 	}

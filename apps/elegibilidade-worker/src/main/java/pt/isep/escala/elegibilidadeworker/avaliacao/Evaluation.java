@@ -31,6 +31,14 @@ class Evaluation {
 	@Column(length = 255)
 	private String violatedRules;
 
+	// The violated rules a supervisor may override, and the approved extra hours received (SCRUM-86, ADR 0023); null for
+	// the evaluations made before V8
+	@Column(length = 255)
+	private String overridableRules;
+
+	@Column(length = 255)
+	private String approvedExtraMinutes;
+
 	@Column(nullable = false)
 	private String engineVersion;
 
@@ -81,8 +89,10 @@ class Evaluation {
 			UUID assignmentId,
 			String result,
 			List<String> violatedRules,
+			List<String> overridableRules,
 			String engineVersion,
 			RuleLimits limits,
+			ApprovedExtraHours approvedExtraHours,
 			String traceId,
 			Instant createdAt) {
 		this.id = id;
@@ -90,6 +100,8 @@ class Evaluation {
 		this.assignmentId = assignmentId;
 		this.result = result;
 		this.violatedRules = String.join(",", violatedRules);
+		this.overridableRules = String.join(",", overridableRules);
+		this.approvedExtraMinutes = approvedExtraHours.text();
 		this.engineVersion = engineVersion;
 		this.weeklyLimitProfessional = hours(limits.hours().weeklyHours().professional());
 		this.weeklyLimitVolunteer = hours(limits.hours().weeklyHours().volunteer());

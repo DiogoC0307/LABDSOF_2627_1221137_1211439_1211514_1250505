@@ -16,6 +16,13 @@ record CoverDeadline(Duration afterRequest, Duration beforeShift) {
 		return late.isBefore(soon) ? late : soon;
 	}
 
+	/** When nobody is left to ask (SCRUM-86): after the corps' wait, and never later than for a request nobody accepts. */
+	Instant ofNobodyLeft(Instant since, Duration wait, Instant openedAt, Instant shiftStartsAt) {
+		Instant waited = since.plus(wait);
+		Instant latest = of(openedAt, shiftStartsAt);
+		return waited.isBefore(latest) ? waited : latest;
+	}
+
 	boolean hasPassed(Instant openedAt, Instant shiftStartsAt, Instant now) {
 		return !now.isBefore(of(openedAt, shiftStartsAt));
 	}

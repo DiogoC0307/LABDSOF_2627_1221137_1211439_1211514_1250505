@@ -34,6 +34,8 @@ public enum NotificationType {
 	COVER_APPROVED,
 	/** To the member who accepted: the supervisor rejected, with the reason (SCRUM-74 AC4). */
 	COVER_REJECTED,
+	/** To the member a supervisor assigned directly, as nobody took the cover: always with the reason (SCRUM-86). */
+	COVER_ASSIGNED,
 	/** To the supervisors except the member themself: extra hours wait for a decision (SCRUM-84 AC1, AC7). */
 	EXTRA_HOURS_REQUESTED,
 	/** To the same supervisors: the member contested the first rejection (SCRUM-84 AC3). */

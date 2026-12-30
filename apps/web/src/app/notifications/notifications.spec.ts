@@ -238,7 +238,7 @@ describe('Notifications', () => {
             endsAt: '2026-12-06T08:00:00Z',
           }),
         ),
-      ).toEqual({ title: 'Shift covered', detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day). Someone accepted it.' });
+      ).toEqual({ title: 'Shift covered', detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day).' });
     });
 
     it('finds the Monday of an ISO week, across years', () => {
@@ -1779,6 +1779,55 @@ describe('Notifications', () => {
         const slot = { id: 'n-41', type: 'SLOT_OPENED' as const, role: 'DRIVER' as const, startsAt: '2026-11-26T20:00:00Z', endsAt: '2026-11-27T08:00:00Z' };
         expect(notificationCopy(notification({ ...slot, reason: 'CANNOT_COME' })).detail).toContain("The member can't come");
         expect(notificationCopy(notification({ ...slot, reason: 'NO_ANSWER' })).detail).toContain("The member didn't confirm");
+      });
+    });
+
+    describe('a place nobody took (SCRUM-86)', () => {
+      const alert = notification({
+        id: 'n-60',
+        type: 'COVER_ESCALATED',
+        reason: 'NO_CANDIDATES',
+        role: 'DRIVER',
+        coverRequestId: 'c-9',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+      });
+      const assignButton = () => document.querySelector<HTMLButtonElement>('.panel .assign-directly');
+
+      it('TC-SCRUM-86-02 lets the supervisor assign someone from the alert, and says what came of it', async () => {
+        answer([alert]);
+        openList();
+        assignButton()!.click();
+        fixture.detectChanges();
+        http().expectOne('/api/v1/notifications/n-60/read').flush(null);
+        http()
+          .expectOne({ method: 'POST', url: '/api/v1/cover-requests/c-9/direct-checks' })
+          .flush({ code: 'already_filled' }, { status: 409, statusText: 'Conflict' });
+        const dialog = document.querySelector<HTMLElement>('app-direct-assign-dialog')!;
+        expect(dialog.textContent).toContain('Driver, Sat 5 Dec, 20:00 – 08:00 (next day)');
+        dialog.querySelector<HTMLButtonElement>('.btn-close')!.click();
+        await vi.advanceTimersByTimeAsync(500);
+        fixture.detectChanges();
+
+        expect(document.querySelector('.panel .cover-note')?.textContent?.trim()).toBe('Someone else already has this place.');
+        expect(assignButton()).toBeNull();
+      });
+
+      it('no longer offers it once the shift is covered, or started', () => {
+        const filled = notification({ id: 'n-61', type: 'COVER_FILLED', coverRequestId: 'c-9' });
+        answer([filled, alert, { ...alert, id: 'n-62', coverRequestId: 'c-8', startsAt: '2020-12-05T20:00:00Z' }]);
+        openList();
+        expect(assignButton()).toBeNull();
+      });
+
+      it('TC-SCRUM-86-03 tells the member assigned, always with the reason', () => {
+        answer([]);
+        const assigned = { ...alert, type: 'COVER_ASSIGNED' as const, reason: null, note: 'Only driver nearby' };
+        expect(notificationCopy(assigned)).toEqual({
+          title: 'You were assigned to a shift',
+          detail:
+            'Driver, Sat 5 Dec, 20:00 – 08:00 (next day). Nobody took it, so a supervisor assigned you. Reason: Only driver nearby',
+        });
       });
     });
 

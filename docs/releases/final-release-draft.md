@@ -264,7 +264,7 @@ qa is not in the table, because this version is not installed there. Its files a
   - `elegibilidade-worker`: `MAX_WEEKLY_HOURS_PROFESSIONAL` (40), `MAX_WEEKLY_HOURS_VOLUNTEER` (24), `MAX_EXTRA_HOURS_PROFESSIONAL` (10), `MAX_EXTRA_HOURS_VOLUNTEER` (8), `VOLUNTEER_SHIFT_LIMIT` (12), and `MIN_REST_AFTER_VOLUNTEER_SHIFT`, `_SHORT_`, `_DAY_`, `_NIGHT_` and `_FULL_DAY_SHIFT` (11, 11, 24, 48 and 72).
 - **Changed in the app, not in a file:** the hour limits, the supervisor approval and the warning about members who cover often are now in Settings, for the admin.
 - **The minimum rests and the volunteer limit are in Settings too.** `MIN_REST_*` and `VOLUNTEER_SHIFT_LIMIT` count only for a check that comes without them. A worker with a rest of 0 hours, or not in whole hours, does not start.
-- **The two services go together.** The event `AvaliacaoPedida` now requires `serviceType`, and the rules engine is `REGRAS_V6`.
+- **The two services go together.** The event `AvaliacaoPedida` now requires `serviceType`, and the rules engine is `REGRAS_V7`.
 
 ## Upgrade: 0.5.0 → X.Y.Z
 

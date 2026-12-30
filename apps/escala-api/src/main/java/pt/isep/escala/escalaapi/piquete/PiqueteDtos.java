@@ -48,9 +48,16 @@ record CrewNeed(SlotRole role, Integer count, @JsonInclude(JsonInclude.Include.N
 	}
 }
 
-// A slot with its assigned member, and whether that member is coming (SCRUM-70)
+// A slot with its assigned member, and whether that member is coming (SCRUM-70). exceptionalReason is why a supervisor
+// assigned them directly, and alertedCoverRequestId the request of a place that nobody took, for a supervisor to do so;
+// both only for those who may read them (SCRUM-86)
 record SlotResponse(UUID id, SlotRole role, boolean requiresTas, SlotStatus status, UUID memberId, String memberName,
-		PresenceStatus presenceStatus) {
+		PresenceStatus presenceStatus, @JsonInclude(JsonInclude.Include.NON_NULL) String exceptionalReason,
+		@JsonInclude(JsonInclude.Include.NON_NULL) UUID alertedCoverRequestId) {
+
+	SlotResponse with(String reason, UUID alertedCover) {
+		return new SlotResponse(id, role, requiresTas, status, memberId, memberName, presenceStatus, reason, alertedCover);
+	}
 }
 
 record PiqueteResponse(
@@ -62,6 +69,10 @@ record PiqueteResponse(
 		Integer minimumCrew,
 		List<SlotResponse> slots,
 		LicenceClass driverLicenceClass) {
+
+	PiqueteResponse withSlots(List<SlotResponse> shown) {
+		return new PiqueteResponse(id, dutyDate, period, startsAt, endsAt, minimumCrew, shown, driverLicenceClass);
+	}
 }
 
 record PresenceRequest(PresenceDecision decision) {
