@@ -47,6 +47,7 @@
 2. **Cut the release from the latest `main`**, which is also the commit that was tested, and prove it with the [commands of step 3](#3-cut-the-release-from-the-tested-commit). v0.5.0 was cut from a commit of 2026-11-29. When it reached qa on 2026-12-06, `main` already had 104 commits that v0.5.0 did not have.
 3. **v0.5.0 is older than v0.4.0.** The commit of v0.5.0 is an ancestor of the commit of v0.4.0 (`be52ae7`). `deploy/prod` had 0.4.0 since 2026-11-29, so on 2026-12-06 prod went back to older code: it lost today's piquete (SCRUM-78, #110) and the smaller resource limits (SCRUM-174, #114). Both come back with this release.
 4. **Going back to 0.5.0 needs SQL first.** Without it 0.5.0 starts and reports healthy, but the schedule, the notifications and the accepting of covers can answer `500`. See [Rollback](#rollback).
+5. **prod did not answer on 2026-12-30** (`503`). Turn it on before the backup: it is the [first step of the installation](#4-install-on-prod).
 
 ## This version does not go through qa
 
@@ -356,7 +357,32 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
 
 ### 4. Install on prod
 
-1. Take a backup of both databases, and check that both jobs finished:
+1. **Check that prod is on.** On 2026-12-30, at 18:15, 18:49 and 19:05 UTC, `https://escala-prod.duckdns.org` answered `503` ("no available server"), the same as qa, which is scaled down. The likely cause is that prod was scaled to 0 too, to save memory. [TODO: confirm the cause, Diogo Costa]
+
+   ```bash
+   kubectl -n escala-prod get deployments,statefulsets,hpa
+   kubectl -n escala-prod get pods
+   ```
+
+   - `0/0` in `READY` means that it was scaled to 0. `0/1` is another problem: the pod does not start, and `kubectl -n escala-prod describe pod <pod>` and its logs say why.
+   - **A Sync does not start `escala-api`, `elegibilidade-worker` and `web` again.** Their files do not say how many copies they have, and an autoscaler stops at 0. The two databases and RabbitMQ have `replicas: 1` in their files, so a Sync brings those back.
+   - Look at [the memory of the VM](#memory-dev-and-prod-on-at-the-same-time) first. Then start what is at `0/0`, in this order. Each `rollout status` waits for its pod:
+
+     ```bash
+     kubectl -n escala-prod scale statefulset/pg-escala-api statefulset/pg-elegibilidade-worker --replicas=1
+     kubectl -n escala-prod rollout status statefulset/pg-escala-api
+     kubectl -n escala-prod rollout status statefulset/pg-elegibilidade-worker
+     kubectl -n escala-prod scale deployment/rabbitmq --replicas=1
+     kubectl -n escala-prod rollout status deployment/rabbitmq
+     kubectl -n escala-prod scale deployment/escala-api deployment/elegibilidade-worker deployment/web --replicas=1
+     kubectl -n escala-prod rollout status deployment/escala-api
+     kubectl -n escala-prod rollout status deployment/elegibilidade-worker
+     ```
+
+     In 0.5.0 the autoscalers then start a second copy of `escala-api` and of `web`.
+   - **Go on only when `https://escala-prod.duckdns.org/api/actuator/health` answers `200`.** The backup needs the databases, and the look at the queues needs RabbitMQ.
+   - These commands come from the files of `deploy/prod` (0.5.0). They were read there, not tried.
+2. Take a backup of both databases, and check that both jobs finished:
 
    ```bash
    kubectl -n escala-prod create job --from=cronjob/backup-pg-escala-api backup-api-before-release
@@ -365,13 +391,14 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    ```
 
    The command to restore one is in the [README](../../README.md#database-backups).
-2. **Check that the queues are empty.** The broker changes from a Deployment without a volume to a StatefulSet, so any message still in it is lost once:
+3. **Check that the queues are empty.** The broker changes from a Deployment without a volume to a StatefulSet, so any message still in it is lost once:
 
    ```bash
    kubectl -n escala-prod exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages
    ```
-3. Publish the GitHub Release `vX.Y.Z` with `release/X.Y.Z` as the target. The pipeline gives the images of step 3 the tag `X.Y.Z` and publishes `deploy/prod`. Approve `production` if asked.
-4. **Warn the team, then click Sync on `escala-prod`. Until the new API answers, nobody publishes a week or accepts a cover.**
+4. Publish the GitHub Release `vX.Y.Z` with `release/X.Y.Z` as the target. The pipeline gives the images of step 3 the tag `X.Y.Z` and publishes `deploy/prod`. Approve `production` if asked.
+5. **Warn the team, then click Sync on `escala-prod`. Until the new API answers, nobody publishes a week or accepts a cover.**
+   - **Tick *Prune* in the Sync panel.** The broker of 0.5.0 is a Deployment, and the new one is a StatefulSet with the same labels. prod has no automatic sync, and a manual Sync deletes the old one only with *Prune*. If both stay, the same address leads to two brokers, and a message can go to the one where nobody waits for it. Read in the files and in the [documentation of Argo CD](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_sync/), not tried. [TODO: confirm, Diogo Costa]
    - On Docker Compose the API did not answer for 25 seconds (rehearsal of 2026-12-29). Docker Compose stops the old version before it starts the new one.
    - On prod the old version answers until the new one is ready (`maxSurge: 1` and `maxUnavailable: 0` in `infra/k8s/prod/escala-api/deployment.yaml`), so no stop is expected. But during that time 0.5.0 works on the migrated database. Every new assignment fails (V20). If the new version has already written something that 0.5.0 cannot read, the schedule, the notifications and the accepting of covers can answer `500` (see "rows no" in [Database migrations](#database-migrations)). That 0.5.0 answers `500` on such a database was [seen on Docker Compose](#what-was-tested-and-what-was-not). That the two versions answer at the same time during the Sync was read in the files and not tried. [TODO: confirm, Diogo Costa]
    - How long it takes on the VM: on dev, the Sync of 2026-12-29 at 23:38 UTC was *Healthy* again after 2 minutes. It is not the same case: on dev the old version stops first (`maxSurge: 0`).
@@ -379,9 +406,10 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    - **Nobody is asked "Are you coming?" about a shift that 0.5.0 published**, and its place does not open 4 hours before. 0.5.0 keeps the time of the publication where the new version reads the start of the shift. The week opens, and its covers work ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md#5-the-shifts-that-050-published)).
    - **So, after installing, the supervisor publishes again each week that is not over**, with one change in it: with no change, "Publish schedule" is off. The members with a shift in the next 24 hours are then asked within a minute.
    - **If the demonstration is on prod on the same day, publish a new week after installing**, and show that one.
-5. **Check prod (AC3).** This is the first time that this version starts on a database of 0.5.0:
+6. **Check prod (AC3).** This is the first time that this version starts on a database of 0.5.0:
    - `/api/actuator/health` answers `200`;
    - `git fetch origin && git log -n 1 origin/deploy/prod` shows `X.Y.Z`;
+   - `kubectl -n escala-prod get deployments` shows at least `1/1` for `escala-api`, `elegibilidade-worker` and `web`, and no `rabbitmq`, which is now a StatefulSet. **Do not trust *Healthy* alone:** Argo CD compares the copies that run with the copies that were asked for, so a Deployment at 0 is *Healthy* ([documentation](https://argo-cd.readthedocs.io/en/stable/operator-manual/health/#deployment-replicaset-statefulset-daemonset)). For one at `0/0`, use the `scale` command of the first step above;
    - the logs of `escala-api` and of `elegibilidade-worker` say that Flyway applied everything up to the last version of each table in [Database migrations](#database-migrations);
    - `kubectl -n escala-prod get pvc data-rabbitmq-0` shows `Bound`;
    - `kubectl -n escala-prod exec rabbitmq-0 -- rabbitmqctl list_queues -q name messages` shows every DLQ at 0;
@@ -395,6 +423,33 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
 
 - If `release/X.Y.Z` got commits of its own, open a pull request from it into `main`. Then delete the branch.
 - Rename this file to `docs/releases/vX.Y.Z.md`, set its status, and paste it into the GitHub Release.
+
+### Memory: dev and prod on at the same time
+
+dev, qa and prod share one VM of 7.7 GiB ([operations](../operations/deployment-and-operations.md#running-dev-qa-and-prod-on-one-vm-escala-vm-77-gib)). These are the sums of the memory limits in the Kubernetes files. A limit is the most that a container may use, not what it uses.
+
+| What is on | Limits |
+|---|---|
+| dev, this version | 1.6 GiB |
+| prod, 0.5.0 (2 copies of `escala-api` and of `web`, 1 of the worker) | 3.4 GiB |
+| prod, this version (1 copy of each, up to 2) | 1.6 GiB, up to 2.6 GiB |
+| Prometheus, Grafana, Loki, Tempo and Alloy | 1.4 GiB |
+
+- **Before the Sync, dev and prod together can use 6.5 GiB of the 7.7.** What is left is for k3s, Argo CD and the system, and the repository has no number for those. After the Sync it is 4.7 GiB, up to 5.7.
+- **It fits on paper, but nobody measured it.** [TODO: `kubectl top nodes` with dev and prod on, Diogo Costa]
+
+The order, for the day of the release:
+
+1. qa stays at 0. Nobody clicks Sync on `escala-qa`.
+2. dev is on, for the tests of [step 2](#2-test-on-dev).
+3. prod goes on after the tests, with the commands of [step 4](#4-install-on-prod). After each `rollout status`, look at `kubectl top nodes`.
+4. **If the memory is not enough, turn dev off, and not prod.** After the tests nobody needs dev, and the demonstration does not use it. The same command with `--replicas=1` brings it back. [TODO: agree, Diogo Costa]
+
+   ```bash
+   kubectl -n escala-dev scale deployment/escala-api deployment/elegibilidade-worker deployment/web --replicas=0
+   ```
+
+What it looks like when the memory is not enough: on 2026-12-01 every free text on dev timed out, until qa and prod were scaled down ([record](../testing/functional/2026-12-04-ai-on-dev.md)).
 
 ## Rollback
 

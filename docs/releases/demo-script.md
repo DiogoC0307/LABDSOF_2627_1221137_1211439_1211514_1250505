@@ -14,7 +14,7 @@ The script of the Sprint 3 technical demonstration (SCRUM-198, AC4). It shows th
 
 The times are a proposal, for 12 minutes. [TODO: correct them after the rehearsal]
 
-On 2026-12-30 an AI followed parts 1 and 2 in a browser, on Docker Compose, from an empty database: once with `main` at `3ae7055`, once with #191, #196 and #199 too, and once with #193 and #201 to #206 as well. Every step works in the three. Without anyone talking, part 1 took 8 seconds with a reload before each bell, 77 seconds waiting for it, and 87 seconds with little signal on the phones; part 2 took 11 to 13 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** Parts 3 and 4, and part 1 on prod, were not tried.
+On 2026-12-30 an AI followed parts 1 and 2 in a browser, on Docker Compose, from an empty database: once with `main` at `3ae7055`, once with #191, #196 and #199 too, and once with #193 and #201 to #206 as well. Every step works in the three. Without anyone talking, part 1 took 8 seconds with a reload before each bell, 77 seconds waiting for it, and 87 seconds with little signal on the phones; part 2 took 11 to 13 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** An AI also followed part 3 on Docker Compose, right after part 1, and checked that the pages of part 4 exist. Not tried: Grafana on the VM, and anything on prod, which answered `503` that evening.
 
 | Part | What it shows | Time | Who shows it | Plan B |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ In this order. With the images already built, steps 1 to 3 take less than a minu
 
 - **Why on the day:** 4 hours before a shift, Escala opens the place of whoever was asked in time and did not answer, and asks others to cover it. An Escala filled the day before has questions in the bells that are not part of this script. On a Wednesday or a Saturday, the places of the night shift open at 16:00, and the bell of the supervisor says so (read in the code, not seen): finish before that.
 - **Start Escala between 09:40 and 12:30, and finish part 1 before 14:30.** IPMA published its file at 09:35 on 2026-12-29 and 2026-12-30. Escala shows a warning on the page of the supervisor when its last good reading is more than 3 hours old. Started before 09:35 or after 12:35, it can show the warning from the start: on 2026-12-30, started at 13:14, it did. Started in between, the warning comes between 14:35 and 15:35 (read in the code, not seen).
-- **On prod, which is always on,** the page has no warning from 10:35 at the latest until 14:35 at the earliest (read in the code; on dev it went away at 10:00 on 2026-12-30).
+- **On prod, if it has been on since before 09:35,** the page has no warning from 10:35 at the latest until 14:35 at the earliest (read in the code; on dev it went away at 10:00 on 2026-12-30).
 - **To see step 1.6 as on prod,** start Escala with `AI_ENABLED=false` for part 1, and change it to `true` before part 2. The change takes 13 to 18 seconds, and everyone stays signed in.
 
 ### 30 minutes before
@@ -79,7 +79,7 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 
 | Step | Time | Who | Do | Say |
 |---|---|---|---|---|
-| 1.1 | 1:00 | Supervisor | Open the shift of Sunday. Wait for "can come" ("3 can come" with the data of the command), and press "Assign" beside *Alfa Demo*. Scroll the panel: "5 can't come" shows the reasons | The worker checks every member against the rules: hours, rest, licence, unavailability |
+| 1.1 | 1:00 | Supervisor | Open the shift of Sunday. Wait for "can come" ("3 can come" with the data of the command). Scroll the panel: "5 can't come" shows the reasons. Scroll back, and press "Assign" beside *Alfa Demo* | The worker checks every member against the rules: hours, rest, licence, unavailability |
 | 1.2 | 0:30 | Supervisor | "Publish schedule", then "Publish". Wait for "Published". Not "Discard changes", beside it. If you press it, the page asks first: "Keep editing" | The week is checked again before anyone sees it |
 | 1.3 | 0:45 | Alfa, phone | Reload, open the bell and press "Schedule published": the week opens in "My Shifts" | The member has the week in the pocket, and no list to look through |
 | 1.4 | 1:00 | Alfa and Bravo | Alfa opens the shift of Tuesday, "Ask to swap", and scrolls to the end of the list: "Ask Bravo Demo", the last one, with the Friday of this week. Bravo reloads, opens the bell, "Swap with Alfa Demo?", and presses "Accept". Wait for "Swap done." | Both members are checked for the shift they take. Nobody calls the supervisor |
@@ -88,6 +88,7 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 
 **If a step hangs:** without 1.1 and 1.2 the week is not published, and 1.3, 1.4 and 1.5 have nothing to show: go to the recording, and show only 1.6 live. If 1.2 stays in "Publishing", wait and reload. If 1.3, 1.4 or 1.5 hangs, go on with the next one: they do not need one another. If two steps hang, go to the recording.
 
+- **In step 1.5, after the swap, the week of Alfa still shows Tuesday** until the page reads it again. After "I can't come" it shows Friday.
 - AI is off on prod, so step 1.6 shows the form. The free text is shown in part 2.
 - The worker answers in seconds. If "Checking who can come…" stays for 20 seconds, the page says "Couldn't check who can come." and has a "Check again" button.
 - **On a slow network, wait:** with every answer 3 seconds late, "can come" shows after 7 seconds in step 1.1, and "Published" after 13 seconds in step 1.2 ([record](../testing/functional/2026-12-30-scrum-230-slow-answers/README.md)).
@@ -143,15 +144,17 @@ Part 1 can be recorded 7 times. At the eighth, the command says that there are n
 
 ## 3. Dashboard
 
-Grafana, `https://escala-grafana.duckdns.org`, folder *Escala*, dashboard *Escala - operations*, last 30 minutes. Prometheus reads the services every 30 seconds, so part 1 is already there.
+Grafana, `https://escala-grafana.duckdns.org`, folder *Escala*, dashboard *Escala - operations*. It opens with the last 6 hours: choose "Last 30 minutes" first. Prometheus reads the services every 30 seconds, so part 1 is already there.
 
 | Step | Time | Panel | Say |
 |---|---|---|---|
 | 3.1 | 0:30 | "Evaluations requested and completed" | These are the checks of part 1: who can come, the publication, the swap and the cover |
-| 3.2 | 0:30 | "SLI 1 - evaluation latency p95 (target < 5 s)" | How long a supervisor waits for the rules. [TODO: the value seen at the rehearsal] |
+| 3.2 | 0:30 | "SLI 1 - evaluation latency p95 (target < 5 s)" | How long a supervisor waits for the rules. On a laptop, on 2026-12-30: between 0.6 and 1.1 seconds. [TODO: the value on prod] |
 | 3.3 | 0:30 | "SLI 2 - checks without DLQ or exceptional assignment (target >= 95 %)" and "Dead-letter queues" | How many checks end without a person having to repair them |
 | 3.4 | 0:30 | "Checks waiting for the worker" | When the worker stops, this goes up. When it comes back, it goes down to 0 |
 
+- **On a laptop, wait one minute after Escala starts before part 1.** Prometheus misses what happens before its first reading.
+- "Checks waiting for the worker" (step 3.4) counts who can come, the publication and the free text. A swap or a cover that waits is not in it.
 - The dashboard adds up all the environments of the VM, so nobody uses dev during the demonstration. Part 2 runs on the laptop, so its pause does not appear here: point to the screenshot of plan B, which shows it.
 - No alerts are defined yet. Say so if someone asks.
 
@@ -159,10 +162,10 @@ Grafana, `https://escala-grafana.duckdns.org`, folder *Escala*, dashboard *Escal
 
 | Step | Time | Open | Say |
 |---|---|---|---|
-| 4.1 | 0:40 | A merged pull request, tab *Checks* [TODO: which one] | Every pull request is built and tested before it is merged. An end-to-end test publishes a week, tells the member, and covers a shift, as in part 1 |
+| 4.1 | 0:40 | Pull request [#196](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/pull/196), tab *Checks* | Every pull request is built and tested before it is merged. An end-to-end test publishes a week, tells the member, and covers a shift, as in part 1 |
 | 4.2 | 0:40 | *Actions*, the last *Deploy QA* and *Deploy PROD* runs | The push of a release branch builds the images. Publishing the release sends those images to prod: nothing is built again. This version was tested on dev and not on qa, because the VM does not cope with the three environments |
 | 4.3 | 0:20 | The history of the branch `deploy/prod` | Everything that was on prod, and when |
-| 4.4 | 0:20 | `https://escala-prod.duckdns.org/api/actuator/health`, and the [release notes](final-release-draft.md) | The version on prod is the one of the notes, and the way back is written there |
+| 4.4 | 0:20 | `https://escala-prod.duckdns.org/api/actuator/health`, and the [release notes](final-release-draft.md) | Prod answers `UP`. Its version is the last commit of `deploy/prod`, from step 4.3, and it is the one of the notes. The way back is written there |
 
 Do not run a deploy or a rollback during the demonstration. A rollback to 0.5.0 needs SQL first, and has not been rehearsed on prod.
 
