@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -66,7 +67,9 @@ class JobsInTwoCopiesIT extends CoverITSupport {
 			copies.run(covers::checkDeadlines);
 		}
 
-		assertThat(coverOf(late.slot())).containsEntry("escalation", "NO_ACCEPTANCE");
+		// The job of this context runs every half second too: when it is the one with the lock, the two above leave at once
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(
+				() -> assertThat(coverOf(late.slot())).containsEntry("escalation", "NO_ACCEPTANCE"));
 		assertThat(types(notified(MockTokens.SUPERVISOR_ID, "SUPERVISOR", late.coverId())))
 				.containsOnlyOnce("COVER_ESCALATED");
 	}
