@@ -2,14 +2,16 @@
   <a mat-icon-button class="back" routerLink="/members" aria-label="Back to members">
     <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
   </a>
-  <h1 class="m-0! text-[1.625rem]!">{{ editing ? 'Edit member' : 'Register member' }}</h1>
+  <h1 #title class="m-0! text-[1.625rem]! outline-none" tabindex="-1">{{ editing ? 'Edit member' : 'Register member' }}</h1>
 </header>
 
-@if (loadError()) {
-  <p class="error" role="alert">{{ loadError() }}</p>
+@if (loadError(); as text) {
+  <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="load()" />
+} @else if (!ready()) {
+  <output class="my-4! text-ink-muted">Loading…</output>
 }
 
-<form (ngSubmit)="save()" aria-label="Member" novalidate>
+<form (ngSubmit)="save()" aria-label="Member" novalidate [class.hidden!]="!ready()">
   <div class="field">
     <label>
       Name
@@ -118,6 +120,7 @@
             [attr.aria-describedby]="'error-licences[' + i + '].licenceClass'"
             [attr.aria-invalid]="text('licences[' + i + '].licenceClass') ? true : null"
           >
+            <option value="" disabled>Choose…</option>
             @for (value of licenceClasses; track value) {
               <option [value]="value">{{ value }}</option>
             }
@@ -233,5 +236,6 @@
     <p class="error m-0!" role="alert">{{ formError() }}</p>
   }
 
-  <button type="submit" [disabled]="!ready() || saving()">Save member</button>
+  <!-- While it saves it is off, but still with the focus -->
+  <button type="submit" [disabled]="!ready()" [attr.aria-disabled]="saving() ? true : null">Save member</button>
 </form>

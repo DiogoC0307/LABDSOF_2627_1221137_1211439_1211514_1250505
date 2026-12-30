@@ -99,12 +99,15 @@ html {
   --mat-button-filled-label-text-size: 16px;
   --mat-button-filled-label-text-weight: 700;
   --mat-button-filled-horizontal-padding: 20px;
-  --mat-button-outlined-container-height: 44px;
+  // The second button of the whole app: blue with a line of 2px, as high as the first one beside it (SCRUM-182). The
+  // native one is .secondary
+  --mat-button-outlined-container-height: 48px;
   --mat-button-outlined-container-shape: var(--app-button-shape);
   --mat-button-outlined-label-text-size: 16px;
   --mat-button-outlined-label-text-weight: 700;
-  --mat-button-outlined-label-text-color: var(--mat-sys-on-surface);
-  --mat-button-outlined-outline-color: var(--mat-sys-outline);
+  --mat-button-outlined-label-text-color: var(--mat-sys-primary);
+  --mat-button-outlined-outline-color: var(--mat-sys-primary);
+  --mat-button-outlined-outline-width: 2px;
   --mat-button-outlined-horizontal-padding: 16px;
   --mat-button-text-container-height: 44px;
   --mat-button-text-container-shape: var(--app-button-shape);
@@ -186,6 +189,22 @@ app-root {
  */
 :root {
   --app-tab-bar-height: 4rem; /* 64px, more with a larger text size */
+
+  /*
+   * What takes the focus stops before the bars and is not hidden by them (WCAG 2.4.7, SCRUM-189): the top one of 56 or
+   * 64px, the tabs on a phone, and over them the supervisor's "Publish" bar.
+   */
+  scroll-padding-top: calc(5rem + env(safe-area-inset-top));
+}
+
+@media (width < 48rem) and (height >= 20rem) {
+  :root {
+    scroll-padding-bottom: calc(1rem + var(--app-tab-bar-height) + env(safe-area-inset-bottom));
+  }
+
+  :root:has(.publish-bar) {
+    scroll-padding-bottom: calc(6rem + var(--app-tab-bar-height) + env(safe-area-inset-bottom));
+  }
 }
 
 /* Not on a very short screen, as a page zoomed to 400%: there the bars are not fixed (navbar.css) */
@@ -195,16 +214,35 @@ app-root {
   }
 }
 
+/* As wide as the week, which goes out to the edges of the screen: "My covers" is under it, not in 24rem (SCRUM-184) */
+.page:has(app-week-schedule) {
+  width: 100%;
+}
+
+/* The Schedule on a phone: the first shift as high as it can be (SCRUM-184) */
+@media (width < 64rem) {
+  .page:has(app-week-schedule) {
+    padding-top: 0.5rem;
+  }
+}
+
 /*
  * Schedule page
  * 
  * On a desktop the page is a column as tall as the screen that never scrolls. Smaller screens scroll as usual.
  */
 @media (min-width: 64rem) {
-  .page:has(app-week-schedule) {
+  app-root:has(app-week-schedule) {
     display: flex;
     flex-direction: column;
     height: 100dvh;
+  }
+
+  .page:has(app-week-schedule) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0; // What the menu leaves, so that the buttons at the bottom of a shift are on the screen
     padding-bottom: 0;
   }
 }
@@ -229,20 +267,31 @@ app-root {
   }
 }
 
-.schedule-theme {
-  // Edit, Delete and Publish buttons
-  .btn-outline-primary,
-  .btn-assign {
-    --mat-button-outlined-label-text-color: var(--mat-sys-primary);
-    --mat-button-outlined-outline-color: var(--mat-sys-primary);
-    --mat-button-outlined-outline-width: 2px;
-  }
+// What a card asks, with its answers side by side while they fit: the same in a notification and on the page of Extra
+// hours (SCRUM-182). One answer alone is as wide as the card
+.answer-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 
+  > button {
+    --mat-button-filled-container-height: 44px;
+    --mat-button-outlined-container-height: 44px;
+    --mat-button-filled-horizontal-padding: 12px;
+    --mat-button-outlined-horizontal-padding: 10px; // And its line of 2px
+
+    flex: 1 1 0;
+    min-width: max-content;
+    min-height: 44px;
+  }
+}
+
+.schedule-theme {
+  // What removes something
   .btn-destructive,
   .dialog-destructive {
     --mat-button-outlined-label-text-color: var(--mat-sys-error);
     --mat-button-outlined-outline-color: var(--mat-sys-error);
-    --mat-button-outlined-outline-width: 2px;
     --mat-button-filled-container-color: var(--mat-sys-error);
     --mat-button-filled-label-text-color: var(--mat-sys-on-primary);
   }
@@ -258,7 +307,8 @@ app-root {
   }
 }
 
-// Role buttons (Add shift dialog and shift side panel), blue with a tick when chosen
+// Role buttons (Add shift dialog and shift side panel), light blue with a tick when chosen: only what is done next is
+// filled (SCRUM-182)
 .role-choice {
   box-sizing: border-box;
   display: inline-flex;
@@ -293,8 +343,8 @@ app-root {
 .role-choice--on,
 .role-choice--on:hover,
 .role-choice:has(> input:checked) {
-  color: var(--mat-sys-on-primary);
-  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary-container);
+  background: var(--mat-sys-primary-container);
   border-color: var(--mat-sys-primary);
 }
 
@@ -360,7 +410,8 @@ app-root {
 // "Licence class" a Driver role needs (SCRUM-161): a native select, so it works with the keyboard
 .licence-field {
   display: inline-flex;
-  gap: 10px;
+  flex-flow: row wrap; // The global label is a column
+  gap: 4px 10px;
   align-items: center;
   min-height: 44px;
   font-size: 16px;
@@ -416,6 +467,25 @@ app-root {
   --mat-dialog-supporting-text-size: 17px;
   --mat-dialog-supporting-text-line-height: 1.5;
   --mat-dialog-supporting-text-color: var(--app-ink-soft);
+
+  // On a low screen, as a page zoomed to 400% or a phone on its side, all of it scrolls, and not only the part between
+  // the title and the buttons, which would have no room (WCAG 1.4.10)
+  @media (height < 30rem) {
+    .mat-mdc-dialog-surface {
+      max-height: calc(100dvh - 1rem);
+    }
+
+    .mat-mdc-dialog-content {
+      flex-shrink: 0;
+      max-height: none;
+      overflow: visible;
+    }
+  }
+
+  // What takes the focus stops before the title and the buttons, with its ring (WCAG 2.4.7, SCRUM-189)
+  .mat-mdc-dialog-content {
+    scroll-padding-block: 1rem;
+  }
 
   .mat-mdc-dialog-actions {
     gap: 12px;
@@ -476,7 +546,7 @@ app-root {
   }
 
   h1 {
-    font-size: 1.375rem;
+    font-size: 1.75rem;
   }
 
   h2 {
@@ -552,7 +622,8 @@ label {
     border-radius: var(--app-button-shape);
     cursor: pointer;
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled='true'] {
       color: var(--mat-sys-on-surface-variant);
       background: var(--mat-sys-outline-variant);
       cursor: default;
@@ -658,5 +729,5 @@ fieldset {
 .secondary {
   background: var(--mat-sys-surface);
   color: var(--mat-sys-primary);
-  border: 1.5px solid var(--mat-sys-primary);
+  border: 2px solid var(--mat-sys-primary);
 }

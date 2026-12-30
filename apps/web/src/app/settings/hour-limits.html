@@ -46,6 +46,7 @@
     <div class="mt-3 flex items-center justify-between gap-3">
       <p class="changed m-0 text-[15px] text-ink-muted">{{ changed() }}</p>
       <button
+        #historyButton
         matButton
         type="button"
         class="history-toggle shrink-0"
@@ -57,8 +58,8 @@
       </button>
     </div>
     <div id="hour-limits-history" class="mt-2" [hidden]="!historyOpen()">
-      @if (historyFailed()) {
-        <p class="m-0 text-[15px] text-error" role="alert">Could not load the history.</p>
+      @if (historyError(); as text) {
+        <app-load-error [text]="text" [title]="historyButton" (retry)="loadHistory()" />
       } @else if (history(); as changes) {
         <ul class="m-0 list-none p-0">
           @for (change of changes; track $index) {
@@ -70,6 +71,8 @@
             <li class="py-2 text-[15px] text-ink-muted">No changes yet.</li>
           }
         </ul>
+      } @else if (historyOpen()) {
+        <output class="m-0 text-[15px] text-ink-muted">Loading…</output>
       }
     </div>
   </section>

@@ -15,3 +15,10 @@ export async function signIn(page: Page, fullName: string): Promise<void> {
   await page.getByRole('button', { name: startsWith(fullName) }).click();
   await expect(account(page)).toHaveAccessibleName(startsWith(`Your account: ${fullName}`));
 }
+
+/** Signs out from the page that is open. */
+export async function signOut(page: Page): Promise<void> {
+  await account(page).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
+}

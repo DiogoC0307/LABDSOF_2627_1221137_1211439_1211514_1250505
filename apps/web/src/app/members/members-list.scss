@@ -101,7 +101,9 @@ dd {
     display: flex;
     gap: 12px;
     align-items: center;
+    box-sizing: border-box;
     min-height: 56px;
+    padding-block: 6px;
     color: inherit;
     text-decoration: none;
   }
