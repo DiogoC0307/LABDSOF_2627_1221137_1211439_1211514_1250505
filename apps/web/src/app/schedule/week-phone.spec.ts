@@ -899,7 +899,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       ['RN12', 'Over the weekly hours limit with this shift.'],
       ['RN13', 'On a night shift the night before or after.'],
       ['RN14', 'Shift too long for a volunteer.'],
-      ['RN99', "Can't be assigned (RN99)."],
+      ['RN99', "Can't be assigned."],
     ])('TC-SCRUM-182-15 says why someone is not offered: %s', (rule, sentence) => {
       const fixture = adding();
       http().expectOne('/api/v1/members').flush(MEMBERS);

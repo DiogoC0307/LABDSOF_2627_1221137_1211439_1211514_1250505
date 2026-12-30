@@ -1,12 +1,14 @@
+import { onTestFinished } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { RosterChanges } from '../schedule/roster-changes';
 import { http, signInAs, testProviders, users } from '../testing/test-support';
+import { chooseLanguage } from '../shared/language';
 import { NotificationBell } from './notification-bell';
 import { coverAnswer, decisionAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
-import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
+import { AppNotification, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
 
 /** The member's notifications: what they say, when they arrived, how they are grouped, and the bell. */
 describe('Notifications', () => {
@@ -529,7 +531,7 @@ describe('Notifications', () => {
         .flush('', { status: 503, statusText: 'Service Unavailable' });
       fixture.detectChanges();
       expect(bell().querySelector('.badge')?.textContent).toBe('2');
-      expect(document.querySelector('.mat-mdc-snack-bar-container')?.textContent).toContain(MARK_READ_FAILED);
+      expect(document.querySelector('.mat-mdc-snack-bar-container')?.textContent).toContain("Couldn't update notifications. Try again.");
     });
 
     it('says when there are none, with no "Mark all as read"', () => {
@@ -774,6 +776,27 @@ describe('Notifications', () => {
         clears('middle/clear', [newest, oldest]); // No other request: http().verify() after each test
         expect(ids()).toEqual(['newest', 'oldest']);
         expect(message()).toBe('Notification cleared.');
+      });
+
+      it('TC-SCRUM-199-04 what came of "Clear" changes with the language', () => {
+        onTestFinished(() => chooseLanguage('en'));
+        chooseLanguage('pt');
+        answer([newest, middle, oldest]);
+        openList();
+        expect(clearOf('middle')!.getAttribute('aria-label')).toMatch(/^Limpar Turno coberto, /);
+        press(clearOf('middle')!);
+        expect(message()).toBe('A limpar…');
+        clears('middle/clear', [newest, oldest]);
+        expect(message()).toBe('Notificação limpa.');
+        expect(button('Anular')).toBeDefined();
+
+        press(button('Limpar todas'));
+        noNetwork('clear');
+        answer([newest, oldest]);
+        expect(message()).toBe('Não foi possível limpar as notificações. Não há rede. Verificar a ligação e tentar de novo.');
+        chooseLanguage('en');
+        fixture.detectChanges();
+        expect(message()).toBe(`Could not clear the notifications. ${NO_NETWORK}`);
       });
 
       it('TC-SCRUM-228-09 the name of the button says which one, and a check that began before does not bring it back', () => {
@@ -1497,7 +1520,7 @@ describe('Notifications', () => {
         answer([asked]);
         openList();
         accept();
-        accepted({ status: 409, message: 'Check pending' }, 409, 'Conflict');
+        accepted({ status: 409, message: 'Check pending', refusalDetail: { code: 'check_pending' } }, 409, 'Conflict');
 
         expect(note()).toBe('Escala is checking your shifts again. Try again in a moment.');
         expect(isOff(button('Yes, I can'))).toBe(false);
@@ -1512,7 +1535,7 @@ describe('Notifications', () => {
         answer([asked]);
         openList();
         accept();
-        accepted({ status: 409, message: 'Not enough rest between this shift and another one.' }, 409, 'Conflict');
+        accepted({ status: 409, message: 'Not enough rest between this shift and another one.', refusalDetail: { code: 'rules', rules: ['RN07'] } }, 409, 'Conflict');
 
         expect(note()).toBe("You can't take it. Not enough rest between this shift and another one.");
         expect(button('Yes, I can')).toBeUndefined();
@@ -1532,7 +1555,7 @@ describe('Notifications', () => {
       it('TC-SCRUM-204-15 has words for a rule that the API only names', () => {
         answer([]);
         expect(coverAnswer(409, { message: 'Unavailable then. RN99' }).note).toBe(
-          "You can't take it. Unavailable then. A rule refuses it (RN99).",
+          "You can't take it. Unavailable then. A rule refuses it.",
         );
       });
 
@@ -2125,7 +2148,7 @@ describe('Notifications', () => {
         }
 
         it('TC-SCRUM-204-13 while the member is checked again, says to try again in a moment and keeps both answers', () => {
-          approve({ status: 409, message: 'Check pending' });
+          approve({ status: 409, message: 'Check pending', refusalDetail: { code: 'check_pending' } });
 
           expect(note()).toBe("Escala is checking this member's shifts again. Try again in a moment.");
           expect(isOff(button('Reject'))).toBe(false);
@@ -2134,7 +2157,7 @@ describe('Notifications', () => {
         });
 
         it('TC-SCRUM-204-14 says which rule refuses the member, and leaves only Reject, which still works', () => {
-          approve({ status: 409, message: 'Over the weekly hours limit with this shift.' });
+          approve({ status: 409, message: 'Over the weekly hours limit with this shift.', refusalDetail: { code: 'rules', rules: ['RN12'] } });
 
           expect(note()).toBe("Can't be approved. Over the weekly hours limit with this shift.");
           expect(button('Approve')).toBeUndefined();
@@ -2231,7 +2254,7 @@ describe('Notifications', () => {
         }
 
         it('TC-SCRUM-229-07 says that both members are being checked, and to try again; approving again works', () => {
-          approve({ status: 409, message: 'Check pending' });
+          approve({ status: 409, message: 'Check pending', refusalDetail: { code: 'check_pending' } });
 
           expect(note()).toBe('Escala is checking both members again. Try again in a moment.');
           expect(isOff(button('Approve'))).toBe(false);
@@ -2241,11 +2264,12 @@ describe('Notifications', () => {
         });
 
         it('TC-SCRUM-229-08 once the rules refuse one of them, says who and why, and leaves only Reject', () => {
-          approve({ status: 409, message: 'Check pending' });
+          approve({ status: 409, message: 'Check pending', refusalDetail: { code: 'check_pending' } });
           approve({
             status: 409,
             message: "This swap can't be approved. Rui Costa: Over the weekly hours limit with this shift.",
             errors: [{ field: 'id', code: 'not_eligible' }],
+            refusalDetail: { code: 'members_refused', members: [{ memberName: 'Rui Costa', rules: ['RN12'] }] },
           });
 
           expect(note()).toBe("This swap can't be approved. Rui Costa: Over the weekly hours limit with this shift.");

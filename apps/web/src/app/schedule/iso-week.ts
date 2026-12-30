@@ -1,3 +1,5 @@
+import { capitalized, dateFormat } from '../shared/dates';
+
 /**
  * The week of the schedule: an ISO 8601 week, Monday to Sunday (RN12 week, SCRUM-65), as the API's
  * GET /api/v1/piquetes?week=2026-W48 expects. Dates are "YYYY-MM-DD" days as the corps sees them in Lisbon;
@@ -13,14 +15,11 @@ const LISBON_DATE = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-const MONTH = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'long' });
-const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short' });
-const LONG_DAY = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-});
+const MONTH_YEAR = dateFormat({ timeZone: 'UTC', month: 'long', year: 'numeric' });
+const SHORT_WEEKDAY = dateFormat({ timeZone: 'UTC', weekday: 'short' });
+const LONG_WEEKDAY = dateFormat({ timeZone: 'UTC', weekday: 'long' });
+const DAY_MONTH = dateFormat({ timeZone: 'UTC', day: 'numeric', month: 'long' });
+const LONG_DAY = dateFormat({ timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 
 function toUtc(date: string): Date {
   const [year, month, day] = date.split('-').map(Number);
@@ -93,19 +92,36 @@ export function monthMondays(first: string): string[] {
   return mondays;
 }
 
-/** A calendar heading, e.g. "November 2026". */
+/** A calendar heading, e.g. "November 2026" or "Novembro de 2026". */
 export function monthTitle(first: string): string {
-  const day = toUtc(first);
-  return `${MONTH.format(day)} ${day.getUTCFullYear()}`;
+  return capitalized(MONTH_YEAR(toUtc(first)));
 }
 
-/** A column heading, e.g. "Mon 23". */
+/** A column heading, e.g. "Mon 23" or "Seg 23". */
 export function shortDay(date: string): string {
-  const day = toUtc(date);
-  return `${WEEKDAY.format(day)} ${day.getUTCDate()}`;
+  return `${shortWeekday(date)} ${dayNumber(date)}`;
 }
 
-/** A day for screen readers, e.g. "Monday 23 November". */
+/** The weekday of a column heading, e.g. "Mon" or "Seg". */
+export function shortWeekday(date: string): string {
+  return capitalized(SHORT_WEEKDAY(toUtc(date)));
+}
+
+export function dayNumber(date: string): number {
+  return toUtc(date).getUTCDate();
+}
+
+/** A day in a sentence, e.g. "Monday 23 November" or "segunda-feira, 23 de novembro". */
 export function longDay(date: string): string {
-  return LONG_DAY.format(toUtc(date)).replace(',', '');
+  return LONG_DAY(toUtc(date));
+}
+
+/** Only its weekday, e.g. "Monday" or "segunda-feira". */
+export function longWeekday(date: string): string {
+  return LONG_WEEKDAY(toUtc(date));
+}
+
+/** Only its day and month, e.g. "23 November" or "23 de novembro". */
+export function dayAndMonth(date: string): string {
+  return DAY_MONTH(toUtc(date));
 }

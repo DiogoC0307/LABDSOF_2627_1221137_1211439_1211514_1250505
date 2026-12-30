@@ -89,8 +89,23 @@ class CoverAcceptService {
 	/** The cover cannot be taken until a current eligible evaluation exists (SCRUM-79). */
 	static final class CheckBlocked extends RuntimeException {
 
-		CheckBlocked(String message) {
+		private final transient RefusalDetail detail;
+
+		private CheckBlocked(String message, RefusalDetail detail) {
 			super(message);
+			this.detail = detail;
+		}
+
+		static CheckBlocked pending() {
+			return new CheckBlocked(AssignmentBlock.CHECK_PENDING, RefusalDetail.CHECK_PENDING);
+		}
+
+		static CheckBlocked by(CoverOffer offer) {
+			return new CheckBlocked(offer.refusal(), offer.refusalDetail());
+		}
+
+		RefusalDetail detail() {
+			return detail;
 		}
 	}
 
@@ -163,7 +178,7 @@ class CoverAcceptService {
 			return accepted(request);
 		}
 		if (offer.refusal() != null) {
-			throw new CheckBlocked(offer.refusal());
+			throw CheckBlocked.by(offer);
 		}
 		if (offer.getWithdrawnReason() != null) {
 			throw new Refused(Refusal.NO_LONGER_ELIGIBLE, offer.getWithdrawnReason());
@@ -175,7 +190,7 @@ class CoverAcceptService {
 		Instant now = clock.instant();
 		refuseUnlessOpen(request.getStatus(), request.getStartsAt(), now);
 		if (covers.checkAgainIfShiftsChanged(request, offer)) {
-			throw new CheckBlocked(AssignmentBlock.CHECK_PENDING);
+			throw CheckBlocked.pending();
 		}
 		if (!holders(request).isEmpty()) {
 			// Left open by a publication from before SCRUM-205: the slot has its member

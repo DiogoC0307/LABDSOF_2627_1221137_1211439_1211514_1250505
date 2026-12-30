@@ -20,12 +20,22 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { Observable, Subscription, finalize, forkJoin, map, of } from 'rxjs';
-import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
-import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
+import { AuthService } from '../auth/auth.service';
+import {
+  addDays,
+  dayNumber,
+  isoWeek,
+  longDay,
+  longWeekday,
+  mondayOf,
+  shortDay,
+  shortWeekday,
+  todayInLisbon,
+  weekDays,
+} from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES } from './piquete';
 import { PresenceAnswers, PresenceDecision } from './presence';
 import { RosterChanges } from './roster-changes';
-import { formatLisbon, formatLisbonClock } from '../unavailability/lisbon-time';
 import {
   ConflictsData,
   ConflictsDialog,
@@ -55,6 +65,7 @@ import {
   freeGaps,
   fromPiquete,
   hasEnded,
+  isFull,
   newShiftRange,
   peopleLabel,
   placesOf,
@@ -64,16 +75,21 @@ import {
   timeLabel,
 } from './schedule-rules';
 import { NewShift, NewShiftData, NewShiftDialog } from './new-shift-dialog';
+import { capitalized } from '../shared/dates';
 import { keepFocus } from '../shared/focus';
-import { LoadError, noNetwork, whyNot } from '../shared/load-error';
+import { Text } from '../shared/language';
+import { LoadError, whyNot } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
+import { COMMON } from '../shared/texts';
 import { DraftNotChecked } from './draft-not-checked';
 import { Sheet } from '../shared/sheet';
 import { DayStrip, StripDay } from './day-strip';
 import { ShiftCard, ShiftCardView } from './shift-card';
 import { ShiftPanel } from './shift-panel';
 import { PlacedSegment, placeSegments } from './shift-time';
-import { weekRange } from './week-label';
+import { SCHEDULE, SHIFT } from './texts';
+import { keptNote, readCache, writeCache } from './week-cache';
+import { monthName, weekRange } from './week-label';
 import { WeekSelector } from './week-selector';
 
 type WeekKind = 'past' | 'current' | 'future';
@@ -116,13 +132,6 @@ interface DayColumn {
   add: (Range & { label: string }) | null; // The day's own Add shift button, with the times its dialog opens on
 }
 
-/** The last week loaded, kept so the roster stays readable offline (RNF06); sign-out removes it. */
-interface CachedWeek {
-  week: string;
-  piquetes: Piquete[];
-  savedAt?: string; // Last time it was loaded
-}
-
 /**
  * Schedule page: the week's grid, all 24 hours of the seven days, with the selected shift in a side panel.
  *
@@ -142,6 +151,8 @@ interface CachedWeek {
   host: { class: 'schedule-theme flex flex-col lg:min-h-0', '[class.lg:flex-1]': '!noGrid()' },
 })
 export class WeekSchedule implements OnInit, OnDestroy {
+  protected readonly t = SCHEDULE;
+  protected readonly common = COMMON;
   private readonly http = inject(HttpClient);
   private readonly dialog = inject(MatDialog);
   private readonly injector = inject(Injector);
@@ -171,8 +182,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly currentMonday = mondayOf(this.today);
 
   protected readonly monday = signal(this.currentMonday); // The Monday of the week shown
-  protected readonly error = signal<string | null>(null);
-  protected readonly keptNote = signal<string | null>(null); // The week shown is one loaded before, and why
+  protected readonly error = signal<Text | null>(null);
+  protected readonly keptNote = signal<Text | null>(null); // The week shown is one loaded before, and why
   protected readonly tryingAgain = signal(false); // For a week that is shown meanwhile
   private loadMode: 'open' | 'published' = 'open'; // Of the last load, for "Try again"
   private readonly draftNotChecked = inject(DraftNotChecked);
@@ -193,7 +204,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly editing = signal(false); // This week is read-only until "Edit schedule" is pressed
   protected readonly selectedId = signal<string | null>(null);
   protected readonly publishing = signal(false); // While the members on the week are checked (SCRUM-66)
-  protected readonly publishNote = signal<string | null>(null);
+  protected readonly publishNote = signal<Text | null>(null);
 
   private readonly showStartOn = effect(() => {
     const monday = this.startOn();
@@ -344,9 +355,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
       return null;
     }
     if (this.showEarlier()) {
-      return 'Hide earlier days';
+      return SCHEDULE().hideEarlier;
     }
-    return days.length === 1 ? `Show ${days[0].title}` : `Show ${days.length} earlier days`;
+    return days.length === 1 ? SCHEDULE().showDay(longDay(days[0].date)) : SCHEDULE().showDays(days.length);
   });
 
   // A week with no shifts, and what to do next. My Shifts has its own (noneMine), and so has the supervisor on a computer:
@@ -359,12 +370,12 @@ export class WeekSchedule implements OnInit, OnDestroy {
       return 'Loading…';
     }
     if (this.weekKind() === 'past') {
-      return 'There were no shifts in this week.';
+      return SCHEDULE().noneInPast;
     }
     if (!this.auth.isSupervisor()) {
-      return 'No shifts are published for this week yet.';
+      return SCHEDULE().nonePublished;
     }
-    return 'No shifts yet. Add the first one.';
+    return SCHEDULE().addFirst;
   });
 
   // On a computer, what is said in the place of the grid is short, and the page goes on right under it (SCRUM-221)
@@ -380,15 +391,13 @@ export class WeekSchedule implements OnInit, OnDestroy {
   // The seven days under the week, for the supervisor on a phone
   protected readonly strip = computed<StripDay[]>(() =>
     this.days().map((day) => {
-      const [weekday, number] = day.header.split(' ');
       const shifts = this.weekShifts().filter((shift) => shift.dutyDate === day.date);
-      const full = shifts.every((shift) => stateLabel(shift) === 'Full');
-      const state = full ? 'full' : 'short';
+      const state = shifts.every(isFull) ? 'full' : 'short';
       return {
         date: day.date,
-        weekday,
-        day: number,
-        month: day.title.split(' ')[2],
+        weekday: shortWeekday(day.date),
+        day: String(dayNumber(day.date)),
+        month: monthName(day.date),
         state: shifts.length === 0 ? 'none' : state,
         today: day.today,
         past: day.past,
@@ -403,29 +412,27 @@ export class WeekSchedule implements OnInit, OnDestroy {
     if (this.loadedWeek() === this.monday() && !this.readingAgain()) {
       return null;
     }
-    return this.error() ? 'Not loaded' : 'Loading…';
+    return this.error() ? SCHEDULE().notLoadedStatus : COMMON().loading;
   });
 
   // Status label above the Edit and Publish buttons
   protected readonly status = computed<{ text: string; tone: StatusTone }>(() => {
     const changes = this.changes();
     const waiting = this.waiting();
+    const t = SCHEDULE();
 
     if (this.weekKind() === 'past') {
-      return { text: waiting ?? "Past week · can't be changed", tone: 'grey' };
+      return { text: waiting ?? t.pastWeek, tone: 'grey' };
     }
 
     if (this.publishing()) {
-      return { text: 'Publishing · checking members', tone: 'amber' };
+      return { text: t.checkingMembers, tone: 'amber' };
     }
 
-    const notChecked = this.draftNotChecked.has(this.monday()) ? ' · draft not checked' : '';
+    const notChecked = this.draftNotChecked.has(this.monday()) ? t.draftNotChecked : '';
     if (changes > 0) {
       // Short, as on a phone it is beside "Discard" and "Publish"
-      return {
-        text: `${changes} ${changes === 1 ? 'change' : 'changes'}${notChecked || ' not published'}`,
-        tone: 'amber',
-      };
+      return { text: `${t.changes(changes)}${notChecked || t.notPublished}`, tone: 'amber' };
     }
 
     if (waiting) {
@@ -433,14 +440,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
 
     if (this.weekKind() === 'current' && this.editing()) {
-      return { text: 'Editing · no changes yet', tone: 'grey' };
+      return { text: t.editing, tone: 'grey' };
     }
 
-    const published = this.weekShifts().length === 0 ? 'No shifts yet' : 'Published';
-    return {
-      text: `${published}${notChecked}`,
-      tone: published === 'Published' && !notChecked ? 'green' : 'grey',
-    };
+    const empty = this.weekShifts().length === 0;
+    return { text: `${empty ? t.noShifts : t.published}${notChecked}`, tone: empty || notChecked ? 'grey' : 'green' };
   });
 
   // Edit schedule, Stop editing or Discard changes
@@ -485,17 +489,19 @@ export class WeekSchedule implements OnInit, OnDestroy {
       // The day's own Add shift button opens on the first free time, or 08:00 to 20:00 when the day is all covered
       const suggested = gaps.length > 0 ? newShiftRange(gaps[0]) : { from: 8 * 60, to: 20 * 60 };
 
+      const title = capitalized(longDay(date));
+
       return {
         date,
         header: shortDay(date),
-        title: longDay(date),
-        phoneTitle: date === this.today ? `Today, ${longDay(date).split(' ').slice(0, 2).join(' ')}` : longDay(date),
+        title,
+        phoneTitle: date === this.today ? SCHEDULE().todayIs(longWeekday(date), dayNumber(date)) : title,
         today: date === this.today,
         past: date < this.today,
         cards,
         slots,
         starting: cards.filter((card) => card.shift.dutyDate === date).sort((a, b) => a.shift.start - b.shift.start),
-        add: canAdd ? { ...suggested, label: `Add shift on ${longDay(date)}` } : null,
+        add: canAdd ? { ...suggested, label: SCHEDULE().addShiftOn(longDay(date)) } : null,
       };
     });
   });
@@ -520,11 +526,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
 
     if (shift.dutyDate < this.today) {
-      return "This shift has already happened, so it can't be changed.";
+      return SCHEDULE().alreadyHappened;
     }
 
     if (this.weekKind() === 'current' && this.auth.isSupervisor()) {
-      return 'This week is published. Press "Edit schedule" to make changes.';
+      return SCHEDULE().weekIsPublished;
     }
 
     return null;
@@ -652,7 +658,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   // Why the last answer given on this card was not sent; the shift's sheet shows it itself
   protected answerError(card: ShiftCardView): string | null {
     const failed = this.presence.failed();
-    return failed && !card.selected && failed.slotId === card.answer?.slotId ? failed.message : null;
+    return failed && !card.selected && failed.slotId === card.answer?.slotId ? failed.message() : null;
   }
 
   // "+ Add shift" in a free time: the dialog opens on that time, at most 12 hours of it
@@ -684,7 +690,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
    * "Create shift" adds it to the draft, selected so the side panel opens on it.
    */
   private askNewShift(date: string, range: Range): void {
-    const data: NewShiftData = { day: longDay(date), start: range.from, end: range.to };
+    const data: NewShiftData = { day: capitalized(longDay(date)), start: range.from, end: range.to };
 
     this.dialog
       .open<NewShiftDialog, NewShiftData, NewShift>(NewShiftDialog, {
@@ -725,7 +731,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
 
     const data: DeleteShiftData = {
-      day: longDay(shift.dutyDate),
+      day: capitalized(longDay(shift.dutyDate)),
       time: rangeLabel(shift.start, shift.end),
       people: assignedCount(shift),
     };
@@ -802,15 +808,12 @@ export class WeekSchedule implements OnInit, OnDestroy {
             this.load();
           }
         } else {
-          this.publishNote.set(
-            'Still checking the members on this week. It is published when the checks finish, unless one finds a ' +
-              'conflict; nobody has been told yet. Reload the page in a moment to see it.',
-          );
+          this.publishNote.set(() => SCHEDULE().stillChecking);
         }
       },
       error: () => {
         this.publishing.set(false);
-        this.publishNote.set('Could not publish the week. Nothing was published; try again.');
+        this.publishNote.set(() => SCHEDULE().publishFailed);
       },
     });
   }
@@ -819,7 +822,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private showConflicts(monday: string, conflicts: PublicationConflict[]): void {
     if (conflicts.length === 0) {
       // A shift changed while the week was checked, and changed back before the answer was read
-      this.publishNote.set('The week changed while it was being checked. Nothing was published; publish again.');
+      this.publishNote.set(() => SCHEDULE().changedWhileChecked);
       return;
     }
     const draft = this.drafts.week(monday);
@@ -846,7 +849,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
     const slot = mine ? shift.slots.find((each) => each.memberId === me) : undefined;
     const presence = slot ? this.presence.statusOf(slot) : null;
     const state = shiftState(shift, this.today);
-    const day = longDay(shift.dutyDate);
+    const day = capitalized(longDay(shift.dutyDate));
+    const range = rangeLabel(shift.start, shift.end);
     const open = slot?.id && !hasEnded(shift, this.now()) && (presence === null || presence === 'UNCONFIRMED');
 
     return {
@@ -863,15 +867,16 @@ export class WeekSchedule implements OnInit, OnDestroy {
       to: timeLabel(shift.end),
       people: peopleLabel(shift),
       tag: stateLabel(shift),
-      change: CHANGE_LABELS[shift.change],
-      mine: mine ? `You · ${mine}` : null,
+      full: isFull(shift),
+      change: shift.change === 'published' ? null : SHIFT()[shift.change],
+      mine: mine ? SHIFT().youAre(mine) : null,
       crew: placesOf(shift).map(({ key, memberId }) => ({
         key,
         name: this.nameOf(shift, memberId),
         you: memberId !== null && memberId === me,
       })),
       coming: presence === 'COMING',
-      answer: open ? { slotId: slot.id, shift: `${day}, ${rangeLabel(shift.start, shift.end)}`, member: null } : null,
+      answer: open ? { slotId: slot.id, shift: () => `${day}, ${range}`, member: null } : null,
     };
   }
 
@@ -897,7 +902,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     if (!role) {
       return null;
     }
-    return onTasOf(shift, role).includes(me) ? `${ROLE_LABELS[role]} with TAS` : ROLE_LABELS[role];
+    return onTasOf(shift, role).includes(me) ? SHIFT().withTas(ROLE_LABELS()[role]) : ROLE_LABELS()[role];
   }
 
   // An Add shift slot, placed at its hours in the day's column
@@ -910,7 +915,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       top: (from / 1440) * 100,
       height: ((to - from) / 1440) * 100,
       range: rangeLabel(from, to),
-      label: `Add shift ${rangeLabel(from, to)} on ${longDay(date).split(' ')[0]}`,
+      label: SCHEDULE().addShiftAt(rangeLabel(from, to), longWeekday(date)),
     };
   }
 
@@ -1006,7 +1011,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
           if (cached?.week === week) {
             this.readingAgain.set(false);
             this.error.set(null);
-            this.keptNote.set(keptNote(error, cached.savedAt, this.today));
+            this.keptNote.set(() => keptNote(error, cached.savedAt, this.today));
             this.loadedWeek.set(monday);
             if (this.auth.isSupervisor() && !this.drafts.week(monday)) {
               this.draftNotChecked.set(monday, true);
@@ -1015,29 +1020,10 @@ export class WeekSchedule implements OnInit, OnDestroy {
             return;
           }
           this.keptNote.set(null);
-          this.error.set(`Could not load the week's schedule. ${whyNot(error)}`);
+          this.error.set(() => `${SCHEDULE().weekNotLoaded} ${whyNot(error)}`);
         },
       });
   }
-}
-
-// The week's piquetes from the API as draft shifts, without those that have no times yet
-// The change tag on a shift card while the week is not published
-const CHANGE_LABELS: Record<DraftShift['change'], string | null> = {
-  new: 'New',
-  edited: 'Edited',
-  published: null,
-};
-
-// "You are offline. Showing the last loaded roster, last updated at 14:05." (on another day, "on Monday 30 November at 14:05")
-function keptNote(error: unknown, since: string | undefined, today: string): string {
-  const why = noNetwork(error) ? 'You are offline.' : 'Escala is not answering.';
-  if (!since) {
-    return `${why} Showing the last loaded roster.`;
-  }
-  const day = formatLisbon(since).slice(0, 10);
-  const when = day === today ? '' : ` on ${longDay(day)}`;
-  return `${why} Showing the last loaded roster, last updated${when} at ${formatLisbonClock(since)}.`;
 }
 
 // Whether the member holds a place on the shift
@@ -1045,31 +1031,7 @@ function isOn(shift: DraftShift, memberId: string): boolean {
   return SLOT_ROLES.some((role) => shift.assigned[role].includes(memberId));
 }
 
+// The week's piquetes from the API as draft shifts, without those that have no times yet
 function toDraft(list: Piquete[]): DraftShift[] {
   return list.map(fromPiquete).filter((shift): shift is DraftShift => shift !== null);
-}
-
-function writeCache(cached: CachedWeek): void {
-  try {
-    localStorage.setItem(LAST_PIQUETES_KEY, JSON.stringify(cached));
-  } catch {
-    // Storage full or blocked: the roster still shows, it just is not kept for offline use.
-  }
-}
-
-function readCache(): CachedWeek | null {
-  try {
-    const parsed = JSON.parse(
-      localStorage.getItem(LAST_PIQUETES_KEY) ?? 'null',
-    ) as Partial<CachedWeek> | null;
-    return parsed && typeof parsed.week === 'string' && Array.isArray(parsed.piquetes)
-      ? {
-          week: parsed.week,
-          piquetes: parsed.piquetes,
-          savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : undefined,
-        }
-      : null;
-  } catch {
-    return null;
-  }
 }

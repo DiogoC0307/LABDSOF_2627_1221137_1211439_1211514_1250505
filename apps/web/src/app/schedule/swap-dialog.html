@@ -1,29 +1,26 @@
-<h2 #title mat-dialog-title tabindex="-1">Swap a shift</h2>
+<h2 #title mat-dialog-title tabindex="-1">{{ t().title }}</h2>
 <button mat-icon-button type="button" class="btn-close" [mat-dialog-close]="false">
   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-  <span class="sr-only">Close</span>
+  <span class="sr-only">{{ common().close }}</span>
 </button>
 <mat-dialog-content>
   @if (loading()) {
-    <output class="m-0!">Loading…</output>
+    <output class="m-0!">{{ common().loading }}</output>
   } @else if (loadError(); as text) {
     <app-load-error [text]="text" [title]="title" (retry)="load()" />
-  } @else if (asked()) {
-    <output class="m-0!"
-      >Asked {{ asked() }}. They'll see both shifts in their notifications. You keep your shift until the swap is
-      done.</output
-    >
+  } @else if (asked(); as name) {
+    <output class="m-0!">{{ t().asked(name) }}</output>
   } @else if (request(); as swap) {
     <!-- The two shifts, one over the other: what I give, and what I take -->
     <dl class="swap-shifts">
       <div>
-        <dt>Yours</dt>
+        <dt>{{ t().yours }}</dt>
         <dd>{{ yours() }}</dd>
       </div>
       <div>
         <dt>
           <app-person-circle [name]="theirName()" [small]="true" />
-          Theirs ({{ theirName() }})
+          {{ t().theirs(theirName() ?? '') }}
         </dt>
         <dd>{{ theirs() }}</dd>
       </div>
@@ -34,17 +31,17 @@
   } @else if (options().length > 0) {
     <p class="m-0">
       @if (giving(); as shift) {
-        You give: {{ shift }}.
+        {{ t().youGive(shift()) }}
       }
-      Choose the shift you want instead. The rules are checked when they accept.
+      {{ t().choose }}
     </p>
     <ul class="swap-options">
       @for (option of options(); track option.slotId) {
         <li>
           <button type="button" class="ask-colleague" [attr.aria-disabled]="asking() || null" (click)="ask(option)">
-            <app-person-circle [name]="option.memberName" />
+            <app-person-circle [name]="memberName(option.memberName)" />
             <span class="ask-text">
-              <span class="ask-name">Ask {{ option.memberName }}</span>&ngsp;
+              <span class="ask-name">{{ t().ask(memberName(option.memberName)) }}</span>&ngsp;
               <span>{{ shiftLine(option) }}</span>
             </span>
           </button>
@@ -52,23 +49,17 @@
       }
     </ul>
   } @else if (!error()) {
-    <p class="m-0">
-      @if (refusedSlotIds().size > 0) {
-        Nobody else with the right function has a shift you can swap.
-      } @else {
-        Nobody with the right function has another shift you can swap.
-      }
-    </p>
+    <p class="m-0">{{ refusedSlotIds().size > 0 ? t().nobodyElse : t().nobody }}</p>
   }
 
   @if (error(); as message) {
-    <p class="error m-0" role="alert">{{ message }}</p>
+    <p class="error m-0" role="alert">{{ message() }}</p>
   }
 </mat-dialog-content>
 @if (canAccept() || canDecline() || canAskSomeoneElse()) {
   <mat-dialog-actions>
     @if (canAccept()) {
-      <button mat-flat-button type="button" class="accept-swap" disabledInteractive [disabled]="asking()" (click)="accept()">Accept</button>
+      <button mat-flat-button type="button" class="accept-swap" disabledInteractive [disabled]="asking()" (click)="accept()">{{ t().accept }}</button>
     }
     @if (canDecline()) {
       <button
@@ -79,11 +70,11 @@
         [disabled]="asking()"
         (click)="decline()"
       >
-        Decline
+        {{ t().decline }}
       </button>
     }
     @if (canAskSomeoneElse()) {
-      <button mat-flat-button type="button" class="ask-someone-else" (click)="askSomeoneElse()">Ask someone else</button>
+      <button mat-flat-button type="button" class="ask-someone-else" (click)="askSomeoneElse()">{{ t().askSomeoneElse }}</button>
     }
   </mat-dialog-actions>
 }

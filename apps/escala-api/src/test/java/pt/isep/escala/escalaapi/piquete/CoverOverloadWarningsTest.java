@@ -2,7 +2,6 @@ package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -15,7 +14,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +30,7 @@ import pt.isep.escala.escalaapi.member.AccessRole;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.MemberRepository;
 import pt.isep.escala.escalaapi.member.RosterStatus;
+import pt.isep.escala.escalaapi.notification.CoverOverload;
 import pt.isep.escala.escalaapi.notification.Notifications;
 import pt.isep.escala.escalaapi.settings.CorpsSettingsService;
 import pt.isep.escala.escalaapi.settings.CorpsSettingsService.OverloadRule;
@@ -93,11 +92,10 @@ class CoverOverloadWarningsTest {
 	@Test
 	@DisplayName("TC-SCRUM-83-01 the sentence names only the member, their covers, the month and the average")
 	void theSentence() {
-		assertThat(CoverOverloadWarnings.text("Ana Silva", 5, YearMonth.of(2026, 12), new BigDecimal("2.0"),
-				new BigDecimal("2.0"))).isEqualTo("Ana Silva has covered 5 shifts in December, more than twice the "
+		assertThat(new CoverOverload("Ana Silva", 5, "2026-12", new BigDecimal("2.0"), new BigDecimal("2.0")).sentence()).isEqualTo("Ana Silva has covered 5 shifts in December, more than twice the "
 						+ "corps' average (2). Consider asking other members.");
-		assertThat(CoverOverloadWarnings.text("Rui", 4, YearMonth.of(2027, 1), new BigDecimal("1.3"),
-				new BigDecimal("2.5"))).contains("more than 2.5 times the corps' average (1.3)").contains("January");
+		assertThat(new CoverOverload("Rui", 4, "2027-01", new BigDecimal("1.3"), new BigDecimal("2.5")).sentence())
+				.contains("more than 2.5 times the corps' average (1.3)").contains("January");
 		assertThat(CoverOverloadWarnings.average(18, 9)).isEqualByComparingTo("2");
 	}
 
@@ -110,9 +108,9 @@ class CoverOverloadWarningsTest {
 
 		warnings.afterFilled(filledBy(ANA));
 
-		verify(notifications).coverOverload(eq(BOSS), anyString(), eq(5), eq("Ana Silva has covered 5 shifts in "
-				+ "December, more than twice the corps' average (2). Consider asking other members."));
-		verify(notifications, never()).coverOverload(eq(ANA), any(), anyInt(), any());
+		verify(notifications).coverOverload(eq(BOSS), anyString(),
+				eq(new CoverOverload("Ana Silva", 5, "2026-12", new BigDecimal("2.0"), new BigDecimal("2.0"))));
+		verify(notifications, never()).coverOverload(eq(ANA), any(), any());
 	}
 
 	@Test
@@ -123,7 +121,7 @@ class CoverOverloadWarningsTest {
 
 		warnings.afterFilled(filledBy(ANA));
 
-		verify(notifications, never()).coverOverload(any(), any(), anyInt(), any());
+		verify(notifications, never()).coverOverload(any(), any(), any());
 	}
 
 	@Test
@@ -137,7 +135,7 @@ class CoverOverloadWarningsTest {
 		warnings.afterFilled(filledBy(ANA));
 
 		verify(jdbc, never()).update(anyString(), any(Object[].class));
-		verify(notifications, never()).coverOverload(any(), any(), anyInt(), any());
+		verify(notifications, never()).coverOverload(any(), any(), any());
 		// A request not filled checks nothing
 		warnings.afterFilled(new CoverRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), SlotRole.DRIVER,
 				NOW, NOW.plus(Duration.ofHours(12)), null, CoverRequest.Reason.CANNOT_COME, NOW));

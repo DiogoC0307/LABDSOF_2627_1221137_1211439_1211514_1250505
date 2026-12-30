@@ -31,6 +31,8 @@ record SwapResponse(
 		// Why this swap can't be done, after the colleague accepted (SCRUM-187); null unless refused. The reader's own
 		// reason, or only that the colleague can't
 		String refusal,
+		// The same reason as a code, for the app to write in the member's language (SCRUM-199)
+		RefusalDetail refusalDetail,
 		// The worker could not check one of them, and nothing refuses the swap: the colleague can accept again
 		boolean checkFailed,
 		// Why the supervisor rejected it (SCRUM-74 AC2), or that a shift changed (SCRUM-206); null unless REJECTED

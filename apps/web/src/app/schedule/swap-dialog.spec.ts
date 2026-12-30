@@ -32,11 +32,11 @@ describe('SwapDialog', () => {
 
   it('turns a refusal code into the sentence the member reads', () => {
     expect(swapRefusal(error({ message: 'Use "I can\'t come" instead.' }))).toBe('Use "I can\'t come" instead.');
-    expect(swapRefusal(error({ errors: [{ code: 'too_soon' }] }))).toContain("I can't come");
-    expect(swapRefusal(error({ errors: [{ code: 'wrong_function' }] }))).toContain('function');
-    expect(swapRefusal(error({ errors: [{ code: 'already_asked' }] }))).toContain('already asked');
-    expect(swapRefusal(error({ errors: [{ code: 'not_a_colleague' }] }))).toContain('colleague');
-    expect(swapRefusal(error({ errors: [{ code: 'no_driver' }] }))).toContain('no driver');
+    expect(swapRefusal(error({ refusalDetail: { code: 'too_soon', minutes: 120 } }))).toContain("I can't come");
+    expect(swapRefusal(error({ refusalDetail: { code: 'wrong_function' } }))).toContain('function');
+    expect(swapRefusal(error({ refusalDetail: { code: 'already_asked' } }))).toContain('already asked');
+    expect(swapRefusal(error({ refusalDetail: { code: 'not_a_colleague' } }))).toContain('colleague');
+    expect(swapRefusal(error({ refusalDetail: { code: 'no_driver', weekday: 'SATURDAY' } }))).toContain('no driver');
     expect(swapRefusal(error({}))).toBe('Could not ask for this swap.');
   });
 
@@ -90,7 +90,7 @@ describe('SwapDialog', () => {
     const soon = await open(ask('slot-soon'));
     http()
       .expectOne((req) => req.url === '/api/v1/swaps/options')
-      .flush({ errors: [{ code: 'too_soon' }] }, { status: 409, statusText: 'Conflict' });
+      .flush({ refusalDetail: { code: 'too_soon', minutes: 120 } }, { status: 409, statusText: 'Conflict' });
     soon.detectChanges();
     expect(text(soon)).toContain("I can't come");
   });
@@ -343,7 +343,7 @@ describe('SwapDialog', () => {
     colleague.nativeElement.querySelector('button.decline-swap').click();
     http()
       .expectOne({ method: 'POST', url: '/api/v1/swaps/swap-2/decline' })
-      .flush({ errors: [{ code: 'already_asked' }] }, { status: 409, statusText: 'Conflict' });
+      .flush({ refusalDetail: { code: 'already_asked' } }, { status: 409, statusText: 'Conflict' });
     colleague.detectChanges();
     expect(text(colleague)).toContain('already asked');
 
@@ -611,7 +611,7 @@ describe('SwapDialog', () => {
 
   /** What a shift passes to ask to swap it. */
   function ask(slotId: string): SwapDialogData {
-    return { kind: 'ask', slotId, shift: 'Crew member, Saturday 28 November, 08:00 – 20:00' };
+    return { kind: 'ask', slotId, shift: () => 'Crew member, Saturday 28 November, 08:00 – 20:00' };
   }
 
   /** A colleague's shift that can be asked for. */

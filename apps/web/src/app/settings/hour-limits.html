@@ -5,7 +5,7 @@
       [attr.aria-labelledby]="section.id + '-title'"
     >
       <h2 [id]="section.id + '-title'" class="m-0 text-[18px] font-bold text-ink">
-        {{ section.name }}
+        {{ t()[section.name] }}
       </h2>
 
       @for (group of section.groups; track $index) {
@@ -13,7 +13,7 @@
           <hr class="m-0 mt-5 border-0 border-t border-solid border-line" />
         }
         <fieldset class="roles-fieldset">
-          <legend class="mb-1 p-0 pt-4 text-[16px] font-bold text-ink">{{ group.name }}</legend>
+          <legend class="mb-1 p-0 pt-4 text-[16px] font-bold text-ink">{{ t()[group.name] }}</legend>
           @if (group.text; as text) {
             <p class="m-0 mb-3 text-[16px] text-ink">{{ text(current) }}</p>
           }
@@ -23,10 +23,10 @@
                 <app-number-field
                   unit="h"
                   [fieldId]="each.id"
-                  [label]="each.label"
+                  [label]="t().fields[each.label]"
                   [value]="current[each.field]"
-                  [error]="errors()[each.field]"
-                  [note]="each.note"
+                  [error]="errors()[each.field]?.()"
+                  [note]="each.note && t()[each.note]"
                   [alone]="row.length === 1"
                   (edited)="edit(each, $event)"
                 />

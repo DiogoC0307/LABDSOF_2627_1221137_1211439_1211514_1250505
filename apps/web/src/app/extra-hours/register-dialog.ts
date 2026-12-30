@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -14,8 +14,11 @@ import { lisbonTime } from '../schedule/shift-time';
 import { failureText, fieldError, fieldErrors, period } from './extra-hours-text';
 import { ExtraHours, ExtraHoursRegistration, ExtraHoursService } from './extra-hours.service';
 import { focusAfterRender } from '../shared/focus';
+import { Text } from '../shared/language';
+import { COMMON } from '../shared/texts';
 import { MomentField } from './moment-field';
 import { ReasonField } from './reason-field';
+import { EXTRA_HOURS } from './texts';
 
 /** The shift to extend; null to register an off-hours call-out. */
 export type RegisterExtraHoursData = { slotId: string; startsAt: string; endsAt: string } | null;
@@ -29,39 +32,41 @@ export type RegisterExtraHoursData = { slotId: string; startsAt: string; endsAt:
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, MomentField, ReasonField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ shift ? 'Register extension' : 'Register call-out' }}</h2>
+    <h2 mat-dialog-title>{{ shift ? t().registerExtension : t().registerCallOut }}</h2>
     <form class="mb-0! gap-0!" novalidate (submit)="$event.preventDefault(); save()">
       <mat-dialog-content class="flex flex-col gap-4">
         @if (shift) {
           <p>
-            Your shift: {{ shiftText }}.<br />
-            The extension starts when the shift ended.
+            {{ t().yourShift(shiftText()) }}<br />
+            {{ t().startsAfterShift }}
           </p>
         } @else {
-          <app-moment-field #start legend="Started" fieldName="startsAt" [day]="today" [error]="errors()['startsAt']" />
+          <app-moment-field #start [legend]="t().started" fieldName="startsAt" [day]="today" [error]="errors()['startsAt']?.()" />
         }
         <label class="text-base!">
           <input type="checkbox" name="ongoing" [checked]="ongoing()" (change)="ongoing.set($any($event.target).checked)" />
-          It is still going on
+          {{ t().ongoing }}
         </label>
         @if (ongoing()) {
-          <p>Add the end when it is over. The supervisors are asked only then.</p>
+          <p>{{ t().ongoingHelp }}</p>
         } @else {
-          <app-moment-field #end legend="Ended" fieldName="endsAt" [day]="endDay" [error]="errors()['endsAt']" />
+          <app-moment-field #end [legend]="t().ended" fieldName="endsAt" [day]="endDay" [error]="errors()['endsAt']?.()" />
         }
-        <app-reason-field #reason label="Reason" fieldName="reason" [error]="errors()['reason']" />
+        <app-reason-field #reason [label]="t().reason" fieldName="reason" [error]="errors()['reason']?.()" />
         @if (failure(); as text) {
-          <p class="error m-0!" role="alert">{{ text }}</p>
+          <p class="error m-0!" role="alert">{{ text() }}</p>
         }
       </mat-dialog-content>
       <mat-dialog-actions>
-        <button matButton="outlined" type="button" [mat-dialog-close]="undefined">Cancel</button>
-        <button matButton="filled" type="submit" class="register" [disabled]="saving()">Register</button>
+        <button matButton="outlined" type="button" [mat-dialog-close]="undefined">{{ common().cancel }}</button>
+        <button matButton="filled" type="submit" class="register" [disabled]="saving()">{{ t().register }}</button>
       </mat-dialog-actions>
     </form>
   `,
 })
 export class RegisterExtraHoursDialog {
+  protected readonly t = EXTRA_HOURS;
+  protected readonly common = COMMON;
   private readonly extraHours = inject(ExtraHoursService);
   private readonly dialog = inject<MatDialogRef<RegisterExtraHoursDialog, ExtraHours>>(MatDialogRef);
   private readonly focus = focusAfterRender();
@@ -69,11 +74,11 @@ export class RegisterExtraHoursDialog {
 
   protected readonly today = todayInLisbon();
   protected readonly endDay = this.shift ? lisbonTime(this.shift.endsAt).date : this.today;
-  protected readonly shiftText = this.shift ? period(this.shift.startsAt, this.shift.endsAt) : '';
+  protected readonly shiftText = computed(() => (this.shift ? period(this.shift.startsAt, this.shift.endsAt) : ''));
 
   protected readonly ongoing = signal(false);
-  protected readonly errors = signal<Readonly<Record<string, string>>>({});
-  protected readonly failure = signal<string | null>(null);
+  protected readonly errors = signal<Readonly<Record<string, Text>>>({});
+  protected readonly failure = signal<Text | null>(null);
   protected readonly saving = signal(false);
 
   private readonly start = viewChild<MomentField>('start');
@@ -93,7 +98,7 @@ export class RegisterExtraHoursDialog {
       !reason ? 'reason' : null,
     ].filter((field) => field !== null);
     this.failure.set(null);
-    this.showErrors(Object.fromEntries(missing.map((field) => [field, fieldError({ field, code: 'required' })])));
+    this.showErrors(Object.fromEntries(missing.map((field) => [field, () => fieldError({ field, code: 'required' })])));
     if (missing.length > 0) {
       return;
     }
@@ -109,7 +114,7 @@ export class RegisterExtraHoursDialog {
         const { slotId, startsAt, ...others } = fieldErrors(failure);
         const onForm = this.shift || !startsAt ? others : { startsAt, ...others };
         this.showErrors(onForm);
-        if (slotId || Object.keys(onForm).length === 0) {
+        if (slotId !== undefined || Object.keys(onForm).length === 0) {
           this.failure.set(failureText(failure));
         }
       },
@@ -117,7 +122,7 @@ export class RegisterExtraHoursDialog {
   }
 
   // The focus goes to the first field with an error
-  private showErrors(errors: Record<string, string>): void {
+  private showErrors(errors: Record<string, Text>): void {
     this.errors.set(errors);
     this.focus('[aria-invalid="true"]');
   }

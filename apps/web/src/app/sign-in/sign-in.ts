@@ -10,8 +10,10 @@ import {
 import { MatIcon } from '@angular/material/icon';
 import { AuthService, MockUser } from '../auth/auth.service';
 import { ACCESS_ROLE_LABELS } from '../shared/labels';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
 import { PersonCircle } from '../shared/person-circle';
+import { COMMON, PAGES, SHELL } from '../shared/texts';
 
 /** Pick one of the seeded synthetic users (mocked sign-in, ADR 0006). */
 @Component({
@@ -24,6 +26,9 @@ import { PersonCircle } from '../shared/person-circle';
 export class SignIn implements OnInit {
   private readonly auth = inject(AuthService);
 
+  protected readonly t = SHELL;
+  protected readonly common = COMMON;
+  protected readonly pages = PAGES;
   readonly signedIn = output<void>();
 
   /** Null until they are here. */
@@ -37,8 +42,8 @@ export class SignIn implements OnInit {
       users.filter((user) => user.role === 'MEMBER'),
     ].filter((group) => group.length > 0);
   });
-  protected readonly loadError = signal<string | null>(null);
-  protected readonly error = signal<string | null>(null);
+  protected readonly loadError = signal<Text | null>(null);
+  protected readonly error = signal<Text | null>(null);
 
   ngOnInit(): void {
     this.load();
@@ -48,7 +53,7 @@ export class SignIn implements OnInit {
     this.loadError.set(null);
     this.auth.users().subscribe({
       next: (users) => this.users.set(users),
-      error: (error: unknown) => this.loadError.set(`Could not load the people. ${whyNot(error)}`),
+      error: (error: unknown) => this.loadError.set(() => `${SHELL().peopleNotLoaded} ${whyNot(error)}`),
     });
   }
 
@@ -56,7 +61,7 @@ export class SignIn implements OnInit {
     this.error.set(null);
     this.auth.signIn(user.id).subscribe({
       next: () => this.signedIn.emit(),
-      error: (error: unknown) => this.error.set(`Could not sign in. ${whyNot(error)}`),
+      error: (error: unknown) => this.error.set(() => `${SHELL().notSignedIn} ${whyNot(error)}`),
     });
   }
 }

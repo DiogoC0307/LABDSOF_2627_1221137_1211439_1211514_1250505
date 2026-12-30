@@ -2,7 +2,7 @@
 
 **The Schedule page is the reference.** Its colours, white bars, light blue shift cards and labels stay. This work does two things: it makes the Schedule shorter on a phone, and it brings every other page (sign-in, "When I can't", notifications, Members, the member form, Settings) to the same look.
 
-The twelve screens are in [`screens/`](screens/) (PNG, 2x). Where a picture and this file disagree, this file wins. The texts stay in English.
+The twelve screens are in [`screens/`](screens/) (PNG, 2x). Where a picture and this file disagree, this file wins. The pictures are in English; the app is in Portuguese or English (SCRUM-199, [ADR 0025](../adr/0025-show-the-app-in-portuguese-or-english-with-our-own-dictionaries.md)).
 
 Stories: SCRUM-183 (look, shell, sign-in), SCRUM-185 (When I can't, Members, member form), SCRUM-184 (Schedule, shift, notifications). Settings is built with SCRUM-177.
 

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { STATUS_LABELS } from './extra-hours-text';
 import { ExtraHoursStatus } from './extra-hours.service';
+import { STATUS_LABELS } from './texts';
 
 const COLOURS: Readonly<Record<ExtraHoursStatus, string>> = {
   IN_PROGRESS: 'bg-tint text-on-primary-container',
@@ -19,6 +19,6 @@ const COLOURS: Readonly<Record<ExtraHoursStatus, string>> = {
 })
 export class StatusPill {
   readonly status = input.required<ExtraHoursStatus>();
-  protected readonly label = computed(() => STATUS_LABELS[this.status()]);
+  protected readonly label = computed(() => STATUS_LABELS()[this.status()]);
   protected readonly colours = computed(() => COLOURS[this.status()]);
 }

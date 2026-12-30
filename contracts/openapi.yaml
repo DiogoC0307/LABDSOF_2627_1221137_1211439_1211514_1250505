@@ -2753,6 +2753,8 @@ components:
                         code:
                           type: string
                           enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed, no_driver, not_eligible, outdated]
+                  refusalDetail:
+                    $ref: "#/components/schemas/RefusalDetail"
   parameters:
     TraceId:
       name: X-Trace-Id
@@ -3315,6 +3317,8 @@ components:
             The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
             EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84), and on COVER_ASSIGNED (SCRUM-86); the warning's sentence on
             COVER_OVERLOAD (SCRUM-83); on SWAP_DECLINED, that the rules refused the swap (SCRUM-219); left out otherwise
+        overload:
+          $ref: "#/components/schemas/CoverOverload"
         extraHoursId:
           type: string
           format: uuid
@@ -3403,6 +3407,12 @@ components:
             their own check; when only the other one is refused, "Your colleague can't take this shift." (T-08). The
             status stays PENDING and the schedules do not change. Null unless refused.
           example: Unavailable then.
+        refusalDetail:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/RefusalDetail"
+          description: The reason in refusal, as a code; null when refusal is (SCRUM-199)
         checkFailed:
           type: boolean
           description: >
@@ -4032,6 +4042,72 @@ components:
           type: string
           format: date-time
           nullable: true
+    RefusalDetail:
+      type: object
+      required: [code]
+      description: >
+        Why a cover or a swap is refused, as a code and its values, for the client to write in the reader's language
+        (SCRUM-199). It says no more than the English sentence next to it, which stays for older clients. A client shows
+        a general sentence for a code it does not know.
+      properties:
+        code:
+          type: string
+          enum: [check_pending, rules, colleague_refused, check_no_longer_valid, too_soon, wrong_function, no_driver,
+            not_a_colleague, already_asked, already_declined, already_closed, not_waiting, shifts_changed, shift_started,
+            shift_started_before_approval, members_refused]
+        rules:
+          type: array
+          description: Only with rules; the codes of the rules broken, empty when the check could not be made
+          items:
+            type: string
+            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
+        weekday:
+          type: string
+          description: Only with no_driver; the day of the shift (Europe/Lisbon)
+          enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+        minutes:
+          type: integer
+          format: int64
+          description: Only with too_soon; the corps notice before a shift
+          example: 120
+        members:
+          type: array
+          description: Only with members_refused, to whoever may approve the swap; the members the rules refuse
+          items:
+            type: object
+            required: [memberName, rules]
+            properties:
+              memberName:
+                type: string
+              rules:
+                type: array
+                description: The codes of the rules broken, empty when the check could not be made
+                items:
+                  type: string
+                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
+    CoverOverload:
+      type: object
+      required: [memberName, covers, month, average, multiple]
+      description: >
+        What a COVER_OVERLOAD warning says, as values (SCRUM-83, SCRUM-199). Left out on the other types and on the
+        warnings from before it, which have only the English sentence in note.
+      properties:
+        memberName:
+          type: string
+        covers:
+          type: integer
+          format: int64
+        month:
+          type: string
+          example: "2026-12"
+        average:
+          type: number
+          description: The corps' average of that month
+          example: 2.3
+        multiple:
+          type: number
+          description: How many times the average the corps allows
+          example: 2.0
     CoverRefusal:
       allOf:
         - $ref: "#/components/schemas/ErrorResponse"
@@ -4048,6 +4124,8 @@ components:
                 Why the check does not let the member have the slot, to show as it is: "Check pending", or a sentence for
                 each rule that refuses them (SCRUM-79, SCRUM-204). Only without a code
               example: Not enough rest between this shift and another one.
+            refusalDetail:
+              $ref: "#/components/schemas/RefusalDetail"
             reason:
               type: string
               enum: [UNAVAILABLE, ON_DUTY, REJECTED]

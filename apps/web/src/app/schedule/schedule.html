@@ -1,4 +1,4 @@
-<h1 class="sr-only">Schedule</h1>
+<h1 class="sr-only">{{ t().title }}</h1>
 <app-week-schedule
   [mine]="view() === 'mine'"
   [startOn]="monday()"
@@ -7,21 +7,21 @@
 >
   <!-- My Shifts or Weekly Schedule, on the right of the week selector -->
   @if (!auth.isSupervisor()) {
-    <fieldset week-view class="view-switch" aria-label="Schedule view">
+    <fieldset week-view class="view-switch" [attr.aria-label]="t().views">
       <span
         class="view-switch__thumb"
         [class.view-switch__thumb--end]="view() === 'week'"
         aria-hidden="true"
       ></span>
-      @for (option of views; track option.view) {
+      @for (option of views; track option) {
         <button
           type="button"
           class="view-switch__option"
-          [class.view-switch__option--on]="view() === option.view"
-          [attr.aria-pressed]="view() === option.view"
-          (click)="show(option.view)"
+          [class.view-switch__option--on]="view() === option"
+          [attr.aria-pressed]="view() === option"
+          (click)="show(option)"
         >
-          {{ option.label }}
+          {{ t()[option] }}
         </button>
       }
     </fieldset>
@@ -40,7 +40,7 @@
       @if (risk()?.assumedHigher) {
         <!-- An output is announced like role="status" -->
         <output class="notice m-0 block">
-          IPMA last updated this {{ riskAge() }} ago, so it may be out of date and the risk may be higher now. The schedule is unchanged.
+          {{ t().riskIsOld(riskAge() ?? '') }}
         </output>
       }
     </div>

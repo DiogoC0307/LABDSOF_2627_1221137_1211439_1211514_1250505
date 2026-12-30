@@ -14,11 +14,8 @@ export const RANKS = [
   'OFFICER',
   'COMMANDER',
 ] as const;
-/** Professional or volunteer (SCRUM-159): the API value and how the app shows it. */
-export const SERVICE_TYPES = [
-  { value: 'PROFESSIONAL', label: 'Professional' },
-  { value: 'VOLUNTEER', label: 'Volunteer' },
-] as const;
+/** Professional or volunteer (SCRUM-159). */
+export const SERVICE_TYPES = ['PROFESSIONAL', 'VOLUNTEER'] as const;
 export const ROSTER_STATUSES = ['COMMAND_ROSTER', 'ACTIVE_ROSTER', 'RESERVE_ROSTER', 'HONORARY_ROSTER'] as const;
 export const LICENCE_CLASSES = ['B', 'C1', 'C', 'C1E', 'CE'] as const;
 
