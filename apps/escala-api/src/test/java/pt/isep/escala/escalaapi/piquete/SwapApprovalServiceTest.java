@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -43,8 +45,8 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException;
 
 /**
  * The branches of the supervisor's approval of a swap (SCRUM-74) the integration test does not walk: who may decide,
- * a swap no longer waiting, shifts that changed, a check no longer valid, swap checks instead of the evaluations, a
- * reason that is missing or too long, and deciding twice.
+ * a swap no longer waiting, shifts that changed, a check no longer valid or asked again (SCRUM-229), swap checks instead
+ * of the evaluations, a reason that is missing or too long, and deciding twice.
  */
 @ExtendWith(MockitoExtension.class)
 class SwapApprovalServiceTest {
@@ -186,12 +188,58 @@ class SwapApprovalServiceTest {
 	void approveRefusedWhenAMemberBecameUnavailable() {
 		SwapRequest request = stored(waiting());
 		UUID swapId = request.getId();
-		when(swapChecks.findBySwapRequestId(swapId)).thenReturn(bothChecksEligible(swapId));
+		lenient().when(swapChecks.findBySwapRequestId(swapId)).thenReturn(bothChecksEligible(swapId));
 		lenient().when(unavailabilities.overlapping(COLLEAGUE, mine.getStartsAt(), mine.getEndsAt()))
 				.thenReturn(List.of(new UnavailabilityPeriods.Period(mine.getStartsAt(), mine.getEndsAt())));
 
 		assertThatThrownBy(() -> service.approve(BOSS, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be approved: its eligibility check is no longer valid.");
+		// Known without the worker, so nothing is asked again
+		verify(evaluations, never()).request(any(), any(), any());
+		assertThat(request.getStatus()).isEqualTo(SwapRequest.Status.AWAITING_APPROVAL);
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-01 a check still to answer keeps the swap waiting: approving asks with the facts of now, holding the swap")
+	void approveWaitsForTheChecksAskedAgain() {
+		SwapRequest request = stored(waiting());
+		UUID swapId = request.getId();
+		SwapCheck answered = bothChecksEligible(swapId).getFirst();
+		SwapCheck asked = new SwapCheck(UUID.randomUUID(), swapId, COLLEAGUE, mine.getSlotId());
+		when(swapChecks.findBySwapRequestId(swapId)).thenReturn(List.of(answered, asked));
+
+		assertThatThrownBy(() -> service.approve(BOSS, swapId)).isInstanceOf(SwapRefusals.CheckPending.class);
+
+		InOrder order = inOrder(requests, evaluations);
+		order.verify(requests).lock(swapId);
+		order.verify(requests).findById(swapId);
+		order.verify(evaluations).request(request, mine, theirs);
+		order.verify(evaluations).retryFailed(request, mine, theirs);
+		assertThat(request.getStatus()).isEqualTo(SwapRequest.Status.AWAITING_APPROVAL);
+		assertThat(mine.getMemberId()).isEqualTo(ME);
+		var response = new SwapRefusals().checkPending(new SwapRefusals.CheckPending(),
+				new MockHttpServletRequest("POST", "/api/v1/swaps/x/approve"));
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+		assertThat(response.getBody()).containsEntry("message", "Check pending").doesNotContainKey("errors");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-02 both members refused by the new checks: the supervisor reads the reason of each, and nothing is asked again")
+	void approveRefusedSaysWhyOfEachMember() {
+		SwapRequest request = stored(waiting());
+		UUID swapId = request.getId();
+		SwapCheck requesterSide = new SwapCheck(UUID.randomUUID(), swapId, ME, theirs.getSlotId());
+		SwapCheck colleagueSide = new SwapCheck(UUID.randomUUID(), swapId, COLLEAGUE, mine.getSlotId());
+		requesterSide.evaluated(Assignment.INELIGIBLE, List.of("RN12"), "REGRAS_V1", NOW, UUID.randomUUID());
+		colleagueSide.evaluated(Assignment.INELIGIBLE, List.of("RN12"), "REGRAS_V1", NOW, UUID.randomUUID());
+		when(swapChecks.findBySwapRequestId(swapId)).thenReturn(List.of(requesterSide, colleagueSide));
+
+		assertThatThrownBy(() -> service.approve(BOSS, swapId)).isInstanceOf(SwapRefusal.class)
+				.hasMessage("This swap can't be approved. N-" + ME + ": " + requesterSide.refusal() + " N-" + COLLEAGUE
+						+ ": " + colleagueSide.refusal());
+
+		verify(evaluations, never()).retryFailed(any(), any(), any());
 		assertThat(request.getStatus()).isEqualTo(SwapRequest.Status.AWAITING_APPROVAL);
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}

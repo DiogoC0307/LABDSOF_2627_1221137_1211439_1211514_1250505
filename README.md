@@ -288,7 +288,7 @@ kubectl -n escala-prod cp pg-escala-api-0:/backups/<file>.dump ./escala-prod.dum
 kubectl -n escala-prod exec pg-escala-api-0 -- pg_restore -U escala -d escala --clean --if-exists --no-owner /backups/<file>.dump
 ```
 
-The backups are on the same VM disk as the databases. They protect against mistakes and data corruption, not against losing the VM: copy the prod dumps off the VM regularly with the `kubectl cp` command above. This is not done yet: no copy exists outside the cluster (SCRUM-91). RabbitMQ is not backed up. On `main` its queues are on a volume, so they survive a restart of the pod (SCRUM-155); in `v0.5.0` they do not. What must not be lost is in the databases (see the outbox in ADR 0009).
+After each dump, the same job copies it to Azure Blob Storage, outside the cluster, and keeps those copies 7 days too (SCRUM-91), so losing the VM does not lose the backups. Setup, cost and the restore from that copy: [Backups outside the cluster and restore](docs/operations/deployment-and-operations.md#backups-outside-the-cluster-and-restore-scrum-91). RabbitMQ is not backed up. On `main` its queues are on a volume, so they survive a restart of the pod (SCRUM-155); in `v0.5.0` they do not. What must not be lost is in the databases (see the outbox in ADR 0009).
 
 ### Container logs
 

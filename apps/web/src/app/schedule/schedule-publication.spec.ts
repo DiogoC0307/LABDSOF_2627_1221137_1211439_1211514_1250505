@@ -471,5 +471,48 @@ describe('Schedule publication', () => {
       ).toBe(true);
       expect(outcome).toEqual({ kind: 'timeout' });
     });
+
+    describe('on a slow network (SCRUM-230)', () => {
+      const read = '/api/v1/schedule-publications/pub-4';
+      const checking = { id: 'pub-4', week: '2026-W49', status: 'CHECKING', conflicts: [] };
+      const conflicts = [{ type: 'EMPTY_SHIFT', shiftKey: 'new-1', shiftId: 'x', dutyDate: '2026-12-01' }];
+
+      beforeEach(() => start().flush(checking));
+
+      it.each([
+        { status: 'PUBLISHED', conflicts: [], expected: { kind: 'published' } },
+        { status: 'BLOCKED', conflicts, expected: { kind: 'blocked', conflicts } },
+      ])('TC-SCRUM-230-02 waits for an answer that takes 3 seconds: $status', ({ expected, ...answer }) => {
+        vi.advanceTimersByTime(1000);
+        const slow = http().expectOne(read);
+        vi.advanceTimersByTime(3000);
+        http().expectNone(read); // One question at a time
+        expect(slow.cancelled).toBe(false);
+
+        slow.flush({ ...checking, ...answer });
+        expect(outcome).toEqual(expected);
+      });
+
+      it('TC-SCRUM-230-04 still gives up after 60 seconds, with an answer that never comes', () => {
+        vi.advanceTimersByTime(1000);
+        const never = http().expectOne(read);
+        vi.advanceTimersByTime(58_999);
+        expect(outcome).toBeUndefined();
+
+        vi.advanceTimersByTime(1);
+        expect(outcome).toEqual({ kind: 'timeout' });
+        expect(never.cancelled).toBe(true);
+      });
+
+      it('TC-SCRUM-230-05 asks again after an answer that failed, and does not say that nothing was published', () => {
+        vi.advanceTimersByTime(1000);
+        http().expectOne(read).error(new ProgressEvent('error'));
+        expect(outcome).toBeUndefined();
+
+        vi.advanceTimersByTime(1000);
+        http().expectOne(read).flush({ ...checking, status: 'PUBLISHED' });
+        expect(outcome).toEqual({ kind: 'published' });
+      });
+    });
   });
 });

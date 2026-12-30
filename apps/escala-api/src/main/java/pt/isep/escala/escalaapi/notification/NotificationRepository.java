@@ -3,6 +3,7 @@ package pt.isep.escala.escalaapi.notification;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -28,11 +29,21 @@ interface NotificationRepository extends JpaRepository<Notification, UUID> {
 			""")
 	List<Object[]> findSlotsLeft(UUID memberId, Collection<UUID> slotIds);
 
+	/** Which of those swaps ended because one of their shifts changed: REJECTED, by nobody (SCRUM-206). */
+	@Query("""
+			SELECT s.id FROM SwapRequest s WHERE s.id IN :swapIds AND s.decidedBy IS NULL
+			AND s.status = pt.isep.escala.escalaapi.piquete.SwapRequest.Status.REJECTED
+			""")
+	Set<UUID> findSwapsEndedByShiftChange(Collection<UUID> swapIds);
+
 	@Modifying
 	@Query("UPDATE Notification n SET n.readAt = :readAt WHERE n.memberId = :memberId AND n.readAt IS NULL")
 	int markAllRead(UUID memberId, Instant readAt);
 
 	boolean existsByIdAndMemberId(UUID id, UUID memberId);
+
+	boolean existsByMemberIdAndSwapRequestIdAndTypeAndNoteIsNotNull(UUID memberId, UUID swapRequestId,
+			NotificationType type);
 
 	@Modifying
 	@Query("UPDATE Notification n SET n.readAt = :readAt WHERE n.id = :id AND n.memberId = :memberId AND n.readAt IS NULL")

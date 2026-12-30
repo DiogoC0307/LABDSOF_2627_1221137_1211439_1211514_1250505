@@ -86,7 +86,8 @@ class CoverApprovalService {
 		if (request.getStatus() == CoverRequest.Status.FILLED && supervisorId.equals(request.getDecidedBy())) {
 			return accepts.accepted(request);
 		}
-		if (!request.isAwaiting()) {
+		// Also when a publication from before SCRUM-205 left it waiting for a slot that has its member
+		if (!request.isAwaiting() || !accepts.holders(request).isEmpty()) {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NOT_AWAITING, null);
 		}
 		Instant now = clock.instant();

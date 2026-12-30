@@ -177,6 +177,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private loadMode: 'open' | 'published' = 'open'; // Of the last load, for "Try again"
   private readonly draftNotChecked = inject(DraftNotChecked);
   private readonly loadedWeek = signal<string | null>(null); // Last time the Monday of the week was loaded
+  // With nothing on the page, and it may have shifts now: until it is read, not said that there are none (SCRUM-221)
+  protected readonly readingAgain = signal(false);
 
   /**
    * Desktop (64rem and wider): the week's grid with the side panel beside it.
@@ -353,6 +355,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
     if (this.mineOnly() || this.loadedWeek() !== this.monday() || this.error() !== null || this.shifts().length > 0) {
       return null;
     }
+    if (this.readingAgain()) {
+      return 'Loading…';
+    }
     if (this.weekKind() === 'past') {
       return 'There were no shifts in this week.';
     }
@@ -393,12 +398,21 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   protected readonly changes = computed(() => this.drafts.changes(this.monday()));
 
+  // Until the week is here nobody knows whether it has shifts, nor what changed since it was last seen (SCRUM-221)
+  private readonly waiting = computed(() => {
+    if (this.loadedWeek() === this.monday() && !this.readingAgain()) {
+      return null;
+    }
+    return this.error() ? 'Not loaded' : 'Loading…';
+  });
+
   // Status label above the Edit and Publish buttons
   protected readonly status = computed<{ text: string; tone: StatusTone }>(() => {
     const changes = this.changes();
+    const waiting = this.waiting();
 
     if (this.weekKind() === 'past') {
-      return { text: "Past week · can't be changed", tone: 'grey' };
+      return { text: waiting ?? "Past week · can't be changed", tone: 'grey' };
     }
 
     if (this.publishing()) {
@@ -412,6 +426,10 @@ export class WeekSchedule implements OnInit, OnDestroy {
         text: `${changes} ${changes === 1 ? 'change' : 'changes'}${notChecked || ' not published'}`,
         tone: 'amber',
       };
+    }
+
+    if (waiting) {
+      return { text: waiting, tone: 'grey' };
     }
 
     if (this.weekKind() === 'current' && this.editing()) {
@@ -546,6 +564,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.error.set(null);
       this.keptNote.set(null);
       this.tryingAgain.set(false);
+      this.readingAgain.set(false);
       this.load();
     }
   }
@@ -559,6 +578,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // Refresh the week from the server after changes occur (Ex: a presence was confirmed)
   protected reloadFromServer(): void {
+    this.readingAgain.set(this.shifts().length === 0);
     this.load();
   }
 
@@ -957,6 +977,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
           this.error.set(null);
           this.keptNote.set(null);
           this.tryingAgain.set(false);
+          this.readingAgain.set(false);
           this.loadedWeek.set(monday);
           if (draft !== undefined && this.canCheckDraft(monday)) {
             this.drafts.forget(monday); // Still nothing changed: the draft is loaded below
@@ -983,6 +1004,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
           this.tryingAgain.set(false);
           const cached = readCache();
           if (cached?.week === week) {
+            this.readingAgain.set(false);
             this.error.set(null);
             this.keptNote.set(keptNote(error, cached.savedAt, this.today));
             this.loadedWeek.set(monday);

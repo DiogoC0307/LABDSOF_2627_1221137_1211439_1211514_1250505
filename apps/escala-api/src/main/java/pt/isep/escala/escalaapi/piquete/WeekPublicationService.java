@@ -283,6 +283,7 @@ class WeekPublicationService {
 			piquetes.save(piquete);
 		}
 		previous.forEach(Assignment::cancel);
+		events.publishEvent(new Assignment.Cancelled(previous));
 		checkedByKept.get(true).forEach(Assignment::cancel);
 		applied.forEach(assignment -> assignment.confirm(now));
 		// A member now on a shift is no longer asked to cover another at the same time (SCRUM-73, ADR 0021)

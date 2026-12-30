@@ -156,6 +156,14 @@ async function press(page: Page, control: Locator): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
+/**
+ * The dialog has opened, and has the focus. It takes it a moment after it is seen, which is long on a busy machine: a button
+ * in it that was given the focus before that loses it, and the key goes to the first button (SCRUM-216).
+ */
+async function dialogReady(page: Page): Promise<void> {
+  await expect(page.locator('mat-dialog-container:focus-within')).toHaveCount(1);
+}
+
 /** The words are in one live region, and what has the focus now does not say them again (4.1.3). */
 async function saidOnce(page: Page, words: string): Promise<void> {
   await expect(page.locator('output, [role="status"], [role="alert"]').filter({ hasText: words })).toHaveCount(1);
@@ -542,7 +550,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
 
       await tabTo(page, panel(page).getByRole('button', { name: "I can't come" }));
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await dialogReady(page);
       await tabTo(page, page.getByRole('alertdialog').getByRole('button', { name: "I can't come" }));
       await page.keyboard.press('Enter');
       await expect(said.filter({ hasText: "You said you can't come. Saturday 26 December, 08:00 – 20:00." })).toBeVisible();
@@ -675,6 +683,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await expect(cannot).toBeFocused();
       await saidOnce(page, 'Filipe Simões is marked as coming.');
       await page.keyboard.press('Enter');
+      await dialogReady(page);
       await press(page, page.getByRole('alertdialog').locator('.dialog-destructive'));
       await expect(panel(page).getByRole('heading', { name: '08:00 – 20:00' })).toBeFocused();
       await saidOnce(page, "Filipe Simões is marked as can't come.");
@@ -761,7 +770,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       const title = dialog(page).getByRole('heading', { name: 'Swap a shift' });
       const opened = async () => {
         await expect(title).toBeVisible();
-        await animationsDone(page);
+        await dialogReady(page);
       };
       await shift(page, 'sat').click();
       await button(page, 'Ask to swap').click();
@@ -878,7 +887,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       // In a later week there is nothing in the place of "Discard"
       await button(page, 'Next week').click();
       await page.locator('.add-first').click();
-      await animationsDone(page);
+      await dialogReady(page);
       await dialog(page).getByRole('button', { name: 'Driver', exact: true }).click();
       await dialog(page).getByLabel('Driver requires TAS').check();
       const box = dialog(page).getByLabel('Driver with TAS');
@@ -936,6 +945,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
         await resize(size);
         await send();
         await expect(page.getByRole('alertdialog', { name: 'The week changed while you were editing' })).toBeVisible();
+        await dialogReady(page);
         await press(page, button(page, 'Back to the schedule'));
         await expect(dialog(page)).toHaveCount(0);
         await expect(publish).toBeFocused();
@@ -1006,7 +1016,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       for (const [size, act] of [[PHONE, 'tap'], [COMPUTER, 'click']] as const) {
         await resize(size);
         await publish[act]();
-        await animationsDone(page);
+        await dialogReady(page);
         await confirm[act]();
         await expect(dialog(page)).toHaveCount(0);
         await expect(publish).toBeEnabled();
