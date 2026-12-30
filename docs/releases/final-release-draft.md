@@ -10,11 +10,11 @@
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
 | Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
 | Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
-| Content | `main` at `209414b` (2026-12-30) |
+| Content | `main` at `3eec908` (2026-12-30) |
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `209414b` is not in the tables yet. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `3eec908` is not in the tables yet. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 ## Read this first
 
@@ -40,7 +40,7 @@ What is lost:
 
 1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. What makes up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
-   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055` and the pull requests #191, #193, #196, #199 and #201 to #206 together ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md)): Flyway applied V17 to V33 in `escala-api` and V4 to V6 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. **It has to be repeated on the final commit:** #199 was in that rehearsal as it was at `8b8eecd`, and it changed on 2026-12-30, after it. #208 was not in it.
+   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055` and the pull requests #191, #193, #196, #199 and #201 to #206 together ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md)): Flyway applied V17 to V33 in `escala-api` and V4 to V6 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. **It has to be repeated on the final commit:** #199 was in that rehearsal as it was at `8b8eecd`, and it changed on 2026-12-30, after it. #208 and #210 were not in it.
 2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
@@ -56,6 +56,7 @@ None of this is in v0.5.0.
   - a member gets a notification that asks them to confirm a shift before it starts;
   - a member who does not answer in time frees the slot, and the free and qualified colleagues are asked;
   - each member sees their own cover balance, and the supervisor is warned when someone covers too often.
+- **Portuguese or English.** Escala opens in Portuguese on a device in Portuguese, and in English on the others. Each person can change it in the account menu, at once and without losing what they are writing. The choice belongs to the device, and stays after "Sign out" ([ADR 0025](../adr/0025-show-the-app-in-portuguese-or-english-with-our-own-dictionaries.md)).
 - **When nobody accepts a cover, a supervisor assigns someone directly**, with a written reason. If the member said that they can't come, or goes over the weekly hours, the supervisor can confirm it all the same, up to the weekly limit plus the extra hours. No other rule can be passed over ([ADR 0023](../adr/0023-let-the-supervisor-override-availability-and-weekly-hours-with-a-reason.md)).
 - **Supervisor approval** of swaps and covers, when the corps turns it on in Settings.
 - **A swap is checked again when the supervisor approves it**, if a limit or a shift changed after it was checked.
@@ -85,7 +86,7 @@ None of this is in v0.5.0.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..209414b`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..3eec908`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -117,6 +118,7 @@ Issues and pull requests come from the merges in `git log bc34682..209414b`; tit
 | SCRUM-183 New look and app shell, made for the phone | #149 |
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, #167 |
 | SCRUM-185 "When I can't" and Members redesigned for the phone | #157 |
+| SCRUM-199 Show Escala in Portuguese or English (in review) | #210 |
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app | #199 |
 | SCRUM-228 Clear one notification, or all of them, from my list (in review) | #201 |
 
@@ -179,12 +181,11 @@ Issues and pull requests come from the merges in `git log bc34682..209414b`; tit
 
 ### Not merged yet
 
-Open on 2026-12-30. None of this is in `main` at `209414b`.
+Open on 2026-12-30. None of this is in `main` at `3eec908`.
 
 | Issue | Pull request | Note |
 |---|---|---|
 | SCRUM-230 On a slow network, "Assign directly" gives up before the answer | #211 | In review. It corrects #208 |
-| SCRUM-199 Show Escala in Portuguese or English | #210 | Approved, in conflict with `main` since #201 and #208 entered. Not in these notes yet |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
@@ -492,6 +493,7 @@ What 0.5.0 does not know and only ignores is still there when the new version re
 - **A week that 0.5.0 publishes during a rollback** has the same problem as the ones from before the release: publish it again when the new version returns ([step 4](#4-install-on-prod)).
 - **While 0.5.0 runs, its worker does not check the new rules** of the [Highlights](#highlights): the weekly hours, the minimum rest, the TAS, the driving licence, the age limit and the ones for volunteers.
 - **A member who was assigned directly keeps the shift**, and the record with the reason stays. 0.5.0 does not read that record, so it refuses to publish that week again while the member can't come.
+- **On dev, going back only to a `main` without #210** needs no SQL. The warnings that a member covers often, made by the new version, then show as technical text (JSON).
 - **On dev, going back only to a `main` without #208** needs one line of SQL: see [Deployment and Operations](../operations/deployment-and-operations.md#rolling-back-to-a-version-without-direct-assignments).
 - **On dev, going back only to a `main` without #199** needs no SQL for #199. If one of the six values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables. Who approves goes back to the lowest rank that was set before: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback).
 
@@ -513,7 +515,7 @@ On 2026-12-30 the whole way was done on Docker Compose, with the broker and the 
 - the same: this rehearsal is valid for the release;
 - different: do the upgrade and the rollback again. That is the case if an open pull request is left out, if a conflict is solved in another way, or if another pull request enters. #194 changes only the backup jobs of the cluster, which Docker Compose does not run.
 
-**#208 was not in that rehearsal, so the two are different already.** Its own part was tried on 2026-12-30 on Docker Compose, with the same code as `main` at `209414b` and synthetic data: 0.5.0 made the database, the new version applied V17 to V34 and V4 to V8, and a member was assigned directly. After the SQL above, 0.5.0 opened every notification and week, and checked and published a new week. Then the new version started again, and a member could be assigned directly once more. The whole way is still to be repeated on the final `main`.
+**#208 and #210 were not in that rehearsal, so the two are different already.** The part of #208 was tried on 2026-12-30 on Docker Compose, with the same code as `main` at `209414b` and synthetic data: 0.5.0 made the database, the new version applied V17 to V34 and V4 to V8, and a member was assigned directly. After the SQL above, 0.5.0 opened every notification and week, and checked and published a new week. Then the new version started again, and a member could be assigned directly once more. The whole way is still to be repeated on the final `main`.
 
 [TODO: repeat the upgrade and the rollback on the final `main`, Diogo Pereira]
 
@@ -543,6 +545,7 @@ On 2026-12-29 a test put one row of each of the 16 notification types that were 
 - **With two Settings pages open, the older one can bring back who may approve.** Saving sends every value of the page, also the ones that were changed in the other one since. No warning is shown, but "Changes" keeps a record. Reload the page before changing something.
 - **When a rank can no longer approve while a request waits**, its members read "You may not approve this one.", and the buttons are back after a reload. A rank added after the request can approve it, but is not told of it.
 - **The hours above the weekly limit of a direct assignment do not show in the extra hours.** They count for the limit, but the supervisor and the member do not see them in that list.
+- **The Portuguese words are a proposal of the team.** No firefighter has checked them yet. The boxes for dates and times keep the format of the browser, in both languages.
 - **AI turned off while a member is writing:** the member gets the form but loses the text ([record](../operations/rehearsals/2026-12-26-ai-down.md)).
 - **The AI can read the wrong day.** On dev, on 2026-12-30, "quinta à noite" (Thursday night) came back as a Friday. The app shows the date and asks "Is this right?" before it saves anything ([record](../testing/functional/2026-12-30-scrum-198-checklist-on-dev/README.md)). AI is off on prod.
 
