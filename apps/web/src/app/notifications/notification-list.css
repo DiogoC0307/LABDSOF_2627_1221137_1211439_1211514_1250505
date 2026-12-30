@@ -10,12 +10,22 @@
   padding: 4px 12px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  container-type: inline-size;
 }
 
 /* The scrollbar of a phone takes no room */
 .panel--screen .notification-list {
   scrollbar-gutter: auto;
   padding-inline: 16px;
+}
+
+/* "Earlier", with "Clear all" at the other end */
+.group-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .group-label {
@@ -53,6 +63,40 @@
 .rows:first-child,
 .sr-only + .rows {
   margin-top: 12px;
+}
+
+/* "Clear" has a column of its own, so that a finger that opens the notification does not touch it */
+.rows > .clearable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.clearable > * {
+  grid-column: 1 / -1;
+}
+
+.clearable > .row {
+  grid-column: 1;
+  padding-right: 4px;
+}
+
+.clearable > .clear {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+/* With large text on a phone the words need the whole width: "Clear" goes under them */
+@container (width < 14rem) {
+  .clearable > .row {
+    grid-column: 1 / -1;
+    padding-right: 14px;
+  }
+
+  .clearable > .clear {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
 }
 
 /* One notification: the whole row is the button */

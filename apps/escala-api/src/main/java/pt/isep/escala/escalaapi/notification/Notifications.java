@@ -3,7 +3,9 @@ package pt.isep.escala.escalaapi.notification;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,6 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class Notifications {
 	/** The reason of a SWAP_REJECTED that no supervisor decided: a published week changed one of the shifts (SCRUM-206). */
 	private static final String SHIFT_CHANGED = "SHIFT_CHANGED";
+
+	/** What NotificationRepository.findWaitingForAnswer looks at. */
+	private static final Set<NotificationType> ASKING = EnumSet.of(NotificationType.COVER_REQUESTED,
+			NotificationType.SWAP_REQUESTED, NotificationType.SWAP_APPROVAL_REQUESTED,
+			NotificationType.COVER_APPROVAL_REQUESTED);
 
 	private final NotificationRepository repository;
 	private final Clock clock;
@@ -162,21 +169,49 @@ public class Notifications {
 	 * The member's notifications. A shift confirmation carries the member's own answer, so the bell does not ask again.
 	 * It is left out when there is nothing to answer and that answer is not known (SCRUM-218). A swap that ended because
 	 * a shift changed says so in its reason, read from the swap (SCRUM-206).
+	 * Each one says whether it still needs their answer; the ones they cleared are left out (SCRUM-228).
 	 */
 	@Transactional(readOnly = true)
 	List<NotificationResponse> mine(UUID memberId) {
-		List<Notification> found = repository.findTop50ByMemberIdOrderByCreatedAtDesc(memberId);
+		List<Notification> found = repository.findTop50ByMemberIdAndClearedAtIsNullOrderByCreatedAtDesc(memberId);
 		Map<UUID, Confirmation> confirmations = confirmations(memberId, found.stream()
 				.filter(Notifications::isConfirmation)
 				.toList());
+		Instant now = clock.instant();
 		Set<UUID> endedByShiftChange = endedByShiftChange(found);
+		Set<UUID> waiting = found.stream().map(Notification::getType).anyMatch(ASKING::contains)
+				? repository.findWaitingForAnswer(memberId, now)
+				: Set.of();
 		return found.stream()
 				.filter(notification -> !isConfirmation(notification) || confirmations.containsKey(notification.getId()))
 				.map(notification -> toResponse(notification, confirmations.get(notification.getId()),
+						waiting.contains(notification.getId())
+								|| isStillAsked(notification, confirmations.get(notification.getId()), now),
 						isSwapRejected(notification) && endedByShiftChange.contains(notification.getSwapRequestId())
 								? SHIFT_CHANGED
 								: notification.getReason()))
 				.toList();
+	}
+
+	/**
+	 * The member's notifications that still need their answer, so they can't be cleared (SCRUM-228). A confirmation left
+	 * out of the list is one of them: it is asked again if they come back to the shift.
+	 */
+	Set<UUID> needingAnswer(UUID memberId, Instant now) {
+		Set<UUID> needing = new HashSet<>(repository.findWaitingForAnswer(memberId, now));
+		List<Notification> asked = repository.findConfirmationsAsked(memberId, now);
+		Map<UUID, Confirmation> confirmations = confirmations(memberId, asked);
+		asked.stream()
+				.filter(notification -> isStillAsked(notification, confirmations.get(notification.getId()), now))
+				.map(Notification::getId)
+				.forEach(needing::add);
+		return needing;
+	}
+
+	// Whether they come can be answered until the shift ends, as on its card (SCRUM-184)
+	private static boolean isStillAsked(Notification notification, Confirmation confirmation, Instant now) {
+		return isConfirmation(notification) && (confirmation == null || confirmation.answer() == null)
+				&& (notification.getEndsAt() == null || now.isBefore(notification.getEndsAt()));
 	}
 
 	private static boolean isSwapRejected(Notification notification) {
@@ -267,7 +302,8 @@ public class Notifications {
 	}
 
 	// Converts a notification to a response object. confirmation is null unless it is a shift confirmation.
-	private static NotificationResponse toResponse(Notification notification, Confirmation confirmation, String reason) {
+	private static NotificationResponse toResponse(Notification notification, Confirmation confirmation,
+			boolean needsAnswer, String reason) {
 		UUID slotId = confirmation == null ? notification.getSlotId() : confirmation.slotId();
 		String answered = confirmation == null ? null : confirmation.answer();
 		CoverOverload overload = notification.getType() == NotificationType.COVER_OVERLOAD
@@ -280,6 +316,6 @@ public class Notifications {
 				slotId, answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
 				notification.getExtraHoursId(),
 				overload == null ? notification.getNote() : overload.sentence(), overload, notification.getCreatedAt(),
-				notification.getReadAt() != null);
+				notification.getReadAt() != null, needsAnswer);
 	}
 }

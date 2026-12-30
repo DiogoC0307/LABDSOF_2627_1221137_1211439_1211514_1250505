@@ -28,5 +28,6 @@ record NotificationResponse(
 		@JsonInclude(JsonInclude.Include.NON_NULL) String note,
 		@JsonInclude(JsonInclude.Include.NON_NULL) CoverOverload overload,
 		Instant createdAt,
-		boolean read) {
+		boolean read,
+		boolean needsAnswer) {
 }

@@ -28,6 +28,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -217,6 +218,25 @@ abstract class CoverITSupport {
 		List<JsonNode> all = new ArrayList<>();
 		objectMapper.readTree(body).forEach(all::add);
 		return all;
+	}
+
+	// POST /api/v1/notifications/{id}/clear (SCRUM-228); the answer is checked against the spec
+	MockHttpServletResponse clear(String notificationId, String token) throws Exception {
+		return notificationCall("/{id}/clear", "/" + notificationId + "/clear", token, null);
+	}
+
+	MockHttpServletResponse notificationCall(String template, String path, String token, String body) throws Exception {
+		var request = post("/api/v1/notifications" + path).header(HttpHeaders.AUTHORIZATION, token);
+		if (body != null) {
+			request = request.contentType(MediaType.APPLICATION_JSON).content(body);
+		}
+		MockHttpServletResponse response = mockMvc.perform(request).andReturn().getResponse();
+		// MockMvc leaves out the body of a 404, which ApiContractIT reads from the running server
+		if (!response.getContentAsString().isEmpty()) {
+			assertThat(Contracts.responseErrors("POST", "/api/v1/notifications" + template, response.getStatus(),
+					"application/json", response.getContentAsString())).isEmpty();
+		}
+		return response;
 	}
 
 	static List<String> types(List<JsonNode> notifications) {

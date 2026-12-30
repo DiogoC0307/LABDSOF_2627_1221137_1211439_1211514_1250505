@@ -95,6 +95,16 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-204-18 | The same for the supervisor, who can then only reject, and the rejection is sent |
 | TC-SCRUM-229-09 | The same for a swap that the supervisor approves: "Approve" keeps the focus while both members are checked again, and then the refusal says who and why |
 
+`tests/notifications-clear.spec.ts` checks clearing them, one or all, and "Undo" (SCRUM-228), on the same made-up notifications:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-228-06 | Without network, what was cleared goes back to its place, and the reason is on the screen; axe |
+| TC-SCRUM-228-09 | At 360 px, "Clear" takes one off and "Clear all" the others; "Undo" brings them back in the same order; opened again, what was cleared is still gone |
+| TC-SCRUM-228-14 | At 320, 360 and 1280 px, with the text at 100% and 200%, also with the widest letters, "Clear" is 44 px or more and apart from what opens the notification, and nothing is cut |
+| TC-SCRUM-228-15 | With the last one cleared, "You're all caught up", and "Undo" is still there, at 360 and 1280 px; axe |
+| TC-SCRUM-228-16 | With the keyboard only, the focus goes to the next one, or to the title, and "Undo" can be reached, at 360 and 1280 px; axe |
+
 `tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 and 44 are in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
 
 | Test | What it checks |

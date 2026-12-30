@@ -60,4 +60,8 @@ test('TC-SCRUM-199-03, 04 another language in the menu changes the page at once 
   await page.getByRole('button', { name: /^Notificações/ }).click();
   await expect(page.getByRole('dialog', { name: 'Notificações' })).toContainText('Podes cobrir um turno?');
   expect(await cut(page, WIDER_ON_PURPOSE, '.panel')).toEqual([]);
+  await page.getByRole('button', { name: 'Limpar todas' }).click();
+  await expect(page.getByText('Notificações limpas.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Anular' })).toBeVisible();
+  expect(await cut(page, WIDER_ON_PURPOSE, '.panel')).toEqual([]);
 });

@@ -73,6 +73,10 @@ class Notification {
 
 	private Instant readAt;
 
+	// When the member cleared it from their list; the row stays (SCRUM-228). Only the queries use it
+	@Column(name = "cleared_at")
+	private Instant clearedAt;
+
 	protected Notification() {
 	}
 

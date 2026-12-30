@@ -30,6 +30,8 @@ The same day at 20:30 UTC, with the branch on top of SCRUM-86 at `9ced439` (it i
 | Supervisor: the shift after the assignment | "Excecional", with the reason as it was written | As expected | [12](12-exceptional-in-portuguese-1280.png) |
 | Member: the notification of the assignment | In Portuguese, with the reason as it was written | As expected | [13](13-assigned-notification-in-portuguese-360.png) |
 
+With SCRUM-228 merged too, at 21:45 UTC, on made-up notifications at 360 x 740 px: "Limpar todas" empties "Anteriores", and "Notificações limpas." and "Anular" are in Portuguese ([14](14-clear-all-in-portuguese-360.png)).
+
 axe found nothing in Settings and in "Atribuir diretamente", no page scrolled sideways, and a search for common English words found none.
 
 ## Found and corrected
