@@ -2,6 +2,7 @@ package pt.isep.escala.escalaapi.notification;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class Notifications {
+	/** The reason of a SWAP_REJECTED that no supervisor decided: a published week changed one of the shifts (SCRUM-206). */
+	private static final String SHIFT_CHANGED = "SHIFT_CHANGED";
+
 	/** What NotificationRepository.findWaitingForAnswer looks at. */
 	private static final Set<NotificationType> ASKING = EnumSet.of(NotificationType.COVER_REQUESTED,
 			NotificationType.SWAP_REQUESTED, NotificationType.SWAP_APPROVAL_REQUESTED,
@@ -99,6 +103,12 @@ public class Notifications {
 				colleagueStartsAt, colleagueEndsAt, swapRequestId, requesterRole, colleagueRole));
 	}
 
+	/** Whether the member who asked was already told that the rules refused the swap (SCRUM-219). */
+	public boolean swapRefusalTold(UUID requesterId, UUID swapRequestId) {
+		return repository.existsByMemberIdAndSwapRequestIdAndTypeAndNoteIsNotNull(requesterId, swapRequestId,
+				NotificationType.SWAP_DECLINED);
+	}
+
 	/** The swap was applied (SCRUM-69): both shifts, for a member or the supervisor. */
 	@SuppressWarnings("java:S107")
 	public void swapApplied(UUID memberId, String week, UUID piqueteId, Instant requesterStartsAt,
@@ -109,8 +119,8 @@ public class Notifications {
 	}
 
 	/**
-	 * A swap waiting for the supervisor, or rejected by them (SCRUM-74): both shifts as on the other swap notifications,
-	 * and the rejection's reason in {@code note}.
+	 * A swap waiting for the supervisor, or rejected by them (SCRUM-74), or that the rules refused (SCRUM-219): both
+	 * shifts as on the other swap notifications, and in {@code note} the rejection's reason, or that it can't be done.
 	 */
 	@SuppressWarnings("java:S107")
 	public void swapDecision(UUID memberId, NotificationType type, String week, UUID piqueteId,
@@ -154,8 +164,9 @@ public class Notifications {
 
 	/**
 	 * The member's notifications. A shift confirmation carries the member's own answer, so the bell does not ask again.
-	 * It is left out when there is nothing to answer and that answer is not known (SCRUM-218). Each one says whether it
-	 * still needs their answer; the ones they cleared are left out (SCRUM-228).
+	 * It is left out when there is nothing to answer and that answer is not known (SCRUM-218). A swap that ended because
+	 * a shift changed says so in its reason, read from the swap (SCRUM-206).
+	 * Each one says whether it still needs their answer; the ones they cleared are left out (SCRUM-228).
 	 */
 	@Transactional(readOnly = true)
 	List<NotificationResponse> mine(UUID memberId) {
@@ -164,6 +175,7 @@ public class Notifications {
 				.filter(Notifications::isConfirmation)
 				.toList());
 		Instant now = clock.instant();
+		Set<UUID> endedByShiftChange = endedByShiftChange(found);
 		Set<UUID> waiting = found.stream().map(Notification::getType).anyMatch(ASKING::contains)
 				? repository.findWaitingForAnswer(memberId, now)
 				: Set.of();
@@ -171,7 +183,10 @@ public class Notifications {
 				.filter(notification -> !isConfirmation(notification) || confirmations.containsKey(notification.getId()))
 				.map(notification -> toResponse(notification, confirmations.get(notification.getId()),
 						waiting.contains(notification.getId())
-								|| isStillAsked(notification, confirmations.get(notification.getId()), now)))
+								|| isStillAsked(notification, confirmations.get(notification.getId()), now),
+						isSwapRejected(notification) && endedByShiftChange.contains(notification.getSwapRequestId())
+								? SHIFT_CHANGED
+								: notification.getReason()))
 				.toList();
 	}
 
@@ -194,6 +209,16 @@ public class Notifications {
 	private static boolean isStillAsked(Notification notification, Confirmation confirmation, Instant now) {
 		return isConfirmation(notification) && (confirmation == null || confirmation.answer() == null)
 				&& (notification.getEndsAt() == null || now.isBefore(notification.getEndsAt()));
+	}
+
+	private static boolean isSwapRejected(Notification notification) {
+		return notification.getType() == NotificationType.SWAP_REJECTED;
+	}
+
+	private Set<UUID> endedByShiftChange(List<Notification> found) {
+		Set<UUID> rejected = idsOf(found.stream().filter(Notifications::isSwapRejected).toList(),
+				Notification::getSwapRequestId);
+		return rejected.isEmpty() ? Collections.emptySet() : repository.findSwapsEndedByShiftChange(rejected);
 	}
 
 	/** The slot a confirmation is about and the member's answer: COMING, CANNOT_COME or NO_ANSWER, null while asked. */
@@ -275,13 +300,13 @@ public class Notifications {
 
 	// Converts a notification to a response object. confirmation is null unless it is a shift confirmation.
 	private static NotificationResponse toResponse(Notification notification, Confirmation confirmation,
-			boolean needsAnswer) {
+			boolean needsAnswer, String reason) {
 		UUID slotId = confirmation == null ? notification.getSlotId() : confirmation.slotId();
 		String answered = confirmation == null ? null : confirmation.answer();
 		return new NotificationResponse(notification.getId(), notification.getType(), notification.getWeek(),
 				notification.getPiqueteId(), notification.getStartsAt(), notification.getEndsAt(),
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
-				notification.getCoverRequestId(), notification.getRole(), notification.getReason(),
+				notification.getCoverRequestId(), notification.getRole(), reason,
 				slotId, answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
 				notification.getExtraHoursId(), notification.getNote(), notification.getCreatedAt(),
 				notification.getReadAt() != null, needsAnswer);

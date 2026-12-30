@@ -49,7 +49,7 @@
         </button>
       }
       <h2 class="panel-title" tabindex="-1" cdkFocusInitial #title>Notifications</h2>
-      @if (notifications.unread() > 0) {
+      @if (notifications.unread() > 0 && view() !== 'loading') {
         <button matButton type="button" class="text-action" (click)="markAllRead()">Mark all as read</button>
       }
       <!-- On a phone it is the arrow before the title. With no notifications it is all there is to press (SCRUM-189) -->

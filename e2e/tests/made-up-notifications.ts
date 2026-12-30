@@ -241,6 +241,9 @@ export async function openWithNotifications(
     });
   });
   await page.route('**/api/v1/swaps', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: [] }); // No swap asked for before
+    }
     note('POST', 'swaps', route.request().postDataJSON());
     return route.fulfill({ status: 201, json: swap });
   });

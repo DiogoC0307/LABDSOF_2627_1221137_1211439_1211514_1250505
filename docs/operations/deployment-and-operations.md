@@ -112,11 +112,11 @@ Compose and the Kubernetes ConfigMaps (`infra/k8s/<env>/<service>/configmap.yaml
 | `ESCALA_UNAVAILABILITY_RETENTION_DAYS`, `ESCALA_UNAVAILABILITY_RETENTION_CRON` | `escala-api` only: unavailability periods are deleted this many days after they end, by a job at this cron time, in UTC (09; SCRUM-64) | not set: `30`, `0 30 3 * * *` | not set: the same defaults |
 | `MAX_WEEKLY_HOURS_PROFESSIONAL`, `MAX_WEEKLY_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most hours a professional or a volunteer may have in an ISO week in Lisbon, the new shift included; above it the assignment is refused with RN12 (SCRUM-169). The admin sets the limits in `escala-api` and they come with each check; these values are used only for a check that arrives without them (ADR 0022; SCRUM-177) | `40`, `24` | not set: the same defaults |
 | `MAX_EXTRA_HOURS_PROFESSIONAL`, `MAX_EXTRA_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most extra hours of a professional or a volunteer. Used, as the weekly ones, only for a check that arrives without limits (ADR 0022; SCRUM-177); no rule uses the extra limits: `escala-api` compares the professional one, from the corps settings, with the extra hours a supervisor is asked to approve, as a warning (SCRUM-84); the volunteer one waits for SCRUM-86 | `10`, `8` | not set: the same defaults |
-| `MIN_REST_AFTER_SHORT_SHIFT`, `MIN_REST_AFTER_DAY_SHIFT`, `MIN_REST_AFTER_NIGHT_SHIFT`, `MIN_REST_AFTER_FULL_DAY_SHIFT` | `elegibilidade-worker` only: the hours of rest a member needs after a shift under 12 h, and a professional after a day shift of 12 h or more, a night shift of 12 h or more and a 24 h shift; with less, the assignment is refused with RN07 (SCRUM-160). From 0 to 72: the worker does not start with another value | `11`, `24`, `48`, `72` | not set: the same defaults |
-| `VOLUNTEER_SHIFT_LIMIT` | `elegibilidade-worker` only: a volunteer's shift must be shorter than this many hours; one that lasts as long or longer is refused with RN14 (SCRUM-179). A whole number from 1 to 24: the worker does not start with another value | `12` | not set: the same default |
+| `MIN_REST_AFTER_VOLUNTEER_SHIFT`, `MIN_REST_AFTER_SHORT_SHIFT`, `MIN_REST_AFTER_DAY_SHIFT`, `MIN_REST_AFTER_NIGHT_SHIFT`, `MIN_REST_AFTER_FULL_DAY_SHIFT` | `elegibilidade-worker` only: the hours of rest a volunteer needs after any shift, and a professional after a shift under 12 h, a day shift of 12 h or more, a night shift of 12 h or more and a 24 h shift; with less, the assignment is refused with RN07 (SCRUM-160). The admin sets the rests in `escala-api` and they come with each check; these values are used only for a check that arrives without them (ADR 0024; SCRUM-203). Whole hours from 1 to 72: the worker does not start with another value | `11`, `11`, `24`, `48`, `72` | not set: the same defaults |
+| `VOLUNTEER_SHIFT_LIMIT` | `elegibilidade-worker` only: a volunteer's shift must be shorter than this many hours; one that lasts as long or longer is refused with RN14 (SCRUM-179). The admin sets the limit in `escala-api` and it comes with each check; this value is used only for a check that arrives without it (ADR 0024; SCRUM-203). A whole number from 1 to 24: the worker does not start with another value | `12` | not set: the same default |
 | `ESCALA_UNAVAILABILITY_MESSAGES_PER_HOUR`, `ESCALA_UNAVAILABILITY_MESSAGES_TEXT_HOURS`, `ESCALA_UNAVAILABILITY_MESSAGES_EXPIRY_CRON` | `escala-api` only: free-text messages a member may send in any hour (09 T-11), and the hours after which the free text of a message that was not confirmed is deleted, by a job at this cron time, in UTC (RNF09; SCRUM-75) | not set: `10`, `24`, `0 */10 * * * *` | not set: the same defaults |
 
-The database schema is created and changed by the Flyway migrations of each service (`src/main/resources/db/migration`), which run when the service starts; Hibernate only checks that the entities match it (`spring.jpa.hibernate.ddl-auto=validate`, ADR 0019). Each service touches only its own database. The minimum rest (RN07) is configured by the `MIN_REST_*` variables above, and the limit on a volunteer's shift (RN14) by `VOLUNTEER_SHIFT_LIMIT`. Operational rules such as crew composition (RN04) and risk-based composition (RN10) are configuration (ADR 0014) [TODO: path of the file that holds them; it does not exist yet, Diogo Costa].
+The database schema is created and changed by the Flyway migrations of each service (`src/main/resources/db/migration`), which run when the service starts; Hibernate only checks that the entities match it (`spring.jpa.hibernate.ddl-auto=validate`, ADR 0019). Each service touches only its own database. The hour limits (RN12), the minimum rest (RN07) and the limit on a volunteer's shift (RN14) are changed by the admin in Settings (ADR 0022, ADR 0024). Operational rules such as crew composition (RN04) and risk-based composition (RN10) are configuration (ADR 0014) [TODO: path of the file that holds them; it does not exist yet, Diogo Costa].
 
 ## Secrets handling
 
@@ -145,6 +145,7 @@ Policy and threat analysis are on **09 · Security and Privacy Assessment**; thi
 | `rabbitmq-credentials` | RabbitMQ admin login | same | [TODO: when and how, Diogo Costa] |
 | `grafana-admin` | Grafana `admin` | same, in the namespace `observability` | [TODO: when and how, Diogo Costa] |
 | `SONAR_TOKEN`, `SONAR_HOST_URL` | `build.yml` | GitHub Actions secrets | [TODO: when and how, Diogo Costa] |
+| `backup-offsite` (SCRUM-91) | the `offsite-copy` step of the backup CronJobs (`CONTAINER_URL`, `SAS`) | Sealed Secret in git (`infra/k8s/<env>/shared/sealed-secret-backup-offsite.yaml`, made by `infra/backup/provision-azure.sh`); Secret in each environment's namespace | Before the SAS expires (one year): `provision-azure.sh <account> --force`, commit. On a leak: `az storage account keys renew` first, then the same ([Backups outside the cluster](#backups-outside-the-cluster-and-restore-scrum-91)) |
 | `claude-code-auth` (SCRUM-90; dev and qa only) | `elegibilidade-worker` (`CLAUDE_CODE_OAUTH_TOKEN`, key `token`) | Sealed Secret in git (`sealed-secret-claude.yaml`, made by `infra/scripts/seal-claude-token.sh`); Secret in `escala-dev` and `escala-qa` | Before the token expires (one year), or at once on a leak: `claude setup-token`, `seal-claude-token.sh --force`, commit, then restart the worker [TODO: who renews it and how the expiry is tracked, Diogo Pereira or Diogo Sousa (account owner)] |
 
 ## Profiles
@@ -224,7 +225,7 @@ There is no one-command manual deploy of an arbitrary tag. The workflows can be 
 
 A rollback redeploys a previous version; it does not undo database changes. That is safe because every migration works with the previous version of the service (see [Deploy](#deploy)); the `flyway_schema_history` table stays, and the previous version ignores it. Tested on Docker Compose on 2026-11-09: images of 0.3.0, then of the Flyway branch, then of 0.3.0 again; the piquetes created before were kept and a new one went from `PENDING` to `ELIGIBLE` each time.
 
-The nightly database backups ([README](../../README.md#database-backups)) stay on the VM's disk: they are not copied outside the cluster yet (SCRUM-91), so they do not survive the loss of the VM.
+The nightly database backups ([README](../../README.md#database-backups)) are also copied outside the cluster, to Azure Blob Storage; how to restore one is in [Backups outside the cluster and restore](#backups-outside-the-cluster-and-restore-scrum-91).
 
 ### Broker volume (SCRUM-155)
 
@@ -258,6 +259,45 @@ Versions before SCRUM-95 do not know the slot status `EVALUATION_FAILED`: Hibern
 4. **Replay the DLQs** (see [Dead-letter queues](#dead-letter-queues)): `worker.avaliacao-pedida.dlq` first, then `api.avaliacao-concluida.dlq`. The requests the worker answered `FAILED` are evaluated again and their slots become `ELIGIBLE`; the previous version of `escala-api` ignores a `FAILED` result. Versions before SCRUM-95 requeue a message that fails, without retries or DLQ, so replay only once the cause of the failures is fixed.
 
 Not rehearsed: the SQL and the order come from the code of both versions, not from a rollback on Compose or qa.
+
+### Rolling back to a version without the minimum rest in Settings
+
+Versions before SCRUM-203 do not know the names of the minimum rests and of the volunteer shift limit in `hour_limit_change`. The V32 to V32_3 and V6 and V7 migrations need no undo. The previous version has one rest for volunteers and for professionals after a shift under 12 h, `MIN_REST_AFTER_SHORT_SHIFT`: set it to the longer of the two. It does not know who else may approve swaps and covers: it uses the lowest rank that was set before, in `approving_rank`.
+
+- **If one of these six values was changed**, "History" in Settings fails in the previous version, for every limit. The hour limits themselves can still be read and saved. Do not delete the rows: they are the record of who changed what, and the history works again after rolling forward.
+- **The worker uses its environment variables again** for RN07 and RN14. To keep the values the admin had set, read them first and set `MIN_REST_*` and `VOLUNTEER_SHIFT_LIMIT` to them:
+
+  ```sql
+  SELECT rest_after_volunteer_shift, rest_after_short_shift, rest_after_day_shift, rest_after_night_shift, rest_after_full_day_shift, volunteer_shift_limit FROM hour_limits;
+  ```
+
+Not rehearsed: this comes from the code of both versions.
+
+## Backups outside the cluster and restore (SCRUM-91)
+
+Threat T-14: the databases and their nightly dumps were on the same VM disk, so losing the VM lost both. Each backup job now also keeps a copy in Azure Blob Storage.
+
+- **How:** the CronJob `backup-pg-<service>` (`infra/k8s/<env>/<service>/backup.yaml`) runs `pg_dump` as an init container, as before (2 Gi volume, 7 days). Then the container `offsite-copy` (`curlimages/curl`, non-root, read-only file system) runs [`infra/backup/offsite-copy.sh`](../../infra/backup/offsite-copy.sh), mounted from the ConfigMap `backup-offsite-script`. It uploads the newest dump of that database, checks the size stored, and only then deletes the copies whose date is more than 7 days before today. A copy 7 days old is kept, one 8 days old is removed (TC-SCRUM-91-02). If the upload fails, the job fails and nothing is deleted, so a broken job never erases the last good copies; that is also why there is no lifecycle rule or soft delete on the account.
+- **Where:** one storage account (Standard LRS, StorageV2, Hot, West Europe, resource group `escala-backups`), with one private container per environment: `escala-dev`, `escala-qa`, `escala-prod`. Blobs are named like the dumps: `escala-<date>.dump` and `elegibilidade-<date>.dump`.
+- **Security (AC3):** Azure encrypts every blob at rest (AES-256, Microsoft-managed keys); HTTPS and TLS 1.2 only; anonymous access is off. Each environment holds only a SAS for its own container (read, create, write, delete, list; HTTPS; valid one year), so dev cannot read or delete prod's copies. The SAS is the Sealed Secret `backup-offsite` (keys `container-url` and `sas`) in `infra/k8s/<env>/shared/sealed-secret-backup-offsite.yaml`; the script passes it to curl in a file, never in the command line or the logs. Only the team's Azure for Students subscription can reach the account key.
+- **Setting it up (once, Diogo Costa):** from a laptop with `az` (logged in to the Azure for Students subscription), `kubectl` and `kubeseal`: fetch the controller's public certificate on the VM (`ssh <vm> 'sudo kubeseal --kubeconfig /etc/rancher/k3s/k3s.yaml --controller-name sealed-secrets --controller-namespace kube-system --fetch-cert' > /tmp/sealed-secrets.pem`), then run `SEALED_SECRETS_CERT=/tmp/sealed-secrets.pem infra/backup/provision-azure.sh <storage-account>`, or on Windows `powershell -ExecutionPolicy Bypass -File infra\backup\provision-azure.ps1 <storage-account> -Cert sealed-secrets.pem` (the account name: 3 to 24 lowercase letters and digits, unique in Azure). It creates the account and the three containers, seals one Secret per environment and adds it to each `kustomization.yaml`; commit those files. Until then the copy step fails with `CONTAINER_URL is not set: the Secret backup-offsite is missing`, and the local dump is still taken.
+- **Cost:** about 0.02 €/GB per month for Hot LRS. The dumps are a few MB each; 2 databases × 3 environments × 8 days stay well under 1 GB, so under 0.05 € per month; the few hundred operations a month cost under 0.01 €. Within the Azure for Students credit. [TODO: check the real figure in Cost Management after the first month, Diogo Costa]
+- **Check it:** `kubectl -n escala-<env> create job --from=cronjob/backup-pg-escala-api backup-now`, then `kubectl -n escala-<env> logs job/backup-now -c offsite-copy` shows `off-cluster copy stored: …`, any copy deleted and the list of copies. `az storage blob list --account-name <account> -c escala-<env> --auth-mode key -o table` lists them.
+- **Tests:** [`infra/backup/test_offsite_copy.py`](../../infra/backup/test_offsite_copy.py) runs the real script in the same curl image against Azurite (the Azure Storage emulator) and restores the latest copy into a scratch PostgreSQL. CI runs it in the `backups` job. TC-SCRUM-91-01 (copy stored, same bytes), TC-SCRUM-91-02 (8 nights: day 7 kept, day 8 removed, other files untouched), TC-SCRUM-91-03 (a wrong or another environment's SAS is refused and deletes nothing; the SAS is not in the output), TC-SCRUM-91-04 (restore).
+- **Rotation:** before the SAS expires (one year), run `provision-azure.sh <storage-account> --force` (`provision-azure.ps1 <storage-account> -Cert <file> -Force` on Windows) and commit. On a leak, first `az storage account keys renew --account-name <account> -g escala-backups --key primary` (this revokes every SAS signed with it), then the same `--force`.
+
+### Restore from the copy outside the cluster
+
+Into a scratch database first, to check the copy; only then into the real one.
+
+1. Find the latest copy: `az storage blob list --account-name <account> -c escala-prod --prefix escala- --auth-mode key --query "[].name" -o tsv | sort | tail -1` (`elegibilidade-` for the worker's database).
+2. Download it: `az storage blob download --account-name <account> -c escala-prod -n <blob> -f ./restore.dump --auth-mode key`.
+3. Restore it into a scratch database (a local `docker run -d --name scratch -e POSTGRES_PASSWORD=<any> postgres:17-alpine`, the version of the cluster):
+   `docker cp restore.dump scratch:/tmp/ && docker exec scratch createdb -U postgres restore_check && docker exec scratch pg_restore -U postgres -d restore_check --no-owner --exit-on-error /tmp/restore.dump`
+4. Check it: `docker exec scratch psql -U postgres -d restore_check -c "SELECT count(*) FROM slot"` (`evaluation` for the worker), and compare with the source if it still exists.
+5. To replace the real database (the VM is back or new): stop the service's writes (`kubectl -n escala-prod scale deploy/escala-api --replicas=0`), copy the file into the database pod with `kubectl cp`, run the `pg_restore … --clean --if-exists --no-owner` of the [README](../../README.md#database-backups), then scale the service back.
+
+Time taken: on 2026-12-29, download and steps 3 and 4 with a 130 KB dump took 1.4 s, in the rehearsal of `test_offsite_copy.py` (Azurite and PostgreSQL 17 in Docker on a laptop). [TODO: time the whole procedure from the real storage account into a scratch database, and record the date and the size, Diogo Costa]
 
 ## Observability
 

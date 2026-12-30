@@ -272,13 +272,18 @@ class ApiContractIT {
 	}
 
 	@Test
-	@DisplayName("SCRUM-177 the corps' hour limits answer as the spec says: 200, 400, 401 and 403")
+	@DisplayName("SCRUM-177, SCRUM-203 the corps' hour limits and minimum rest answer as the spec says: 200, 400, 401 and 403")
 	void hourLimits() throws Exception {
 		String limits = "/api/v1/hour-limits";
 		String body = """
 				{"weeklyHours":{"professional":40,"volunteer":20},"extraHours":{"professional":10,"volunteer":8}}""";
 		assertThat(call("GET", limits, limits, MockTokens.admin(), null).statusCode()).isEqualTo(200);
 		assertThat(call("PUT", limits, limits, MockTokens.admin(), body).statusCode()).isEqualTo(200);
+		assertThat(call("PUT", limits, limits, MockTokens.admin(), """
+				{"weeklyHours":{"professional":40,"volunteer":20},"extraHours":{"professional":10,"volunteer":8},
+				 "minimumRest":{"afterVolunteerShift":11,"afterShortShift":12,"afterDayShift":24,"afterNightShift":48,
+				  "afterFullDayShift":72},
+				 "volunteerShift":{"shorterThan":10}}""").statusCode()).isEqualTo(200);
 		assertThat(call("PUT", limits, limits, MockTokens.admin(), "{}", false).statusCode()).isEqualTo(400);
 		assertThat(call("PUT", limits, limits, MockTokens.supervisor(), body).statusCode()).isEqualTo(403);
 		assertThat(call("PUT", limits, limits, null, body).statusCode()).isEqualTo(401);

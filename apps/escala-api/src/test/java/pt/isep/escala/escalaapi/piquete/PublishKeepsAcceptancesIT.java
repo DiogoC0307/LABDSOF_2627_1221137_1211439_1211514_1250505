@@ -61,6 +61,12 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 	@Autowired
 	TransactionTemplate transactions;
 
+	@Autowired
+	CoverRequestRepository coverRequests;
+
+	@Autowired
+	CoverOfferRepository coverOffers;
+
 	private String week;
 	private LocalDate wednesday;
 	private LocalDate thursday;
@@ -642,14 +648,20 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 		assertThat(driver(wednesday)).isEqualTo("Carla");
 	}
 
-	/** The supervisor puts Diana on the slot Ana left, whose cover request stays open, and then Carla accepts it. */
+	/**
+	 * Two members on a slot, as data from before SCRUM-205 can have: the supervisor put Diana on the slot Ana left, its
+	 * cover request stayed open, and Carla accepted it.
+	 */
 	private void carlaAcceptsWhatDianaHolds() throws Exception {
 		UUID cover = anaCannotCome();
+		offered(cover, "Carla");
 		publishAndAnswer(week(seen(null, "Bruno", "Diana"), shift(wednesday, "Diana"), shift(thursday, "Bruno"),
 				shift(friday, "Diana")));
-		offered(cover, "Carla");
-		mockMvc.perform(post("/api/v1/cover-requests/" + cover + "/accept").header(HttpHeaders.AUTHORIZATION, token("Carla")))
-				.andExpect(status().isOk());
+		jdbc.update("UPDATE cover_request SET status = 'FILLED', filled_by_member_id = ?, filled_at = now() WHERE id = ?",
+				people.get("Carla"), cover);
+		transactions.executeWithoutResult(tx -> assignments.save(Assignment.ofCover(
+				coverRequests.findById(cover).orElseThrow(),
+				coverOffers.findByCoverRequestIdAndMemberId(cover, people.get("Carla")).orElseThrow(), Instant.now())));
 		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
 	}
 

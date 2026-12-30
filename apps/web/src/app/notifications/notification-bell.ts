@@ -79,6 +79,9 @@ const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
   'SHIFT_CANCELLED',
 ]);
 
+// The list waits this long for what it asks about; then it is shown, as when that can't be read (SCRUM-221)
+const WAIT_MS = 6_000;
+
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
 
@@ -255,6 +258,38 @@ export class NotificationBell {
     }
   });
 
+  // What could not be read since the list opened, by its notification or its week: its answers are offered all the same, and
+  // the API says whether they are too late
+  private readonly notRead = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * Something asked is not known yet: whether a swap or an approval was answered on another device, or whether the member is on
+   * the shift already (SCRUM-221). On a slow network that takes seconds, and the list would ask for an answer it has, and
+   * then move: "I'm coming" to where "Accept" was.
+   */
+  private readonly finding = computed(() => {
+    const now = new Date();
+    const list = this.notifications.list();
+    const known = knownFrom(list, this.myShifts(), this.endedCovers());
+    return list.some((each) => {
+      if (kindOf(each) === 'cover') {
+        return each.shiftId && tooLate(each, now) === null && !this.myShifts()[each.week] && !this.notRead().has(each.week);
+      }
+      const read = this.requests()[each.id] !== undefined || this.notRead().has(each.id);
+      return requestOf(each) !== null && !read && questionOf(each, null, undefined, known, now).open;
+    });
+  });
+
+  // Once the list is there it stays: what arrives later does not take it away
+  private readonly shown = signal(false);
+  private readonly showOnce = effect(() => this.shown.set(this.open() && this.view() === 'list'));
+  private readonly waitNoLonger = effect((onCleanup) => {
+    if (this.open()) {
+      const late = setTimeout(() => this.shown.set(true), WAIT_MS);
+      onCleanup(() => clearTimeout(late));
+    }
+  });
+
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
   /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
@@ -270,6 +305,9 @@ export class NotificationBell {
     }
     if (empty && status === 'error') {
       return 'error';
+    }
+    if (!this.shown() && this.finding()) {
+      return 'loading';
     }
     return empty ? 'empty' : 'list';
   });
@@ -364,6 +402,7 @@ export class NotificationBell {
       }
     }
     this.weeksRead.clear();
+    this.notRead.set(new Set());
     this.kept.set(new Set());
     this.kept.set(new Set(this.groups().toAnswer.map((each) => each.id)));
     this.open.set(true);
@@ -673,18 +712,19 @@ export class NotificationBell {
     }
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
-    const path = item.approval.kind === 'swap' ? 'swaps' : 'cover-requests';
+    const { kind, id } = item.approval;
+    const path = kind === 'swap' ? 'swaps' : 'cover-requests';
     // A cover's rejection names the member it is for, so a late retry cannot reject the next one's acceptance
     const request = this.requests()[item.id];
     const memberId = request && 'awaitingMemberId' in request ? request.awaitingMemberId : null;
     const body = decision === 'reject' ? { reason, ...(memberId ? { memberId } : {}) } : null;
-    this.http.post(`/api/v1/${path}/${item.approval.id}/${decision}`, body).subscribe({
+    this.http.post(`/api/v1/${path}/${id}/${decision}`, body).subscribe({
       next: () => {
         this.cancelReject(item);
         this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, 200, null) });
       },
       error: (failure: HttpErrorResponse) =>
-        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error) }),
+        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error, kind) }),
     });
   }
 
@@ -698,7 +738,10 @@ export class NotificationBell {
           this.setCover(each.id, { accepting: false, answer: { note: answeredNote(each, request), done: true } });
         }
       },
-      error: () => this.asked.delete(each.id),
+      error: () => {
+        this.asked.delete(each.id);
+        this.notRead.update((all) => new Set([...all, each.id]));
+      },
     });
   }
 
@@ -715,7 +758,10 @@ export class NotificationBell {
           this.keepFocus(focused.dataset['notification']!);
         }
       },
-      error: () => this.weeksRead.delete(week),
+      error: () => {
+        this.weeksRead.delete(week);
+        this.notRead.update((all) => new Set([...all, week]));
+      },
     });
   }
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,9 +101,13 @@ class WeekPublicationIT {
 	}
 
 	private static Week nextWeek() {
+		return weekAhead(NEXT_WEEK.getAndIncrement());
+	}
+
+	private static Week weekAhead(int weeks) {
 		LocalDate monday = LocalDate.now(PiqueteService.LISBON)
 				.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-				.plusWeeks(NEXT_WEEK.getAndIncrement());
+				.plusWeeks(weeks);
 		String iso = "%d-W%02d".formatted(monday.get(IsoFields.WEEK_BASED_YEAR),
 				monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
 		return new Week(iso, monday.plusDays(2), monday.plusDays(3));
@@ -445,6 +450,49 @@ class WeekPublicationIT {
 						"first", List.of("SHIFT_CANCELLED", "WEEKLY_SCHEDULE_PUBLISHED"),
 						"second", List.of("SHIFT_CANCELLED", "WEEKLY_SCHEDULE_PUBLISHED")));
 		assertThat(weekAsMembersSeeIt(week)).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-06, 07 a published week stays when the minimum rest and the volunteer shift limit change; publishing it again checks with the new ones and shows the conflicts")
+	void aPublishedWeekStaysWhenTheRestChanges() throws Exception {
+		// Not the next week of the others: with one more, the last would be past the 6 months of an unavailability
+		Week week = weekAhead(3);
+		UUID someone = member("Tiago Descanso");
+		publishedAfterChecks(week(week,
+				shift("w", null, week.wednesday(), "08:00", "20:00", crew(0, 0, 1), "CREW_MEMBER:" + someone)));
+		JsonNode before = weekAsMembersSeeIt(week);
+		try {
+			restAfterADayShiftAndVolunteerLimit(36, 10);
+			assertThat(weekAsMembersSeeIt(week)).isEqualTo(before);
+
+			UUID again = publish(week(week, shift("w", onlyShiftId(week, week.wednesday()), week.wednesday(), "08:00", "20:00",
+					crew(0, 0, 1), "CREW_MEMBER:" + someone)));
+			UUID check = assignmentsOf(again).get(someone);
+			JsonNode pedido = objectMapper.readTree(jdbc.queryForObject("SELECT payload FROM outbox_event "
+					+ "WHERE routing_key = 'avaliacao.pedida' AND payload LIKE ?", String.class, "%" + check + "%"));
+			assertThat(pedido.path("minimumRest").path("afterDayShift").asInt()).isEqualTo(36);
+			assertThat(pedido.path("volunteerShiftLimit").asInt()).isEqualTo(10);
+			answer(check, "INELIGIBLE", "RN07");
+
+			JsonNode conflicts = published(again, "BLOCKED").path("conflicts");
+			assertThat(conflicts).hasSize(1);
+			assertThat(conflicts.get(0).path("rules").get(0).asString()).isEqualTo("RN07");
+			assertThat(weekAsMembersSeeIt(week)).isEqualTo(before);
+		}
+		finally {
+			restAfterADayShiftAndVolunteerLimit(24, 12);
+		}
+	}
+
+	private void restAfterADayShiftAndVolunteerLimit(int rest, int shorterThan) throws Exception {
+		mockMvc.perform(put("/api/v1/hour-limits").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"weeklyHours":{"professional":40,"volunteer":24},"extraHours":{"professional":10,"volunteer":8},
+								 "minimumRest":{"afterVolunteerShift":11,"afterShortShift":11,"afterDayShift":%d,"afterNightShift":48,"afterFullDayShift":72},
+								 "volunteerShift":{"shorterThan":%d}}
+								""".formatted(rest, shorterThan)))
+				.andExpect(status().isOk());
 	}
 
 	@Test

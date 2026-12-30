@@ -86,7 +86,8 @@ class CoverApprovalService {
 		if (request.getStatus() == CoverRequest.Status.FILLED && supervisorId.equals(request.getDecidedBy())) {
 			return accepts.accepted(request);
 		}
-		if (!request.isAwaiting()) {
+		// Also when a publication from before SCRUM-205 left it waiting for a slot that has its member
+		if (!request.isAwaiting() || !accepts.holders(request).isEmpty()) {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NOT_AWAITING, null);
 		}
 		Instant now = clock.instant();
@@ -178,7 +179,7 @@ class CoverApprovalService {
 		return onDuty ? CoverOffer.Withdrawal.ON_DUTY : null;
 	}
 
-	// A supervisor who may approve (RN11), and not the member who couldn't come nor the one who accepted. 403 otherwise.
+	// Someone who may approve (RN11), and not the member who couldn't come nor the one who accepted. 403 otherwise.
 	private void approver(UUID supervisorId, CoverRequest request) {
 		Member supervisor = members.findById(supervisorId).orElse(null);
 		if (!settings.canApprove(supervisor) || supervisorId.equals(request.getVacatedMemberId())

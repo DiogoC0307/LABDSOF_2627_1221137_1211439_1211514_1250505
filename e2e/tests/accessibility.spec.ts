@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { animationsDone, axeAtBothWidths } from './axe';
+import { animationsDone, axeAtBothWidths, dialogReady } from './axe';
 import { PEOPLE, signInAsAdmin } from './made-up-admin';
 import { SUPERVISOR_TOLD, bell, item, list, openWithNotifications } from './made-up-notifications';
 import { WEEK, openWeek } from './made-up-week';
@@ -113,6 +113,8 @@ async function givesTheFocusBack(page: Page, opener: Locator, opened: Locator): 
   await opener.click();
   await expect(opened).toBeVisible();
   await animationsDone(page);
+  // What opened has the focus: before that, Escape also closes the shift behind it (SCRUM-219)
+  await expect(page.locator('.cdk-overlay-container :focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(opened).toBeHidden();
   await expect(opener).toBeFocused();
@@ -453,6 +455,9 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     await page.route(/\/api\/v1\/(corps-settings|hour-limits)[^/]*$/, (route) =>
       route.request().method() === 'PUT' ? route.fulfill({ json: route.request().postDataJSON() }) : route.fallback(),
     );
+    const change = { limit: 'WEEKLY_VOLUNTEER', oldValue: 24, newValue: 30, changedBy: 'Synthetic Admin', changedAt: '2026-12-29T10:05:00Z' };
+    await page.route('**/api/v1/hour-limits/history', (route) => route.fulfill({ json: [change] }));
+    await page.route('**/api/v1/corps-settings/history', (route) => route.fulfill({ json: [] }));
     await page.goto('/settings');
     const weekly = page.locator('#weekly-volunteer');
     await expect(weekly).toBeVisible();
@@ -465,10 +470,8 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     await weekly.fill(kept);
     await button(page, 'Save changes').click();
     await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
-    await check('Settings, saved');
-    await button(page, 'History').click();
-    await expect(page.locator('#hour-limits-history li').first()).toBeVisible();
-    await check('Hour limits, history');
+    await expect(page.locator('#settings-history-list > li')).toHaveCount(1);
+    await check('Settings, saved, with the history');
 
     await page.unrouteAll();
     await fails(page, /\/api\/v1\/(corps-settings|hour-limits|members)$/);
@@ -541,7 +544,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
 
       await tabTo(page, panel(page).getByRole('button', { name: "I can't come" }));
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('alertdialog')).toBeVisible();
+      await dialogReady(page);
       await tabTo(page, page.getByRole('alertdialog').getByRole('button', { name: "I can't come" }));
       await page.keyboard.press('Enter');
       await expect(said.filter({ hasText: "You said you can't come. Saturday 26 December, 08:00 – 20:00." })).toBeVisible();
@@ -674,6 +677,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await expect(cannot).toBeFocused();
       await saidOnce(page, 'Filipe Simões is marked as coming.');
       await page.keyboard.press('Enter');
+      await dialogReady(page);
       await press(page, page.getByRole('alertdialog').locator('.dialog-destructive'));
       await expect(panel(page).getByRole('heading', { name: '08:00 – 20:00' })).toBeFocused();
       await saidOnce(page, "Filipe Simões is marked as can't come.");
@@ -760,7 +764,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       const title = dialog(page).getByRole('heading', { name: 'Swap a shift' });
       const opened = async () => {
         await expect(title).toBeVisible();
-        await animationsDone(page);
+        await dialogReady(page);
       };
       await shift(page, 'sat').click();
       await button(page, 'Ask to swap').click();
@@ -877,7 +881,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       // In a later week there is nothing in the place of "Discard"
       await button(page, 'Next week').click();
       await page.locator('.add-first').click();
-      await animationsDone(page);
+      await dialogReady(page);
       await dialog(page).getByRole('button', { name: 'Driver', exact: true }).click();
       await dialog(page).getByLabel('Driver requires TAS').check();
       const box = dialog(page).getByLabel('Driver with TAS');
@@ -935,6 +939,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
         await resize(size);
         await send();
         await expect(page.getByRole('alertdialog', { name: 'The week changed while you were editing' })).toBeVisible();
+        await dialogReady(page);
         await press(page, button(page, 'Back to the schedule'));
         await expect(dialog(page)).toHaveCount(0);
         await expect(publish).toBeFocused();
@@ -1005,7 +1010,7 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       for (const [size, act] of [[PHONE, 'tap'], [COMPUTER, 'click']] as const) {
         await resize(size);
         await publish[act]();
-        await animationsDone(page);
+        await dialogReady(page);
         await confirm[act]();
         await expect(dialog(page)).toHaveCount(0);
         await expect(publish).toBeEnabled();
@@ -1071,9 +1076,12 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await page.keyboard.press('Space');
       await expect(approval).toHaveAttribute('aria-checked', 'false');
       await page.keyboard.press('Space');
-      await tabTo(page, page.getByLabel('Who may approve'));
-      await page.keyboard.type('Chief');
-      await expect(page.getByLabel('Who may approve')).toHaveValue('CHIEF');
+      await tabTo(page, button(page, 'Add role'));
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('menuitem', { name: 'Commander' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(button(page, 'Remove Commander')).toBeVisible();
+      await expect(button(page, 'Add role')).toBeFocused();
       const changes = button(page, 'Save changes');
       await pressTwice(page, changes, '**/api/v1/corps-settings');
       await saidOnce(page, 'Saved.');

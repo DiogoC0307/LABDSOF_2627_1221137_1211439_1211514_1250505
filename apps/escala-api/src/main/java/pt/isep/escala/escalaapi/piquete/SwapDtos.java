@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -32,8 +33,11 @@ record SwapResponse(
 		String refusal,
 		// The worker could not check one of them, and nothing refuses the swap: the colleague can accept again
 		boolean checkFailed,
-		// Why the supervisor rejected it (SCRUM-74 AC2); null unless REJECTED
-		String rejectionReason) {
+		// Why the supervisor rejected it (SCRUM-74 AC2), or that a shift changed (SCRUM-206); null unless REJECTED
+		String rejectionReason,
+		// True when it is REJECTED because one of its shifts changed, and not by the supervisor (SCRUM-206); left out
+		// otherwise
+		@JsonInclude(JsonInclude.Include.NON_NULL) Boolean shiftChanged) {
 }
 
 /**

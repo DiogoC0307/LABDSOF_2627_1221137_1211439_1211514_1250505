@@ -73,12 +73,20 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-84-01 | Extra hours (SCRUM-84) are under "Earlier" with no answers; at 360 and 1280 px one opens "Extra hours" and closes the list, and Back goes to the page before |
 | TC-SCRUM-83-01 | At 320 px, the warning that a member covers often (SCRUM-83) is read whole, with the text at 200% and the widest letters too |
 
+`tests/swap-refused.spec.ts` checks what the member who asked for a swap sees when the rules refuse it (SCRUM-219), on made-up notifications:
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-219-10 | At 320, 360 and 1280 px, the notification and the swap say that it can't be done, not that the colleague declined, and with the keyboard they ask someone else from there. The shift that was refused is not offered again. Nothing is cut or under 44 px; axe |
+| TC-SCRUM-219-14 | At the same sizes, the old notification of that swap, once the shift is someone else's: "Ask someone else" says "You are no longer on this shift.", with no "Try again" |
+
 `tests/cover-refused.spec.ts` checks what the app says when the rules no longer let someone take a cover (SCRUM-204), with the API's answers made up. The longest text is every sentence that the API has for a rule:
 
 | Test | What it checks |
 |---|---|
 | TC-SCRUM-204-17 | The member, with the keyboard: while they are checked again, "Yes, I can" stays; once refused, the reason is said in the part that a screen reader already follows, the answers go, and the focus is on the notification. At 320, 360 and 1280 px, with the text at 200% and the widest letters, nothing is cut; axe |
 | TC-SCRUM-204-18 | The same for the supervisor, who can then only reject, and the rejection is sent |
+| TC-SCRUM-229-09 | The same for a swap that the supervisor approves: "Approve" keeps the focus while both members are checked again, and then the refusal says who and why |
 
 `tests/notifications-clear.spec.ts` checks clearing them, one or all, and "Undo" (SCRUM-228), on the same made-up notifications:
 
@@ -109,19 +117,31 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-26 | The second button is the same on the Schedule, in a dialog, in Extra hours and in "When I can't", and as high as the first |
 | TC-SCRUM-182-34 | At 1024 and 1280 px the arrows of the week stay where they are in four weeks with dates of different lengths |
 | TC-SCRUM-182-35 | At 320 and 360 px an open place says "Nobody yet. Add someone" while the supervisor edits, its words are not cut, and a tap shows who can come |
-| TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, the rank that may approve is read whole, nothing is cut or under 44 px; axe |
+| TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, nothing is cut or under 44 px; axe |
 | TC-SCRUM-182-43 | At 1280 px, a week that a member opens for the first time shows its shifts, and one opens. The error it guards against was seen only in WebKit, the engine of Safari, which CI does not run |
 
 `tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
 
 | Test | What it checks |
 |---|---|
-| TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the history of the hour limits, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
+| TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the changes in Settings, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
 | TC-SCRUM-182-19 | When the AI gives no answer, Escala says so, and not that the message has no dates; the text stays and the form opens |
 | TC-SCRUM-182-20 | With the service worker and no network, the page says that there is no network, and "Try again" works once it is back |
 | TC-SCRUM-182-38 | The same for Members, with the box of what expires, and for Settings |
 | TC-SCRUM-182-39 | The same at 1280 px for a member with no shifts in the week: "You have no shifts this week." only once the week is here, in the place of the empty grid; with the keyboard, "See the weekly schedule" shows the seven days and has the focus there |
 | TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths. "Discard" then brings the draft on the server |
+
+`tests/slow-network.spec.ts` checks what was false while an answer was on its way (SCRUM-221), at 320, 360 and 1280 px. It holds the answers until the test lets them go, on the made-up week and notifications:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-221-19 | With a swap already declined on another device, the notifications show that they load, and then come once, with no "Accept" and nothing moving after; axe. One that still waits has "Accept" from the first moment, and at once the next time that the list opens |
+| TC-SCRUM-221-20 | "Remove" pressed twice sends one request, and the dates go with no error, before the list is read again; the focus goes to its title |
+| TC-SCRUM-221-21 | A shift opened before the members are here says "Loading…" in the place of the name, never "Unknown member" |
+| TC-SCRUM-221-23 | A week seen with no shifts, and published since then, says "Loading…" until it is read again, never "No shifts yet"; axe |
+| TC-SCRUM-221-24 | Opened again, the bar of a professional has "Extra hours" from the first moment, and that of a volunteer does not; no entry moves when their record comes |
+| TC-SCRUM-221-25, 27 | After "Sign out" nothing is left on the device. At the next sign-in the place of "Extra hours" is empty until the record comes, and "When I can't" stays under the finger; axe |
+| TC-SCRUM-221-28 | A past week says "Loading…" until it is here, and no button moves when it comes, with the widest letters |
 
 `tests/notification-week.spec.ts`, and two tests of `tests/screen-states.spec.ts`, check the way from a notification to its week, and what is said when there is nothing (SCRUM-221), on the made-up week and notifications:
 
@@ -139,6 +159,11 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 |---|---|
 | TC-SCRUM-221-14 | "Can you cover a shift?" says "You are covering this shift." after "Yes, I can" and a reload, and "You are on this shift." when the supervisor put the member there, in the place of its answers; axe. If the keyboard was on "Yes, I can" at that moment, the focus goes to the notification |
 | TC-SCRUM-221-15 | With the keyboard only, "Discard changes" asks "Discard 2 changes?". The focus starts on "Keep editing", goes back to "Discard changes" with it and with Escape, and after "Discard" to "Edit schedule", or to the week when nothing takes its place; axe |
+
+`tests/swap-ended.spec.ts` checks what is said of a swap that ended because a published week changed one of its shifts (SCRUM-206), at 320, 360 and 1280 px, with the API's answers made up:
+
+- TC-SCRUM-206-15: who asked reads that it can't be done, never that it was rejected, and asks someone else for their shift as it is now
+- TC-SCRUM-206-16 and 17: the colleague who was asked, and the supervisor who had to approve it, read the same and have nothing left to answer
 
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 

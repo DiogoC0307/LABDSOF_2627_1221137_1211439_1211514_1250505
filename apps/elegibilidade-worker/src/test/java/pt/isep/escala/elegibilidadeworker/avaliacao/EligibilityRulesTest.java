@@ -22,8 +22,8 @@ class EligibilityRulesTest {
 	// The defaults in application.properties: 40 h a week for professionals, 24 h for volunteers
 	private static final HourLimits LIMITS = limits(24);
 
-	// Their defaults: 11 h after a short shift, and 24, 48 and 72 h after the long ones of professionals
-	private static final MinimumRest REST = new MinimumRest(Duration.ofHours(11), Duration.ofHours(24),
+	// Their defaults: 11 h for volunteers and after a short shift, and 24, 48 and 72 h after the long ones of professionals
+	private static final MinimumRest REST = new MinimumRest(Duration.ofHours(11), Duration.ofHours(11), Duration.ofHours(24),
 			Duration.ofHours(48), Duration.ofHours(72));
 
 	// Its default: a volunteer's shift is under 12 h
@@ -434,9 +434,24 @@ class EligibilityRulesTest {
 		String earlier = shift(Instant.parse("2026-12-04T10:00:00Z"), Instant.parse("2026-12-04T18:30:00Z"), "DAY");
 		JsonNode volunteer = member("VOLUNTEER", "[" + earlier + "]");
 		assertThat(violated(slot(), volunteer)).isEmpty();
-		MinimumRest twelve = new MinimumRest(Duration.ofHours(12), Duration.ofHours(24), Duration.ofHours(48),
-				Duration.ofHours(72));
-		assertThat(EligibilityRules.violated(slot(), volunteer, new RuleLimits(LIMITS, twelve, VOLUNTEER_SHIFT))).containsExactly("RN07");
+		assertThat(EligibilityRules.violated(slot(), volunteer, restsOf(12, 11))).containsExactly("RN07");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-02 after a shift under 12 h, volunteers and professionals each have their own rest")
+	void volunteersAndProfessionalsHaveTheirOwnRest() {
+		String earlier = "[" + shift(Instant.parse("2026-12-04T10:00:00Z"), Instant.parse("2026-12-04T18:30:00Z"), "DAY") + "]";
+		JsonNode volunteer = member("VOLUNTEER", earlier);
+		JsonNode professional = member("PROFESSIONAL", earlier);
+		assertThat(EligibilityRules.violated(slot(), professional, restsOf(12, 11))).isEmpty();
+		assertThat(EligibilityRules.violated(slot(), professional, restsOf(11, 12))).containsExactly("RN07");
+		assertThat(EligibilityRules.violated(slot(), volunteer, restsOf(11, 12))).isEmpty();
+	}
+
+	private static RuleLimits restsOf(int volunteers, int professionalsAfterAShortShift) {
+		return new RuleLimits(LIMITS, new MinimumRest(Duration.ofHours(volunteers),
+				Duration.ofHours(professionalsAfterAShortShift), REST.afterDayShift(), REST.afterNightShift(),
+				REST.afterFullDayShift()), VOLUNTEER_SHIFT);
 	}
 
 	@ParameterizedTest(name = "{0}, {1}: a shift on {2} and one on {3}: {4}")

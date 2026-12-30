@@ -32,7 +32,10 @@ import pt.isep.escala.escalaapi.contract.Contracts;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** The admin reads and changes the corps' hour limits, and every change is kept (SCRUM-177, ADR 0022). */
+/**
+ * The admin reads and changes the corps' hour limits (SCRUM-177, ADR 0022), minimum rest and volunteer shift limit
+ * (SCRUM-203, ADR 0024), and every change is kept.
+ */
 @SpringBootTest(properties = "spring.rabbitmq.dynamic=true")
 @AutoConfigureMockMvc
 @Testcontainers
@@ -40,6 +43,11 @@ class HourLimitsIT {
 
 	private static final String LIMITS = "/api/v1/hour-limits";
 	private static final String HISTORY = LIMITS + "/history";
+
+	private static final String DEFAULT_REST = rest("11", "11", "24", "48", "72");
+	private static final String CHANGED_BY = "$.changedBy";
+	private static final String REST_CHANGED_BY = "$.minimumRestChangedBy";
+	private static final String ADMIN_NAME = "Synthetic Admin";
 
 	@Container
 	@ServiceConnection
@@ -63,7 +71,9 @@ class HourLimitsIT {
 		jdbc.update("DELETE FROM hour_limit_change");
 		jdbc.update("""
 				UPDATE hour_limits SET weekly_professional = 40, weekly_volunteer = 24, extra_professional = 10,
-				extra_volunteer = 8, changed_by = NULL, changed_at = NULL
+				extra_volunteer = 8, volunteer_shift_limit = 12, rest_after_volunteer_shift = 11,
+				rest_after_short_shift = 11, rest_after_day_shift = 24,
+				rest_after_night_shift = 48, rest_after_full_day_shift = 72, changed_by = NULL, changed_at = NULL
 				""");
 	}
 
@@ -72,6 +82,22 @@ class HourLimitsIT {
 		return """
 				{"weeklyHours":{"professional":%s,"volunteer":%s},"extraHours":{"professional":%s,"volunteer":%s}}
 				""".formatted(weeklyProfessional, weeklyVolunteer, extraProfessional, extraVolunteer);
+	}
+
+	private static String rest(String ofVolunteers, String afterShort, String afterDay, String afterNight,
+			String afterFullDay) {
+		return """
+				{"afterVolunteerShift":%s,"afterShortShift":%s,"afterDayShift":%s,"afterNightShift":%s,
+				 "afterFullDayShift":%s}"""
+				.formatted(ofVolunteers, afterShort, afterDay, afterNight, afterFullDay);
+	}
+
+	/** The default weekly and extra limits, with this minimum rest and volunteer shift limit. */
+	private static String limitsWith(String minimumRest, String shorterThan) {
+		return """
+				{"weeklyHours":{"professional":40,"volunteer":24},"extraHours":{"professional":10,"volunteer":8},
+				 "minimumRest":%s,"volunteerShift":{"shorterThan":%s}}
+				""".formatted(minimumRest, shorterThan);
 	}
 
 	private ResultActions save(String token, String body) throws Exception {
@@ -86,7 +112,10 @@ class HourLimitsIT {
 	private void nothingChanged() throws Exception {
 		read(LIMITS, MockTokens.admin()).andExpect(status().isOk())
 				.andExpect(content().json(limits("40", "24", "10", "8")))
-				.andExpect(jsonPath("$.changedBy").isEmpty()).andExpect(jsonPath("$.changedAt").isEmpty());
+				.andExpect(content().json(limitsWith(DEFAULT_REST, "12")))
+				.andExpect(jsonPath(CHANGED_BY).isEmpty()).andExpect(jsonPath("$.changedAt").isEmpty())
+				.andExpect(jsonPath(REST_CHANGED_BY).isEmpty())
+				.andExpect(jsonPath("$.minimumRestChangedAt").isEmpty());
 		read(HISTORY, MockTokens.admin()).andExpect(status().isOk()).andExpect(content().json("[]"));
 	}
 
@@ -94,16 +123,16 @@ class HourLimitsIT {
 	@DisplayName("TC-SCRUM-177-02 the limits start at the worker's defaults, and after a change the next check carries the new ones")
 	void theNextCheckCarriesTheNewLimits() throws Exception {
 		nothingChanged();
-		assertThat(limitsOfANewCheck()).isEqualTo(objectMapper.readTree(limits("40", "24", "10", "8")));
+		assertThat(aNewCheck().path("hourLimits")).isEqualTo(objectMapper.readTree(limits("40", "24", "10", "8")));
 
 		save(MockTokens.admin(), limits("40", "20", "10", "8")).andExpect(status().isOk())
 				.andExpect(jsonPath("$.weeklyHours.volunteer").value(20));
 
-		assertThat(limitsOfANewCheck()).isEqualTo(objectMapper.readTree(limits("40", "20", "10", "8")));
+		assertThat(aNewCheck().path("hourLimits")).isEqualTo(objectMapper.readTree(limits("40", "20", "10", "8")));
 	}
 
-	/** hourLimits of the AvaliacaoPedida written for a new shift. */
-	private JsonNode limitsOfANewCheck() throws Exception {
+	/** The AvaliacaoPedida written for a new shift. */
+	private JsonNode aNewCheck() throws Exception {
 		jdbc.update("DELETE FROM outbox_event");
 		mockMvc.perform(post("/api/v1/piquetes").header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"dutyDate\":\"2026-12-03\"}"))
@@ -111,7 +140,7 @@ class HourLimitsIT {
 		String pedido = jdbc.queryForObject("SELECT payload FROM outbox_event WHERE routing_key = 'avaliacao.pedida'",
 				String.class);
 		assertThat(Contracts.eventErrors("avaliacao-pedida.schema.json", pedido)).as(pedido).isEmpty();
-		return objectMapper.readTree(pedido).path("hourLimits");
+		return objectMapper.readTree(pedido);
 	}
 
 	@ParameterizedTest(name = "{0} answers {1}")
@@ -170,7 +199,7 @@ class HourLimitsIT {
 	@DisplayName("TC-SCRUM-177-05 each value that changed is kept with the old and the new one, who and when, the newest first; saving the same values adds nothing")
 	void history() throws Exception {
 		save(MockTokens.admin(), limits("40", "20", "10", "6")).andExpect(status().isOk())
-				.andExpect(jsonPath("$.changedBy").value("Synthetic Admin"))
+				.andExpect(jsonPath(CHANGED_BY).value(ADMIN_NAME))
 				.andExpect(jsonPath("$.changedAt").isNotEmpty());
 		save(MockTokens.admin(), limits("40", "20", "10", "6")).andExpect(status().isOk());
 		save(MockTokens.admin(), limits("38", "20", "10", "6")).andExpect(status().isOk());
@@ -182,6 +211,116 @@ class HourLimitsIT {
 						 {"limit":"WEEKLY_VOLUNTEER","oldValue":24,"newValue":20,"changedBy":"Synthetic Admin"}]"""))
 				.andExpect(jsonPath("$.length()").value(3))
 				.andExpect(jsonPath("$[0].limit").value("WEEKLY_PROFESSIONAL"))
+				.andExpect(jsonPath("$[0].changedAt").isNotEmpty());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-01 the minimum rest and the volunteer shift limit start at the worker's defaults, and each section says who changed it last and when")
+	void eachSectionHasWhoChangedIt() throws Exception {
+		nothingChanged();
+
+		save(MockTokens.admin(), limitsWith(rest("11", "12", "24", "48", "72"), "12")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.minimumRest.afterShortShift").value(12))
+				.andExpect(jsonPath(REST_CHANGED_BY).value(ADMIN_NAME))
+				.andExpect(jsonPath("$.minimumRestChangedAt").isNotEmpty())
+				.andExpect(jsonPath(CHANGED_BY).isEmpty()).andExpect(jsonPath("$.changedAt").isEmpty());
+
+		defaults();
+		save(MockTokens.admin(), limitsWith(DEFAULT_REST, "10")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.volunteerShift.shorterThan").value(10))
+				.andExpect(jsonPath(CHANGED_BY).value(ADMIN_NAME)).andExpect(jsonPath("$.changedAt").isNotEmpty())
+				.andExpect(jsonPath(REST_CHANGED_BY).isEmpty());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-02, 07 after a change the next check carries the new minimum rest and volunteer shift limit")
+	void theNextCheckCarriesTheNewRest() throws Exception {
+		JsonNode before = aNewCheck();
+		assertThat(before.path("minimumRest")).isEqualTo(objectMapper.readTree(DEFAULT_REST));
+		assertThat(before.path("volunteerShiftLimit").asInt()).isEqualTo(12);
+
+		String rest = rest("13", "12", "25", "49", "71");
+		save(MockTokens.admin(), limitsWith(rest, "10")).andExpect(status().isOk());
+
+		JsonNode after = aNewCheck();
+		assertThat(after.path("minimumRest")).isEqualTo(objectMapper.readTree(rest));
+		assertThat(after.path("volunteerShiftLimit").asInt()).isEqualTo(10);
+	}
+
+	@ParameterizedTest(name = "{0} answers {1}")
+	@CsvSource({ "null,required", "'\"\"',invalid", "1.5,invalid", "0,too_small", "-1,too_small", "73,too_large" })
+	@DisplayName("TC-SCRUM-203-03 a minimum rest that is empty, not a whole number, below 1 or above 72 answers 400 with the field and a code, and nothing is saved")
+	void invalidRest(String value, String code) throws Exception {
+		save(MockTokens.admin(), limitsWith(rest("13", "12", "25", value, "71"), "10")).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.length()").value(1))
+				.andExpect(jsonPath("$.errors[0].field").value("minimumRest.afterNightShift"))
+				.andExpect(jsonPath("$.errors[0].code").value(code));
+		nothingChanged();
+	}
+
+	@ParameterizedTest(name = "{0} answers {1}")
+	@CsvSource({ "null,required", "'\"\"',invalid", "1.5,invalid", "0,too_small", "25,too_large" })
+	@DisplayName("TC-SCRUM-203-07 a volunteer shift limit that is empty, not a whole number, below 1 or above 24 answers 400 with the field and a code, and nothing is saved")
+	void invalidVolunteerShift(String value, String code) throws Exception {
+		save(MockTokens.admin(), limitsWith(rest("13", "12", "25", "49", "71"), value)).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.length()").value(1))
+				.andExpect(jsonPath("$.errors[0].field").value("volunteerShift.shorterThan"))
+				.andExpect(jsonPath("$.errors[0].code").value(code));
+		nothingChanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-03, 07 a minimum rest of 1 and 72 and a volunteer shift limit of 1 and 24 are accepted")
+	void boundsOfRestAndVolunteerShift() throws Exception {
+		for (String body : List.of(limitsWith(rest("72", "1", "72", "1", "72"), "1"), limitsWith(rest("1", "72", "1", "72", "1"), "24"))) {
+			save(MockTokens.admin(), body).andExpect(status().isOk());
+			read(LIMITS, MockTokens.admin()).andExpect(content().json(body));
+		}
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-03 a request with only the four hour limits leaves the rest as it is, and a group that is sent must be complete")
+	void aGroupLeftOutStaysAsItIs() throws Exception {
+		String rest = rest("13", "12", "25", "49", "71");
+		save(MockTokens.admin(), limitsWith(rest, "10")).andExpect(status().isOk());
+		save(MockTokens.admin(), limits("41", "24", "10", "8")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.weeklyHours.professional").value(41))
+				.andExpect(jsonPath("$.volunteerShift.shorterThan").value(10))
+				.andExpect(jsonPath("$.minimumRest.afterFullDayShift").value(71));
+
+		save(MockTokens.admin(), limitsWith("{\"afterShortShift\":11}", "12")).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.length()").value(4))
+				.andExpect(jsonPath("$.errors[0].field").value("minimumRest.afterVolunteerShift"))
+				.andExpect(jsonPath("$.errors[0].code").value("required"));
+		save(MockTokens.admin(), limitsWith("null", "12")).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.length()").value(5));
+		read(LIMITS, MockTokens.admin()).andExpect(content().json(limits("41", "24", "10", "8")))
+				.andExpect(jsonPath("$.minimumRest.afterShortShift").value(12));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-04, 07 a member and a supervisor get 403 when they send a minimum rest or a volunteer shift limit, and nothing changes")
+	void onlyTheAdminChangesTheRest() throws Exception {
+		for (String token : List.of(MockTokens.member(), MockTokens.supervisor())) {
+			save(token, limitsWith(rest("13", "12", "25", "49", "71"), "10")).andExpect(status().isForbidden());
+		}
+		nothingChanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-203-05, 07 each rest and the volunteer shift limit that changed is in the history with the old and the new value, who and when")
+	void historyOfTheRest() throws Exception {
+		save(MockTokens.admin(), limitsWith(rest("13", "12", "25", "49", "71"), "10")).andExpect(status().isOk());
+
+		read(HISTORY, MockTokens.admin()).andExpect(status().isOk())
+				.andExpect(content().json("""
+						[{"limit":"REST_AFTER_DAY_SHIFT","oldValue":24,"newValue":25,"changedBy":"Synthetic Admin"},
+						 {"limit":"REST_AFTER_FULL_DAY_SHIFT","oldValue":72,"newValue":71,"changedBy":"Synthetic Admin"},
+						 {"limit":"REST_AFTER_NIGHT_SHIFT","oldValue":48,"newValue":49,"changedBy":"Synthetic Admin"},
+						 {"limit":"REST_AFTER_SHORT_SHIFT","oldValue":11,"newValue":12,"changedBy":"Synthetic Admin"},
+						 {"limit":"REST_AFTER_VOLUNTEER_SHIFT","oldValue":11,"newValue":13,"changedBy":"Synthetic Admin"},
+						 {"limit":"VOLUNTEER_SHIFT_LIMIT","oldValue":12,"newValue":10,"changedBy":"Synthetic Admin"}]"""))
+				.andExpect(jsonPath("$.length()").value(6))
 				.andExpect(jsonPath("$[0].changedAt").isNotEmpty());
 	}
 }

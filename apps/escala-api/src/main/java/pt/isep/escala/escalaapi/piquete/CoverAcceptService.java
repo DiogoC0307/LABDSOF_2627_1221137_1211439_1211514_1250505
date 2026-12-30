@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -144,6 +145,7 @@ class CoverAcceptService {
 		offers.holdRequests(coverRequestId, memberId);
 		offers.holdOffersOf(memberId);
 		CoverOffer offer = offers.findByCoverRequestIdAndMemberId(coverRequestId, memberId).orElseThrow(NotAsked::new);
+		refuseIfPublished(offer);
 		if (offer.isAccepted()) {
 			// A second tap, or a retry: the slot is already theirs, or their acceptance already waits for the supervisor
 			CoverRequest request = requests.findById(coverRequestId).orElseThrow(NotAsked::new);
@@ -166,6 +168,10 @@ class CoverAcceptService {
 		refuseUnlessOpen(request.getStatus(), request.getStartsAt(), now);
 		if (covers.checkAgainIfShiftsChanged(request, offer)) {
 			throw new CheckBlocked(AssignmentBlock.CHECK_PENDING);
+		}
+		if (!holders(request).isEmpty()) {
+			// Left open by a publication from before SCRUM-205: the slot has its member
+			throw new Refused(Refusal.ALREADY_FILLED, null);
 		}
 		if (settings.approvalRequired()) {
 			return awaitApproval(request, offer, memberId, now);
@@ -223,6 +229,33 @@ class CoverAcceptService {
 		return new Awaiting(waiting);
 	}
 
+	/**
+	 * A publication filled the slot and closed the request (SCRUM-205): whoever was asked hears that the shift is covered,
+	 * as when a colleague accepted first, whatever became of their own check. The member it put on the slot hears that they
+	 * are on that shift. A request closed because its shift started is answered below.
+	 */
+	private void refuseIfPublished(CoverOffer offer) {
+		if (offer.getOfferedAt() == null) {
+			return;
+		}
+		requests.findById(offer.getCoverRequestId())
+				.filter(request -> request.getStatus() == CoverRequest.Status.CLOSED)
+				.ifPresent(request -> {
+					List<Assignment> holders = holders(request);
+					if (holders.stream().anyMatch(holder -> holder.getMemberId().equals(offer.getMemberId()))) {
+						throw new Refused(Refusal.NO_LONGER_ELIGIBLE, CoverOffer.Withdrawal.ON_DUTY);
+					}
+					if (!holders.isEmpty() || clock.instant().isBefore(request.getStartsAt())) {
+						throw new Refused(Refusal.ALREADY_FILLED, null);
+					}
+				});
+	}
+
+	/** Who is on the slot of the request: nobody, while it is still to be covered. */
+	List<Assignment> holders(CoverRequest request) {
+		return assignments.findBySlotIdAndStatus(request.getSlotId(), Assignment.Status.CONFIRMED);
+	}
+
 	private static void refuseUnlessOpen(CoverRequest.Status status, Instant startsAt, Instant now) {
 		if (status == CoverRequest.Status.FILLED) {
 			throw new Refused(Refusal.ALREADY_FILLED, null);
@@ -237,8 +270,7 @@ class CoverAcceptService {
 
 	// What the member already holds, for a second tap or a second approval
 	Accepted accepted(CoverRequest request) {
-		Assignment assignment = assignments.findBySlotIdAndStatus(request.getSlotId(), Assignment.Status.CONFIRMED)
-				.stream()
+		Assignment assignment = holders(request).stream()
 				.filter(each -> request.getId().equals(each.getCoverRequestId()))
 				.findFirst()
 				.orElseThrow(NotAsked::new);

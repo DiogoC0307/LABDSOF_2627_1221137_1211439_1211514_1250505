@@ -27,6 +27,7 @@ package "Members and settings" {
   class CorpsSettings
   class HourLimitSettings
   class HourLimitChange
+  class SettingChange
   class CoverBalancePreference
   class cover_overload_warning <<table>>
 }
@@ -61,6 +62,7 @@ Member -- "0..*" ExtraHoursRequest
 Member -- "0..1" CorpsSettings : changed
 Member -- "0..1" HourLimitSettings : changed
 Member -- "0..*" HourLimitChange : made
+Member -- "0..*" SettingChange : made
 Member -- "0..1" CoverBalancePreference
 Member -- "0..*" cover_overload_warning
 
@@ -162,7 +164,8 @@ class ExtraHoursRequest {
 class CorpsSettings {
   id: short = 1
   approvalRequired: boolean
-  approvingRank: Rank
+  adminsApprove: boolean
+  approvingRanks: Set<Rank>
   overloadMultiple: BigDecimal
   overloadMinimum: short
   updatedBy, updatedAt
@@ -175,6 +178,12 @@ class HourLimitSettings {
   weeklyVolunteer: int
   extraProfessional: int
   extraVolunteer: int
+  volunteerShiftLimit: int
+  restAfterVolunteerShift: int
+  restAfterShortShift: int
+  restAfterDayShift: int
+  restAfterNightShift: int
+  restAfterFullDayShift: int
   changedBy, changedAt
   --
   One row, table hour_limits
@@ -183,6 +192,13 @@ class HourLimitChange {
   id: UUID
   limitName: LimitName
   oldValue, newValue: int
+  changedBy: UUID
+  changedAt: Instant
+}
+class SettingChange {
+  id: UUID
+  setting: Setting
+  oldValue, newValue: String
   changedBy: UUID
   changedAt: Instant
 }
@@ -256,6 +272,12 @@ enum LimitName {
   WEEKLY_VOLUNTEER
   EXTRA_PROFESSIONAL
   EXTRA_VOLUNTEER
+  VOLUNTEER_SHIFT_LIMIT
+  REST_AFTER_VOLUNTEER_SHIFT
+  REST_AFTER_SHORT_SHIFT
+  REST_AFTER_DAY_SHIFT
+  REST_AFTER_NIGHT_SHIFT
+  REST_AFTER_FULL_DAY_SHIFT
 }
 
 AccessRole -[hidden]right- Rank
@@ -272,6 +294,7 @@ Member "1" -- "0..*" ExtraHoursRequest : asks, rejects or decides
 Member "0..1" -- "0..1" CorpsSettings : last changed
 Member "0..1" -- "0..1" HourLimitSettings : last changed
 Member "1" -- "0..*" HourLimitChange : made
+Member "1" -- "0..*" SettingChange : made
 Member "1" -- "0..1" CoverBalancePreference : chooses
 Member "1" -- "0..*" cover_overload_warning : is the subject of
 ExtraHoursRequest -[hidden]down- Kind
@@ -656,6 +679,12 @@ package "elegibilidade-worker (elegibilidade-db)" {
     weeklyLimitVolunteer: Integer
     extraLimitProfessional: Integer
     extraLimitVolunteer: Integer
+    restAfterVolunteerShift: Integer
+    restAfterShortShift: Integer
+    restAfterDayShift: Integer
+    restAfterNightShift: Integer
+    restAfterFullDayShift: Integer
+    volunteerShiftLimit: Integer
     traceId: String
     createdAt: Instant
     --

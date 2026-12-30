@@ -1,14 +1,23 @@
 package pt.isep.escala.escalaapi.settings;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import pt.isep.escala.escalaapi.member.Rank;
 
 /**
@@ -27,10 +36,15 @@ class CorpsSettings {
 	@Column(nullable = false)
 	private boolean approvalRequired;
 
-	// RN11: the lowest rank of a supervisor who may approve; null means any supervisor
+	// RN11: who else may approve, besides the supervisors (SCRUM-203)
+	@Column(nullable = false)
+	private boolean adminsApprove;
+
+	@ElementCollection
+	@CollectionTable(name = "corps_settings_approving_rank", joinColumns = @JoinColumn(name = "corps_settings_id"))
 	@Enumerated(EnumType.STRING)
-	@Column(length = 30)
-	private Rank approvingRank;
+	@Column(name = "rank", nullable = false, length = 30)
+	private Set<Rank> approvingRanks = EnumSet.noneOf(Rank.class);
 
 	// SCRUM-83: a member is warned about when their covers in a month are more than this times the corps' average
 	@Column(nullable = false, precision = 3, scale = 1)
@@ -51,12 +65,38 @@ class CorpsSettings {
 	protected CorpsSettings() {
 	}
 
+	/** Each setting as the history writes it. */
+	Map<SettingChange.Setting, String> values() {
+		Map<SettingChange.Setting, String> values = new EnumMap<>(SettingChange.Setting.class);
+		values.put(SettingChange.Setting.APPROVAL_REQUIRED, String.valueOf(approvalRequired));
+		values.put(SettingChange.Setting.APPROVING_ROLES,
+				Stream.concat(adminsApprove ? Stream.of("ADMIN") : Stream.empty(), approvingRanks.stream().sorted().map(Rank::name))
+						.collect(Collectors.joining(",")));
+		values.put(SettingChange.Setting.OVERLOAD_MULTIPLE, overloadMultiple.toPlainString());
+		values.put(SettingChange.Setting.OVERLOAD_MINIMUM, String.valueOf(overloadMinimum));
+		values.put(SettingChange.Setting.CERTIFICATION_WARNING_DAYS, String.valueOf(certificationWarningDays));
+		return values;
+	}
+
 	boolean isApprovalRequired() {
 		return approvalRequired;
 	}
 
-	Rank getApprovingRank() {
-		return approvingRank;
+	boolean isAdminsApprove() {
+		return adminsApprove;
+	}
+
+	Set<Rank> getApprovingRanks() {
+		return approvingRanks;
+	}
+
+	void changeAdminsApprove(boolean approve) {
+		this.adminsApprove = approve;
+	}
+
+	void changeApprovingRanks(Set<Rank> ranks) {
+		approvingRanks.retainAll(ranks);
+		approvingRanks.addAll(ranks);
 	}
 
 	BigDecimal getOverloadMultiple() {
@@ -88,9 +128,8 @@ class CorpsSettings {
 		return updatedAt;
 	}
 
-	void change(boolean newApprovalRequired, Rank newApprovingRank, UUID by, Instant at) {
+	void change(boolean newApprovalRequired, UUID by, Instant at) {
 		this.approvalRequired = newApprovalRequired;
-		this.approvingRank = newApprovingRank;
 		this.updatedBy = by;
 		this.updatedAt = at;
 	}

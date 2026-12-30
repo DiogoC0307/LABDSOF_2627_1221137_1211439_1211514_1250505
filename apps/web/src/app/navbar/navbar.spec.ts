@@ -2,8 +2,9 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { AuthService } from '../auth/auth.service';
 import { MyServiceType } from '../extra-hours/my-service-type';
-import { flushWeekRequests, serviceType, signInAs, testProviders } from '../testing/test-support';
+import { SESSION_KEY, flushWeekRequests, http, serviceType, signInAs, testProviders } from '../testing/test-support';
 import { Navbar } from './navbar';
 
 /**
@@ -103,6 +104,129 @@ describe('Navbar', () => {
     await render('MEMBER', '/', true);
     expect(labels(navs().tabBar)).toEqual(['Schedule', "When I can't", 'Extra hours']);
     expect(labels(navs().desktop)).toEqual(['Schedule', "When I can't", 'Extra hours']);
+  });
+
+  describe('until their own record is read, no entry goes to where another one was (SCRUM-221)', () => {
+    /** The app is opened, with what this device keeps. */
+    async function open() {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [Navbar],
+        providers: [...testProviders, MyServiceType],
+      }).compileComponents();
+      fixture = TestBed.createComponent(Navbar);
+      await navigate('/');
+    }
+
+    const record = () => http().expectOne((request) => /^\/api\/v1\/members\/[^/]+$/.test(request.url));
+
+    function recordSays(type: 'PROFESSIONAL' | 'VOLUNTEER') {
+      record().flush({ serviceType: type });
+      fixture.detectChanges();
+    }
+
+    /** The places of the bar, the same in both layouts; '' is a place with nothing to see or to press. */
+    function places(): string[] {
+      const [phone, desktop] = [navs().tabBar, navs().desktop].map((nav) =>
+        Array.from(nav.querySelectorAll('a'), (link) => (link.classList.contains('invisible') ? '' : label(link))),
+      );
+      expect(desktop).toEqual(phone);
+      return phone;
+    }
+
+    const TWO = ['Schedule', "When I can't"];
+    const THREE = [...TWO, 'Extra hours'];
+    const NOT_KNOWN = [...TWO, ''];
+
+    beforeEach(() => {
+      localStorage.clear();
+      signInAs('MEMBER');
+    });
+
+    it.each([
+      ['PROFESSIONAL', THREE],
+      ['VOLUNTEER', TWO],
+    ] as const)('TC-SCRUM-221-24 opened again, the bar of a %s is right from the first moment, also with no network', async (type, bar) => {
+      await open();
+      recordSays(type);
+      expect(places()).toEqual(bar);
+
+      await open();
+      expect(places()).toEqual(bar);
+      record().error(new ProgressEvent('error'));
+      fixture.detectChanges();
+      expect(places()).toEqual(bar);
+    });
+
+    it('TC-SCRUM-221-25 signing out takes it from the device, and it does not come back with a late answer', async () => {
+      await open();
+      recordSays('PROFESSIONAL');
+      expect(JSON.parse(localStorage.getItem(SESSION_KEY)!)).toMatchObject({ professional: true });
+      await open();
+      const late = record();
+      const auth = TestBed.inject(AuthService);
+      auth.signOut();
+      late.flush({ serviceType: 'PROFESSIONAL' });
+      expect(Object.keys(localStorage)).toEqual([]);
+
+      // The next one on this device, who is not known yet
+      auth.signIn('next').subscribe();
+      http()
+        .expectOne('/api/v1/auth/mock-sign-in')
+        .flush({ token: 'mock.next', memberId: 'next', role: 'MEMBER', fullName: 'Synthetic Next' });
+      fixture.detectChanges();
+      expect(places()).toEqual(NOT_KNOWN);
+    });
+
+    it('TC-SCRUM-221-25 an answer for who was here before is not kept for who is signed in now on another tab', async () => {
+      await open();
+      const next = JSON.stringify({ token: 'mock.next', memberId: 'next', role: 'MEMBER', fullName: 'Synthetic Next' });
+      localStorage.setItem(SESSION_KEY, next);
+      recordSays('PROFESSIONAL');
+      expect(localStorage.getItem(SESSION_KEY)).toBe(next);
+    });
+
+    it.each([
+      ['PROFESSIONAL', 'VOLUNTEER', THREE, TWO],
+      ['VOLUNTEER', 'PROFESSIONAL', TWO, THREE],
+    ] as const)('TC-SCRUM-221-26 what the server says replaces what was kept: %s, then %s', async (before, now, barBefore, barNow) => {
+      await open();
+      recordSays(before);
+      await open();
+      expect(places()).toEqual(barBefore);
+      recordSays(now);
+      expect(places()).toEqual(barNow);
+      await open();
+      expect(places()).toEqual(barNow);
+    });
+
+    it.each([
+      ['a professional', () => recordSays('PROFESSIONAL'), THREE],
+      ['a volunteer', () => recordSays('VOLUNTEER'), TWO],
+      [
+        'nobody could say',
+        () => {
+          record().error(new ProgressEvent('error'));
+          fixture.detectChanges();
+        },
+        THREE,
+      ],
+    ] as const)('TC-SCRUM-221-27 the first time, the place of "Extra hours" is there with nothing in it: %s', async (_, answer, bar) => {
+      await open();
+      expect(places()).toEqual(NOT_KNOWN);
+      expect(navs().tabBar.style.getPropertyValue('--tabs')).toBe('3');
+      answer();
+      expect(places()).toEqual(bar);
+    });
+
+    it('TC-SCRUM-221-27 a supervisor always has "Extra hours", and an admin waits as a member does', async () => {
+      signInAs('SUPERVISOR');
+      await open();
+      expect(places()).toEqual([...THREE, 'Members']);
+      signInAs('ADMIN');
+      await open();
+      expect(places()).toEqual([...NOT_KNOWN, 'Members', 'Settings']);
+    });
   });
 
   it('every page has its icon next to a visible label', async () => {
