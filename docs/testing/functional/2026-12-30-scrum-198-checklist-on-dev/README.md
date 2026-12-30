@@ -73,16 +73,17 @@ Only the first was saved. The second was sent once and not repeated. Neither a c
 | Steps | What was seen |
 |---|---|
 | 1.1 to 1.6 (#190 changed 1.6) | "Published" 1.4 s after the tap. The button said "Publishing…" meanwhile, seen in the second publication of the week. On a phone too, with one more shift on Wednesday ([11](11-publishing-360.png)). That shift was deleted and the week published again |
-| 2.1 to 2.6 (#195 changed the code of the notifications, which 2.3 opens) | The notification opened that week, with the two shifts of the member ([12](12-week-from-the-notification-360.png)). What #197 corrects in that week is only seen on a wide screen in Safari (6.10) |
+| 2.1 to 2.6 (#195 changed the code of the notifications, which 2.3 opens) | The notification opened that week, with the two shifts of the member ([12](12-week-from-the-notification-360.png)). What #197 corrects in that week is only seen on a wide screen in Safari (6.10, below) |
 | 3.1 to 3.6 | "Checking both shifts…", then "Swap done." |
 | 4.1 to 4.8 (#195 changed 4.4) | "You are covering this shift.", and the same after the page was loaded again, with no "Yes, I can" ([09](09-cover-after-reload-360.png)). This corrects the low problem above |
 | 5.1 to 5.5 (#192 changed 5.2 and 5.3) | The AI read "Não posso na quinta-feira, dia 25 de março de 2027" as Thursday 25 March in 3.2 s, and it was saved. It was the only message sent, so the wrong day above was not tried again |
-| 5.2 with a message discarded while it says "Reading…" (#192) | The page has no button for that: the app discards the first message when another one is sent over it. "Monday 22 March" was sent, and "Friday 26 March" while it said "Reading…" ([13](13-reading-360.png)). Only Friday was shown ([14](14-second-message-360.png)). After 25 s the first message was still `DISCARDED`, with no dates, and the API refused to confirm it (`409`). After "Write again" and a reload there was no text, no proposal and no date |
+| 5.2 with a message discarded while it says "Reading…" (#192) | The page has no button for that: the app discards the first message when another one is sent over it. "Monday 22 March" was sent, and "Friday 26 March" while it said "Reading…" ([13](13-reading-360.png)). Only Friday was shown ([14](14-second-message-360.png)). After 25 s the first message was still `DISCARDED`, with no dates, and the API refused to confirm it (`409`). The second one, discarded after its proposal, keeps its date in the API and not its text, as intended. After "Write again" and a reload there was no text, no proposal and no date |
 | 6.1 (#195) | The member on Tuesday was not offered for Wednesday. "Discard 2 changes?", *Keep editing* kept them and *Discard* left the week empty. The same on a phone ([15](15-discard-asks-first-360.png)) |
 | 6.9 (#197), in part | The icon for the iPhone is served (`apple-touch-icon.png`, `200`). No phone was used |
+| 6.10 (#197), without a Mac or an iPad | In WebKit 27.2, the engine of Safari, as Playwright brings it for Windows, at 1280 and 1180 px and at 07:34: a member who opens the week for the first time sees their two shifts, 266 px and 226 px high, and one opens ([16](16-webkit-first-time-1280.png)) |
 | 6.11 (new, #195) | A member asked to cover a shift, whom the supervisor then put on it, reads "You are on this shift." ([10](10-you-are-on-this-shift-360.png)) |
 
-0.1 (`UP`, `200`) and 0.2 (`deploy/dev` and dev name the same commit) passed too. Not repeated: 0.3 to 0.7, 6.2 to 6.8, 7.1 and 7.2. The text that the database keeps of a discarded message cannot be seen from outside: TC-SCRUM-75-30 covers it. 6.10 needs a Mac or an iPad. For 7.3, no container restarted between the Sync and the end of these steps.
+0.1 (`UP`, `200`) and 0.2 (`deploy/dev` and dev name the same commit) passed too. Not repeated: 0.3 to 0.7, 6.2 to 6.8, 7.1 and 7.2. The text that the database keeps of a discarded message cannot be seen from outside: TC-SCRUM-75-30 covers it. A real Mac or iPad (6.10) was not used. For 7.3, no container restarted between the Sync and the end of these steps.
 
 ## Not covered here
 
