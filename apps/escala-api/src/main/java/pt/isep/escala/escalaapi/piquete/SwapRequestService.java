@@ -107,7 +107,7 @@ class SwapRequestService {
 	}
 
 	/**
-	 * One request, for either member on it, or for a supervisor who may approve once it went to the supervisor
+	 * One request, for either member on it, or for someone who may approve once it waits for approval
 	 * (SCRUM-74). Anyone else gets 404, so its existence is not revealed.
 	 */
 	@Transactional(readOnly = true)
@@ -444,7 +444,7 @@ class SwapRequestService {
 				.collect(Collectors.joining(" "));
 	}
 
-	// A supervisor who may approve (RN11), and not one of the two members. 403 otherwise.
+	// Someone who may approve (RN11), and not one of the two members. 403 otherwise.
 	private Member approver(UUID supervisorId, SwapRequest request) {
 		Member supervisor = members.findById(supervisorId).orElse(null);
 		if (!settings.canApprove(supervisor) || supervisorId.equals(request.getRequesterId())

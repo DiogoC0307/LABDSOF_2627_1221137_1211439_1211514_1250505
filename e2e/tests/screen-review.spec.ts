@@ -387,13 +387,13 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     const found: string[] = [];
     for (const path of ['/members', '/settings']) {
       await page.goto(path);
-      await expect(page.locator(path === '/members' ? '.expiring li' : '#overloadMinimum, #weekly-volunteer')).toHaveCount(2);
+      await expect(page.locator(path === '/members' ? '.expiring li' : '#overloadAllowed, #weekly-volunteer')).toHaveCount(2);
       const save = page.getByRole('button', { name: 'Save changes' });
       if (path === '/settings') {
         // A field with an error under it stays level with the other
-        await page.getByLabel('Times the average').fill('0');
+        await page.getByLabel('Warn at times the average').fill('0');
         await save.press('Enter'); // A click leaves the circle of Material, which is wider than the button
-        await expect(page.getByLabel('Times the average')).toBeFocused();
+        await expect(page.getByLabel('Warn at times the average')).toBeFocused();
       }
       for (const width of [320, 360, 768, 1024, 1280]) {
         await page.setViewportSize({ width, height: 740 });
@@ -402,19 +402,8 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
             .map((row) => Array.from(row.querySelectorAll('input'), (field) => Math.round(field.getBoundingClientRect().top)))
             .filter((tops) => new Set(tops).size > 1),
         );
-        // The rank that may approve is read whole in its closed list
-        const rank = await page.locator('#approvingRank').evaluateAll((lists) =>
-          (lists as HTMLSelectElement[]).filter((list) => {
-            const style = getComputedStyle(list);
-            const text = document.createElement('canvas').getContext('2d')!;
-            text.font = style.font;
-            const room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20; // Its arrow
-            return text.measureText(list.selectedOptions[0].text.trim()).width > room;
-          }).length,
-        );
         found.push(
           ...level.map((tops) => `${path}, ${width} px: not level, ${tops.join(' and ')}`),
-          ...(rank > 0 ? [`${path}, ${width} px: the rank is cut`] : []),
           ...(await cut(page, SWITCH)).map((part) => `${path}, ${width} px: cut ${part}`),
           ...(await small(page)).map((part) => `${path}, ${width} px: small ${part}`),
         );

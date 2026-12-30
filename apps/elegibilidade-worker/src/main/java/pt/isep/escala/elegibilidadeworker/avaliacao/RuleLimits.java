@@ -7,8 +7,9 @@ import tools.jackson.databind.JsonNode;
 @Component
 record RuleLimits(HourLimits hours, MinimumRest rest, VolunteerShift volunteerShift) {
 
-	/** These limits, with the hour limits sent with the request when it has them (ADR 0022). */
-	RuleLimits withReceivedHours(JsonNode hourLimits) {
-		return new RuleLimits(hours.orReceived(hourLimits), rest, volunteerShift);
+	/** The limits sent with the request, and these for those it does not have (ADR 0022, ADR 0024). */
+	RuleLimits orReceived(JsonNode request) {
+		return new RuleLimits(hours.orReceived(request.path("hourLimits")), rest.orReceived(request.path("minimumRest")),
+				volunteerShift.orReceived(request.path("volunteerShiftLimit")));
 	}
 }

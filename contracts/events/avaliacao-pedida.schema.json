@@ -18,7 +18,8 @@
         "professional": { "type": "integer", "minimum": 1, "maximum": 168 },
         "volunteer": { "type": "integer", "minimum": 1, "maximum": 168 }
       }
-    }
+    },
+    "restHours": { "type": "integer", "minimum": 1, "maximum": 72 }
   },
   "required": [
     "eventId",
@@ -68,6 +69,25 @@
         "weeklyHours": { "$ref": "#/$defs/hoursByServiceType" },
         "extraHours": { "$ref": "#/$defs/hoursByServiceType" }
       }
+    },
+    "minimumRest": {
+      "type": "object",
+      "description": "The corps' minimum rest after a shift (RN07), whole hours, when the check was asked (SCRUM-203, ADR 0024). A volunteer is owed afterVolunteerShift after any shift; the other four are for professionals. Optional, so older messages still validate; without it the worker uses its own configuration.",
+      "additionalProperties": false,
+      "required": ["afterVolunteerShift", "afterShortShift", "afterDayShift", "afterNightShift", "afterFullDayShift"],
+      "properties": {
+        "afterVolunteerShift": { "$ref": "#/$defs/restHours" },
+        "afterShortShift": { "$ref": "#/$defs/restHours" },
+        "afterDayShift": { "$ref": "#/$defs/restHours" },
+        "afterNightShift": { "$ref": "#/$defs/restHours" },
+        "afterFullDayShift": { "$ref": "#/$defs/restHours" }
+      }
+    },
+    "volunteerShiftLimit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24,
+      "description": "A volunteer's shift must be shorter than this many hours (RN14), when the check was asked (SCRUM-203, ADR 0024). Optional, as minimumRest."
     },
     "candidate": {
       "type": "object",

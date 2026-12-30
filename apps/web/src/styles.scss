@@ -219,6 +219,18 @@ app-root {
   width: 100%;
 }
 
+/* Settings: its own layout, in corps-settings.css (SCRUM-203) */
+.page:has(app-corps-settings, .wide-page) {
+  width: 100%;
+  overflow-x: clip; // The changes close to the right, out of the screen
+}
+
+@media (height >= 20rem) {
+  :root:has(app-corps-settings) {
+    scroll-padding-top: calc(10rem + env(safe-area-inset-top)); // The menu, and the title with "Save changes"
+  }
+}
+
 /* The Schedule on a phone: the first shift as high as it can be (SCRUM-184) */
 @media (width < 64rem) {
   .page:has(app-week-schedule) {

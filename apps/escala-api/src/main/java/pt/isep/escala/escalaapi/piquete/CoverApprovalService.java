@@ -179,7 +179,7 @@ class CoverApprovalService {
 		return onDuty ? CoverOffer.Withdrawal.ON_DUTY : null;
 	}
 
-	// A supervisor who may approve (RN11), and not the member who couldn't come nor the one who accepted. 403 otherwise.
+	// Someone who may approve (RN11), and not the member who couldn't come nor the one who accepted. 403 otherwise.
 	private void approver(UUID supervisorId, CoverRequest request) {
 		Member supervisor = members.findById(supervisorId).orElse(null);
 		if (!settings.canApprove(supervisor) || supervisorId.equals(request.getVacatedMemberId())
