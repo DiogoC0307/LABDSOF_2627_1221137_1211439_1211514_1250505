@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { axeAtBothWidths } from './axe';
-import { cut, small } from './layout-checks';
+import { cut, small, widestLetters } from './layout-checks';
 import { bell, item, list, openWithNotifications, type MadeUpNotification } from './made-up-notifications';
 import { openWeek, type MadeUpShift } from './made-up-week';
 import { signIn, signOut } from './sign-in';
@@ -212,20 +212,30 @@ for (const size of SIZES) {
       await expect(page).toHaveURL(/\/unavailability$/);
     });
 
-    test('TC-SCRUM-221-28 a past week says "Loading…" until it is here, and nothing moves when it comes', async ({ page }) => {
+    test('TC-SCRUM-221-28 a past week says "Loading…" until it is here, and no button moves when it comes', async ({ page }) => {
       const past: MadeUpShift = { id: 'past', date: '2026-12-16', places: [{ role: 'CREW_MEMBER', name: 'me' }] };
       await openWeek(page, 'Synthetic Supervisor', { later: { '2026-W51': [past] } });
+      await widestLetters(page); // At 320 px the sentence then has two lines, in the same bar
       const week = await hold(page, '**/api/v1/piquetes?week=2026-W51');
       await page.getByRole('button', { name: 'Previous week', exact: true }).click();
       const status = page.locator('output.week-status');
       await expect(status).toHaveText('Loading…');
       await expect(page.getByText(/no shifts/i)).toHaveCount(0);
-      const top = await status.evaluate((each) => each.getBoundingClientRect().top);
+      const edges = (what: string) =>
+        page.locator(what).evaluateAll((all) =>
+          all.map((each) => {
+            const { top, bottom } = each.getBoundingClientRect();
+            return [Math.round(top), Math.round(bottom)];
+          }),
+        );
+      const buttons = await edges('main button:visible');
+      const bar = await edges('.publish-bar'); // On a phone, with the status
 
       await week.go();
       await expect(status).toHaveText("Past week · can't be changed");
       await expect(page.locator('.shift-card').first()).toBeVisible();
-      expect(await status.evaluate((each) => each.getBoundingClientRect().top)).toBe(top);
+      expect((await edges('main button:visible')).slice(0, buttons.length)).toEqual(buttons); // The shift comes after them
+      expect(await edges('.publish-bar')).toEqual(bar);
       expect(await cut(page, '', '.week-status')).toEqual([]);
     });
 

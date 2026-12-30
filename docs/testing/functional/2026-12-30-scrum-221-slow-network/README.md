@@ -18,7 +18,7 @@
 | Seen before in this visit, with no shifts, and published since then on another device | Before: "No shifts yet". Now: "Loading…" | On the page, and it works |
 | On the screen with nothing for the member, when they press the notification that says that it changed | Before: "You have no shifts this week." Now: "Loading…" | A member has none |
 
-If nothing changed after all, the page does not jump: the note says "Loading…" in the same place. If the week can not be read again, the status says "Not loaded", beside the error; it said "No shifts yet". A past week does the same: "Loading…", and "Past week · can't be changed" once it is here.
+If nothing changed after all, the page does not jump: the note says "Loading…" in the same place. If the week can not be read again, the status says "Not loaded", beside the error; it said "No shifts yet". A past week does the same: "Loading…", and "Past week · can't be changed" once it is here. No button moves then; at 320 px, with wide letters, that sentence has two lines in the same bar.
 
 ### A shift added before the week arrives
 

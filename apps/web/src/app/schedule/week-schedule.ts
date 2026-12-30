@@ -398,15 +398,21 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   protected readonly changes = computed(() => this.drafts.changes(this.monday()));
 
+  // Until the week is here nobody knows whether it has shifts, nor what changed since it was last seen (SCRUM-221)
+  private readonly waiting = computed(() => {
+    if (this.loadedWeek() === this.monday() && !this.readingAgain()) {
+      return null;
+    }
+    return this.error() ? 'Not loaded' : 'Loading…';
+  });
+
   // Status label above the Edit and Publish buttons
   protected readonly status = computed<{ text: string; tone: StatusTone }>(() => {
     const changes = this.changes();
-    // Until the week is here nobody knows whether it has shifts, nor what changed since it was last seen (SCRUM-221)
-    const here = this.loadedWeek() === this.monday() && !this.readingAgain();
-    const notHere = this.error() ? 'Not loaded' : 'Loading…';
+    const waiting = this.waiting();
 
     if (this.weekKind() === 'past') {
-      return { text: here ? "Past week · can't be changed" : notHere, tone: 'grey' };
+      return { text: waiting ?? "Past week · can't be changed", tone: 'grey' };
     }
 
     if (this.publishing()) {
@@ -422,8 +428,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
       };
     }
 
-    if (!here) {
-      return { text: notHere, tone: 'grey' };
+    if (waiting) {
+      return { text: waiting, tone: 'grey' };
     }
 
     if (this.weekKind() === 'current' && this.editing()) {
