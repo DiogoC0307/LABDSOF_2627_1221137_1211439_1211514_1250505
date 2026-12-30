@@ -807,25 +807,26 @@ describe('Notifications', () => {
           expect([answersOf('approval'), noteOf('approval')]).toEqual([[], 'Already decided.']);
         });
 
-        it.each<[string, () => void]>([
-          ['can not be read', () => http().expectOne('/api/v1/swaps/swap-1').flush('', { status: 503, statusText: 'Service Unavailable' })],
-          [
-            'does not come in 10 seconds',
-            () => {
-              vi.advanceTimersByTime(9_999);
-              fixture.detectChanges();
-              expect(view()).toBe('loading');
-              vi.advanceTimersByTime(1);
-              expect(http().expectOne('/api/v1/swaps/swap-1').cancelled).toBe(true);
-            },
-          ],
-        ])('TC-SCRUM-221-16 when the swap %s, the list is there with both answers: the API says if it is too late', (_, fail) => {
+        it('TC-SCRUM-221-16 when the swap can not be read, the list is there with both answers: the API says if it is too late', () => {
           answer([swap]);
           openList();
           expect(view()).toBe('loading');
-          fail();
+          http().expectOne('/api/v1/swaps/swap-1').flush('', { status: 503, statusText: 'Service Unavailable' });
           fixture.detectChanges();
           expect(answersOf('swap')).toEqual(['Accept', 'Decline']);
+        });
+
+        it('TC-SCRUM-221-16 when the swap does not come in 10 seconds, the list is there, and what comes later still corrects it', () => {
+          answer([swap]);
+          openList();
+          vi.advanceTimersByTime(9_999);
+          fixture.detectChanges();
+          expect(view()).toBe('loading');
+          vi.advanceTimersByTime(1);
+          fixture.detectChanges();
+          expect(answersOf('swap')).toEqual(['Accept', 'Decline']);
+          swapNow('DECLINED');
+          expect([answersOf('swap'), noteOf('swap')]).toEqual([[], 'You declined this swap.']);
         });
 
         it('TC-SCRUM-221-16 a list that is open never goes away for a new one, and waits for nothing it knows', () => {

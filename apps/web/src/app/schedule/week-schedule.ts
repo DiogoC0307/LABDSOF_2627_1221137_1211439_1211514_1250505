@@ -177,6 +177,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private loadMode: 'open' | 'published' = 'open'; // Of the last load, for "Try again"
   private readonly draftNotChecked = inject(DraftNotChecked);
   private readonly loadedWeek = signal<string | null>(null); // Last time the Monday of the week was loaded
+  // With nothing on the page, and it may have shifts now: until it is read, not said that there are none (SCRUM-221)
+  protected readonly readingAgain = signal(false);
 
   /**
    * Desktop (64rem and wider): the week's grid with the side panel beside it.
@@ -353,6 +355,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
     if (this.mineOnly() || this.loadedWeek() !== this.monday() || this.error() !== null || this.shifts().length > 0) {
       return null;
     }
+    if (this.readingAgain()) {
+      return 'Loading…';
+    }
     if (this.weekKind() === 'past') {
       return 'There were no shifts in this week.';
     }
@@ -415,7 +420,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
 
     // Until the week is here nobody knows whether it has shifts, nor what changed since it was last seen (SCRUM-221)
-    if (this.loadedWeek() !== this.monday()) {
+    if (this.loadedWeek() !== this.monday() || this.readingAgain()) {
       return { text: this.error() ? 'Not loaded' : 'Loading…', tone: 'grey' };
     }
 
@@ -551,6 +556,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.error.set(null);
       this.keptNote.set(null);
       this.tryingAgain.set(false);
+      this.readingAgain.set(false);
       this.load();
     }
   }
@@ -564,9 +570,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // Refresh the week from the server after changes occur (Ex: a presence was confirmed)
   protected reloadFromServer(): void {
-    if (this.shifts().length === 0) {
-      this.loadedWeek.set(null); // It may have shifts now: until it is read, not said that there are none
-    }
+    this.readingAgain.set(this.shifts().length === 0);
     this.load();
   }
 
@@ -965,6 +969,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
           this.error.set(null);
           this.keptNote.set(null);
           this.tryingAgain.set(false);
+          this.readingAgain.set(false);
           this.loadedWeek.set(monday);
           if (draft !== undefined && this.canCheckDraft(monday)) {
             this.drafts.forget(monday); // Still nothing changed: the draft is loaded below
@@ -989,6 +994,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
             return;
           }
           this.tryingAgain.set(false);
+          this.readingAgain.set(false);
           const cached = readCache();
           if (cached?.week === week) {
             this.error.set(null);

@@ -27,7 +27,7 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { Observable, tap, timeout } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { Piquete } from '../schedule/piquete';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
@@ -77,8 +77,8 @@ const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
   'SHIFT_CANCELLED',
 ]);
 
-// The list waits this long for what it asks about; then it is shown, as when that can't be read
-const READ_WITHIN_MS = 10_000;
+// The list waits this long for what it asks about; then it is shown, as when that can't be read (SCRUM-221)
+const WAIT_MS = 10_000;
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
@@ -246,6 +246,12 @@ export class NotificationBell {
   // Once the list is there it stays: what arrives later does not take it away
   private readonly shown = signal(false);
   private readonly showOnce = effect(() => this.shown.set(this.open() && this.view() === 'list'));
+  private readonly waitNoLonger = effect((onCleanup) => {
+    if (this.open()) {
+      const late = setTimeout(() => this.shown.set(true), WAIT_MS);
+      onCleanup(() => clearTimeout(late));
+    }
+  });
 
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
@@ -611,7 +617,7 @@ export class NotificationBell {
   // The swap or cover of a notification, as it is now. A read that fails is tried again when the list opens again
   private readRequest(each: AppNotification, afterDialog = false): void {
     const { kind, id } = requestOf(each)!;
-    this.http.get<RequestNow>(`/api/v1/${kind === 'swap' ? 'swaps' : 'cover-requests'}/${id}`).pipe(timeout(READ_WITHIN_MS)).subscribe({
+    this.http.get<RequestNow>(`/api/v1/${kind === 'swap' ? 'swaps' : 'cover-requests'}/${id}`).subscribe({
       next: (request) => {
         this.requests.update((all) => ({ ...all, [each.id]: request }));
         if (afterDialog && isAnswered(each, request)) {
@@ -627,7 +633,7 @@ export class NotificationBell {
 
   // When it can't be read, "Yes, I can" stays: the API says whether they can take the shift
   private readWeek(week: string): void {
-    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).pipe(timeout(READ_WITHIN_MS)).subscribe({
+    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).subscribe({
       next: (shifts) => {
         const me = this.auth.session()?.memberId;
         const mine = shifts.filter(({ slots }) => slots.some((slot) => slot.memberId && slot.memberId === me));

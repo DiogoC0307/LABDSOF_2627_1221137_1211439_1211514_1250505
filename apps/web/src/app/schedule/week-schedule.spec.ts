@@ -2050,7 +2050,8 @@ describe('WeekSchedule', () => {
         expect(words(element(fixture).querySelector('.none-mine p'))).toBe('You have no shifts this week.');
         TestBed.inject(RosterChanges).changed.next();
         fixture.detectChanges();
-        expect(element(fixture).querySelector('.none-mine')).toBeNull();
+        // In the same place: the page does not jump when there is still nothing
+        expect(words(element(fixture).querySelector('.none-mine p'))).toBe('Loading…');
         expect(status(fixture)).toBe('Loading…');
         flushWeek(fixture, '2026-W48', [mine]);
         expect(cardIds(fixture)).toEqual(['p-mine']);

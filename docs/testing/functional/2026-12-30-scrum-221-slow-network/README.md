@@ -8,7 +8,7 @@
 - **Browser and device:** Chromium on Windows 11, headless, with windows of 320, 360 and 1280 px. Not a real phone, not a real 3G network and not a real screen reader.
 - **Data:** synthetic only. The people do not exist.
 
-**Result:** a week opened for the first time in a visit says "Loading…" until it is here. One that was seen before said what it had then, "No shifts yet" too, for 3.5 s: corrected. Three things on other pages were false or led to an error, and are corrected too. What is left is [below](#left).
+**Result:** a week opened for the first time in a visit says "Loading…" until it is here. One that was seen before said what it had then, "No shifts yet" too, for 3.5 s: corrected. **There, a shift can be added before the week arrives.** Nothing is lost when it is: [the steps are below](#a-shift-added-before-the-week-arrives). Three things on other pages were false or led to an error, and are corrected too. What is left is [below](#left).
 
 ## The week
 
@@ -18,7 +18,22 @@
 | Seen before in this visit, with no shifts, and published since then on another device | Before: "No shifts yet". Now: "Loading…" | On the page, and it works |
 | On the screen with nothing for the member, when they press the notification that says that it changed | Before: "You have no shifts this week." Now: "Loading…" | A member has none |
 
-A shift added before the week is here is not lost, and hides nothing. With the week 12 s late, a supervisor added a shift at the same day and hours of one published meanwhile on another device: both were on the page when the week came, with "1 change not published", and both after a reload. So "Add shift" stays.
+If nothing changed after all, the page does not jump: the note says "Loading…" in the same place.
+
+### A shift added before the week arrives
+
+It can be done only in a week that was seen before in the same visit, with no shifts. The steps, with that week 15 s late and the rest at once:
+
+1. On the computer, the supervisor opens a week with no shifts, and goes to the next one.
+2. On another device, a shift is published in the first week.
+3. On the computer, they go back to it, press "Add shift", create one and press "Publish", all before the week arrives.
+
+| Shift added | What the API did | What the supervisor sees |
+|---|---|---|
+| On another day | Refused all of it (`BLOCKED`, `SHIFT_CHANGED`). The shift of the other device stays as it was | "The schedule has conflicts. Nothing was published, and your changes are still here." It names the other shift, and says that it stays if they publish again |
+| On the same day and hours | The same | The same. When the week arrives, both shifts are on the page, with "1 change not published" |
+
+So nobody loses a shift. It is what happens when two people edit the same week (SCRUM-202), and "Add shift" was left as it is.
 
 ## What changed
 
@@ -29,7 +44,7 @@ A shift added before the week is here is not lost, and hides nothing. With the w
 | "Remove" pressed twice in When I can't | The dates were removed, and the page said "Could not remove the dates. Try again." | It removes once. The button is grey until the API answers, and then the dates go | TC-SCRUM-221-17, 20 | [02](02-remove-before-after-360.png), [05](05-the-same-at-320.png), [06](06-the-same-at-1280.png) |
 | A shift of a week being prepared, opened before the members are here | "Unknown member" | "Loading…", then the name | TC-SCRUM-221-18, 21 | [03](03-name-before-after-360.png), [05](05-the-same-at-320.png), [06](06-the-same-at-1280.png) |
 
-The list waits only when it has something to answer that it does not know yet, and once per visit. If it can not be read, or takes more than 10 seconds, the list comes with its answers, and the API still refuses what is too late. From the press on the bell to the list, with a swap to answer: 25 ms on this computer, 140 ms with 100 ms of delay, 3.4 s on the slow network.
+The list waits only when it has something to answer that it does not know yet, and once per visit. If it can not be read, or takes more than 10 seconds, the list comes with its answers, and the API still refuses what is too late. What arrives after that still corrects it. From the press on the bell to the list, with a swap to answer: 25 ms on this computer, 140 ms with 100 ms of delay, 3.4 s on the slow network.
 
 "Remove" pressed twice at the same point of the screen, 0.3, 1.2 and 2.5 s apart, on the real API: one request each time, and the other dates stay.
 
