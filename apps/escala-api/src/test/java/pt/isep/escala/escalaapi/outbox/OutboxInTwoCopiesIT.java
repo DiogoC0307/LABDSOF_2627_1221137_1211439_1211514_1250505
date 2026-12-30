@@ -101,8 +101,8 @@ class OutboxInTwoCopiesIT {
 
 		CompletableFuture<Void> sending = CompletableFuture.runAsync(first::run);
 		assertThat(first.stopped.await(10, TimeUnit.SECONDS)).isTrue();
-		// What PostgreSQL sees when the copy is killed: its connection is gone
-		jdbc.queryForObject("SELECT pg_terminate_backend(?)", Boolean.class, first.backend.get());
+		// What PostgreSQL sees when the copy is killed: its connection is gone. Up to 10 s for that, or the lock is still taken
+		assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?, 10000)", Boolean.class, first.backend.get())).isTrue();
 		second.run();
 		first.goOn.countDown();
 
