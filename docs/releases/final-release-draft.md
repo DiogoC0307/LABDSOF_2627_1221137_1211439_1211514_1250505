@@ -17,13 +17,19 @@
 > **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `3ae7055` is not in the tables yet, except the three below. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 <!-- marks -->
-> **⏳ Three pull requests still wait: #191, #196 and #199.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run one of these two commands in the root of the repository, in Git Bash, with its number:
+> **⏳ Three pull requests still wait: #191, #196 and #199.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
+>
+> It is on `main`: the marks go, and so do the lines that it makes untrue.
 >
 > ```bash
 > n=191
-> # It is on main: the marks go, and so do the lines that it makes untrue
 > sed -i "s/ \*\*not on main yet (#$n)\*\*//; /\*\*until #$n is in\*\*/d" docs/releases/*.md
-> # It is not in this release: its lines go, and the others stay
+> ```
+>
+> It is not in this release: its lines go, and the others stay.
+>
+> ```bash
+> n=191
 > sed -i "/\*\*not on main yet (#$n)\*\*/d; s/ \*\*until #$n is in\*\*//" docs/releases/*.md
 > ```
 >
@@ -46,7 +52,7 @@
 
 | Question | Answer |
 |---|---|
-| Who decided | Diogo Costa, who runs the VM. He told Diogo Pereira |
+| Who decided | Diogo Costa, who runs the VM, told Diogo Pereira |
 | When | 2026-12-29 |
 | Why | dev, qa and prod share one VM, and it does not cope with qa running. On 2026-12-01 every free text on dev timed out until qa and prod were scaled down ([record](../testing/functional/2026-12-04-ai-on-dev.md)) |
 | What happens instead | The [test checklist](qa-checklist.md) runs on dev, on one commit of `main`. The release is cut from that same commit and goes to prod |
@@ -56,7 +62,7 @@
 
 What is lost:
 
-1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. Two things make up for it:
+1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. What makes up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
    - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055`, as it did the day before with an older one: Flyway applied V17 to V31 in `escala-api` and V4 and V5 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`.
    - V32 and V6 were tried on the same day, on a database of 0.5.0 and on one of `main`. They take 0.03 and 0.01 seconds more, and all the data was still there. **not on main yet (#199)**
