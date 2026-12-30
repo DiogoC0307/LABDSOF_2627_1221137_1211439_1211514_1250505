@@ -1839,6 +1839,7 @@ describe('WeekSchedule', () => {
           endsAt: '2026-12-01T20:00:00Z',
         },
       ]);
+      http().expectOne({ method: 'GET', url: '/api/v1/swaps' }).flush([]);
       fixture.detectChanges();
       await fixture.whenStable();
 

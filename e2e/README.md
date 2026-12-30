@@ -73,6 +73,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-84-01 | Extra hours (SCRUM-84) are under "Earlier" with no answers; at 360 and 1280 px one opens "Extra hours" and closes the list, and Back goes to the page before |
 | TC-SCRUM-83-01 | At 320 px, the warning that a member covers often (SCRUM-83) is read whole, with the text at 200% and the widest letters too |
 
+`tests/swap-refused.spec.ts` checks what the member who asked for a swap sees when the rules refuse it (SCRUM-219), on made-up notifications:
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-219-10 | At 320, 360 and 1280 px, the notification and the swap say that it can't be done, not that the colleague declined, and with the keyboard they ask someone else from there. The shift that was refused is not offered again. Nothing is cut or under 44 px; axe |
+| TC-SCRUM-219-14 | At the same sizes, the old notification of that swap, once the shift is someone else's: "Ask someone else" says "You are no longer on this shift.", with no "Try again" |
+
 `tests/cover-refused.spec.ts` checks what the app says when the rules no longer let someone take a cover (SCRUM-204), with the API's answers made up. The longest text is every sentence that the API has for a rule:
 
 | Test | What it checks |

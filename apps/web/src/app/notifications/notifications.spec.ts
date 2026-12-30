@@ -181,6 +181,29 @@ describe('Notifications', () => {
       });
     });
 
+    it('TC-SCRUM-219-07 a swap that the rules refused is not called declined, and says the note of the API', () => {
+      const refused = {
+        type: 'SWAP_DECLINED',
+        role: 'DRIVER',
+        counterpartRole: 'DRIVER',
+        swapRequestId: 'swap-1',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        previousStartsAt: '2026-12-01T08:00:00Z',
+        previousEndsAt: '2026-12-01T20:00:00Z',
+      } as const;
+      const shifts = 'Yours: Driver, Sat 5 Dec, 20:00 – 08:00 (next day). Theirs: Driver, Tue 1 Dec, 08:00 – 20:00.';
+      const note = "This swap can't be done: one of you can't take the other's shift.";
+      expect(notificationCopy(notification({ ...refused, note }))).toEqual({
+        title: "Swap can't be done",
+        detail: `${shifts} ${note}`,
+      });
+      // The colleague said no: as before
+      for (const none of [undefined, null]) {
+        expect(notificationCopy(notification({ ...refused, note: none }))).toEqual({ title: 'Swap declined', detail: shifts });
+      }
+    });
+
     it('TC-SCRUM-206-10 a swap that ended because a shift changed was not rejected; one that the supervisor rejected was', () => {
       const swap = {
         type: 'SWAP_REJECTED' as const,
