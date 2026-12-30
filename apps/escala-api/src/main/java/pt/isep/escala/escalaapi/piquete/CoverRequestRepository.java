@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,9 @@ interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID>, JobL
 			Instant since);
 
 	List<CoverRequest> findByStatus(CoverRequest.Status status);
+
+	/** SCRUM-205: the requests in these states for any of these slots. */
+	List<CoverRequest> findBySlotIdInAndStatusIn(Collection<UUID> slotIds, Collection<CoverRequest.Status> statuses);
 
 	/**
 	 * A member accepts and the corps requires approval (SCRUM-74 AC4): the OPEN request waits for the supervisor, in one
