@@ -193,7 +193,7 @@ flowchart LR
 |---|---|---|---|
 | build | Compiles and packages `escala-api`, `elegibilidade-worker` and `apps/web` | Maven wrapper (Java 21); npm (Node.js 24) | Build log |
 | tests | Unit and integration tests ([Test Strategy](../testing/test-strategy.md)) | JUnit with Testcontainers, JaCoCo; Vitest with coverage | Artefacts `escala-api-reports`, `elegibilidade-worker-reports`, `web-reports` on each run |
-| static analysis | Code quality and coverage | SonarQube | SonarQube [TODO: links to the SonarQube projects, once the project-key problem in the [workflows README](../../.github/workflows/README.md#sonarqube-configuration) is fixed, Diogo Costa] |
+| static analysis | Code quality and coverage | SonarQube | SonarCloud, one project for each component: [`escala-escala-api`](https://sonarcloud.io/project/overview?id=escala-escala-api), [`escala-elegibilidade-worker`](https://sonarcloud.io/project/overview?id=escala-elegibilidade-worker), [`escala-web`](https://sonarcloud.io/project/overview?id=escala-web) |
 | dependency check and secret scan | `npm audit`, OSV-Scanner on the lockfile and on the Maven SBOMs, gitleaks; CycloneDX SBOMs; reports only | `security` job of `build.yml` | Job summary and artefacts `security-reports` and `sbom` |
 | end-to-end | The principal journey in a browser against the Compose stack, synthetic data only (SCRUM-100) | `e2e` job of `build.yml`, Playwright | Artefact `e2e-report`; `e2e-compose-logs` when it fails |
 | image | Builds and pushes one image per component to GHCR, tagged with the commit SHA | `build-images.yml` (Docker Buildx) | Image tags in GHCR |
@@ -240,7 +240,7 @@ The nightly database backups ([README](../../README.md#database-backups)) stay o
 - Roll back when: `/api/actuator/health` fails after a deploy, or the walking skeleton check in [Deploy](#deploy) fails.
 - After a rollback: check the health endpoint, check the dead-letter queue is empty, and open a Jira Bug.
 - **Rehearsed on qa on 2026-11-01** (Diogo Pereira, in Argo CD): auto-sync and `selfHeal` off, History and rollback to the previous revision (`0.2.0-rc.2`), then back to `0.3.0-rc.3` with auto-sync and `selfHeal` on again. Rolling back took a little over a minute and less than a minute and a half (timed by hand). While rolled back, `/api/actuator/health` answered `200`, `GET /api/v1/piquetes` answered `404` (the nginx of the old version) and the PWA bundle was not the one of `0.3.0`. After rolling forward, `GET /api/v1/piquetes` answered `200` and a new piquete went from `PENDING` to `ELIGIBLE` in 3 seconds. The image tags of the pods were not captured.
-- Not rehearsed on prod. [TODO: one documented command for a rollback (RNF08); the rehearsal needed several steps in Argo CD, Diogo Costa]
+- Not rehearsed on prod. One command starts a rollback (RNF08): the *Rollback* workflow, in the [README](../../README.md#releasing-git-flow). It has not been run yet; the rehearsal on qa was done in Argo CD.
 
 ### Rolling back to a version without `EVALUATION_FAILED`
 
@@ -354,7 +354,7 @@ In the UI: Queues, the `.dlq` queue, "Move messages", destination the queue with
 
 ## Runbook — degraded modes
 
-> **ℹ️ Guidance.** §6.8: "The product should fail safely and communicate limitations clearly to users." Each row is a scripted demo for Sprint 2 (#13 Demonstration of at least one failure condition) and Sprint 3 (#8 Resilience and degraded-mode demonstration). *Expected behaviour* must match the degraded modes and user messages on **07 · Technical Design**; if Escala itself is down, the corps goes back to the phone.
+Each row can be shown on purpose. If Escala itself is down, the corps goes back to the phone.
 
 | Scenario | How to trigger (for the demo) | Expected behaviour | Recovery |
 |---|---|---|---|
@@ -365,7 +365,7 @@ In the UI: Queues, the `.dlq` queue, "Move messages", destination the queue with
 - The other §6.5 cases are `IPMA_SIM_MODE=delayed`, `incomplete` and `invalid` (SCRUM-76). An invalid or incomplete body keeps the last valid RCM and raises the warning. A delayed body keeps the newer of the cache and the old file.
 - The "worker down" scenario was run on Compose (2026-11-28) and on dev in k3s (2026-12-01): the worker was scaled to 0 for 5 min 54 s, the pod was ready 72 s after the scale-up and the queues drained 39 s later, with nothing in a DLQ; see the [dev record](rehearsals/2026-12-01-worker-down-dev.md).
 - **Argo CD autosync has been off since 2026-11-29:** syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. `infra/argocd/apps.yaml` still has `automated` (prune, self-heal) for `escala-dev`, and re-applying it would turn autosync back on. **For Diogo Costa** (platform owner): align `apps.yaml` with the manual syncs.
-- **Seen on dev, 2026-11-01: `POST /api/v1/piquetes` answers `500` while `GET` and the health check answer `200`.** The log of `escala-api` (Grafana, Loki) showed `new row for relation "slot" violates check constraint "slot_status_check"`: the dev database was created when a slot status had three values (`OPEN`, `PROPOSED`, `FILLED`) and `ddl-auto=update` did not change the constraint when `PENDING` and `ELIGIBLE` were added. Fixed in Argo CD, not in Git: delete the PVC `data-pg-escala-api-0` and the pod `pg-escala-api-0` of `escala-dev` (the data of dev was test data only), then delete the pod of `escala-api` so it creates the tables again. Afterwards `POST` answered `201` and the slot went from `PENDING` to `ELIGIBLE` in 3 seconds. qa and prod were not affected: version `0.2.0` had no `slot` table. The missing migration tool is the TODO in [Deploy](#deploy).
+- **Seen on dev, 2026-11-01: `POST /api/v1/piquetes` answers `500` while `GET` and the health check answer `200`.** The log of `escala-api` (Grafana, Loki) showed `new row for relation "slot" violates check constraint "slot_status_check"`: the dev database was created when a slot status had three values (`OPEN`, `PROPOSED`, `FILLED`) and `ddl-auto=update` did not change the constraint when `PENDING` and `ELIGIBLE` were added. Fixed in Argo CD, not in Git: delete the PVC `data-pg-escala-api-0` and the pod `pg-escala-api-0` of `escala-dev` (the data of dev was test data only), then delete the pod of `escala-api` so it creates the tables again. Afterwards `POST` answered `201` and the slot went from `PENDING` to `ELIGIBLE` in 3 seconds. qa and prod were not affected: version `0.2.0` had no `slot` table. Since SCRUM-87, Flyway migrations change the schema ([ADR 0019](../adr/0019-version-the-database-schema-with-flyway-migrations.md)).
 - Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28; [IPMA down](rehearsals/2026-12-26-ipma-down.md) and [AI down](rehearsals/2026-12-26-ai-down.md) of 2026-12-26.
 
 ### AI down
@@ -465,19 +465,17 @@ The waiting requests are processed:
 
 ## Known limitations in the evaluation environment
 
-> **ℹ️ Guidance.** §12: "Any functionality that cannot be executed in the evaluation environment must be clearly identified, explained, and demonstrated through suitable evidence." List each one with the evidence that replaces it, and keep this list identical to the one on **Sprint 3 · Deliverables**.
-
 | Functionality | Why it cannot run there | Evidence provided |
 |---|---|---|
 | [TODO: list what cannot run in the evaluation environment and the evidence that replaces it, Diogo Costa] | — | — |
 
 ## Done when
 - [ ] Someone who did not write it ran the *Run locally* command from a clean clone with the `evaluation` profile, then ran it again with the network disconnected once the images were built, and every check under *It works when* passed both times
-- [ ] The *Configuration* table matches `.env.example`, and no secret value appears in this document or the repository
+- [x] The *Configuration* table matches `.env.example` (the 22 variables of the file, with the same defaults, 2026-12-30), and no secret value appears in this document or the repository
 - [x] The rollback was rehearsed on a deployed environment (qa, 2026-11-01) and restored the previous version; prod was not rehearsed
 - [ ] Each runbook scenario was triggered and recovered at least once, with the behaviour and messages on **07 · Technical Design**
 - [ ] Reviewed by another team member
-- [ ] Guidance and example blocks removed
+- [x] Guidance and example blocks removed
 - [ ] Status set to Done
 
 ## Running dev, qa and prod on one VM (escala-vm, 7.7 GiB)

@@ -221,7 +221,7 @@ Counts are from `./mvnw verify` and `npm run test:ci` on 2026-11-01, on 2026-11-
 - **Format:** Given/When/Then, written in the Jira story's acceptance criteria before coding (DoR: "a test plan and test cases are outlined").
 - **Coverage:** every business rule (`RN`) gets at least one positive, one negative and one **boundary** test case.
 - **Traceability:** the TC IDs are linked in Jira; each automated test carries its TC ID in its name, so a CI report can be traced back to the story. In `apps/web` the ID starts the test name, e.g. `it('TC-SCRUM-46-01 lists today's date, slot and evaluation status', …)`; for the Java tests the form is `@DisplayName("TC-SCRUM-<key>-nn …")`.
-- **Manual functional tests** (DoD: "functional tests performed and recorded"): record TC ID, date, version, who and result [TODO: where, e.g. a comment on the Jira story].
+- **Manual functional tests** (DoD: "functional tests performed and recorded"): record TC ID, date, version, who and result in [`docs/testing/functional/`](functional), one folder for each record.
 
 Test cases of story SCRUM-46 (the installable phone PWA), in `apps/web/src/app/schedule/schedule.spec.ts` and `apps/web/src/app/app.spec.ts`:
 
@@ -316,8 +316,8 @@ Every test uses synthetic data only (assignment §11). Real rosters, certificati
 | Evidence | Produced by | Where to find it |
 |---|---|---|
 | Unit and integration test reports | `build.yml` | GitHub Actions run → artefacts `escala-api-reports`, `elegibilidade-worker-reports` (Surefire) and `web-reports` |
-| Coverage report | `build.yml` | Same artefacts (JaCoCo HTML for the Java services, `coverage/` for `apps/web`) and SonarQube [TODO: link to the SonarQube projects, Diogo Sousa] |
-| Static analysis and dependency check reports | SonarQube step and `security` job of `build.yml` | SonarQube [TODO: link, Diogo Sousa]; job summary and artefacts `security-reports` and `sbom` of the run |
+| Coverage report | `build.yml` | Same artefacts (JaCoCo HTML for the Java services, `coverage/` for `apps/web`) and SonarCloud: [`escala-escala-api`](https://sonarcloud.io/project/overview?id=escala-escala-api), [`escala-elegibilidade-worker`](https://sonarcloud.io/project/overview?id=escala-elegibilidade-worker), [`escala-web`](https://sonarcloud.io/project/overview?id=escala-web) |
+| Static analysis and dependency check reports | SonarQube step and `security` job of `build.yml` | SonarCloud, the same three projects; job summary and artefacts `security-reports` and `sbom` of the run |
 | AI evaluation of prompt v2 | Dataset runner, by hand | [Prompt v1 and prompt v2 side by side](../ai/haiku-results-2026-12-24-prompt-v2.md) (TC-SCRUM-201-03 to 05), 3 runs each on the 52 new cases, and v2 also on the 20 and the 60. On the 52, v2 meets the five targets in the three runs: in the headline run, periods exactly right 97.5% (target 85%) and dates right 97.5% (target 95%). "a partir das 17h" ends at 23:59 of the same day. "Segunda à noite e quarta à noite" is still wrong in two of the three runs. The product uses v2 by decision of the PO on 2026-12-24 |
 | AI evaluation of prompt v1 | Dataset runner, by hand | [Prompt v0 and prompt v1 side by side](../ai/haiku-results-2026-12-24.md) (TC-SCRUM-157-03, 04), 3 runs each on the 60 and on the 20 new cases. On the new cases v1 is closer to the targets than v0 but still misses two in the headline run: periods exactly right (81.3%, target 85%) and dates right (93.8%, target 95%). "quinta à noite" is right in the three runs of v1. The product used v1 by decision of the PO on 2026-12-24, until v2 replaced it on the same day |
 | End-to-end report | `build.yml`, job `e2e` (SCRUM-100) | GitHub Actions run → artefact `e2e-report` (the Playwright HTML report, with the trace and a screenshot of a failed test); when it fails, also `e2e-compose-logs` |
