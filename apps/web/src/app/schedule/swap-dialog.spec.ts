@@ -161,6 +161,7 @@ describe('SwapDialog', () => {
       http().expectOne((req) => req.url === '/api/v1/swaps/options' && req.params.get('slotId') === slotId).flush([option()]);
       fixture.detectChanges();
       expect(words(fixture)).toContain('You give: Driver, Sun 6 Dec, 20:00 – 08:00 (next day).');
+      expect(someoneElse(fixture)).toBeNull();
       fixture.nativeElement.querySelector('button.ask-colleague').click();
       const asked = http().expectOne({ method: 'POST', url: '/api/v1/swaps' });
       expect(asked.request.body).toEqual({ requesterSlotId: slotId, colleagueSlotId: 'slot-theirs' });

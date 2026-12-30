@@ -18,12 +18,13 @@ import {
   isBeingChecked,
   swapCheckFailedText,
   swapRefusedText,
+  swapRejectedText,
 } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
 import { keepFocus } from '../shared/focus';
 import { LoadError, whyNot } from '../shared/load-error';
 import { PersonCircle } from '../shared/person-circle';
-import { SlotRole } from './piquete';
+import { Piquete, SlotRole } from './piquete';
 import { RosterChanges } from './roster-changes';
 
 /** Ask to swap one of my published slots, or open a request to see it and decline. */
@@ -51,6 +52,8 @@ export interface SwapView {
   checkFailed?: boolean;
   /** Why the supervisor rejected it (SCRUM-74 AC2); null unless REJECTED. */
   rejectionReason?: string | null;
+  /** REJECTED by nobody: a published week changed one of the two shifts (SCRUM-206). */
+  shiftChanged?: boolean;
 }
 
 export interface SwapOption {
@@ -118,6 +121,8 @@ export class SwapDialog {
   protected readonly asked = signal<string | null>(null); // Who was asked
   // What the colleague who accepted reads while the swap is checked
   private readonly checkNote = signal<string | null>(null);
+  // After a published week ended the swap: the shift of who asked as it is now, while they are still on it (SCRUM-206)
+  private readonly stillOn = signal<{ slotId: string; shift: string } | null>(null);
   private slotId: string | null = this.data.kind === 'ask' ? this.data.slotId : null;
   protected readonly giving = signal(this.data.kind === 'ask' ? this.data.shift : null); // That shift, in words
 
@@ -166,7 +171,7 @@ export class SwapDialog {
       return 'Waiting for the supervisor';
     }
     if (request.status === 'REJECTED') {
-      return `Rejected: ${request.rejectionReason ?? 'no reason given'}`;
+      return swapRejectedText(request);
     }
     return (
       this.checkNote() ??
@@ -195,7 +200,7 @@ export class SwapDialog {
 
   protected canAskSomeoneElse(): boolean {
     const request = this.request();
-    return request?.status === 'DECLINED' && request.requesterId === this.auth.session()?.memberId;
+    return request !== null && this.mine() && (request.status === 'DECLINED' || this.stillOn() !== null);
   }
 
   protected ask(option: SwapOption): void {
@@ -269,11 +274,12 @@ export class SwapDialog {
     if (!request) {
       return;
     }
-    this.giving.set(this.yours());
+    const { slotId, shift } = this.stillOn() ?? { slotId: request.requesterSlotId, shift: this.yours() };
+    this.giving.set(shift);
     this.request.set(null);
     this.asked.set(null);
-    this.slotId = request.requesterSlotId;
-    this.loadOptions(request.requesterSlotId);
+    this.slotId = slotId;
+    this.loadOptions(slotId);
     this.keepFocus('h2');
   }
 
@@ -332,11 +338,29 @@ export class SwapDialog {
         this.loading.set(false);
         this.request.set(request);
         this.slotId = request.requesterSlotId;
+        if (request.shiftChanged && this.mine()) {
+          this.loadShiftNow(request);
+        }
       },
       error: (error: unknown) => {
         this.loading.set(false);
         this.loadError.set(`Could not open this swap. ${whyNot(error)}`);
       },
+    });
+  }
+
+  // The swap keeps the shifts as they were when it was asked. In the week as it is now, who asked may have other times,
+  // another place of the same shift, or no place: then, or when this does not load, there is nothing to offer
+  private loadShiftNow({ week, requesterId, requesterSlotId }: SwapView): void {
+    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).subscribe({
+      next: (shifts) => {
+        const shift = shifts.find(({ slots }) => slots.some((slot) => slot.id === requesterSlotId));
+        const slot = shift?.slots.find(({ memberId }) => memberId === requesterId);
+        if (slot && shift?.startsAt && Date.parse(shift.startsAt) > Date.now()) {
+          this.stillOn.set({ slotId: slot.id, shift: formatShift(slot.role, shift.startsAt, shift.endsAt) });
+        }
+      },
+      error: () => this.stillOn.set(null),
     });
   }
 }
