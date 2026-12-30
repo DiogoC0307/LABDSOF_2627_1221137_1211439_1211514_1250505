@@ -152,6 +152,11 @@
   clear: both;
 }
 
+// Off, it keeps the focus (SCRUM-216): darker only when the keyboard is on it, not after a mouse or a finger
+.btn-publish[aria-disabled='true']:not(.cdk-keyboard-focused) {
+  --mat-button-filled-disabled-state-layer-color: transparent;
+}
+
 // Phone, supervisor: over the tab bar, as fixed as it is (navbar.css); the week leaves room for it at its end
 .week:has(> .publish-bar) {
   padding-bottom: 4rem;
