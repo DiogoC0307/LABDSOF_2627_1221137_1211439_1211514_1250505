@@ -28,10 +28,10 @@ export const SETTINGS = texts(
   },
   {
     approvalTitle: 'O supervisor pode aprovar trocas e coberturas',
-    approvalOn: 'As alterações esperam até alguém com uma destas funções as aprovar.',
+    approvalOn: 'As alterações esperam até alguém desta lista as aprovar.',
     approvalOff: 'As alterações são aplicadas de imediato. O supervisor é notificado.',
     whoCanApprove: 'Quem pode aprovar',
-    addRole: 'Adicionar posto',
+    addRole: 'Adicionar aprovador',
     removeRole: (role) => `Retirar ${role}`,
     overloadTitle: 'Avisos mensais de coberturas',
     overloadMultiple: 'Avisar a partir de quantas vezes a média',
