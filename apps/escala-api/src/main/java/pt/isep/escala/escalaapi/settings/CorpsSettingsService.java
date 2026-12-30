@@ -64,10 +64,13 @@ public class CorpsSettingsService {
 	 */
 	@Transactional(readOnly = true)
 	public boolean canApprove(Member member) {
+		return canApprove(member, current());
+	}
+
+	private static boolean canApprove(Member member, CorpsSettings now) {
 		if (member == null || !member.isActive()) {
 			return false;
 		}
-		CorpsSettings now = current();
 		return member.getAccessRole() == AccessRole.SUPERVISOR
 				|| (member.getAccessRole() == AccessRole.ADMIN && now.isAdminsApprove())
 				|| now.getApprovingRanks().contains(member.getRank());
@@ -75,15 +78,16 @@ public class CorpsSettingsService {
 
 	@Transactional(readOnly = true)
 	public boolean canApprove(UUID memberId) {
-		return canApprove(members.findById(memberId).orElse(null));
+		return canApprove(members.findById(memberId).orElse(null), current());
 	}
 
 	/** Those who are asked to approve, leaving out the members the swap or cover is about. */
 	@Transactional(readOnly = true)
 	public List<Member> approvers(UUID... about) {
 		List<UUID> excluded = List.of(about);
+		CorpsSettings now = current();
 		return members.findByActiveTrue().stream()
-				.filter(this::canApprove)
+				.filter(member -> canApprove(member, now))
 				.filter(member -> !excluded.contains(member.getId()))
 				.toList();
 	}
@@ -123,34 +127,11 @@ public class CorpsSettingsService {
 
 	@Transactional
 	CorpsSettingsResponse change(UUID adminId, CorpsSettingsChange change) {
-		if (change == null || change.approvalRequired() == null) {
-			throw new InvalidRequestException(List.of(new InvalidField("approvalRequired", "required")));
-		}
-		List<InvalidField> errors = new ArrayList<>();
+		check(change);
 		BigDecimal multiple = change.overloadMultiple();
-		String multipleError = multipleError(multiple);
-		if (multipleError != null) {
-			errors.add(new InvalidField("overloadMultiple", multipleError));
-		}
 		Integer minimum = change.overloadMinimum();
-		if (minimum != null && minimum < 1) {
-			errors.add(new InvalidField("overloadMinimum", TOO_SMALL));
-		} else if (minimum != null && minimum > MAX_MINIMUM) {
-			errors.add(new InvalidField("overloadMinimum", TOO_LARGE));
-		}
 		Integer warningDays = change.certificationWarningDays();
-		if (warningDays != null && warningDays < 1) {
-			errors.add(new InvalidField("certificationWarningDays", TOO_SMALL));
-		} else if (warningDays != null && warningDays > MAX_WARNING_DAYS) {
-			errors.add(new InvalidField("certificationWarningDays", TOO_LARGE));
-		}
 		Set<Rank> ranks = change.approvingRanks();
-		if (ranks != null && ranks.contains(null)) {
-			errors.add(new InvalidField("approvingRanks", "invalid"));
-		}
-		if (!errors.isEmpty()) {
-			throw new InvalidRequestException(errors);
-		}
 		CorpsSettings found = current();
 		Map<SettingChange.Setting, String> before = found.values();
 		Instant now = clock.instant();
@@ -175,6 +156,36 @@ public class CorpsSettingsService {
 				+ "overloadMinimum={} by={}", change.approvalRequired(), found.isAdminsApprove(), found.getApprovingRanks(),
 				found.getOverloadMultiple(), found.getOverloadMinimum(), adminId);
 		return view(found);
+	}
+
+	private static void check(CorpsSettingsChange change) {
+		if (change == null || change.approvalRequired() == null) {
+			throw new InvalidRequestException(List.of(new InvalidField("approvalRequired", "required")));
+		}
+		List<InvalidField> errors = new ArrayList<>();
+		String multipleError = multipleError(change.overloadMultiple());
+		if (multipleError != null) {
+			errors.add(new InvalidField("overloadMultiple", multipleError));
+		}
+		Integer minimum = change.overloadMinimum();
+		if (minimum != null && minimum < 1) {
+			errors.add(new InvalidField("overloadMinimum", TOO_SMALL));
+		} else if (minimum != null && minimum > MAX_MINIMUM) {
+			errors.add(new InvalidField("overloadMinimum", TOO_LARGE));
+		}
+		Integer warningDays = change.certificationWarningDays();
+		if (warningDays != null && warningDays < 1) {
+			errors.add(new InvalidField("certificationWarningDays", TOO_SMALL));
+		} else if (warningDays != null && warningDays > MAX_WARNING_DAYS) {
+			errors.add(new InvalidField("certificationWarningDays", TOO_LARGE));
+		}
+		Set<Rank> ranks = change.approvingRanks();
+		if (ranks != null && ranks.contains(null)) {
+			errors.add(new InvalidField("approvingRanks", "invalid"));
+		}
+		if (!errors.isEmpty()) {
+			throw new InvalidRequestException(errors);
+		}
 	}
 
 	// From 1.0 to 10.0, with one decimal at most, as 2.5; null when it is right or left out
