@@ -13,7 +13,8 @@ import {
 } from '@angular/core';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { addDays, addMonths, firstOfMonth, monthMondays, monthTitle, weekDays } from './iso-week';
+import { addDays, addMonths, firstOfMonth, monthMondays, monthTitle, shortWeekday, weekDays } from './iso-week';
+import { SCHEDULE } from './texts';
 import { relativeWeekLabel, weekRange } from './week-label';
 
 // A row of the calendar: one week, chosen by pressing anywhere on it
@@ -39,6 +40,7 @@ interface CalendarWeek {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WeekSelector {
+  protected readonly t = SCHEDULE;
   private readonly injector = inject(Injector);
 
   readonly monday = input.required<string>(); // The Monday of the week shown
@@ -65,6 +67,8 @@ export class WeekSelector {
   protected readonly pickerMonth = signal('');
   protected readonly pickerTitle = computed(() => (this.pickerMonth() ? monthTitle(this.pickerMonth()) : ''));
 
+  protected readonly weekdays = computed(() => weekDays(this.monday()).map(shortWeekday)); // "Mon" to "Sun"
+
   // The weeks of the calendar's month, Monday to Sunday
   protected readonly pickerWeeks = computed<CalendarWeek[]>(() => {
     if (!this.pickerMonth()) {
@@ -83,7 +87,7 @@ export class WeekSelector {
       return {
         monday,
         // With the numbers written on the button, for who says what they see (WCAG 2.5.3)
-        label: `Week of ${weekRange(monday)}: ${days.map(({ day }) => day).join(' ')}`,
+        label: SCHEDULE().weekOf(weekRange(monday), days.map(({ day }) => day).join(' ')),
         selected: monday === this.monday(),
         days,
       };

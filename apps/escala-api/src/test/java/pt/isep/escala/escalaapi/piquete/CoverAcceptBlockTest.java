@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,7 +81,9 @@ class CoverAcceptBlockTest {
 		when(offers.findByCoverRequestIdAndMemberId(coverId, memberId)).thenReturn(Optional.of(offer));
 
 		assertThatThrownBy(() -> service.accept(coverId, memberId)).isInstanceOf(CheckBlocked.class)
-				.hasMessage("Not on the active roster. Already on another shift then. Unavailable then.");
+				.hasMessage("Not on the active roster. Already on another shift then. Unavailable then.")
+				.extracting(refused -> ((CheckBlocked) refused).detail())
+				.isEqualTo(RefusalDetail.rules(List.of("RN01", "RN05", "RN06")));
 	}
 
 	@Test
@@ -117,9 +120,10 @@ class CoverAcceptBlockTest {
 
 	@Test
 	void theConflictBodyCarriesTheSentence() {
-		var response = new CoverRequestController(service, null, null, null).blocked(new CheckBlocked("Check pending"),
+		var response = new CoverRequestController(service, null, null, null).blocked(CheckBlocked.pending(),
 				new MockHttpServletRequest("POST", "/api/v1/cover-requests/x/accept"));
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-		assertThat(response.getBody()).containsEntry("message", "Check pending");
+		assertThat(response.getBody()).containsEntry("message", "Check pending")
+				.containsEntry("refusalDetail", RefusalDetail.CHECK_PENDING);
 	}
 }

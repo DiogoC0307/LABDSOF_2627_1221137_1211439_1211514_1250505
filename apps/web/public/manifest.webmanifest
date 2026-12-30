@@ -1,7 +1,8 @@
 {
   "name": "Escala",
   "short_name": "Escala",
-  "description": "Today's piquete on your phone.",
+  "lang": "pt-PT",
+  "description": "O piquete de hoje no teu telemóvel.",
   "display": "standalone",
   "scope": "./",
   "start_url": "./",

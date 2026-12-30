@@ -6,9 +6,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
-import java.time.format.TextStyle;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +16,7 @@ import pt.isep.escala.escalaapi.member.AccessRole;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.MemberRepository;
 import pt.isep.escala.escalaapi.member.RosterStatus;
+import pt.isep.escala.escalaapi.notification.CoverOverload;
 import pt.isep.escala.escalaapi.notification.Notifications;
 import pt.isep.escala.escalaapi.settings.CorpsSettingsService;
 import pt.isep.escala.escalaapi.settings.CorpsSettingsService.OverloadRule;
@@ -36,8 +35,6 @@ import pt.isep.escala.escalaapi.settings.CorpsSettingsService.OverloadRule;
 class CoverOverloadWarnings {
 
 	private static final Logger log = LoggerFactory.getLogger(CoverOverloadWarnings.class);
-
-	private static final BigDecimal TWICE = BigDecimal.valueOf(2);
 
 	private final CoverRequestRepository requests;
 	private final MemberRepository members;
@@ -85,13 +82,13 @@ class CoverOverloadWarnings {
 		}
 		String name = active.stream().filter(member -> member.getId().equals(memberId)).map(Member::getFullName)
 				.findFirst().orElse("A member");
-		String note = text(name, covers, month, average(total, corps), rule.multiple());
+		CoverOverload overload = new CoverOverload(name, covers, month.toString(), average(total, corps), rule.multiple());
 		List<Member> supervisors = active.stream()
 				.filter(member -> member.getAccessRole() == AccessRole.SUPERVISOR)
 				.filter(member -> !member.getId().equals(memberId))
 				.toList();
 		String week = CoverRequestService.week(request);
-		supervisors.forEach(supervisor -> notifications.coverOverload(supervisor.getId(), week, (int) covers, note));
+		supervisors.forEach(supervisor -> notifications.coverOverload(supervisor.getId(), week, overload));
 		log.info("cover overload warned memberId={} month={} supervisors={}", memberId, month, supervisors.size());
 	}
 
@@ -102,16 +99,6 @@ class CoverOverloadWarnings {
 		}
 		return BigDecimal.valueOf(covers).multiply(BigDecimal.valueOf(corps))
 				.compareTo(multiple.multiply(BigDecimal.valueOf(total))) > 0;
-	}
-
-	/** "Ana Silva has covered 5 shifts in December, more than twice the corps' average (2). Consider asking ..." */
-	static String text(String name, long covers, YearMonth month, BigDecimal average, BigDecimal multiple) {
-		String times = multiple.compareTo(TWICE) == 0 ? "twice"
-				: multiple.stripTrailingZeros().toPlainString() + " times";
-		return "%s has covered %d %s in %s, more than %s the corps' average (%s). Consider asking other members."
-				.formatted(name, covers, covers == 1 ? "shift" : "shifts",
-						month.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH), times,
-						average.stripTrailingZeros().toPlainString());
 	}
 
 	static BigDecimal average(long total, long corps) {

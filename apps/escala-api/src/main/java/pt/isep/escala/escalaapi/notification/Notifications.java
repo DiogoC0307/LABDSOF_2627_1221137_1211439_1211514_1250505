@@ -143,11 +143,11 @@ public class Notifications {
 
 	/**
 	 * A member covered much more than the corps' average this month (SCRUM-83): to a supervisor, with the member's
-	 * covers in shiftCount and the sentence in note. Only that member is named, with no ranking nor list of others.
+	 * covers in shiftCount and the warning in note. Only that member is named, with no ranking nor list of others.
 	 */
-	public void coverOverload(UUID supervisorId, String week, int covers, String note) {
-		save(new Notification(supervisorId, NotificationType.COVER_OVERLOAD, week, null, null, null, null, null, covers,
-				clock.instant()).withNote(note));
+	public void coverOverload(UUID supervisorId, String week, CoverOverload overload) {
+		save(new Notification(supervisorId, NotificationType.COVER_OVERLOAD, week, null, null, null, null, null,
+				(int) overload.covers(), clock.instant()).withNote(overload.stored()));
 	}
 
 	/** Extra hours to decide, or decided (SCRUM-84): the extra time, and the reason of a rejection. */
@@ -306,12 +306,16 @@ public class Notifications {
 			boolean needsAnswer, String reason) {
 		UUID slotId = confirmation == null ? notification.getSlotId() : confirmation.slotId();
 		String answered = confirmation == null ? null : confirmation.answer();
+		CoverOverload overload = notification.getType() == NotificationType.COVER_OVERLOAD
+				? CoverOverload.read(notification.getNote())
+				: null;
 		return new NotificationResponse(notification.getId(), notification.getType(), notification.getWeek(),
 				notification.getPiqueteId(), notification.getStartsAt(), notification.getEndsAt(),
 				notification.getPreviousStartsAt(), notification.getPreviousEndsAt(), notification.getShiftCount(),
 				notification.getCoverRequestId(), notification.getRole(), reason,
 				slotId, answered, notification.getSwapRequestId(), notification.getCounterpartRole(),
-				notification.getExtraHoursId(), notification.getNote(), notification.getCreatedAt(),
+				notification.getExtraHoursId(),
+				overload == null ? notification.getNote() : overload.sentence(), overload, notification.getCreatedAt(),
 				notification.getReadAt() != null, needsAnswer);
 	}
 }

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { COMMON, SHELL } from '../shared/texts';
 import { RELOAD_PAGE } from './app-update';
 
 /** Whether the server answers. HEAD, because the service worker answers a GET from what it keeps. */
@@ -22,12 +23,15 @@ async function serverAnswers(): Promise<boolean> {
   imports: [MatButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>This page did not open</h1>
+    <h1>{{ t().pageNotOpened }}</h1>
     <p role="alert">{{ text() }}</p>
-    <button matButton="filled" type="button" (click)="tryAgain()">{{ answers() ? 'Reload' : 'Try again' }}</button>
+    <button matButton="filled" type="button" (click)="tryAgain()">{{ answers() ? t().reload : common().tryAgainButton }}</button>
   `,
 })
 export class PageNotOpened implements OnInit {
+  protected readonly t = SHELL;
+  protected readonly common = COMMON;
+
   // Not AppUpdate.reload(): it waits for the service worker, and before that one has kept the app there is none
   private readonly reloadPage = inject(RELOAD_PAGE);
 
@@ -36,11 +40,11 @@ export class PageNotOpened implements OnInit {
   protected readonly text = computed(() => {
     switch (this.answers()) {
       case null:
-        return 'Checking the network…';
+        return SHELL().checkingNetwork;
       case true:
-        return 'Reload to open it. There may be a new version of Escala.';
+        return SHELL().reloadToOpen;
       case false:
-        return 'There is no network. Check it, then try again.';
+        return COMMON().noNetwork;
     }
   });
 

@@ -8,6 +8,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { COMMON } from '../shared/texts';
 import { LICENCE_CLASSES, LicenceClass, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import { Crew, emptyCrew } from './schedule-model';
 import {
@@ -20,6 +21,7 @@ import {
   timeLabel,
   totalOf,
 } from './schedule-rules';
+import { SHIFT_FORM } from './shift-texts';
 import { ShiftTimes, endLabel } from './shift-times';
 
 export interface NewShiftData {
@@ -62,6 +64,8 @@ export interface NewShift {
   templateUrl: './new-shift-dialog.html',
 })
 export class NewShiftDialog {
+  protected readonly t = SHIFT_FORM;
+  protected readonly common = COMMON;
   protected readonly data = inject<NewShiftData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<NewShiftDialog, NewShift>>(MatDialogRef);
 
@@ -88,7 +92,7 @@ export class NewShiftDialog {
   private readonly endWrong = signal(false);
 
   protected readonly choices = computed(() =>
-    SLOT_ROLES.map((role) => ({ role, name: ROLE_LABELS[role], chosen: this.crew()[role] > 0 })),
+    SLOT_ROLES.map((role) => ({ role, name: ROLE_LABELS()[role], chosen: this.crew()[role] > 0 })),
   );
   protected readonly chosen = computed(() =>
     rolesOf(this.crew()).map((role) => {
@@ -96,7 +100,7 @@ export class NewShiftDialog {
       const tasOn = this.tasOn()[role];
       return {
         role,
-        name: ROLE_LABELS[role],
+        name: ROLE_LABELS()[role],
         needed,
         tasOn,
         tas: this.tas()[role],

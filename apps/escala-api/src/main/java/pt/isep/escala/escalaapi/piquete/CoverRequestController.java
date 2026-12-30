@@ -105,6 +105,7 @@ class CoverRequestController {
 	ResponseEntity<Map<String, Object>> blocked(CoverAcceptService.CheckBlocked blocked, HttpServletRequest request) {
 		Map<String, Object> body = body(HttpStatus.CONFLICT, request);
 		body.put("message", blocked.getMessage());
+		body.put("refusalDetail", blocked.detail());
 		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
 	}
 

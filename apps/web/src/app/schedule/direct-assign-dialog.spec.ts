@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { http, signInAs, testProviders } from '../testing/test-support';
+import { chooseLanguage } from '../shared/language';
 import { DirectAssignDialog } from './direct-assign-dialog';
 import { DirectCandidate } from './direct-checks';
 import { RosterChanges } from './roster-changes';
@@ -22,7 +23,7 @@ describe('DirectAssignDialog', () => {
       providers: [
         ...testProviders,
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
-        { provide: MAT_DIALOG_DATA, useValue: { coverRequestId: 'c-1', place: 'Driver, Sat 5 Dec, 20:00 – 24:00' } },
+        { provide: MAT_DIALOG_DATA, useValue: { coverRequestId: 'c-1', place: () => 'Driver, Sat 5 Dec, 20:00 – 24:00' } },
         { provide: MatDialogRef, useValue: { close: vi.fn() } },
       ],
     }).compileComponents();
@@ -39,7 +40,21 @@ describe('DirectAssignDialog', () => {
     http().verify();
     page.remove();
     vi.useRealTimers();
+    chooseLanguage('en');
     localStorage.clear();
+    localStorage.clear();
+  });
+
+  it('TC-SCRUM-199-04 is in Portuguese too, with the rules in words', () => {
+    chooseLanguage('pt');
+    answer(everyKind);
+
+    expect(words('h2')).toBe('Atribuir diretamente');
+    expect([...page.querySelectorAll('.member')].map((each) => each.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Synthetic Carla',
+      'Synthetic Bruno Exceção Disse que não pode vir durante este turno. Acima do limite de horas semanais com este turno.',
+      'Synthetic Ana Fora do quadro ativo. Disse que não pode vir durante este turno.',
+    ]);
   });
 
   const candidate = (id: string, result: DirectCandidate['result'], ...rules: string[]): DirectCandidate => ({

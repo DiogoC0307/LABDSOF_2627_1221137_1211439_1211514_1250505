@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>Add shift</h2>
+<h2 mat-dialog-title>{{ t().title }}</h2>
 <mat-dialog-content>
   <div class="flex flex-col gap-5">
     <p class="text-[16px] text-ink-muted">{{ data.day }}</p>
@@ -6,7 +6,7 @@
     <app-shift-times class="pt-1" [start]="start()" [end]="end()" [takeStart]="takeStart" [takeEnd]="takeEnd" />
 
     <fieldset class="roles-fieldset flex flex-col gap-3">
-      <legend class="mb-3 p-0 text-[16px] font-bold text-ink-soft">Roles this shift needs</legend>
+      <legend class="mb-3 p-0 text-[16px] font-bold text-ink-soft">{{ t().roles }}</legend>
       <div class="flex flex-wrap gap-2">
         @for (choice of choices(); track choice.role) {
           <button
@@ -29,7 +29,7 @@
           <div class="flex min-h-[44px] items-center justify-between gap-3">
             <span class="font-bold text-ink">{{ role.name }}</span>
             <span class="flex items-center gap-2 text-[16px] text-ink-soft">
-              Needed
+              {{ t().needed }}
               <input
                 #needed
                 class="needed-input"
@@ -38,7 +38,7 @@
                 pattern="[0-9]*"
                 maxlength="2"
                 autocomplete="off"
-                [attr.aria-label]="role.name + ' needed'"
+                [attr.aria-label]="t().roleNeeded(role.name)"
                 [value]="role.needed"
                 (input)="setNeeded(role.role, needed)"
                 (blur)="showNeeded(role.role, needed)"
@@ -49,9 +49,9 @@
           @if (role.role === 'DRIVER') {
             <!-- The licence class the vehicle needs (RN03, SCRUM-161) -->
             <label class="licence-field" for="new-shift-licence">
-              Licence class
+              {{ t().licenceClass }}
               <select id="new-shift-licence" (change)="setLicence(licenceSelect.value)" #licenceSelect>
-                <option value="" [selected]="licence() === null">Not required</option>
+                <option value="" [selected]="licence() === null">{{ t().notRequired }}</option>
                 @for (licenceClass of licenceClasses; track licenceClass) {
                   <option [value]="licenceClass" [selected]="licence() === licenceClass">{{ licenceClass }}</option>
                 }
@@ -65,16 +65,16 @@
               <input
                 type="checkbox"
                 switch
-                [attr.aria-label]="role.name + ' requires TAS'"
+                [attr.aria-label]="t().roleRequiresTas(role.name)"
                 [checked]="role.tasOn"
                 (change)="toggleTas(role.role, tasSwitch.checked)"
                 #tasSwitch
               />
-              Requires TAS
+              {{ t().requiresTas }}
             </label>
             @if (role.tasOn) {
               <span class="flex items-center gap-2 text-[16px] text-ink-soft">
-                With TAS
+                {{ t().withTas }}
                 <input
                   #withTas
                   class="needed-input"
@@ -83,7 +83,7 @@
                   pattern="[0-9]*"
                   maxlength="2"
                   autocomplete="off"
-                  [attr.aria-label]="role.name + ' with TAS'"
+                  [attr.aria-label]="t().roleWithTas(role.name)"
                   [attr.aria-invalid]="role.tasError ? 'true' : 'false'"
                   [attr.aria-describedby]="role.tasError ? 'tas-error-' + role.role : null"
                   [value]="role.tas"
@@ -96,12 +96,12 @@
           <p [id]="'tas-error-' + role.role" class="error text-[15px] empty:-mt-2!" aria-live="polite">{{ role.tasError }}</p>
         </div>
       } @empty {
-        <p class="text-[16px] text-ink-muted">Choose at least one role.</p>
+        <p class="text-[16px] text-ink-muted">{{ t().chooseOne }}</p>
       }
     </fieldset>
   </div>
 </mat-dialog-content>
 <mat-dialog-actions>
-  <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="undefined">Cancel</button>
-  <button mat-flat-button type="button" [disabled]="!canCreate()" (click)="create()">Create shift</button>
+  <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="undefined">{{ common().cancel }}</button>
+  <button mat-flat-button type="button" [disabled]="!canCreate()" (click)="create()">{{ t().create }}</button>
 </mat-dialog-actions>

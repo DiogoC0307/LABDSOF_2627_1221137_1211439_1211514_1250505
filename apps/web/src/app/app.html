@@ -6,15 +6,15 @@
     <!-- A new deploy (SCRUM-166); an output is announced like role="status" -->
     <output class="notice">
       <span class="flex flex-wrap items-center gap-2">
-        A new version of Escala is available.
-        <button matButton type="button" class="reload" (click)="update.reload()">Reload</button>
+        {{ t().newVersion }}
+        <button matButton type="button" class="reload" (click)="update.reload()">{{ t().reload }}</button>
       </span>
     </output>
   }
   @if (auth.session()) {
     <!-- The first time a page opens, its files have to come (SCRUM-190) -->
     @if (pageLoading(); as page) {
-      <output class="my-4! text-ink-muted" [class.wide-page]="page.data?.['wide']">Loading…</output>
+      <output class="my-4! text-ink-muted" [class.wide-page]="page.data?.['wide']">{{ common().loading }}</output>
     } @else {
       <router-outlet />
     }

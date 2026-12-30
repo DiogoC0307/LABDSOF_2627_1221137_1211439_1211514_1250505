@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
 import { lisbonInstant } from '../schedule/shift-time';
+import { EXTRA_HOURS } from './texts';
 
 /**
  * A day and a time on the Lisbon clock, as two native fields with one name and one error (SCRUM-84). One
@@ -13,7 +14,7 @@ import { lisbonInstant } from '../schedule/shift-time';
       <legend class="mb-1 p-0 text-base font-semibold text-ink">{{ legend() }}</legend>
       <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3">
         <label class="min-w-0">
-          Day
+          {{ t().day }}
           <input
             type="date"
             required
@@ -25,7 +26,7 @@ import { lisbonInstant } from '../schedule/shift-time';
           />
         </label>
         <label class="min-w-0">
-          Time
+          {{ t().time }}
           <input
             type="time"
             required
@@ -45,6 +46,7 @@ import { lisbonInstant } from '../schedule/shift-time';
   host: { class: 'block' },
 })
 export class MomentField {
+  protected readonly t = EXTRA_HOURS;
   readonly legend = input.required<string>();
   readonly fieldName = input.required<string>();
   readonly error = input<string>();

@@ -1,6 +1,8 @@
-import { WEEKDAY_LABELS } from '../shared/labels';
-import { addDays, longDay } from '../schedule/iso-week';
+import { capitalized } from '../shared/dates';
+import { WEEKDAYS } from '../shared/labels';
+import { addDays, dayAndMonth, dayNumber, longDay, longWeekday, mondayOf, weekDays } from '../schedule/iso-week';
 import { formatLisbon } from './lisbon-time';
+import { PERIODS } from './texts';
 
 /** A period as a person says it: "Saturday 26 December" and "08:00 – 14:00". */
 export interface PeriodWords {
@@ -17,7 +19,6 @@ export interface PeriodDates {
   endTime: string;
 }
 
-const WEEKDAYS = Object.keys(WEEKDAY_LABELS);
 /** A date further from today than this has its year: without it, it could be the one of another year. */
 const HALF_A_YEAR = 183;
 
@@ -29,13 +30,16 @@ export function savedPeriodWords(startsAt: string, endsAt: string, today: string
     last = addDays(last, -1);
     until = '24:00';
   }
-  const days = range(first, last, today);
+  const days = capitalized(range(first, last, today));
   if (from === '00:00' && until === '24:00') {
-    return { days, time: 'All day' };
+    return { days, time: PERIODS().allDay };
   }
   return {
     days,
-    time: first === last ? `${from} – ${until}` : `${weekday(first)} ${from} to ${weekday(last)} ${until}`,
+    time:
+      first === last
+        ? `${from} – ${until}`
+        : capitalized(PERIODS().fromTo(longWeekday(first), from, longWeekday(last), until)),
   };
 }
 
@@ -46,22 +50,24 @@ export function savedPeriodWords(startsAt: string, endsAt: string, today: string
 export function proposalWords(period: PeriodDates, today: string): PeriodWords {
   const { startDate, endDate, weekdays, startTime, endTime } = period;
   if (startDate === '' || endDate === '' || endDate < startDate) {
-    return { days: 'Choose the days', time: '' };
+    return { days: PERIODS().chooseDays, time: '' };
   }
   const oneDay = startDate === endDate;
   const everyDay = weekdays.length === 0 || weekdays.length === WEEKDAYS.length;
-  const chosen = WEEKDAYS.filter((day) => weekdays.includes(day)).map((day) => WEEKDAY_LABELS[day]);
   const all = range(startDate, endDate, today);
-  const days = everyDay || (oneDay && chosen.includes(weekday(startDate))) ? all : `${plural(chosen)}, ${all}`;
+  const days =
+    everyDay || (oneDay && weekdays.includes(weekdayCode(startDate)))
+      ? capitalized(all)
+      : `${everyWeek(weekdays)}, ${all}`;
 
   if (startTime === '' && endTime === '') {
-    return { days, time: 'All day' };
+    return { days, time: PERIODS().allDay };
   }
   if (startTime === '' || endTime === '') {
-    return { days, time: 'Choose both times' };
+    return { days, time: PERIODS().chooseTimes };
   }
-  const nextDay = endTime <= startTime ? ' the next day' : '';
-  return { days, time: `${startTime} – ${endTime}${nextDay}${oneDay ? '' : ', each day'}` };
+  const nextDay = endTime <= startTime ? PERIODS().nextDay : '';
+  return { days, time: `${startTime} – ${endTime}${nextDay}${oneDay ? '' : PERIODS().eachDay}` };
 }
 
 /** "Saturday 26 December", "9 – 10 January" or "30 January – 2 February", with the year only where it is needed. */
@@ -69,25 +75,25 @@ function range(first: string, last: string, today: string): string {
   if (first === last) {
     return longDay(first) + year(first, today);
   }
-  const [, day, month] = longDay(first).split(' ');
-  const [, lastDay, lastMonth] = longDay(last).split(' ');
-  const end = `${lastDay} ${lastMonth}${year(last, today)}`;
+  const end = `${dayAndMonth(last)}${year(last, today)}`;
   return first.slice(0, 7) === last.slice(0, 7)
-    ? `${day} – ${end}`
-    : `${day} ${month}${year(first, today)} – ${end}`;
+    ? `${dayNumber(first)} – ${end}`
+    : `${dayAndMonth(first)}${year(first, today)} – ${end}`;
 }
 
 function year(date: string, today: string): string {
   const near = date >= addDays(today, -HALF_A_YEAR) && date <= addDays(today, HALF_A_YEAR);
-  return near ? '' : ` ${date.slice(0, 4)}`;
+  return near ? '' : PERIODS().ofYear(date.slice(0, 4));
 }
 
-function weekday(date: string): string {
-  return longDay(date).split(' ')[0];
+function weekdayCode(date: string): string {
+  return WEEKDAYS[weekDays(mondayOf(date)).indexOf(date)];
 }
 
 /** "Saturdays", "Saturdays and Sundays", "Mondays, Tuesdays and Fridays". */
-function plural(days: string[]): string {
-  const names = days.map((day) => `${day}s`);
-  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+function everyWeek(codes: string[]): string {
+  const { weekdays, and } = PERIODS();
+  const names = weekdays.filter((_, index) => codes.includes(WEEKDAYS[index]));
+  const last = names.pop()!;
+  return capitalized(names.length === 0 ? last : names.join(', ') + and + last);
 }

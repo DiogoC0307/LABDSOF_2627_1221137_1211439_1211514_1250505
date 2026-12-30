@@ -1,9 +1,9 @@
 <header class="settings-top settings-column">
   <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-    <h1 #title class="m-0 outline-none" tabindex="-1">Settings</h1>
+    <h1 #title class="m-0 outline-none" tabindex="-1">{{ pages().settings }}</h1>
     @if (settings() || limits.loaded()) {
       <div class="ml-auto flex items-center gap-3">
-        <output class="m-0!">{{ saved() ? 'Saved.' : '' }}</output>
+        <output class="m-0!">{{ saved() ? t().saved : '' }}</output>
         <!-- Off while it saves, but still with the focus -->
         <button
           matButton="filled"
@@ -13,13 +13,13 @@
           disabledInteractive
           [disabled]="saving()"
         >
-          Save changes
+          {{ t().save }}
         </button>
       </div>
     }
   </div>
-  @if (error()) {
-    <p class="error m-0!" role="alert">{{ error() }}</p>
+  @if (error(); as text) {
+    <p class="error m-0!" role="alert">{{ text() }}</p>
   }
 </header>
 
@@ -29,7 +29,7 @@
     @if (settingsError() ?? limits.loadError(); as text) {
       <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="tryAgain(limits)" />
     } @else if (!settings() || !limits.loaded()) {
-      <output class="text-ink-muted">Loading…</output>
+      <output class="text-ink-muted">{{ common().loading }}</output>
     }
 
     <form id="settings-form" class="m-0! gap-4!" novalidate (submit)="$event.preventDefault(); save()">
@@ -41,7 +41,7 @@
           >
             <div class="flex items-start justify-between gap-3">
               <h2 id="approval-title" class="m-0 text-[18px] font-bold text-ink">
-                Supervisor can approve swaps and covers
+                {{ t().approvalTitle }}
               </h2>
               <mat-slide-toggle
                 class="shrink-0"
@@ -56,9 +56,9 @@
             </div>
             <p id="approval-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
               @if (current.approvalRequired) {
-                Changes wait until someone with one of these roles approves them.
+                {{ t().approvalOn }}
               } @else {
-                Changes are applied immediately. The supervisor is notified.
+                {{ t().approvalOff }}
               }
             </p>
 
@@ -72,35 +72,35 @@
             class="min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4"
             aria-labelledby="overload-title"
           >
-            <h2 id="overload-title" class="m-0 text-[18px] font-bold text-ink">Monthly cover warnings</h2>
+            <h2 id="overload-title" class="m-0 text-[18px] font-bold text-ink">{{ t().overloadTitle }}</h2>
             <app-number-field
               class="mt-3"
               fieldId="overloadMultiple"
-              label="Warn at times the average"
+              [label]="t().overloadMultiple"
               [alone]="true"
               [decimal]="true"
               [value]="overload().multiple"
-              [error]="overloadErrors().multiple"
+              [error]="overloadErrors().multiple?.()"
               (edited)="setOverload('multiple', $event)"
             />
             <app-number-field
               class="mt-3"
               fieldId="overloadAllowed"
-              label="Allow up to times without warnings"
+              [label]="t().overloadAllowed"
               [alone]="true"
               [value]="overload().allowed"
-              [error]="overloadErrors().allowed"
+              [error]="overloadErrors().allowed?.()"
               (edited)="setOverload('allowed', $event)"
             />
             <!-- SCRUM-86: how long nobody has to be left to ask before the supervisor is alerted -->
             <app-number-field
               class="mt-3"
               fieldId="coverAlertWaitMinutes"
-              label="Wait minutes before alerting that nobody can cover"
-              note="0 alerts at once."
+              [label]="t().alertWait"
+              [note]="t().alertWaitNote"
               [alone]="true"
               [value]="alertWait()"
-              [error]="alertWaitError()"
+              [error]="alertWaitError()?.()"
               (edited)="setAlertWait($event)"
             />
           </section>
@@ -110,14 +110,14 @@
             class="min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4"
             aria-labelledby="certifications-title"
           >
-            <h2 id="certifications-title" class="m-0 text-[18px] font-bold text-ink">Warn certification renewal</h2>
+            <h2 id="certifications-title" class="m-0 text-[18px] font-bold text-ink">{{ t().certificationsTitle }}</h2>
             <app-number-field
               class="mt-3"
               fieldId="certificationWarningDays"
-              label="Warn days before expiration"
+              [label]="t().warningDays"
               [alone]="true"
               [value]="warningDays()"
-              [error]="warningDaysError()"
+              [error]="warningDaysError()?.()"
               (edited)="setWarningDays($event)"
             />
           </section>

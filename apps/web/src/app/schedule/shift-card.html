@@ -24,7 +24,7 @@
       }}</span></span
     >&ngsp;
     @if (shift.mine) {
-      <span class="tag tag--mine" data-short="You"><span class="words">{{ shift.mine }}</span></span
+      <span class="tag tag--mine" [attr.data-short]="t().you"><span class="words">{{ shift.mine }}</span></span
       >&ngsp;
     }
     <span [class]="shift.mine || inGrid() ? 'sr-only' : 'people'">{{ shift.people }}</span>
@@ -44,9 +44,9 @@
       }
       <span
         class="tag"
-        [class.tag--full]="shift.tag === 'Full'"
-        [class.tag--short]="shift.tag !== 'Full'"
-        [attr.data-short]="open > 0 ? 'Needs ' + open : shift.tag"
+        [class.tag--full]="shift.full"
+        [class.tag--short]="!shift.full"
+        [attr.data-short]="open > 0 ? t().needs('' + open) : shift.tag"
         ><span class="words">{{ shift.tag }}</span></span
       >
     </span>
@@ -54,7 +54,7 @@
   @if (shift.coming) {
     <span class="coming">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
-      <span data-short="Coming"><span class="words">You said you're coming</span></span>
+      <span [attr.data-short]="t().comingShort"><span class="words">{{ t().youAreComing }}</span></span>
     </span>
   }
 </button>
@@ -62,8 +62,8 @@
 @if (!inGrid() && shift.answer) {
   <div class="answers">
     <button mat-flat-button type="button" class="card-coming" disabledInteractive [disabled]="sending()" (click)="answered.emit('COMING')">
-      I'm coming
-      <span class="sr-only"> on {{ shift.day }}</span>
+      {{ t().coming }}
+      <span class="sr-only">{{ t().onDay(shift.day) }}</span>
     </button>
     <button
       mat-stroked-button
@@ -73,8 +73,8 @@
       [disabled]="sending()"
       (click)="answered.emit('CANNOT_COME')"
     >
-      I can't come
-      <span class="sr-only"> on {{ shift.day }}</span>
+      {{ t().cannotCome }}
+      <span class="sr-only">{{ t().onDay(shift.day) }}</span>
     </button>
   </div>
   @if (error(); as message) {

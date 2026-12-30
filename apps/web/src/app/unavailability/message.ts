@@ -15,8 +15,10 @@ import { FormsModule } from '@angular/forms';
 import { catchError, finalize, of, switchMap } from 'rxjs';
 import { todayInLisbon } from '../schedule/iso-week';
 import { FieldError, focusFirstInvalid } from '../shared/field-error';
-import { WEEKDAY_LABELS } from '../shared/labels';
+import { WEEKDAYS, WEEKDAY_LABELS } from '../shared/labels';
+import { Text } from '../shared/language';
 import { PeriodDates, PeriodWords, proposalWords } from './period-words';
+import { MESSAGE_ERRORS, PART_LABELS, UNAVAILABILITY } from './texts';
 
 /** A period in the ExtracaoConcluida v2 format: dates inclusive, optional weekdays and Lisbon times (06). */
 interface ProposedPeriod {
@@ -45,14 +47,12 @@ type State = 'idle' | 'reading' | 'proposed' | 'nothing' | 'unread' | 'late';
 /** The methods that did read the text: only then can Escala say that it has no dates. FALLBACK is no reading (ADR 0011). */
 const READ = new Set(['MODEL', 'BASELINE']);
 
-const WEEKDAYS = Object.keys(WEEKDAY_LABELS);
-
 /** The fields of a period, in the order of the form. */
 const PARTS = [
-  { key: 'startDate', label: 'First day', type: 'date' },
-  { key: 'startTime', label: 'Start time', type: 'time' },
-  { key: 'endDate', label: 'Last day', type: 'date' },
-  { key: 'endTime', label: 'End time', type: 'time' },
+  { key: 'startDate', type: 'date' },
+  { key: 'startTime', type: 'time' },
+  { key: 'endDate', type: 'date' },
+  { key: 'endTime', type: 'time' },
 ] as const;
 
 const MESSAGES = '/api/v1/unavailability-messages';
@@ -63,17 +63,9 @@ const POLL_MS = 1000;
  */
 const READ_DEADLINE_MS = 10_000;
 
-const ERRORS: Record<string, string> = {
-  required: 'Fill in this field.',
-  too_long: 'At most 500 characters.',
-  ends_before_start: 'The end is before the start.',
-  in_the_past: 'This period has already ended.',
-  too_far_ahead: 'More than 6 months ahead.',
-  no_days: 'No day in these dates matches the weekdays.',
-  too_many: 'At most 10 periods.',
-  not_deleted: 'That did not work. Try again.',
-  not_saved: 'The dates were not saved. Try again.',
-};
+function errorText(code: string): string | undefined {
+  return (MESSAGE_ERRORS() as Partial<Record<string, string>>)[code];
+}
 
 /**
  * "When I can't", in my own words (SCRUM-75): the member writes, sees what was read, in words and labelled "Read
@@ -92,6 +84,7 @@ const ERRORS: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class UnavailabilityMessage implements OnDestroy {
+  protected readonly t = UNAVAILABILITY;
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -104,7 +97,9 @@ export class UnavailabilityMessage implements OnDestroy {
   /** Emitted when escala-api says that AI is off now (SCRUM-89 AC2). */
   readonly aiOff = output<void>();
 
-  protected readonly weekdays = WEEKDAYS.map((code) => ({ code, label: WEEKDAY_LABELS[code] }));
+  protected readonly weekdays = WEEKDAYS;
+  protected readonly weekdayLabels = WEEKDAY_LABELS;
+  protected readonly partLabels = PART_LABELS;
   protected readonly parts = PARTS;
   protected readonly state = signal<State>('idle');
   protected readonly periods = signal<PeriodDates[]>([]);
@@ -114,9 +109,9 @@ export class UnavailabilityMessage implements OnDestroy {
   /** The problems of the proposal that are of no field. */
   protected readonly proposalError = computed(() => {
     const other = this.errors().find(({ field }) => !/^periods\[\d+\]\.\w+$/.test(field));
-    return other ? (ERRORS[other.code] ?? ERRORS['not_saved']) : null;
+    return other ? (errorText(other.code) ?? MESSAGE_ERRORS().not_saved) : null;
   });
-  protected readonly sendError = signal<string | null>(null);
+  protected readonly sendError = signal<Text | null>(null);
   /** True while the text, or the confirmation, is in flight: its button is off, but keeps the focus (SCRUM-158). */
   protected readonly sending = signal(false);
   protected readonly confirming = signal(false);
@@ -143,7 +138,7 @@ export class UnavailabilityMessage implements OnDestroy {
   /** What is wrong with a field of the proposal, in words. */
   protected problem(index: number, part: string): string | null {
     const error = this.errors().find(({ field }) => field === this.path(index, part));
-    return error ? (ERRORS[error.code] ?? 'Not valid.') : null;
+    return error ? (errorText(error.code) ?? UNAVAILABILITY().notValid) : null;
   }
 
   protected toggleEditor(): void {
@@ -158,7 +153,7 @@ export class UnavailabilityMessage implements OnDestroy {
       return;
     }
     if (this.text.trim() === '') {
-      this.sendError.set(ERRORS['required']);
+      this.sendError.set(() => MESSAGE_ERRORS().required);
       return;
     }
     this.sendError.set(null);
@@ -362,13 +357,13 @@ export class UnavailabilityMessage implements OnDestroy {
       && this.apiErrors(error, 'not_sent').some((field) => field.code === 'ai_off');
   }
 
-  private sendProblem(error: unknown): string {
+  private sendProblem(error: unknown): Text {
     if (error instanceof HttpErrorResponse && error.status === 429) {
       this.byHand.emit();
-      return 'You sent 10 messages in the last hour. Try again later, or pick the dates below.';
+      return () => UNAVAILABILITY().tooManyMessages;
     }
     const [first] = this.apiErrors(error, 'not_sent');
-    return ERRORS[first.code] ?? 'Not sent. Try again.';
+    return () => errorText(first.code) ?? UNAVAILABILITY().notSent;
   }
 
   /** The errors of the API's answer, or one with the given code when it has none. */
