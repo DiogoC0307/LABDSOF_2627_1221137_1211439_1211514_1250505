@@ -1894,18 +1894,18 @@
                 {
                   "id": "c8061646-e089-49fd-ac1c-5c7fd3770f11",
                   "title": "T-14 · Backups lost with the cluster",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Denial of service",
                   "description": "The nightly pg_dump files are kept on a volume in the same cluster as the databases, so losing the node loses the databases and the backups.",
-                  "mitigation": "In place: nightly backups kept 7 days on their own volume. There is no copy outside the cluster yet (SCRUM-91). Recommended: copy them outside the cluster (another host or object storage), or record the risk as accepted for the academic demonstration. File: infra/k8s/*/*/backup.yaml. No test yet.",
+                  "mitigation": "In place (SCRUM-91): nightly backups kept 7 days on their own volume, and after each dump a copy in Azure Blob Storage, outside the cluster, kept 7 days, encrypted at rest, one private container per environment reached only with a Sealed Secret SAS. Restore procedure in docs/operations/deployment-and-operations.md. Files: infra/k8s/*/*/backup.yaml, infra/backup/. Tests: TC-SCRUM-91-01 to 91-04 (infra/backup/test_offsite_copy.py).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 13,
                   "score": ""
                 }
               ],
-              "hasOpenThreats": true,
+              "hasOpenThreats": false,
               "isALog": false,
               "storesCredentials": false,
               "isEncrypted": false,

@@ -25,7 +25,7 @@ Threat Dragon has only the states Open and Mitigated. A threat that is accepted 
 | T-11 | AI usage limit exhausted | Mitigated | TC-SCRUM-75-06, TC-SCRUM-89-03 |
 | T-12 | Privileged endpoints or prompt injection | Mitigated | TC-SCRUM-63-02, TC-SCRUM-195-03 to 195-05, TC-SCRUM-84-09, TC-SCRUM-38-01, TC-SCRUM-38-06, TC-SCRUM-75-01 |
 | T-13 | Brute force on exposed admin UIs | Partly mitigated | `infra/argocd/ingress.yaml`, `infra/k8s/observability/grafana/`. No test yet |
-| T-14 | Backups lost with the cluster | Open | `infra/k8s/*/*/backup.yaml` (same cluster). SCRUM-91. No test yet |
+| T-14 | Backups lost with the cluster | Mitigated | Copy to Azure Blob Storage after each dump, 7 days, Sealed Secret SAS per environment (`infra/k8s/*/*/backup.yaml`, `infra/backup/`, SCRUM-91). TC-SCRUM-91-01 to 91-04 (`infra/backup/test_offsite_copy.py`) |
 | T-15 | Health detail written in a reason | Open | No test yet |
 | T-16 | Admin account weakens a safety rule | Partly mitigated | TC-SCRUM-177-03, TC-SCRUM-177-04, TC-SCRUM-177-05 |
 | T-17 | Schedule stays on the phone after sign-out | Mitigated | The service worker keeps no answer of the API (TC-SCRUM-184-08a, `service-worker-config.spec.ts`). The app keeps the last week that was read, and signing out deletes it (`app.spec.ts`) |
@@ -125,7 +125,7 @@ Open without a token, and not in the table because they are not endpoints of a c
 | T-07 Free text in the log of PostgreSQL | High, but unlikely: a health detail in a log | The two services never log it, not even in an unexpected error; it is deleted; no request, message or scheduled job that makes PostgreSQL refuse a row with free text was found in the code; synthetic text only | Keep the refused row out of the log of PostgreSQL, and out of the traces (see below) | SCRUM-220 | TODO: team |
 | T-09 Secret scan does not block | High: a secret can be merged | The scan runs on every pull request and shows the finding | Make the scan stop a merge | SCRUM-209 | TODO: team |
 | T-13 Argo CD and Grafana on the Internet | High: control of the deployments, or access to the logs | TLS; the first password was changed; no sign-up | Allowed addresses only, or single sign-on | SCRUM-210 | TODO: team |
-| T-14 Backups in the same cluster | Medium: the data and its copies are lost together | A backup every night, kept 7 days | A copy outside the cluster and a tested restore | SCRUM-91 | TODO: team |
+| T-14 Backups in the same cluster | Low since SCRUM-91: the copies outside the cluster survive the VM | A backup every night, kept 7 days in the cluster and in Azure Blob Storage; restore rehearsed into a scratch database | The restore timed from the real storage account | SCRUM-91 | Diogo Costa |
 | T-15 Health detail in a reason | Medium: colleagues or supervisors read it, and it is never deleted | At most 500 characters; the reason of extra hours is not logged | A hint on the screens; a date to delete the reasons | SCRUM-211 | TODO: team |
 | T-16 Admin weakens a rule | Medium: tired or unsuitable members on a shift | Hour limits from 1 to 168 h, and each change is kept | Keep each change of the approval and overload settings | SCRUM-207 | TODO: team |
 | A member who left stays in the app | High with real data, none today | Synthetic data only | Deactivate the account at once; anonymise the personal data after 12 months, when the command confirms, or on request | SCRUM-214 | TODO: team |
