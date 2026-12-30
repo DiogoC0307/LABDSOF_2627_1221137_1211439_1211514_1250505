@@ -1,6 +1,8 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, last, map, of, switchMap, takeWhile, timeout, timer } from 'rxjs';
+import { Text } from '../shared/language';
+import { DIRECT } from './shift-texts';
 
 /** A member who could be assigned directly to a place nobody took, as the rules answered now (SCRUM-86). */
 export interface DirectCandidate {
@@ -54,14 +56,14 @@ export class DirectChecks {
 }
 
 /** Why the place can't be given to anyone any more, by the code of a 409; null when it still can. */
-export function placeGone(failure: HttpErrorResponse): string | null {
+export function placeGone(failure: HttpErrorResponse): Text | null {
   switch (failure.status === 409 ? failure.error?.code : null) {
     case 'already_filled':
-      return 'Someone else already has this place.';
+      return () => DIRECT().alreadyFilled;
     case 'awaiting_approval':
-      return 'A member accepted this place. It waits for a supervisor to approve it.';
+      return () => DIRECT().awaitingApproval;
     case 'closed':
-      return 'This place is no longer open to cover.';
+      return () => DIRECT().closed;
     default:
       return null;
   }

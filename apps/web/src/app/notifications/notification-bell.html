@@ -37,24 +37,24 @@
     [class.panel--screen]="wholeScreen()"
     #panel
     role="dialog"
-    aria-label="Notifications"
+    [attr.aria-label]="t().title"
     [attr.aria-modal]="wholeScreen() ? 'true' : null"
     cdkTrapFocus
     [cdkTrapFocusAutoCapture]="true"
   >
     <div class="panel-header">
       @if (wholeScreen()) {
-        <button matIconButton type="button" class="back" aria-label="Close notifications" (click)="close()">
+        <button matIconButton type="button" class="back" [attr.aria-label]="t().close" (click)="close()">
           <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
         </button>
       }
-      <h2 class="panel-title" tabindex="-1" cdkFocusInitial #title>Notifications</h2>
+      <h2 class="panel-title" tabindex="-1" cdkFocusInitial #title>{{ t().title }}</h2>
       @if (notifications.unread() > 0 && view() !== 'loading') {
-        <button matButton type="button" class="text-action" (click)="markAllRead()">Mark all as read</button>
+        <button matButton type="button" class="text-action" (click)="markAllRead()">{{ t().markAllRead }}</button>
       }
       <!-- On a phone it is the arrow before the title. With no notifications it is all there is to press (SCRUM-189) -->
       @if (!wholeScreen()) {
-        <button matIconButton type="button" class="back" aria-label="Close notifications" (click)="close()">
+        <button matIconButton type="button" class="back" [attr.aria-label]="t().close" (click)="close()">
           <svg class="close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       }
@@ -63,7 +63,7 @@
     @switch (view()) {
       @case ('loading') {
         <div class="notification-list" aria-busy="true">
-          <span class="sr-only">Loading notifications</span>
+          <span class="sr-only">{{ t().loading }}</span>
           <div class="rows">
             @for (each of skeletons; track each) {
               <div class="row row--skeleton motion-safe:animate-pulse" aria-hidden="true">
@@ -80,8 +80,8 @@
       }
       @case ('error') {
         <div class="failed" role="alert">
-          <p>Couldn't load notifications.</p>
-          <button matButton type="button" class="text-action" (click)="retry()">Try again</button>
+          <p>{{ t().notLoaded }}</p>
+          <button matButton type="button" class="text-action" (click)="retry()">{{ common().tryAgainButton }}</button>
         </div>
       }
       @case ('empty') {
@@ -89,16 +89,16 @@
           <span class="empty-icon" aria-hidden="true">
             <mat-icon fontSet="material-symbols-outlined">notifications</mat-icon>
           </span>
-          <p class="empty-title">You're all caught up</p>
+          <p class="empty-title">{{ t().emptyTitle }}</p>
           <p class="empty-text">
-            We'll tell you here when a week's schedule is published or one of your shifts changes.
+            {{ t().emptyText }}
           </p>
         </div>
       }
       @default {
         <div class="notification-list" #list>
           @if (groups().toAnswer.length > 0) {
-            <h3 class="group-label" id="notifications-to-answer">Need your answer</h3>
+            <h3 class="group-label" id="notifications-to-answer">{{ t().toAnswer }}</h3>
             <ul class="rows" aria-labelledby="notifications-to-answer">
               @for (item of groups().toAnswer; track item.id) {
                 <ng-container *ngTemplateOutlet="row; context: { $implicit: item }" />
@@ -106,7 +106,7 @@
             </ul>
           }
           @if (groups().earlier.length > 0) {
-            <h3 class="group-label" id="notifications-earlier">Earlier</h3>
+            <h3 class="group-label" id="notifications-earlier">{{ t().earlier }}</h3>
             <ul class="rows" aria-labelledby="notifications-earlier">
               @for (item of groups().earlier; track item.id) {
                 <ng-container *ngTemplateOutlet="row; context: { $implicit: item }" />
@@ -131,7 +131,7 @@
         <span class="row-time">{{ item.age }}</span>
       </span>
       @if (!item.read) {
-        <svg class="dot" role="img" aria-label="Unread"></svg>
+        <svg class="dot" role="img" [attr.aria-label]="t().unread"></svg>
       }
     </button>
     @if (item.who) {
@@ -143,50 +143,50 @@
       <div class="cover answer-pair">
         @if (item.canAccept) {
           <button matButton="filled" type="button" class="accept" disabledInteractive [disabled]="item.accepting" (click)="accept(item)">
-            Yes, I can
+            {{ t().yesICan }}
           </button>
           @if (item.canSayNotNow) {
             <button matButton="outlined" type="button" class="not-now" disabledInteractive [disabled]="item.accepting" (click)="notThisTime(item)">
-              Not this time
+              {{ t().notThisTime }}
             </button>
           }
         }
         @if (item.canAcceptSwap) {
           <button matButton="filled" type="button" class="accept-swap" disabledInteractive [disabled]="item.accepting" (click)="acceptSwap(item)">
-            Accept
+            {{ t().accept }}
           </button>
           <button matButton="outlined" type="button" class="decline-swap" disabledInteractive [disabled]="item.accepting" (click)="declineSwap(item)">
-            Decline
+            {{ t().decline }}
           </button>
         }
         @if (item.canConfirm) {
           <button matButton="filled" type="button" class="confirm-coming" disabledInteractive [disabled]="item.accepting" (click)="confirm(item, 'COMING')">
-            I'm coming
+            {{ t().coming }}
           </button>
           <button matButton="outlined" type="button" class="confirm-cannot-come" disabledInteractive [disabled]="item.accepting" (click)="confirm(item, 'CANNOT_COME')">
-            I can't come
+            {{ t().cannotCome }}
           </button>
         }
         @if (item.canDecide) {
           @if (item.canApprove) {
             <button matButton="filled" type="button" class="approve" disabledInteractive [disabled]="item.accepting" (click)="decide(item, 'approve')">
-              Approve
+              {{ t().approve }}
             </button>
           }
           <button matButton="outlined" type="button" class="reject" disabledInteractive [disabled]="item.accepting" (click)="startReject(item)">
-            Reject
+            {{ t().reject }}
           </button>
         }
       </div>
     }
     @if (item.canAssign) {
       <div class="cover">
-        <button matButton="outlined" type="button" class="assign-directly" (click)="assignDirectly(item)">Assign directly</button>
+        <button matButton="outlined" type="button" class="assign-directly" (click)="assignDirectly(item)">{{ t().assignDirectly }}</button>
       </div>
     }
     @if (item.canDecide && item.rejecting) {
       <form class="reject-form" novalidate (submit)="$event.preventDefault(); decide(item, 'reject')">
-        <label class="reject-label" [attr.for]="'reason-' + item.id">Reason (required)</label>
+        <label class="reject-label" [attr.for]="'reason-' + item.id">{{ t().reason }}</label>
         <textarea
           class="reject-reason"
           [id]="'reason-' + item.id"
@@ -200,11 +200,11 @@
           (input)="setReason(item.id, $any($event.target).value)"
         ></textarea>
         @if (reasonMissing(item.id)) {
-          <p class="reject-error" role="alert" [id]="'reason-error-' + item.id">Write a reason.</p>
+          <p class="reject-error" role="alert" [id]="'reason-error-' + item.id">{{ t().reasonMissing }}</p>
         }
         <div class="cover answer-pair">
-          <button matButton="filled" type="submit" class="send-reject" disabledInteractive [disabled]="item.accepting">Reject</button>
-          <button matButton="outlined" type="button" class="cancel-reject" (click)="cancelReject(item)">Cancel</button>
+          <button matButton="filled" type="submit" class="send-reject" disabledInteractive [disabled]="item.accepting">{{ t().reject }}</button>
+          <button matButton="outlined" type="button" class="cancel-reject" (click)="cancelReject(item)">{{ common().cancel }}</button>
         </div>
       </form>
     }

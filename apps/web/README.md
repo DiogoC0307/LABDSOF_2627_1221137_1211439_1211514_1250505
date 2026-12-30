@@ -26,6 +26,19 @@ For a complete list of available schematics (such as `components`, `directives`,
 ng generate --help
 ```
 
+## Texts in two languages
+
+The app is in Portuguese and in English (SCRUM-199, [ADR 0025](../../docs/adr/0025-show-the-app-in-portuguese-or-english-with-our-own-dictionaries.md)). To add a text:
+
+1. Put it in the `texts.ts` of its feature, in English and in Portuguese, under the same name. What more than one page says is in `shared/texts.ts`. A text with a value is a function: `greeting: (name: string) => ...`.
+2. In the component, `protected readonly t = SETTINGS;`. In the template, `{{ t().save }}`.
+3. To keep a sentence in a signal, keep the function that writes it (`Text`), not the sentence: `error.set(() => SETTINGS().notSaved)`. A finished sentence would stay in the old language.
+4. Dates: `dateFormat()` in `shared/dates.ts`. Sentences for what the API refuses: `shared/refusals.ts`, from the code.
+
+The build fails, and names the text, when one of the languages does not have it. `npm run check:texts` finds texts written directly in a page.
+
+In Portuguese: European, impersonal ("Guardar", "Não foi possível…"), and "tu" only where the person must be addressed.
+
 ## Building
 
 To build the project run:

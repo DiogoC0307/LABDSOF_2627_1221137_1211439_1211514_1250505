@@ -4,6 +4,7 @@ import { PersonCircle } from '../shared/person-circle';
 import { PlaceToAnswer, PresenceDecision } from './presence';
 import { DraftShift } from './schedule-model';
 import { ShiftState } from './schedule-rules';
+import { SHIFT } from './texts';
 
 /** A shift as a card in the week's grid, or in the phone's list. */
 export interface ShiftCardView {
@@ -16,6 +17,7 @@ export interface ShiftCardView {
   to: string; // "08:00"
   people: string; // "4 of 5 firefighters"
   tag: string; // "Full" or "Needs 1 driver, 2 crew members"
+  full: boolean;
   change: string | null; // "New" or "Edited" while unpublished
   mine: string | null; // "You · Driver" on the member's own shift
   crew: { key: string; name: string | null; you: boolean }[]; // Each place: its member, or null when it is open
@@ -38,6 +40,7 @@ export interface ShiftCardView {
   host: { '[class.in-grid]': 'inGrid()', '[attr.data-state]': 'card().state', '[class.selected]': 'card().selected' },
 })
 export class ShiftCard {
+  protected readonly t = SHIFT;
   readonly card = input.required<ShiftCardView>();
   readonly inGrid = input(false); // In the hour grid of a computer; on a phone, in a list with the member's answers
   readonly showDay = input(false); // The day is not written above the card

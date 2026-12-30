@@ -1,6 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { Text } from './language';
+import { COMMON } from './texts';
 
 /**
  * Whether a request never reached the server. The browser then gives no status; in the installed app the service worker
@@ -13,11 +15,11 @@ export function noNetwork(error: unknown): boolean {
 /** Why something did not work and what to do, to say after what happened: "Could not load your dates. …" (SCRUM-182). */
 export function whyNot(error: unknown): string {
   if (noNetwork(error)) {
-    return 'There is no network. Check it, then try again.';
+    return COMMON().noNetwork;
   }
   return error instanceof HttpErrorResponse && error.status >= 500
-    ? 'Escala is not answering. Try again in a moment.'
-    : 'Try again.';
+    ? COMMON().notAnswering
+    : COMMON().tryAgain;
 }
 
 /**
@@ -29,13 +31,14 @@ export function whyNot(error: unknown): string {
   imports: [MatButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <p class="error m-0!" role="alert">{{ text() }}</p>
-    <button matButton="outlined" type="button" (click)="tryAgain()">Try again</button>
+    <p class="error m-0!" role="alert">{{ text()() }}</p>
+    <button matButton="outlined" type="button" (click)="tryAgain()">{{ common().tryAgainButton }}</button>
   `,
   host: { class: 'flex flex-col items-start gap-2' },
 })
 export class LoadError {
-  readonly text = input.required<string>();
+  protected readonly common = COMMON;
+  readonly text = input.required<Text>();
   readonly title = input<{ focus(): void }>();
   readonly retry = output<void>();
 

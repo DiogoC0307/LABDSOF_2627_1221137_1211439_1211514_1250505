@@ -4,24 +4,31 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { dateFormat } from '../shared/dates';
 import { keepFocus } from '../shared/focus';
-import { ACCESS_ROLE_LABELS, FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
+import {
+  ACCESS_ROLE_LABELS,
+  FUNCTION_LABELS,
+  RANK_LABELS,
+  ROSTER_LABELS,
+  SERVICE_TYPE_LABELS,
+  inWords,
+} from '../shared/labels';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
 import { PersonCircle } from '../shared/person-circle';
-import { ExpiringCertification, ExpiringCertifications, Member, MemberService, SERVICE_TYPES } from './member.service';
+import { COMMON } from '../shared/texts';
+import { ExpiringCertification, ExpiringCertifications, Member, MemberService } from './member.service';
+import { MEMBERS } from './texts';
 
-const FILTERS = [
-  { code: null, label: 'All' },
-  { code: 'CREW_CHIEF', label: 'Crew chiefs' },
-  { code: 'DRIVER', label: 'Drivers' },
-  { code: 'CREW_MEMBER', label: 'Crew members' },
-] as const;
+// Null is all of them
+const FILTERS = [null, 'CREW_CHIEF', 'DRIVER', 'CREW_MEMBER'] as const;
 
-const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+const DAY = dateFormat({ timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** What the member form gives to the list with the navigation, to be said there. */
 export interface MemberSaved {
-  saved: string;
+  saved: Text;
 }
 
 /**
@@ -41,6 +48,8 @@ export class MembersList implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
+  protected readonly t = MEMBERS;
+  protected readonly common = COMMON;
   protected readonly filters = FILTERS;
   protected readonly words = inWords;
   protected readonly ranks = RANK_LABELS;
@@ -57,7 +66,7 @@ export class MembersList implements OnInit {
 
   /** Null until the members are loaded. */
   protected readonly list = signal<Member[] | null>(null);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = signal<Text | null>(null);
   protected readonly isAdmin = computed(() => this.auth.session()?.role === 'ADMIN');
   /** SCRUM-81: null until loaded, and for anyone but the admin; the box is not there when nothing is to renew. */
   protected readonly expiring = signal<ExpiringCertifications | null>(null);
@@ -85,7 +94,7 @@ export class MembersList implements OnInit {
     this.error.set(null);
     this.members.list().subscribe({
       next: (list) => this.list.set(list),
-      error: (error: unknown) => this.error.set(`Could not load the members. ${whyNot(error)}`),
+      error: (error: unknown) => this.error.set(() => `${MEMBERS().notLoaded} ${whyNot(error)}`),
     });
     if (this.isAdmin()) {
       // A list that does not load leaves the members as they are: the box is only a reminder
@@ -99,12 +108,12 @@ export class MembersList implements OnInit {
   /** "Expired", "Expires today", "Expires tomorrow" or "Expires in 12 days". */
   protected whenExpires(certification: ExpiringCertification): string {
     if (certification.expired) {
-      return 'Expired';
+      return MEMBERS().expired;
     }
     if (certification.daysLeft === 0) {
-      return 'Expires today';
+      return MEMBERS().expiresToday;
     }
-    return certification.daysLeft === 1 ? 'Expires tomorrow' : `Expires in ${certification.daysLeft} days`;
+    return certification.daysLeft === 1 ? MEMBERS().expiresTomorrow : MEMBERS().expiresIn(certification.daysLeft);
   }
 
   protected isOpen(member: Member): boolean {
@@ -120,17 +129,17 @@ export class MembersList implements OnInit {
   }
 
   protected functions(member: Member): string {
-    return member.functions.map((code) => inWords(FUNCTION_LABELS, code)).join(', ') || 'No functions';
+    return member.functions.map((code) => inWords(FUNCTION_LABELS(), code)).join(', ') || MEMBERS().noFunctions;
   }
 
   /** Professional or Volunteer, as the form shows it (SCRUM-159). */
   protected serviceTypeLabel(member: Member): string {
-    return SERVICE_TYPES.find((type) => type.value === member.serviceType)?.label ?? inWords({}, member.serviceType);
+    return inWords(SERVICE_TYPE_LABELS(), member.serviceType);
   }
 
   /** "31 March 2027". */
   protected day(date: string): string {
-    return DAY.format(new Date(date));
+    return DAY(new Date(date));
   }
 }
 

@@ -12,8 +12,10 @@ import {
   signal,
 } from '@angular/core';
 import { Observable, tap } from 'rxjs';
+import { Text } from '../shared/language';
 import { whyNot } from '../shared/load-error';
 import { NumberField } from './number-field';
+import { HOUR_LIMITS } from './texts';
 
 type ServiceType = 'volunteer' | 'professional';
 type Rest =
@@ -41,18 +43,18 @@ type Values = Record<Field, string>;
 interface FieldOption {
   field: Field;
   id: string;
-  label: string;
+  label: keyof ReturnType<typeof HOUR_LIMITS>['fields'];
   max: number;
   /** What the label alone does not say. */
-  note?: string;
+  note?: 'shorterThan';
 }
 
 interface Section {
   id: 'hour-limits' | 'minimum-rest';
-  name: string;
+  name: 'hourLimits' | 'minimumRest';
   /** The fields of each group in rows of two at most. */
   groups: readonly {
-    name: string;
+    name: 'volunteers' | 'professionals';
     text?: (values: Values) => string;
     rows: readonly (readonly FieldOption[])[];
   }[];
@@ -66,50 +68,50 @@ const MAX_REST = 72;
 const SECTIONS: readonly Section[] = [
   {
     id: 'hour-limits',
-    name: 'Hour limits',
+    name: 'hourLimits',
     groups: [
       {
-        name: 'Volunteers',
+        name: 'volunteers',
         rows: [
           [
             {
               field: 'volunteerShift.shorterThan',
               id: 'volunteer-shift',
-              label: 'Maximum shift hours',
+              label: 'maxShift',
               max: MAX_VOLUNTEER_SHIFT,
-              note: 'A shift must be shorter than this.',
+              note: 'shorterThan',
             },
           ],
           [
             {
               field: 'weeklyHours.volunteer',
               id: 'weekly-volunteer',
-              label: 'Maximum weekly hours',
+              label: 'maxWeekly',
               max: MAX_WEEK,
             },
             {
               field: 'extraHours.volunteer',
               id: 'extra-volunteer',
-              label: 'Maximum weekly extra hours',
+              label: 'maxExtra',
               max: MAX_WEEK,
             },
           ],
         ],
       },
       {
-        name: 'Professionals',
+        name: 'professionals',
         rows: [
           [
             {
               field: 'weeklyHours.professional',
               id: 'weekly-professional',
-              label: 'Maximum weekly hours',
+              label: 'maxWeekly',
               max: MAX_WEEK,
             },
             {
               field: 'extraHours.professional',
               id: 'extra-professional',
-              label: 'Maximum weekly extra hours',
+              label: 'maxExtra',
               max: MAX_WEEK,
             },
           ],
@@ -119,37 +121,37 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'minimum-rest',
-    name: 'Minimum rest',
+    name: 'minimumRest',
     groups: [
       {
-        name: 'Volunteers',
+        name: 'volunteers',
         text: (values) =>
-          `Volunteers can have shifts of less than ${hoursOf(values['volunteerShift.shorterThan'])}.`,
+          HOUR_LIMITS().volunteersCanHave(hoursOf(values['volunteerShift.shorterThan'])),
         rows: [
           [
             {
               field: 'minimumRest.afterVolunteerShift',
               id: 'rest-volunteer-shift',
-              label: 'Required before next shift',
+              label: 'beforeNext',
               max: MAX_REST,
             },
           ],
         ],
       },
       {
-        name: 'Professionals',
+        name: 'professionals',
         rows: [
           [
             {
               field: 'minimumRest.afterShortShift',
               id: 'rest-short-shift',
-              label: 'Required after less than 12\u00a0h',
+              label: 'afterShort',
               max: MAX_REST,
             },
             {
               field: 'minimumRest.afterDayShift',
               id: 'rest-day-shift',
-              label: 'Required after 12\u00a0h or more, day shift',
+              label: 'afterDay',
               max: MAX_REST,
             },
           ],
@@ -157,13 +159,13 @@ const SECTIONS: readonly Section[] = [
             {
               field: 'minimumRest.afterNightShift',
               id: 'rest-night-shift',
-              label: 'Required after 12\u00a0h or more, night shift',
+              label: 'afterNight',
               max: MAX_REST,
             },
             {
               field: 'minimumRest.afterFullDayShift',
               id: 'rest-full-day-shift',
-              label: 'Required after 24\u00a0h or more',
+              label: 'afterFullDay',
               max: MAX_REST,
             },
           ],
@@ -193,13 +195,14 @@ export class HourLimits implements OnInit {
 
   readonly edited = output<void>();
   /** Why the limits are not here: the page says it, with "Try again". */
-  readonly loadError = signal<string | null>(null);
+  readonly loadError = signal<Text | null>(null);
 
+  protected readonly t = HOUR_LIMITS;
   protected readonly sections = SECTIONS;
   protected readonly limits = signal<HourLimitsView | null>(null);
   protected readonly values = signal<Values | null>(null);
   readonly loaded = computed(() => this.values() !== null);
-  protected readonly errors = signal<Partial<Record<Field, string>>>({});
+  protected readonly errors = signal<Partial<Record<Field, Text>>>({});
 
   ngOnInit(): void {
     this.load();
@@ -213,7 +216,7 @@ export class HourLimits implements OnInit {
         this.values.set(textsOf(limits));
       },
       error: (error: unknown) =>
-        this.loadError.set(`Could not load the hour limits and the minimum rest. ${whyNot(error)}`),
+        this.loadError.set(() => `${HOUR_LIMITS().notLoaded} ${whyNot(error)}`),
     });
   }
 
@@ -276,14 +279,14 @@ export class HourLimits implements OnInit {
     const code = value.trim() === '' ? null : problem(value, max);
     this.errors.update((current) => ({
       ...current,
-      [field]: code ? message(field, code) : undefined,
+      [field]: code ? () => message(field, code) : undefined,
     }));
     this.edited.emit();
   }
 
   private showErrors(wrong: { field: string; code: string }[]): void {
     this.errors.set(
-      Object.fromEntries(wrong.map(({ field, code }) => [field, message(field, code)])),
+      Object.fromEntries(wrong.map(({ field, code }) => [field, () => message(field, code)])),
     );
     if (wrong.length > 0) {
       afterNextRender(
@@ -335,10 +338,10 @@ function problem(text: string, max: number): string | null {
 /** What to write under the field for one of those codes. */
 function message(field: string, code: string): string {
   if (code === 'required') {
-    return 'Enter the hours.';
+    return HOUR_LIMITS().errors.required;
   }
   const max = FIELDS.find((each) => each.field === field)?.max;
   return code === 'too_small' || code === 'too_large'
-    ? `Use a number from ${MIN_HOURS} to ${max}.`
-    : 'Use a whole number.';
+    ? HOUR_LIMITS().errors.outOfRange(MIN_HOURS, max ?? MAX_WEEK)
+    : HOUR_LIMITS().errors.invalid;
 }

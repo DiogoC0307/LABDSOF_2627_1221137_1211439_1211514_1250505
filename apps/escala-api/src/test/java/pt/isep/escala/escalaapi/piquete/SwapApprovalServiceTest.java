@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -237,7 +238,10 @@ class SwapApprovalServiceTest {
 
 		assertThatThrownBy(() -> service.approve(BOSS, swapId)).isInstanceOf(SwapRefusal.class)
 				.hasMessage("This swap can't be approved. N-" + ME + ": " + requesterSide.refusal() + " N-" + COLLEAGUE
-						+ ": " + colleagueSide.refusal());
+						+ ": " + colleagueSide.refusal())
+				.extracting(refused -> ((SwapRefusals.SwapRefusal) refused).detail().members()).asInstanceOf(InstanceOfAssertFactories.LIST)
+				.containsExactly(new RefusalDetail.MemberRefusal("N-" + ME, requesterSide.rules()),
+						new RefusalDetail.MemberRefusal("N-" + COLLEAGUE, colleagueSide.rules()));
 
 		verify(evaluations, never()).retryFailed(any(), any(), any());
 		assertThat(request.getStatus()).isEqualTo(SwapRequest.Status.AWAITING_APPROVAL);

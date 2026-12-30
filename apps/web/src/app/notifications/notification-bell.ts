@@ -34,15 +34,18 @@ import { Piquete } from '../schedule/piquete';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
 import { RosterChanges } from '../schedule/roster-changes';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
-import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
+import { acceptSwap, swapAnswer } from '../schedule/swap-accept';
 import { SwapDialog } from '../schedule/swap-dialog';
+import { SWAPS } from '../schedule/swap-texts';
 import { mondayOfParam, mondayOfWeek, scheduleOn } from '../schedule/week-address';
 import { BackSteps } from '../shared/back-steps';
 import { pressedByKeyboard } from '../shared/focus';
+import { memberName } from '../shared/labels';
+import { refusalText } from '../shared/refusals';
+import { COMMON } from '../shared/texts';
 import {
   AskedRequest,
   RequestNow,
-  SWAP_DECLINED,
   answeredNote,
   approvalOf,
   coverDecisionNote,
@@ -54,7 +57,6 @@ import {
 } from './notification-request';
 import {
   CoverAnswer,
-  NOT_THIS_TIME,
   answeredPresenceNote,
   coverAnswer,
   decisionAnswer,
@@ -67,6 +69,7 @@ import {
   shiftInFull,
 } from './notification-text';
 import { AppNotification, NotificationService, NotificationType } from './notification.service';
+import { BELL, COPY, NOTES } from './texts';
 
 const EXTRA_HOURS_PAGE = '/extra-hours';
 
@@ -131,7 +134,9 @@ interface Row {
 // What happened to Accept on one notification: sent and waiting, or its answer
 interface CoverState {
   accepting: boolean;
-  answer: CoverAnswer | null;
+  /** Written when it is shown, in the language of then. */
+  answer: (() => CoverAnswer) | null;
+  saidNotNow?: true;
 }
 
 /**
@@ -150,6 +155,8 @@ interface CoverState {
   templateUrl: './notification-bell.html',
 })
 export class NotificationBell {
+  protected readonly t = BELL;
+  protected readonly common = COMMON;
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
@@ -262,7 +269,7 @@ export class NotificationBell {
 
   /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
   protected readonly label = computed(() =>
-    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+    this.notifications.unread() === 0 ? BELL().title : BELL().unreadCount(this.badge()),
   );
 
   protected readonly view = computed(() => {
@@ -294,7 +301,7 @@ export class NotificationBell {
     for (const each of list) {
       const state = covers[each.id];
       const request = requests[each.id];
-      const question = questionOf(each, state?.answer ?? null, request, known, now);
+      const question = questionOf(each, state?.answer?.() ?? null, request, known, now);
       // A request to cover is only known to be answered by being read: "Not this time" does no more than that
       const waits = question.open && (question.kind !== 'cover' || !each.read);
       const first = waits || (kept.has(each.id) && !question.settled);
@@ -304,8 +311,8 @@ export class NotificationBell {
       rows.set(each.id, {
         ...rowOf(each, question, state, request),
         age: notificationAge(each.createdAt, now),
-        canSayNotNow: question.open && question.kind === 'cover' && first && state?.answer?.note !== NOT_THIS_TIME,
-        canAssign: canAssign(each, known, now) && !state?.answer?.done,
+        canSayNotNow: question.open && question.kind === 'cover' && first && !state?.saidNotNow,
+        canAssign: canAssign(each, known, now) && !state?.answer?.().done,
         rejecting: rejecting.has(each.id),
       });
     }
@@ -363,7 +370,7 @@ export class NotificationBell {
     // Without matchMedia (tests) it is a computer
     this.wholeScreen.set(this.window.matchMedia?.('(width < 48rem)').matches ?? false);
     for (const each of this.notifications.list()) {
-      if (!this.covers()[each.id]?.answer?.done && !isAnswered(each, this.requests()[each.id])) {
+      if (!this.covers()[each.id]?.answer?.().done && !isAnswered(each, this.requests()[each.id])) {
         this.asked.delete(each.id);
       }
     }
@@ -483,9 +490,9 @@ export class NotificationBell {
     this.markRead(item);
     this.http.post(`/api/v1/cover-requests/${item.coverRequestId}/accept`, null, { observe: 'response' }).subscribe({
       // 202: the corps requires approval, and the acceptance waits for the supervisor (SCRUM-74)
-      next: (response) => this.setCover(item.id, { accepting: false, answer: coverAnswer(response.status, response.body) }),
+      next: (response) => this.setCover(item.id, { accepting: false, answer: () => coverAnswer(response.status, response.body) }),
       error: (failure: HttpErrorResponse) =>
-        this.setCover(item.id, { accepting: false, answer: coverAnswer(failure.status, failure.error) }),
+        this.setCover(item.id, { accepting: false, answer: () => coverAnswer(failure.status, failure.error) }),
     });
   }
 
@@ -495,7 +502,11 @@ export class NotificationBell {
       return;
     }
     this.markRead(item);
-    this.setCover(item.id, { accepting: false, answer: { note: NOT_THIS_TIME, done: false } });
+    this.setCover(item.id, {
+      accepting: false,
+      answer: () => ({ note: NOTES().canStillSayYes, done: false }),
+      saidNotNow: true,
+    });
   }
 
   /** The colleague accepts: the two published shifts exchange holders (SCRUM-69). */
@@ -503,14 +514,14 @@ export class NotificationBell {
     if (!item.swapRequestId || item.accepting) {
       return;
     }
-    this.setCover(item.id, { accepting: true, answer: { note: CHECKING_SWAP, done: false } });
+    this.setCover(item.id, { accepting: true, answer: () => ({ note: SWAPS().checking, done: false }) });
     this.markRead(item);
     acceptSwap(this.http, item.swapRequestId).subscribe({
-      next: (swap) => this.setCover(item.id, { accepting: false, answer: swapAnswer(swap) }),
+      next: (swap) => this.setCover(item.id, { accepting: false, answer: () => swapAnswer(swap) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,
-          answer: { note: failure.error?.message ?? "This swap can't be done.", done: true },
+          answer: () => ({ note: refusalText(failure.error ?? {}) ?? NOTES().swapNotDone, done: true }),
         }),
     });
   }
@@ -523,11 +534,14 @@ export class NotificationBell {
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
     this.http.post(`/api/v1/swaps/${item.swapRequestId}/decline`, null).subscribe({
-      next: () => this.setCover(item.id, { accepting: false, answer: { note: SWAP_DECLINED, done: true } }),
+      next: () => this.setCover(item.id, { accepting: false, answer: () => ({ note: NOTES().swapDeclined, done: true }) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,
-          answer: { note: failure.error?.message ?? 'Could not send. Try again.', done: failure.status === 409 },
+          answer: () => ({
+            note: refusalText(failure.error ?? {}) ?? COMMON().couldNotSend,
+            done: failure.status === 409,
+          }),
         }),
     });
   }
@@ -543,7 +557,7 @@ export class NotificationBell {
       this.sendPresence(item, decision);
       return;
     }
-    const place = { slotId: item.slotId, shift: shiftInFull(found), member: null };
+    const place = { slotId: item.slotId, shift: () => shiftInFull(found), member: null };
     this.openedOver(askCannotCome(this.dialog, place, this.overConfig())).subscribe((confirmed) => {
       if (confirmed) {
         this.sendPresence(item, decision);
@@ -555,14 +569,14 @@ export class NotificationBell {
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
     this.http.post(`/api/v1/slots/${item.slotId}/presence`, { decision }).subscribe({
-      next: () => this.setCover(item.id, { accepting: false, answer: presenceAnswer(decision) }),
+      next: () => this.setCover(item.id, { accepting: false, answer: () => presenceAnswer(decision) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,
-          answer:
+          answer: () =>
             failure.status === 403
-              ? { note: 'This shift is no longer yours.', done: true }
-              : { note: 'Could not send your answer. Try again.', done: false },
+              ? { note: NOTES().notYours, done: true }
+              : { note: NOTES().answerNotSent, done: false },
         }),
     });
   }
@@ -571,7 +585,7 @@ export class NotificationBell {
   protected assignDirectly(item: Row): void {
     const found = this.find(item)!;
     this.markRead(item);
-    const place = formatShift(found.role, found.startsAt, found.endsAt);
+    const place = () => formatShift(found.role, found.startsAt, found.endsAt);
     const dialog = this.dialog.open(DirectAssignDialog, {
       ...scheduleDialogConfig({ coverRequestId: found.coverRequestId!, place }, 'dialog'),
       ...this.overConfig(),
@@ -580,7 +594,7 @@ export class NotificationBell {
     this.openedOver(dialog).subscribe(() => {
       const note = outcome();
       if (note) {
-        this.setCover(item.id, { accepting: false, answer: { note, done: true } });
+        this.setCover(item.id, { accepting: false, answer: () => ({ note: note(), done: true }) });
       }
     });
   }
@@ -632,10 +646,13 @@ export class NotificationBell {
     this.http.post(`/api/v1/${path}/${id}/${decision}`, body).subscribe({
       next: () => {
         this.cancelReject(item);
-        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, 200, null) });
+        this.setCover(item.id, { accepting: false, answer: () => decisionAnswer(decision, 200, null) });
       },
       error: (failure: HttpErrorResponse) =>
-        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error, kind) }),
+        this.setCover(item.id, {
+          accepting: false,
+          answer: () => decisionAnswer(decision, failure.status, failure.error, kind),
+        }),
     });
   }
 
@@ -646,7 +663,7 @@ export class NotificationBell {
       next: (request) => {
         this.requests.update((all) => ({ ...all, [each.id]: request }));
         if (afterDialog && isAnswered(each, request)) {
-          this.setCover(each.id, { accepting: false, answer: { note: answeredNote(each, request), done: true } });
+          this.setCover(each.id, { accepting: false, answer: () => ({ note: answeredNote(each, request), done: true }) });
         }
       },
       error: () => {
@@ -694,7 +711,7 @@ export class NotificationBell {
   private setCover(id: string, state: CoverState): void {
     this.covers.update((all) => ({ ...all, [id]: state }));
     this.keepFocus(id);
-    if (state.answer?.done) {
+    if (state.answer?.().done) {
       this.roster.changed.next(); // Taken, or no longer free: the week on screen loads again (SCRUM-176)
     }
   }
@@ -814,7 +831,7 @@ function questionOf(
     kind,
     open: !over && late === null,
     settled: elsewhere || (onShift !== null && !answer?.done) || decision !== null || late !== null,
-    note: covered ? 'Already covered.' : noteOf(each, answered, onShift ?? decision ?? late ?? answer?.note),
+    note: covered ? NOTES().alreadyCovered : noteOf(each, answered, onShift ?? decision ?? late ?? answer?.note),
   };
 }
 
@@ -860,7 +877,7 @@ function rowOf(
   return {
     id: each.id,
     read: each.read,
-    title: kind === 'swap' && request && 'requesterName' in request ? `Swap with ${request.requesterName}?` : title,
+    title: kind === 'swap' && request && 'requesterName' in request ? COPY().swapWith(memberName(request.requesterName)) : title,
     detail,
     ...notificationLook(each.type),
     coverRequestId: kind === 'cover' ? each.coverRequestId! : null,
@@ -872,7 +889,7 @@ function rowOf(
     canConfirm: open && kind === 'presence',
     approval,
     canDecide,
-    canApprove: canDecide && !state?.answer?.rejectOnly,
+    canApprove: canDecide && !state?.answer?.().rejectOnly,
     who: approval && request ? whoIsIn(request) : null,
     note,
   };

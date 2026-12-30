@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, NavigationSkipped, Params, Router } from '@angular/router';
 import { filter } from 'rxjs';
+import { SCHEDULE } from './texts';
 import { WeekSchedule } from './week-schedule';
 import { mondayOfParam, weekParam } from './week-address';
 import { CoverBalance } from '../cover-balance/cover-balance';
@@ -21,18 +22,7 @@ interface TodayRisk {
 /** A member's two views of the week (SCRUM-67): their own shifts, or the whole schedule. */
 export type ScheduleView = 'mine' | 'week';
 
-const VIEWS: readonly { view: ScheduleView; label: string }[] = [
-  { view: 'mine', label: 'My Shifts' },
-  { view: 'week', label: 'Weekly Schedule' },
-];
-
-const RISK_LABELS: Record<number, string> = {
-  1: 'low',
-  2: 'moderate',
-  3: 'high',
-  4: 'very high',
-  5: 'maximum',
-};
+const VIEWS: readonly ScheduleView[] = ['mine', 'week'];
 
 /**
  * The week's schedule (SCRUM-65), with today's fire risk for the supervisor on the right of its week bar
@@ -51,6 +41,7 @@ const RISK_LABELS: Record<number, string> = {
   host: { class: 'flex flex-col flex-1 min-h-0' }, // Passes the height the page leaves under the menu on to the week.
 })
 export class Schedule implements OnInit {
+  protected readonly t = SCHEDULE;
   private readonly http = inject(HttpClient);
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -68,8 +59,8 @@ export class Schedule implements OnInit {
     if (!this.auth.isSupervisor() || risk?.rcm == null || !risk.fetchedAt) {
       return null;
     }
-    const label = RISK_LABELS[risk.rcm] ?? String(risk.rcm);
-    return { level: `Fire risk today: ${label} (${risk.rcm})`, updated: formatLisbonClock(risk.fetchedAt) };
+    const label = SCHEDULE().riskLevels[risk.rcm] ?? String(risk.rcm);
+    return { level: SCHEDULE().risk(label, risk.rcm), updated: formatLisbonClock(risk.fetchedAt) };
   });
 
   protected readonly riskAge = computed(() => {
@@ -77,7 +68,7 @@ export class Schedule implements OnInit {
     if (hours == null) {
       return null;
     }
-    return hours < 1 ? 'less than 1 h' : `${Math.floor(hours)} h`;
+    return hours < 1 ? SCHEDULE().lessThanAnHour : `${Math.floor(hours)} h`;
   });
 
   constructor() {

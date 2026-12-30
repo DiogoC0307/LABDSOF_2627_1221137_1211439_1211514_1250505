@@ -24,12 +24,15 @@ import { RegisterExtension } from '../extra-hours/register-extension';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
 import { cantComeReason } from './cant-come-reason';
 import { DirectAssignDialog } from './direct-assign-dialog';
+import { capitalized } from '../shared/dates';
 import { keepFocus } from '../shared/focus';
 import { PRESENCE_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
+import { Text, language } from '../shared/language';
 import { LoadError } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
 import { PersonCircle } from '../shared/person-circle';
-import { longDay, todayInLisbon } from './iso-week';
+import { COMMON } from '../shared/texts';
+import { dayAndMonth, longDay, shortWeekday, todayInLisbon } from './iso-week';
 import { PlaceToAnswer, PresenceAnswers, PresenceDecision } from './presence';
 import { LICENCE_CLASSES, LicenceClass, ROLE_LABELS, SLOT_ROLES, SlotRole } from './piquete';
 import { ScheduleDirectory } from './schedule-directory';
@@ -45,6 +48,7 @@ import {
   endAfter,
   hasEnded,
   hasStarted,
+  isFull,
   parseTime,
   peopleLabel,
   placesOf,
@@ -56,7 +60,9 @@ import {
   timeLabel,
 } from './schedule-rules';
 export type { PresenceDecision } from './presence'; // The notifications list reads it from here (SCRUM-184 part B)
+import { PANEL, SHIFT_FORM } from './shift-texts';
 import { ShiftTimes, endLabel } from './shift-times';
+import { SHIFT } from './texts';
 
 // Number of candidates to show before the "Show all" button appears
 const NUM_CANDIDATES = 3;
@@ -101,7 +107,7 @@ function groupKey(group: Group): string {
 }
 
 function groupName(group: Group): string {
-  return group.requiresTas ? `${ROLE_LABELS[group.role]} with TAS` : ROLE_LABELS[group.role];
+  return group.requiresTas ? SHIFT().withTas(ROLE_LABELS()[group.role]) : ROLE_LABELS()[group.role];
 }
 
 /**
@@ -128,6 +134,10 @@ function groupName(group: Group): string {
   host: { class: 'flex min-h-0 flex-col' },
 })
 export class ShiftPanel {
+  protected readonly t = PANEL;
+  protected readonly common = COMMON;
+  protected readonly form = SHIFT_FORM;
+  protected readonly words = SHIFT;
   private readonly dialog = inject(MatDialog);
   protected readonly auth = inject(AuthService);
   private readonly draft = inject(ScheduleDraftService);
@@ -152,10 +162,13 @@ export class ShiftPanel {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly offerTitle = viewChild<ElementRef<HTMLElement>>('offerTitle');
 
-  protected readonly day = computed(() => longDay(this.shift().dutyDate));
+  protected readonly day = computed(() => capitalized(longDay(this.shift().dutyDate)));
   protected readonly time = computed(() => rangeLabel(this.shift().start, this.shift().end));
-  protected readonly shortDate = computed(() => this.day().replace(/^(\w{3})\w*/, '$1')); // "Sat 26 December"
+  protected readonly shortDate = computed(
+    () => `${shortWeekday(this.shift().dutyDate)}${language() === 'pt' ? ',' : ''} ${dayAndMonth(this.shift().dutyDate)}`,
+  ); // "Sat 26 December"
   protected readonly people = computed(() => peopleLabel(this.shift()));
+  protected readonly full = computed(() => isFull(this.shift()));
   protected readonly state = computed(() => stateLabel(this.shift()));
 
   private readonly editPressed = signal(false);
@@ -199,7 +212,7 @@ export class ShiftPanel {
   private readonly expanded = signal(false); // All who can come, not only the first
 
   // A Needed or With TAS number the panel can't take, by role, until the box is left
-  private readonly typedError = signal<Partial<Record<SlotRole, string>>>({});
+  private readonly typedError = signal<Partial<Record<SlotRole, Text>>>({});
 
   /** The shift needs only one role: its button can't take it off, as a shift keeps at least one role. */
   protected readonly oneRole = computed(() => rolesOf(this.shift().crew).length === 1);
@@ -209,7 +222,7 @@ export class ShiftPanel {
     const crew = this.shift().crew;
     return SLOT_ROLES.map((role) => ({
       role,
-      name: ROLE_LABELS[role],
+      name: ROLE_LABELS()[role],
       chosen: crew[role] > 0,
       locked: crew[role] > 0 && this.oneRole(),
     }));
@@ -239,9 +252,9 @@ export class ShiftPanel {
         me: mine,
         roleName: groupName(place),
         exceptional: slot?.exceptionalReason ?? null,
-        answer: status ? inWords(PRESENCE_LABELS, status) : null,
+        answer: status ? inWords(PRESENCE_LABELS(), status) : null,
         coming: status === 'COMING',
-        place: slot ? { slotId: slot.id, shift: `${this.day()}, ${this.time()}`, member: mine ? null : name } : null,
+        place: slot ? { slotId: slot.id, shift: () => `${this.day()}, ${this.time()}`, member: mine ? null : name } : null,
         canSayComing,
         canSayCannot,
         canAskSwap: mine && !this.editable() && Boolean(slot?.id) && !hasStarted(shift, this.now()),
@@ -317,12 +330,12 @@ export class ShiftPanel {
     return {
       ...group,
       name: groupName(group),
-      title: `Add a ${groupName(group).charAt(0).toLowerCase()}${groupName(group).slice(1)}`,
+      title: PANEL().addA(`${groupName(group).charAt(0).toLowerCase()}${groupName(group).slice(1)}`),
       check: this.directory.loaded() ? (check?.state ?? 'checking') : 'checking', // Without the members nobody is free
       count: all.length,
       shown: shown.map((candidate: Candidate) => ({
         ...candidate,
-        serviceType: candidate.member.serviceType ? inWords(SERVICE_TYPE_LABELS, candidate.member.serviceType) : null,
+        serviceType: candidate.member.serviceType ? inWords(SERVICE_TYPE_LABELS(), candidate.member.serviceType) : null,
       })),
       hidden: all.length - shown.length,
       // Whom the worker could not check: they may be free (SCRUM-182)
@@ -338,11 +351,11 @@ export class ShiftPanel {
     const shift = this.shift();
     return rolesOf(shift.crew).map((role) => ({
       role,
-      name: ROLE_LABELS[role],
+      name: ROLE_LABELS()[role],
       required: shift.crew[role],
       tas: tasOf(shift, role),
       licence: role === 'DRIVER' ? licenceOf(shift) : null,
-      error: this.typedError()[role] ?? null,
+      error: this.typedError()[role]?.() ?? null,
     }));
   });
 
@@ -413,13 +426,16 @@ export class ShiftPanel {
 
   protected askSwap(row: PlaceRow): void {
     if (row.place) {
-      const shift = `${row.roleName}, ${row.place.shift}`;
+      const { role, requiresTas } = row;
+      const day = this.shift().dutyDate;
+      const time = this.time();
+      const shift = () => `${groupName({ role, requiresTas })}, ${longDay(day)}, ${time}`;
       this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: row.place.slotId, shift }, 'dialog'));
     }
   }
 
   protected assignDirectly(coverRequestId: string, roleName: string): void {
-    const place = `${roleName}, ${this.day()}, ${this.time()}`;
+    const place = () => `${roleName}, ${this.day()}, ${this.time()}`;
     this.dialog
       .open(DirectAssignDialog, scheduleDialogConfig({ coverRequestId, place }, 'dialog'))
       .afterClosed()
@@ -436,7 +452,7 @@ export class ShiftPanel {
   /** Why the last answer for this person was not sent. */
   protected failedFor(row: PlaceRow): string | null {
     const failed = this.presence.failed();
-    return failed && failed.slotId === row.place?.slotId ? failed.message : null;
+    return failed && failed.slotId === row.place?.slotId ? failed.message() : null;
   }
 
   protected isFilling(row: PlaceRow): boolean {
@@ -500,9 +516,10 @@ export class ShiftPanel {
       return;
     }
     // Fewer than the people who need a TAS is not taken: the error says so until the box is left (SCRUM-168)
-    const error = tasOf(this.shift(), role) > 0 ? tasError(count, tasOf(this.shift(), role)) : null;
-    this.showError(role, error);
-    if (!error) {
+    const withTas = tasOf(this.shift(), role);
+    const wrong = withTas > 0 && tasError(count, withTas) !== null;
+    this.showError(role, wrong ? () => tasError(count, withTas) ?? '' : null);
+    if (!wrong) {
       this.draft.setNeeded(this.monday(), this.shift().id, role, count);
     }
   }
@@ -531,10 +548,12 @@ export class ShiftPanel {
   protected setTas(role: SlotRole, field: HTMLInputElement): void {
     const digits = field.value.replace(/\D/g, '').slice(0, 2);
     field.value = digits;
-    const error = tasError(this.shift().crew[role], Number(digits));
-    this.showError(role, error);
-    if (!error) {
-      this.draft.setTas(this.monday(), this.shift().id, role, Number(digits));
+    const needed = this.shift().crew[role];
+    const withTas = Number(digits);
+    const wrong = tasError(needed, withTas) !== null;
+    this.showError(role, wrong ? () => tasError(needed, withTas) ?? '' : null);
+    if (!wrong) {
+      this.draft.setTas(this.monday(), this.shift().id, role, withTas);
     }
   }
 
@@ -544,7 +563,7 @@ export class ShiftPanel {
     this.showError(role, null);
   }
 
-  private showError(role: SlotRole, error: string | null): void {
+  private showError(role: SlotRole, error: Text | null): void {
     this.typedError.update((errors) => ({ ...errors, [role]: error ?? undefined }));
   }
 

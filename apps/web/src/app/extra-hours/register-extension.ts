@@ -10,6 +10,7 @@ import { lisbonInstant } from '../schedule/shift-time';
 import { ExtraHours } from './extra-hours.service';
 import { MyServiceType } from './my-service-type';
 import { RegisterExtraHoursDialog } from './register-dialog';
+import { EXTRA_HOURS } from './texts';
 
 const OLDEST_MS = 30 * MINUTES_IN_DAY * 60_000; // The API refuses an extension that started before this
 
@@ -20,11 +21,12 @@ const OLDEST_MS = 30 * MINUTES_IN_DAY * 60_000; // The API refuses an extension 
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (offered()) {
-      <button matButton="outlined" type="button" class="register-extension" (click)="open()">Register extension</button>
+      <button matButton="outlined" type="button" class="register-extension" (click)="open()">{{ t().registerExtension }}</button>
     }
   `,
 })
 export class RegisterExtension {
+  protected readonly t = EXTRA_HOURS;
   private readonly serviceType = inject(MyServiceType);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -46,7 +48,7 @@ export class RegisterExtension {
       .afterClosed()
       .subscribe((saved) => {
         if (saved) {
-          this.snackBar.open('Extension registered. Follow it in Extra hours.', undefined, { duration: 6000 });
+          this.snackBar.open(EXTRA_HOURS().extensionRegistered, undefined, { duration: 6000 });
         }
       });
   }

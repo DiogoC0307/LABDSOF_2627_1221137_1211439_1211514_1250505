@@ -15,10 +15,13 @@ import { finalize } from 'rxjs';
 import { todayInLisbon } from '../schedule/iso-week';
 import { FieldError, focusFirstInvalid } from '../shared/field-error';
 import { keepFocus, pressedByKeyboard } from '../shared/focus';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
+import { COMMON, PAGES } from '../shared/texts';
 import { lisbonToUtc, nextDay } from './lisbon-time';
 import { UnavailabilityMessage } from './message';
 import { savedPeriodWords } from './period-words';
+import { FORM_ERRORS, FORM_REQUIRED, MESSAGE_ERRORS, PART_LABELS, UNAVAILABILITY } from './texts';
 
 interface Period {
   id: string;
@@ -31,13 +34,6 @@ interface InvalidField {
   field: string;
   code: string;
 }
-
-const MESSAGES: Record<string, string> = {
-  ends_before_start: 'The end is before the start.',
-  in_the_past: 'This period has already ended.',
-  too_far_ahead: 'The start is more than 6 months ahead.',
-};
-const REQUIRED: Record<string, string> = { startsAt: 'Choose the first day.', endsAt: 'Choose the last day.' };
 
 /**
  * "When I can't": the member's own periods and the form (SCRUM-64). Dates and times only, never a reason (09).
@@ -54,6 +50,10 @@ const REQUIRED: Record<string, string> = { startsAt: 'Choose the first day.', en
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class Unavailability implements OnInit {
+  protected readonly t = UNAVAILABILITY;
+  protected readonly common = COMMON;
+  protected readonly pages = PAGES;
+  protected readonly parts = PART_LABELS;
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -73,10 +73,10 @@ export class Unavailability implements OnInit {
   protected readonly errors = signal<InvalidField[]>([]);
   /** A problem that is of no field: not saved. */
   protected readonly formError = computed(() =>
-    this.errors().some(({ field }) => !(field in REQUIRED)) ? 'The dates were not saved. Try again.' : null,
+    this.errors().some(({ field }) => !(field in FORM_REQUIRED())) ? MESSAGE_ERRORS().not_saved : null,
   );
-  protected readonly loadError = signal<string | null>(null);
-  protected readonly removeError = signal<string | null>(null);
+  protected readonly loadError = signal<Text | null>(null);
+  protected readonly removeError = signal<Text | null>(null);
   /** The periods being removed: until the API answers, a second click sends nothing (SCRUM-221). */
   protected readonly removing = signal<ReadonlySet<string>>(new Set());
   /** True while the period is being saved: the button is off but keeps the focus, and a second click sends nothing (SCRUM-158). */
@@ -114,7 +114,8 @@ export class Unavailability implements OnInit {
     if (!error) {
       return null;
     }
-    return error.code === 'required' ? REQUIRED[field] : (MESSAGES[error.code] ?? 'Check this date.');
+    const [required, messages]: Partial<Record<string, string>>[] = [FORM_REQUIRED(), FORM_ERRORS()];
+    return (error.code === 'required' ? required[field] : messages[error.code]) ?? UNAVAILABILITY().checkDate;
   }
 
   protected save(): void {
@@ -168,7 +169,7 @@ export class Unavailability implements OnInit {
           this.periods.update((all) => all.filter((each) => each.id !== id)); // The list can take seconds to come again
           this.changed();
         },
-        error: (error: unknown) => this.removeError.set(`Could not remove the dates. ${whyNot(error)}`),
+        error: (error: unknown) => this.removeError.set(() => `${UNAVAILABILITY().notRemoved} ${whyNot(error)}`),
       });
   }
 
@@ -185,7 +186,7 @@ export class Unavailability implements OnInit {
         this.periods.set(list);
         this.loaded.set(true);
       },
-      error: (error: unknown) => this.loadError.set(`Could not load your dates. ${whyNot(error)}`),
+      error: (error: unknown) => this.loadError.set(() => `${UNAVAILABILITY().notLoaded} ${whyNot(error)}`),
     });
   }
 

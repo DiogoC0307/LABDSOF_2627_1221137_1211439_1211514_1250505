@@ -1,50 +1,50 @@
 <section class="message card" aria-labelledby="own-words">
-  <h2 id="own-words" class="mt-0! text-lg!">Say it in your own words</h2>
-  <form (ngSubmit)="send()" aria-label="Free text" class="m-0!" novalidate>
+  <h2 id="own-words" class="mt-0! text-lg!">{{ t().ownWords }}</h2>
+  <form (ngSubmit)="send()" [attr.aria-label]="t().freeText" class="m-0!" novalidate>
     <label>
-      When can't you serve?
+      {{ t().question }}
       <textarea
         name="text"
         maxlength="500"
         rows="2"
         autocomplete="off"
-        placeholder="não posso sábado de manhã"
+        [placeholder]="t().example"
         [attr.aria-describedby]="sendError() ? 'text-error' : null"
         [attr.aria-invalid]="sendError() ? true : null"
         [readonly]="state() === 'proposed'"
         [(ngModel)]="text"
       ></textarea>
     </label>
-    @if (sendError()) {
-      <p id="text-error" class="error m-0!" role="alert">{{ sendError() }}</p>
+    @if (sendError(); as text) {
+      <p id="text-error" class="error m-0!" role="alert">{{ text() }}</p>
     }
     @if (state() !== 'proposed') {
-      <button type="submit" class="send" [attr.aria-disabled]="sending() || null">Send</button>
+      <button type="submit" class="send" [attr.aria-disabled]="sending() || null">{{ t().send }}</button>
     }
   </form>
 
   @switch (state()) {
     @case ('reading') {
-      <output class="mt-3! mb-0!">Reading…</output>
+      <output class="mt-3! mb-0!">{{ t().reading }}</output>
     }
     @case ('nothing') {
-      <output class="mt-3! mb-0!">No dates found in your message. Pick the dates below.</output>
+      <output class="mt-3! mb-0!">{{ t().nothingFound }}</output>
     }
     @case ('unread') {
       <output class="mt-3! mb-0!">
-        Escala could not read your message this time. Your text is still here. Pick the dates below.
+        {{ t().notRead }}
       </output>
     }
     @case ('late') {
-      <output class="mt-3! mb-0!">This is taking too long. Your text is still here; pick the dates below.</output>
+      <output class="mt-3! mb-0!">{{ t().tooLong }}</output>
     }
   }
 
   @if (state() === 'proposed') {
     <div class="proposal" role="group" aria-labelledby="proposal-title" aria-describedby="proposal-dates" tabindex="-1">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="proposal-title" class="m-0 text-base font-normal text-ink-muted">Is this right?</h3>
-        <span class="auto">Read automatically</span>
+        <h3 id="proposal-title" class="m-0 text-base font-normal text-ink-muted">{{ t().isThisRight }}</h3>
+        <span class="auto">{{ t().readAutomatically }}</span>
       </div>
       <ul id="proposal-dates" class="m-0 flex list-none flex-col gap-2 p-0">
         @for (period of periods(); track $index) {
@@ -58,12 +58,12 @@
       @if (editing()) {
         @for (period of periods(); track $index; let i = $index) {
           <fieldset class="period">
-            <legend class="font-semibold">{{ periods().length > 1 ? 'Dates ' + (i + 1) : 'Dates' }}</legend>
+            <legend class="font-semibold">{{ t().dates + (periods().length > 1 ? ' ' + (i + 1) : '') }}</legend>
             <div class="dates">
               @for (part of parts; track part.key) {
                 <div class="field">
                   <label>
-                    {{ part.label }}
+                    {{ partLabels()[part.key] }}
                     <input
                       [type]="part.type"
                       [attr.name]="part.key + '-' + i"
@@ -76,19 +76,19 @@
                 </div>
               }
             </div>
-            <p class="field-help">The times are for every day. Leave them empty for whole days. Lisbon time.</p>
+            <p class="field-help">{{ t().everyDayHelp }}</p>
             <fieldset class="weekdays" [attr.aria-describedby]="'error-' + path(i, 'weekdays')">
-              <legend>Only on (every day if none)</legend>
-              @for (day of weekdays; track day.code) {
+              <legend>{{ t().onlyOn }}</legend>
+              @for (day of weekdays; track day) {
                 <label class="role-choice">
                   <input
                     type="checkbox"
-                    [attr.name]="'weekday-' + i + '-' + day.code"
+                    [attr.name]="'weekday-' + i + '-' + day"
                     [attr.data-invalid]="problem(i, 'weekdays') ? '' : null"
-                    [checked]="hasDay(period, day.code)"
-                    (change)="toggleDay(period, day.code)"
+                    [checked]="hasDay(period, day)"
+                    (change)="toggleDay(period, day)"
                   />
-                  {{ day.label }}
+                  {{ weekdayLabels()[day] }}
                 </label>
               }
             </fieldset>
@@ -101,14 +101,14 @@
         <p class="error m-0!" role="alert">{{ proposalError() }}</p>
       }
 
-      <button type="button" class="confirm" [attr.aria-disabled]="confirming() || null" (click)="confirm()">Yes, save it</button>
+      <button type="button" class="confirm" [attr.aria-disabled]="confirming() || null" (click)="confirm()">{{ t().confirm }}</button>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="secondary change flex-auto px-3" [attr.aria-expanded]="editing()" (click)="toggleEditor()">
-          Change dates
+          {{ t().changeDates }}
         </button>
-        <button type="button" class="secondary discard flex-auto px-3" (click)="discard()">Write again</button>
+        <button type="button" class="secondary discard flex-auto px-3" (click)="discard()">{{ t().writeAgain }}</button>
       </div>
-      <p class="field-help">Nothing is saved until you say yes.</p>
+      <p class="field-help">{{ t().nothingSaved }}</p>
     </div>
   }
 </section>

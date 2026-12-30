@@ -26,6 +26,7 @@ record NotificationResponse(
 		String counterpartRole,
 		@JsonInclude(JsonInclude.Include.NON_NULL) UUID extraHoursId,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String note,
+		@JsonInclude(JsonInclude.Include.NON_NULL) CoverOverload overload,
 		Instant createdAt,
 		boolean read) {
 }

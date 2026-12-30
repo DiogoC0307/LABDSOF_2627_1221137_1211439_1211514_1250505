@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { COMMON } from '../shared/texts';
 import { MINUTES_IN_DAY, timeLabel } from './schedule-rules';
+import { SHIFT_FORM } from './shift-texts';
 import { TimeField } from './time-field';
 
 // "00:00" to "23:00": the list of a Start box
@@ -7,7 +9,7 @@ const WHOLE_HOURS: readonly string[] = Array.from({ length: 24 }, (_, hour) => t
 
 // An end time in format "HH:MM", with "(next day)" after midnight
 export function endLabel(value: number): string {
-  return value > MINUTES_IN_DAY ? `${timeLabel(value)} (next day)` : timeLabel(value);
+  return value > MINUTES_IN_DAY ? `${timeLabel(value)}${COMMON().nextDay}` : timeLabel(value);
 }
 
 // The list of an End box: from the hour after the start to 24 hours after it
@@ -35,24 +37,26 @@ function endHours(start: number): string[] {
   template: `
     @defer (on immediate) {
       <app-time-field
-        label="Start"
+        [label]="t().start"
         example="08:30"
         [value]="startShown()"
         [options]="startOptions"
         [accept]="takeStart()"
       />
-      <app-time-field label="End" example="20:30" [value]="endShown()" [options]="endOptions()" [accept]="takeEnd()" />
+      <app-time-field [label]="t().end" example="20:30" [value]="endShown()" [options]="endOptions()" [accept]="takeEnd()" />
     } @placeholder {
       <!-- As tall as the boxes, so nothing moves when they come -->
-      <output class="col-span-2 m-0! flex! h-[52px] items-center text-ink-muted">Loading…</output>
+      <output class="col-span-2 m-0! flex! h-[52px] items-center text-ink-muted">{{ common().loading }}</output>
     } @error {
       <p class="error col-span-2 m-0" role="alert">
-        Could not load the times. Check your network, then reload the page.
+        {{ t().timesNotLoaded }}
       </p>
     }
   `,
 })
 export class ShiftTimes {
+  protected readonly t = SHIFT_FORM;
+  protected readonly common = COMMON;
   // In minutes from the start of the shift's day
   readonly start = input.required<number>();
   readonly end = input.required<number>();

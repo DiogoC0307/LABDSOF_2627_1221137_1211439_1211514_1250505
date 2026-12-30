@@ -25,10 +25,14 @@ const EVERY_RULE = [
 
 /** Refuses each Accept or Approve with the next message; what else is asked is answered as before. */
 async function refuseWith(page: Page, messages: string[]): Promise<void> {
-  await page.route(/\/api\/v1\/cover-requests\/[^/]+\/(accept|approve)$/, (route) =>
-    route.fulfill({ status: 409, json: { status: 409, error: 'Conflict', message: messages.shift() } }),
-  );
+  await page.route(/\/api\/v1\/cover-requests\/[^/]+\/(accept|approve)$/, (route) => {
+    const message = messages.shift();
+    const refusalDetail = message === PENDING ? { code: 'check_pending' } : { code: 'rules', rules: RULES };
+    return route.fulfill({ status: 409, json: { status: 409, error: 'Conflict', message, refusalDetail } });
+  });
 }
+
+const RULES = ['RN01', 'RN02', 'RN03', 'RN05', 'RN06', 'RN07', 'RN08', 'RN12', 'RN13', 'RN14'];
 
 const answer = (row: Locator, name: string) => row.getByRole('button', { name, exact: true });
 
@@ -117,7 +121,15 @@ for (const widths of [[360, 320], [1280]]) {
     await page.setViewportSize({ width: widths[0], height: 740 });
     const sent = await openWithNotifications(page, 'Synthetic Supervisor');
     const refusal = `This swap can't be approved. Duarte Matos: ${EVERY_RULE} Bruno Lopes: ${EVERY_RULE}`;
-    const answers: object[] = [{ message: PENDING }, { message: refusal, errors: [{ field: 'id', code: 'not_eligible' }] }];
+    const members = ['Duarte Matos', 'Bruno Lopes'].map((memberName) => ({ memberName, rules: RULES }));
+    const answers: object[] = [
+      { message: PENDING, refusalDetail: { code: 'check_pending' } },
+      {
+        message: refusal,
+        errors: [{ field: 'id', code: 'not_eligible' }],
+        refusalDetail: { code: 'members_refused', members },
+      },
+    ];
     await page.route('**/api/v1/swaps/swap-2/approve', (route) =>
       route.fulfill({ status: 409, json: { status: 409, error: 'Conflict', ...answers.shift() } }),
     );

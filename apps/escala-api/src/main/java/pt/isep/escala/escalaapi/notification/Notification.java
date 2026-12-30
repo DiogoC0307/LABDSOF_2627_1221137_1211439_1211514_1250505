@@ -63,7 +63,8 @@ class Notification {
 	private UUID extraHoursId;
 
 	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2), or extra hours (SCRUM-84), or assigned the member
-	// directly (SCRUM-86), or that the rules refused a swap (SCRUM-219)
+	// directly (SCRUM-86), or that the rules refused a swap (SCRUM-219). Of a cover overload warning, a CoverOverload
+	// as JSON (SCRUM-199)
 	@Column(length = 500)
 	private String note;
 

@@ -14,6 +14,7 @@ import { filter, map } from 'rxjs';
 import { AuthService } from './auth/auth.service';
 import { Navbar } from './navbar/navbar';
 import { keepFocus } from './shared/focus';
+import { COMMON, SHELL } from './shared/texts';
 import { SignIn } from './sign-in/sign-in';
 import { AppUpdate } from './update/app-update';
 
@@ -36,6 +37,8 @@ interface BeforeInstallPromptEvent extends Event {
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class App implements OnInit, OnDestroy {
+  protected readonly t = SHELL;
+  protected readonly common = COMMON;
   protected readonly auth = inject(AuthService);
   protected readonly update = inject(AppUpdate);
   private readonly router = inject(Router);

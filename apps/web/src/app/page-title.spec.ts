@@ -4,6 +4,7 @@ import { Router, TitleStrategy } from '@angular/router';
 import { routes } from './app.routes';
 import { AuthService } from './auth/auth.service';
 import { PageTitle } from './page-title';
+import { PAGES, PageKey } from './shared/texts';
 import { signInAs, testProviders } from './testing/test-support';
 
 describe('PageTitle', () => {
@@ -24,13 +25,13 @@ describe('PageTitle', () => {
 
   it('TC-SCRUM-189-01 every page has a title of its own in the tab, with the name of the app', async () => {
     const pages = routes.filter((route) => route.path !== '**');
-    const titles = pages.map((route) => route.title as string);
+    const titles = pages.map((route) => PAGES()[route.title as PageKey]);
     expect(titles.every(Boolean)).toBe(true);
     expect(new Set(titles).size).toBe(pages.length);
 
     for (const { path, title: name } of pages) {
       await TestBed.inject(Router).navigateByUrl(`/${path!.replace(':id', 'm1')}`);
-      expect(title(), path).toBe(`${name as string} – Escala`);
+      expect(title(), path).toBe(`${PAGES()[name as PageKey]} – Escala`);
     }
   });
 

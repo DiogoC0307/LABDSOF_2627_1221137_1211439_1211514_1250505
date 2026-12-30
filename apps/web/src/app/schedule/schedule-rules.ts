@@ -13,7 +13,9 @@ import {
   tasOf,
 } from './schedule-model';
 import type { AssignedMember, PublishedShift, SeenShift } from './schedule-publication';
+import { SHIFT_FORM } from './shift-texts';
 import { lisbonTime } from './shift-time';
+import { MISSING, SHIFT } from './texts';
 
 // Schedule page's rules
 
@@ -43,10 +45,10 @@ export function timeLabel(minutes: number): string {
 /**
  * Parses a written time into minutes from midnight
  *
- * H, HH, H:MM, HH:MM, H.MM, HH.MM, HhMM, HHhMM and HMM all work, and a trailing "(next day)" is ignored.
+ * H, HH, H:MM, HH:MM, H.MM, HH.MM, HhMM, HHhMM and HMM all work, and a trailing "(next day)" or "(dia seguinte)" is ignored.
  */
 export function parseTime(text: string): number | null {
-  const written = text.trim().replace(/\s*\(next day\)$/i, '');
+  const written = text.trim().replace(/\s*\((next day|dia seguinte)\)$/i, '');
   // With a separator: H:MM, HH.MM, HhMM; digits only: H, HH, HMM, HHMM, the last two digits being the minutes
   const separated = /^(\d{1,2})[:.h](\d{2})h?$/i.exec(written);
   const digitsOnly = /^(\d{1,4})h?$/i.exec(written);
@@ -181,10 +183,10 @@ export function readNeeded(value: string): { shown: string; count: number } {
  */
 export function tasError(needed: number, withTas: number): string | null {
   if (withTas < 1) {
-    return 'At least 1 needs a TAS. Turn Requires TAS off if none do.';
+    return SHIFT_FORM().atLeastOneTas;
   }
   if (withTas > needed) {
-    return `With TAS can't be more than the ${needed} needed.`;
+    return SHIFT_FORM().tooManyTas(needed);
   }
   return null;
 }
@@ -196,28 +198,30 @@ export function missingLabel(shift: DraftShift): string {
     missing: shift.crew[role] - shift.assigned[role].length,
   }))
     .filter((each) => each.missing > 0)
-    .map(
-      ({ role, missing }) =>
-        `${missing} ${ROLE_LABELS[role].toLowerCase()}${missing === 1 ? '' : 's'}`,
-    );
-  return `Needs ${parts.join(', ')}`;
+    .map(({ role, missing }) => MISSING()[role](missing));
+  return SHIFT().needs(parts.join(', '));
 }
 
 /** How many people the shift has and needs: "4 of 5 firefighters". A shift from before roles has none yet. */
 export function peopleLabel(shift: DraftShift): string {
   const required = totalOf(shift.crew);
   if (required === 0) {
-    return 'No roles yet';
+    return SHIFT().noRoles;
   }
-  return `${assignedCount(shift)} of ${required} ${required === 1 ? 'firefighter' : 'firefighters'}`;
+  return SHIFT().people(assignedCount(shift), required);
+}
+
+/** Whether every role the shift needs has its people. */
+export function isFull(shift: DraftShift): boolean {
+  return totalOf(shift.crew) > 0 && missingCount(shift) === 0;
 }
 
 /** The shift's state in words: no roles yet, full, or who it still needs. */
 export function stateLabel(shift: DraftShift): string {
   if (totalOf(shift.crew) === 0) {
-    return 'Choose roles';
+    return SHIFT().chooseRoles;
   }
-  return missingCount(shift) === 0 ? 'Full' : missingLabel(shift);
+  return isFull(shift) ? SHIFT().full : missingLabel(shift);
 }
 
 /** A place on a shift: who holds it, or nobody yet. */
@@ -265,7 +269,7 @@ export function shiftState(shift: DraftShift, today: string): ShiftState {
   if (shift.dutyDate < today) {
     return 'past';
   }
-  return totalOf(shift.crew) > 0 && missingCount(shift) === 0 ? 'full' : 'short';
+  return isFull(shift) ? 'full' : 'short';
 }
 
 /** Whether the shift has started. From then on it can't be swapped (SCRUM-184). */
@@ -331,7 +335,7 @@ export function candidates(
       const sameDay = others.find((other) => other.dutyDate === shift.dutyDate);
       return {
         member,
-        functions: member.roles.map((each) => ROLE_LABELS[each]).join(' · '),
+        functions: member.roles.map((each) => ROLE_LABELS()[each]).join(' · '),
         alreadyOn: sameDay ? rangeLabel(sameDay.start, sameDay.end) : null,
       };
     });

@@ -51,6 +51,7 @@ class CoverOverloadIT extends CoverITSupport {
 				"Overload Ana has covered %d shifts in %s, more than twice the corps' average (".formatted(before + 1, month))
 				.endsWith("). Consider asking other members.");
 		assertThat(warned.getFirst().path("shiftCount").asInt()).isEqualTo(before + 1);
+		assertThat(warned.getFirst().path("overload").path("month").asString()).isEqualTo(YearMonth.now(LISBON).toString());
 
 		// AC3: one more cover the same month sends no second warning
 		takesARealCover(ana, 63);

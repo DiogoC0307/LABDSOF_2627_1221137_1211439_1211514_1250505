@@ -90,7 +90,9 @@ class SwapCheckedMembersIT extends CoverITSupport {
 		assertThat(opened(colleague).path("status").asString()).isEqualTo("PENDING");
 		accept().andExpect(status().isConflict())
 				.andExpect(jsonPath("$.errors[0].code").value("not_eligible"))
-				.andExpect(jsonPath("$.message").value("Unavailable then."));
+				.andExpect(jsonPath("$.message").value("Unavailable then."))
+				.andExpect(jsonPath("$.refusalDetail.code").value("rules"))
+				.andExpect(jsonPath("$.refusalDetail.rules[0]").value("RN06"));
 		assertNothingChanged();
 	}
 
@@ -392,7 +394,10 @@ class SwapCheckedMembersIT extends CoverITSupport {
 		approve().andExpect(status().isConflict())
 				.andExpect(jsonPath("$.errors[0].code").value("not_eligible"))
 				.andExpect(jsonPath("$.message").value("This swap can't be approved. "
-						+ "Swap Check Colleague: Over the weekly hours limit with this shift."));
+						+ "Swap Check Colleague: Over the weekly hours limit with this shift."))
+				.andExpect(jsonPath("$.refusalDetail.code").value("members_refused"))
+				.andExpect(jsonPath("$.refusalDetail.members[0].memberName").value("Swap Check Colleague"))
+				.andExpect(jsonPath("$.refusalDetail.members[0].rules[0]").value("RN12"));
 
 		assertStillWaiting();
 	}

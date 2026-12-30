@@ -4,6 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { EMPTY, Subscription, catchError, switchMap, timer } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { PresenceStatus, SlotRole } from '../schedule/piquete';
+import { BELL } from './texts';
 
 export type NotificationType =
   | 'WEEKLY_SCHEDULE_PUBLISHED'
@@ -42,6 +43,15 @@ export type CoverEscalation = 'NO_CANDIDATES' | 'NO_ACCEPTANCE';
 /** Why a swap was rejected when no supervisor did it (SCRUM-206): a published week changed one of its two shifts. */
 export type SwapEnd = 'SHIFT_CHANGED';
 
+/** A member who covered much more than the corps' average in a month, "2026-12" (SCRUM-83). */
+export interface CoverOverload {
+  memberName: string;
+  covers: number;
+  month: string;
+  average: number;
+  multiple: number;
+}
+
 // A notification as GET /api/v1/notifications answers it
 export interface AppNotification {
   id: string;
@@ -69,6 +79,8 @@ export interface AppNotification {
    * that the rules refused the swap (SCRUM-219); left out when the colleague declined.
    */
   note?: string | null;
+  /** What a COVER_OVERLOAD says; those from before SCRUM-199 have only an English sentence in note. */
+  overload?: CoverOverload | null;
   createdAt: string;
   read: boolean;
 }
@@ -78,8 +90,6 @@ export type NotificationsStatus = 'loading' | 'ready' | 'error';
 
 // How often the app verifies for new notifications in milliseconds
 export const NOTIFICATIONS_EVERY_MS = 30_000;
-
-export const MARK_READ_FAILED = "Couldn't update notifications. Try again.";
 
 /**
  * The signed-in member's notifications
@@ -136,7 +146,7 @@ export class NotificationService {
 
   private rollBack(ids: ReadonlySet<string>): void {
     this.setRead(ids, false);
-    this.snackBar.open(MARK_READ_FAILED, undefined, { duration: 6000 });
+    this.snackBar.open(BELL().markReadFailed, undefined, { duration: 6000 });
   }
 
   private restart(memberId: string | null): void {

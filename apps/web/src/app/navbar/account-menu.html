@@ -6,7 +6,7 @@
     #origin="cdkOverlayOrigin"
     aria-haspopup="dialog"
     [attr.aria-expanded]="open()"
-    [attr.aria-label]="'Your account: ' + user.fullName + ', ' + role()"
+    [attr.aria-label]="t().yourAccountOf(user.fullName, role())"
     (click)="open.set(!open())"
   >
     <app-person-circle [name]="user.fullName" />
@@ -31,7 +31,7 @@
     <section
       class="account-panel"
       role="dialog"
-      aria-label="Your account"
+      [attr.aria-label]="t().yourAccount"
       cdkTrapFocus
       cdkTrapFocusAutoCapture
     >
@@ -44,14 +44,31 @@
           <p class="account-role m-0 text-[0.9375rem] text-ink-muted">{{ role() }}</p>
         </div>
       </div>
+      <!-- Each language in its own name, for whoever does not read the other one -->
+      <fieldset class="language">
+        <legend>{{ t().language }}</legend>
+        @for (each of languages; track each.code) {
+          <label [attr.lang]="each.lang">
+            <input
+              type="radio"
+              name="language"
+              [value]="each.code"
+              [checked]="language() === each.code"
+              [attr.cdkFocusInitial]="language() === each.code ? '' : null"
+              (change)="chooseLanguage(each.code)"
+            />
+            {{ each.name }}
+          </label>
+        }
+      </fieldset>
       <div class="flex flex-col p-2">
         @if (canInstall()) {
           <button type="button" class="account-action install" (click)="choose('install')">
-            Install Escala
+            {{ t().install }}
           </button>
         }
         <button type="button" class="account-action sign-out" (click)="choose('signOut')">
-          Sign out
+          {{ t().signOut }}
         </button>
       </div>
     </section>

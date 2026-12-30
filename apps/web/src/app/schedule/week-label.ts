@@ -1,3 +1,6 @@
+import { dateFormat } from '../shared/dates';
+import { texts } from '../shared/language';
+
 /**
  * Week selector labels: how far the week is from this week ("Next week") and its days ("23 – 29 November 2026").
  *
@@ -7,7 +10,26 @@
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-const MONTH = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'long' });
+const MONTH = dateFormat({ timeZone: 'UTC', month: 'long' });
+
+const WEEK = texts(
+  {
+    thisWeek: 'This week',
+    nextWeek: 'Next week',
+    lastWeek: 'Last week',
+    inWeeks: (weeks: number) => `In ${weeks} weeks`,
+    weeksAgo: (weeks: number) => `${weeks} weeks ago`,
+    ofMonth: (month: string, year: number) => `${month} ${year}`,
+  },
+  {
+    thisWeek: 'Esta semana',
+    nextWeek: 'Próxima semana',
+    lastWeek: 'Semana passada',
+    inWeeks: (weeks) => `Daqui a ${weeks} semanas`,
+    weeksAgo: (weeks) => `Há ${weeks} semanas`,
+    ofMonth: (month, year) => `de ${month} de ${year}`,
+  },
+);
 
 interface Day {
   day: number;
@@ -23,12 +45,17 @@ function toUtc(date: string): Date {
 
 // The day, month name and year of a date
 function parts(date: Date): Day {
-  return { day: date.getUTCDate(), month: MONTH.format(date), year: date.getUTCFullYear() };
+  return { day: date.getUTCDate(), month: MONTH(date), year: date.getUTCFullYear() };
 }
 
 // The first three letters of the month's name ("Nov", "Dec", "Sep")
 function short(month: string): string {
   return month.slice(0, 3);
+}
+
+/** The name of the month of a date: "December" or "dezembro". */
+export function monthName(date: string): string {
+  return MONTH(toUtc(date));
 }
 
 /**
@@ -40,18 +67,18 @@ export function relativeWeekLabel(monday: string, currentMonday: string): string
   const weeks = Math.round((toUtc(monday).getTime() - toUtc(currentMonday).getTime()) / WEEK_MS);
 
   if (weeks === 0) {
-    return 'This week';
+    return WEEK().thisWeek;
   }
 
   if (weeks === 1) {
-    return 'Next week';
+    return WEEK().nextWeek;
   }
 
   if (weeks === -1) {
-    return 'Last week';
+    return WEEK().lastWeek;
   }
 
-  return weeks > 1 ? `In ${weeks} weeks` : `${-weeks} weeks ago`;
+  return weeks > 1 ? WEEK().inWeeks(weeks) : WEEK().weeksAgo(-weeks);
 }
 
 /**
@@ -74,7 +101,7 @@ export function weekRange(monday: string): string {
     return `${s.day} ${short(s.month)} – ${e.day} ${short(e.month)} ${e.year}`;
   }
 
-  return `${s.day} – ${e.day} ${e.month} ${e.year}`;
+  return `${s.day} – ${e.day} ${WEEK().ofMonth(e.month, e.year)}`;
 }
 
 /**

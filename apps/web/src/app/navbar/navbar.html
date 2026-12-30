@@ -22,7 +22,7 @@
 <!-- Tab bar for phones, at the bottom of the screen; a label that does not fit goes on two
      lines and the bar grows. 20vw shared by the tabs keeps the longest word inside its tab when the text is enlarged -->
 <nav
-  aria-label="Main"
+  [attr.aria-label]="t().mainMenu"
   [style.--tabs]="links().length"
   class="tab-bar fixed inset-x-0 bottom-0 z-20 box-border grid min-h-[calc(var(--app-tab-bar-height)+env(safe-area-inset-bottom))] auto-cols-fr grid-flow-col border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
 >
@@ -44,7 +44,7 @@
       </span>
       <span
         class="text-center text-[min(0.8125rem,20vw/var(--tabs))] leading-tight font-medium group-aria-[current=page]:font-bold"
-        >{{ link.label }}</span
+        >{{ pages()[link.page] }}</span
       >
     </a>
   }
@@ -63,7 +63,7 @@
     </span>
 
     <!-- App navigation links-->
-    <nav aria-label="Main" class="flex items-center gap-1" [class.xl:gap-5]="links().length < 5">
+    <nav [attr.aria-label]="t().mainMenu" class="flex items-center gap-1" [class.xl:gap-5]="links().length < 5">
       @for (link of links(); track link.path) {
         <a
           class="box-border flex h-16 flex-col items-center justify-center gap-0.5 border-y-[3px] border-transparent px-2 text-[0.8125rem] leading-tight font-semibold xl:flex-row xl:gap-2 xl:text-[1.0625rem] whitespace-nowrap text-ink-muted no-underline hover:border-b-line hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-b-primary aria-[current=page]:text-ink"
@@ -74,7 +74,7 @@
           ariaCurrentWhenActive="page"
         >
           <mat-icon fontSet="material-symbols-outlined">{{ link.icon }}</mat-icon>
-          {{ link.label }}
+          {{ pages()[link.page] }}
         </a>
       }
     </nav>

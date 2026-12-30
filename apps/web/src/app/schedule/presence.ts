@@ -13,9 +13,11 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { Subject, finalize, fromEvent } from 'rxjs';
+import { Text } from '../shared/language';
 import { noNetwork, whyNot } from '../shared/load-error';
 import { PresenceStatus, Slot } from './piquete';
 import { scheduleDialogConfig } from './schedule-dialogs';
+import { PRESENCE } from './swap-texts';
 
 export type PresenceDecision = 'COMING' | 'CANNOT_COME';
 
@@ -29,7 +31,7 @@ interface PresenceResponse {
 /** The place answered for: the shift in words, and the member's name when a supervisor answers for them. */
 export interface PlaceToAnswer {
   slotId: string;
-  shift: string; // "Saturday 26 December, 08:00 – 20:00"
+  shift: Text; // "Saturday 26 December, 08:00 – 20:00"
   member: string | null; // null: the person signed in
 }
 
@@ -39,24 +41,22 @@ export interface PlaceToAnswer {
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ place.member ? "Mark " + place.member + " as can't come?" : "Tell them you can't come?" }}</h2>
+    <h2 mat-dialog-title>{{ place.member ? t().markThem(place.member) : t().tellThem }}</h2>
     <mat-dialog-content>
-      <p>
-        {{ place.shift }}. {{ place.member ? 'Their' : 'Your' }} place opens now and Escala asks colleagues to
-        cover. You can't undo this.
-      </p>
+      <p>{{ place.member ? t().theirPlace(place.shift()) : t().yourPlace(place.shift()) }}</p>
     </mat-dialog-content>
     <mat-dialog-actions>
       <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">
-        {{ place.member ? 'Keep their shift' : 'Keep my shift' }}
+        {{ place.member ? t().keepTheirs : t().keepMine }}
       </button>
       <button mat-flat-button type="button" class="dialog-destructive" [mat-dialog-close]="true">
-        {{ place.member ? "Mark as can't come" : "I can't come" }}
+        {{ place.member ? t().markCannotCome : t().cannotCome }}
       </button>
     </mat-dialog-actions>
   `,
 })
 export class CannotComeDialog {
+  protected readonly t = PRESENCE;
   protected readonly place = inject<PlaceToAnswer>(MAT_DIALOG_DATA);
 }
 
@@ -79,9 +79,9 @@ export class PresenceAnswers {
   private readonly dialog = inject(MatDialog);
 
   readonly sending = signal<string | null>(null); // The slot whose answer is on its way
-  readonly failed = signal<{ slotId: string; message: string; offline: boolean } | null>(null);
+  readonly failed = signal<{ slotId: string; message: Text; offline: boolean } | null>(null);
   // The last answer in words: read by a screen reader, and on the page when the place was given up
-  readonly said = signal<{ text: string; gaveUp: boolean }>({ text: '', gaveUp: false });
+  readonly said = signal<{ text: Text | null; gaveUp: boolean }>({ text: null, gaveUp: false });
   readonly answered = new Subject<string>(); // The slot answered
 
   // The answers given since the week was loaded, by slot
@@ -124,7 +124,7 @@ export class PresenceAnswers {
   /** Another week or shift is shown: what was said of the last one goes. */
   clear(): void {
     this.failed.set(null);
-    this.said.set({ text: '', gaveUp: false });
+    this.said.set({ text: null, gaveUp: false });
   }
 
   private send({ slotId, shift, member }: PlaceToAnswer, decision: PresenceDecision): void {
@@ -136,25 +136,27 @@ export class PresenceAnswers {
       .subscribe({
         next: ({ presenceStatus }) => {
           this.given.update((all) => ({ ...all, [slotId]: presenceStatus }));
-          const words = decision === 'COMING' ? 'coming' : "can't come";
-          const you = decision === 'COMING' ? "You said you're coming" : "You said you can't come";
-          const who = member ? `${member} is marked as ${words}` : you;
-          // Never that colleagues were asked: when nobody has the function, or the rules refuse everyone, nobody is
-          const told = member ? '' : ' The supervisor was told.';
-          const next = decision === 'COMING' ? '' : `${told} Escala is now looking for someone to cover it.`;
-          const text = `${who}. ${shift}.${next}`;
-          this.said.set({ text, gaveUp: decision === 'CANNOT_COME' });
+          this.said.set({ text: () => answerText(decision, shift(), member), gaveUp: decision === 'CANNOT_COME' });
           this.answered.next(slotId);
         },
         error: (failure: HttpErrorResponse) =>
           this.failed.set({
             slotId,
-            message:
-              failure.status === 403
-                ? 'Only the member on this shift can confirm it.'
-                : `Could not send your answer. ${whyNot(failure)}`,
+            message: () =>
+              failure.status === 403 ? PRESENCE().onlyTheMember : `${PRESENCE().notSent} ${whyNot(failure)}`,
             offline: noNetwork(failure),
           }),
       });
   }
+}
+
+// Never that colleagues were asked: when nobody has the function, or the rules refuse everyone, nobody is
+function answerText(decision: PresenceDecision, shift: string, member: string | null): string {
+  const { youCome, youCannotCome, theyCome, theyCannotCome, supervisorTold, looking } = PRESENCE();
+  if (decision === 'COMING') {
+    return `${member ? theyCome(member) : youCome}. ${shift}.`;
+  }
+  return member
+    ? `${theyCannotCome(member)}. ${shift}. ${looking}`
+    : `${youCannotCome}. ${shift}. ${supervisorTold} ${looking}`;
 }

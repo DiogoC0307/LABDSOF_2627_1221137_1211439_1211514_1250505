@@ -101,9 +101,11 @@ class CoverApprovalService {
 		if (changed != null) {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NO_LONGER_ELIGIBLE, changed);
 		}
-		String refusal = covers.checkAgainIfShiftsChanged(request, offer) ? AssignmentBlock.CHECK_PENDING : offer.refusal();
-		if (refusal != null) {
-			throw new CoverAcceptService.CheckBlocked(refusal);
+		if (covers.checkAgainIfShiftsChanged(request, offer)) {
+			throw CoverAcceptService.CheckBlocked.pending();
+		}
+		if (offer.refusal() != null) {
+			throw CoverAcceptService.CheckBlocked.by(offer);
 		}
 		if (requests.approve(id, memberId, supervisorId, now, CoverRequest.Status.AWAITING,
 				CoverRequest.Status.FILLED) == 0) {
