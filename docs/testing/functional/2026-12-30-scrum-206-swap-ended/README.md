@@ -37,3 +37,9 @@ When the shift changed while a swap was still being checked, whoever had pressed
 | 1 | Who had the old answers still open and presses one reads what the API answers to a swap that is closed: "This request is already declined." or "This request is already closed.", without saying why | Let the API say that a shift changed |
 | 2 | A supervisor who opens the swap from the notification reads "Yours" and "Theirs", as if one of the shifts were theirs. It was so before this change | Show both names to who is not in the swap |
 
+## Tests
+
+| What | Result |
+|---|---|
+| `npx ng test --watch=false` | 679 of 679, with `main` at `172be149`. Of the new tests of this change, 12 fail on the version from before |
+| `npx playwright test`, on the Compose stack | 165 of 165, with `main` at `172be149`. The 9 new ones fail with the app of `main`, since the title is "Swap rejected" |
