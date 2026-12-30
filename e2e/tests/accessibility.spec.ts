@@ -455,6 +455,9 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     await page.route(/\/api\/v1\/(corps-settings|hour-limits)[^/]*$/, (route) =>
       route.request().method() === 'PUT' ? route.fulfill({ json: route.request().postDataJSON() }) : route.fallback(),
     );
+    const change = { limit: 'WEEKLY_VOLUNTEER', oldValue: 24, newValue: 30, changedBy: 'Synthetic Admin', changedAt: '2026-12-29T10:05:00Z' };
+    await page.route('**/api/v1/hour-limits/history', (route) => route.fulfill({ json: [change] }));
+    await page.route('**/api/v1/corps-settings/history', (route) => route.fulfill({ json: [] }));
     await page.goto('/settings');
     const weekly = page.locator('#weekly-volunteer');
     await expect(weekly).toBeVisible();
@@ -467,10 +470,8 @@ test.describe('Accessibility review (SCRUM-189)', () => {
     await weekly.fill(kept);
     await button(page, 'Save changes').click();
     await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
-    await check('Settings, saved');
-    await button(page, 'History').click();
-    await expect(page.locator('#hour-limits-history li').first()).toBeVisible();
-    await check('Hour limits, history');
+    await expect(page.locator('#settings-history-list > li')).toHaveCount(1);
+    await check('Settings, saved, with the history');
 
     await page.unrouteAll();
     await fails(page, /\/api\/v1\/(corps-settings|hour-limits|members)$/);
@@ -1075,9 +1076,12 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await page.keyboard.press('Space');
       await expect(approval).toHaveAttribute('aria-checked', 'false');
       await page.keyboard.press('Space');
-      await tabTo(page, page.getByLabel('Who may approve'));
-      await page.keyboard.type('Chief');
-      await expect(page.getByLabel('Who may approve')).toHaveValue('CHIEF');
+      await tabTo(page, button(page, 'Add role'));
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('menuitem', { name: 'Commander' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(button(page, 'Remove Commander')).toBeVisible();
+      await expect(button(page, 'Add role')).toBeFocused();
       const changes = button(page, 'Save changes');
       await pressTwice(page, changes, '**/api/v1/corps-settings');
       await saidOnce(page, 'Saved.');

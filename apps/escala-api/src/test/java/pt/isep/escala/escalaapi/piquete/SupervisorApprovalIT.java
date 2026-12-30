@@ -301,18 +301,65 @@ class SupervisorApprovalIT extends CoverITSupport {
 	}
 
 	@Test
-	@DisplayName("RN11: with an approving rank above the supervisor's, they may not approve")
-	void approvingRank() throws Exception {
+	@DisplayName("RN11, SCRUM-203: besides the supervisors, only the roles the admin adds may approve")
+	void approvingRoles() throws Exception {
+		UUID chief = member("Approving Chief", "CREW_MEMBER");
+		jdbc.update("UPDATE member SET rank = 'CHIEF' WHERE id = ?", chief);
+		String asChief = MockTokens.bearer(chief, "MEMBER");
 		approval(true);
-		Swap swap = aSwap("Rank");
+		Swap swap = aSwap("Roles");
 		acceptedAndChecked(swap);
+		assertThat(swapAction(swap.id(), "approve", asChief, null).getStatus()).isEqualTo(403);
+		assertThat(swapAction(swap.id(), "approve", MockTokens.admin(), null).getStatus()).isEqualTo(403);
+
+		approvers(false, "\"CHIEF\"");
+		assertThat(swapAction(swap.id(), "approve", MockTokens.admin(), null).getStatus()).isEqualTo(403);
+		assertThat(holder(swap.askerSlot())).isEqualTo(swap.asker());
+		assertThat(swapAction(swap.id(), "approve", asChief, null).getStatus()).isEqualTo(200);
+		assertThat(holder(swap.askerSlot())).isEqualTo(swap.colleague());
+
+		approvers(true, "");
+		String unknown = "/api/v1/swaps/" + UUID.randomUUID() + "/approve";
+		mockMvc.perform(post(unknown).header(HttpHeaders.AUTHORIZATION, MockTokens.admin())).andExpect(status().isNotFound());
+		mockMvc.perform(post(unknown).header(HttpHeaders.AUTHORIZATION, asChief)).andExpect(status().isForbidden());
+		approvers(false, "");
+	}
+
+	@Test
+	@DisplayName("SCRUM-203: each setting that changes is in the history, with both values, and only the admin reads it")
+	void settingsHistory() throws Exception {
+		approval(true);
+		approvers(true, "\"CHIEF\"");
+		int made = history().size();
+		approvers(true, "\"CHIEF\"");
+		assertThat(history().size()).isEqualTo(made);
+
+		approvers(false, "\"CHIEF\",\"OFFICER\"");
+		JsonNode changes = history();
+		assertThat(changes.size()).isEqualTo(made + 1);
+		assertThat(changes.get(0).path("setting").asString()).isEqualTo("APPROVING_ROLES");
+		assertThat(changes.get(0).path("oldValue").asString()).isEqualTo("ADMIN,CHIEF");
+		assertThat(changes.get(0).path("newValue").asString()).isEqualTo("CHIEF,OFFICER");
+
+		for (String token : List.of(MockTokens.member(), MockTokens.supervisor())) {
+			mockMvc.perform(get("/api/v1/corps-settings/history").header(HttpHeaders.AUTHORIZATION, token))
+					.andExpect(status().isForbidden());
+		}
+		approvers(false, "");
+	}
+
+	private JsonNode history() throws Exception {
+		String body = mockMvc.perform(get("/api/v1/corps-settings/history").header(HttpHeaders.AUTHORIZATION, MockTokens.admin()))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertThat(Contracts.responseErrors("GET", "/api/v1/corps-settings/history", 200, "application/json", body)).isEmpty();
+		return objectMapper.readTree(body);
+	}
+
+	private void approvers(boolean admins, String ranks) throws Exception {
 		mockMvc.perform(put("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"approvalRequired\":true,\"approvingRank\":\"COMMANDER\"}"))
+						.content("{\"approvalRequired\":true,\"adminsApprove\":%s,\"approvingRanks\":[%s]}".formatted(admins, ranks)))
 				.andExpect(status().isOk());
-
-		assertThat(swapAction(swap.id(), "approve", MockTokens.supervisor(), null).getStatus()).isEqualTo(403);
-		assertThat(holder(swap.askerSlot())).isEqualTo(swap.asker());
 	}
 
 	private record Swap(String id, UUID asker, UUID colleague, UUID askerSlot, UUID colleagueSlot) {

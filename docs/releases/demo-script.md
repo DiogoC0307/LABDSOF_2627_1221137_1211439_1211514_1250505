@@ -41,8 +41,8 @@ On 2026-12-30 an AI followed parts 1 and 2 in a browser, on Docker Compose, from
   - Sunday: nobody yet
 
   On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On dev and prod they are made by hand. [TODO: decide if the command may be used on dev, Diogo Pereira and Diogo Costa]
-- [ ] "Supervisor approves swaps and covers" is off in Settings
-- [ ] Settings shows under "Minimum rest" 11 for volunteers, and 11, 24, 48 and 72 for professionals, and 12 in "Maximum shift hours" **not on main yet (#199)**
+- [ ] "Supervisor can approve swaps and covers" is off in Settings
+- [ ] Settings shows under "Minimum rest" 11 for volunteers, and 11, 24, 48 and 72 for professionals, and 12 in "Maximum shift hours"
 - [ ] The whole script was rehearsed with a clock, and every part was recorded
 - [ ] The images of Docker Compose are built on the laptop: `docker compose build`
 - [ ] The browsers are in English (UK). In English (US) the form shows 9 January as 01/09/2027, and in Portuguese the free text is underlined in red

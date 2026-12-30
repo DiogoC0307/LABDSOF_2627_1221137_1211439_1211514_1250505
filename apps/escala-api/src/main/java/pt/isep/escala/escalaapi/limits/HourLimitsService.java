@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -19,15 +21,19 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
 import tools.jackson.databind.JsonNode;
 
-/** The corps' hour limits (SCRUM-177, ADR 0022): the admin changes them, and every change is kept. */
+/**
+ * The corps' hour limits (SCRUM-177, ADR 0022) and minimum rest (SCRUM-203, ADR 0024): the admin changes them, and every
+ * change is kept.
+ */
 @Service
 class HourLimitsService implements CurrentHourLimits {
 
-	// All four limits are per week, and a week has 168 hours
-	static final int MIN_HOURS = 1;
-	static final int MAX_HOURS = 168;
-
 	private static final Logger log = LoggerFactory.getLogger(HourLimitsService.class);
+
+	// The two sections of the Settings page, each with who changed it last
+	private static final List<LimitName> MINIMUM_REST = Stream.of(LimitName.values()).filter(LimitName::isMinimumRest).toList();
+	private static final List<LimitName> HOUR_LIMITS = Stream.of(LimitName.values())
+			.filter(Predicate.not(LimitName::isMinimumRest)).toList();
 
 	private final HourLimitSettingsRepository settings;
 	private final HourLimitChangeRepository changes;
@@ -64,33 +70,36 @@ class HourLimitsService implements CurrentHourLimits {
 				.toList();
 	}
 
-	/** Saves the four limits, or none when one is invalid. Saving the values there are changes nothing. */
+	/** Saves the limits sent, or none when one is invalid. Saving the values there are changes nothing. */
 	@Transactional
 	HourLimitsResponse change(JsonNode request, UUID adminId) {
-		HourLimits wanted = valid(request);
+		Map<LimitName, Integer> wanted = valid(request);
 		HourLimitSettings row = settings.lock();
 		HourLimits old = row.limits();
-		if (wanted.equals(old)) {
-			return view(row);
-		}
 		Instant now = clock.instant();
-		for (LimitName limit : LimitName.values()) {
-			if (limit.of(old) != limit.of(wanted)) {
-				changes.save(new HourLimitChange(limit, limit.of(old), limit.of(wanted), adminId, now));
-			}
+		List<HourLimitChange> made = wanted.entrySet().stream()
+				.filter(each -> each.getKey().of(old) != each.getValue())
+				.map(each -> new HourLimitChange(each.getKey(), each.getKey().of(old), each.getValue(), adminId, now))
+				.toList();
+		if (!made.isEmpty()) {
+			changes.saveAll(made);
+			made.forEach(row::apply);
+			log.info("hour limits changed adminId={}", adminId);
 		}
-		row.change(wanted, adminId, now);
-		log.info("hour limits changed adminId={}", adminId);
 		return view(row);
 	}
 
 	// Read from the JSON itself: bound to an int, 1.5 would be cut to 1 and an empty value would become 0
-	private static HourLimits valid(JsonNode request) {
+	private static Map<LimitName, Integer> valid(JsonNode request) {
 		List<InvalidField> errors = new ArrayList<>();
 		Map<LimitName, Integer> values = new EnumMap<>(LimitName.class);
 		for (LimitName limit : LimitName.values()) {
-			JsonNode value = request.path(limit.group()).path(limit.serviceType());
-			String code = invalid(value);
+			JsonNode group = request.path(limit.group());
+			if (limit.isOptional() && group.isMissingNode()) {
+				continue;
+			}
+			JsonNode value = group.path(limit.key());
+			String code = invalid(value, limit.maxHours());
 			if (code == null) {
 				values.put(limit, value.intValue());
 			} else {
@@ -100,12 +109,10 @@ class HourLimitsService implements CurrentHourLimits {
 		if (!errors.isEmpty()) {
 			throw new InvalidRequestException(errors);
 		}
-		return new HourLimits(
-				new HourLimits.ByServiceType(values.get(LimitName.WEEKLY_PROFESSIONAL), values.get(LimitName.WEEKLY_VOLUNTEER)),
-				new HourLimits.ByServiceType(values.get(LimitName.EXTRA_PROFESSIONAL), values.get(LimitName.EXTRA_VOLUNTEER)));
+		return values;
 	}
 
-	private static String invalid(JsonNode value) {
+	private static String invalid(JsonNode value, int maxHours) {
 		if (value.isMissingNode() || value.isNull()) {
 			return "required";
 		}
@@ -113,10 +120,10 @@ class HourLimitsService implements CurrentHourLimits {
 			return "invalid";
 		}
 		long hours = value.canConvertToLong() ? value.longValue() : value.bigIntegerValue().signum() * Long.MAX_VALUE;
-		if (hours < MIN_HOURS) {
+		if (hours < LimitName.MIN_HOURS) {
 			return "too_small";
 		}
-		return hours > MAX_HOURS ? "too_large" : null;
+		return hours > maxHours ? "too_large" : null;
 	}
 
 	private HourLimitSettings row() {
@@ -124,9 +131,21 @@ class HourLimitsService implements CurrentHourLimits {
 	}
 
 	private HourLimitsResponse view(HourLimitSettings row) {
-		String changedBy = row.getChangedBy() == null ? null
-				: members.findById(row.getChangedBy()).map(Member::getFullName).orElse(null);
-		return new HourLimitsResponse(row.limits().weeklyHours(), row.limits().extraHours(), changedBy,
-				row.getChangedAt());
+		HourLimits limits = row.limits();
+		LastChange hours = lastChange(HOUR_LIMITS);
+		LastChange rest = lastChange(MINIMUM_REST);
+		return new HourLimitsResponse(limits.weeklyHours(), limits.extraHours(), limits.volunteerShift(), hours.by(),
+				hours.at(), limits.minimumRest(), rest.by(), rest.at());
+	}
+
+	private LastChange lastChange(List<LimitName> section) {
+		return changes.findFirstByLimitNameInOrderByChangedAtDesc(section)
+				.map(last -> new LastChange(members.findById(last.getChangedBy()).map(Member::getFullName).orElse(null),
+						last.getChangedAt()))
+				.orElse(new LastChange(null, null));
+	}
+
+	/** Who changed a section last and when; both null when nobody did. */
+	private record LastChange(String by, Instant at) {
 	}
 }

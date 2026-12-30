@@ -10,30 +10,30 @@
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
 | Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
 | Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
-| Content | `main` at `9e13976` (2026-12-30) |
+| Content | `main` at `2492e9b` (2026-12-30) |
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `9e13976` is not in the tables yet, except #199 and #201, which still wait. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `2492e9b` is not in the tables yet, except #201, which still waits. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 <!-- marks -->
-> **⏳ Two pull requests still wait: #199 and #201.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
+> **⏳ One pull request still waits: #201.** What it changes is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When it is decided, run **one** of these two blocks in the root of the repository, in Git Bash.
 >
 > It is on `main`: the marks go, and so do the lines that it makes untrue.
 >
 > ```bash
-> n=199
+> n=201
 > sed -i "s/ \*\*not on main yet (#$n)\*\*//; /\*\*until #$n is in\*\*/d" docs/releases/*.md
 > ```
 >
 > It is not in this release: its lines go, and the others stay.
 >
 > ```bash
-> n=199
+> n=201
 > sed -i "/\*\*not on main yet (#$n)\*\*/d; s/ \*\*until #$n is in\*\*//" docs/releases/*.md
 > ```
 >
-> After the last one, the first of these two must print nothing, and the second deletes this box and the one of the checklist:
+> After it, the first of these two must print nothing, and the second deletes this box and the one of the checklist:
 >
 > ```bash
 > grep -nE "\*\*(not on main yet|until) [(]?#[0-9]" docs/releases/*.md
@@ -92,8 +92,8 @@ None of this is in v0.5.0.
   - driving licence and active-roster age limit;
   - for volunteers, shifts under 12 h and no two night shifts in a row.
 - **Settings page** for the admin: hour limits with their history, supervisor approval, and the warning about members who cover often.
-- **Minimum rest and volunteer shift limit in Settings.** The admin changes the six values without a new deploy: a rest for volunteers, four for professionals, and the longest shift of a volunteer. The list "Changes" says who changed each setting, and when. **not on main yet (#199)**
-- **Who else approves swaps and covers.** With the approval on, every supervisor approves, and the admin can add the admins, or everyone of a rank, also members. The lowest rank of a supervisor, which #144 brought, no longer counts. **not on main yet (#199)**
+- **Minimum rest and volunteer shift limit in Settings.** The admin changes the six values without a new deploy: a rest for volunteers, four for professionals, and the longest shift of a volunteer. The list "Changes" says who changed each setting, and when.
+- **Who else approves swaps and covers.** With the approval on, every supervisor approves, and the admin can add the admins, or everyone of a rank, also members. The lowest rank of a supervisor, which #144 brought, no longer counts.
 - **Expiring certifications.** The admin sees, above the member list, the certifications that have expired or expire within 30 days. The number of days is in Settings.
 - **Extra hours.** Professionals register a shift extension or an off-hours call-out, and a supervisor decides.
 - **New look**, made for the phone: the menu, the Schedule, the shifts, the swaps, the notifications, "When I can't" and Members.
@@ -109,7 +109,7 @@ None of this is in v0.5.0.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..9e13976`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..2492e9b`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -140,7 +140,7 @@ Issues and pull requests come from the merges in `git log bc34682..9e13976`; tit
 | SCRUM-183 New look and app shell, made for the phone | #149 |
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, #167 |
 | SCRUM-185 "When I can't" and Members redesigned for the phone | #157 |
-| SCRUM-203 Let the admin change the minimum rest between shifts in the app (in progress) **not on main yet (#199)** | #199 |
+| SCRUM-203 Let the admin change the minimum rest between shifts in the app (in progress) | #199 |
 | SCRUM-228 Clear one notification, or all of them, from my list (in review) **not on main yet (#201)** | #201 |
 
 ### Bugs
@@ -202,16 +202,18 @@ Issues and pull requests come from the merges in `git log bc34682..9e13976`; tit
 
 ### Not merged yet
 
-Open on 2026-12-30. None of this is in `main` at `9e13976`.
+Open on 2026-12-30. None of this is in `main` at `2492e9b`.
 
 | Issue | Pull request | Note |
 |---|---|---|
-| SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Waits for the review. Migrations V32, V32.1 to V32.3, V6 and V7 |
-| SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
+| SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Waits for the review. `escala-api` and web. Migration V33 |
+| SCRUM-86 Assign someone directly when nobody accepts a cover | #208 | Waits for the review. All three applications. Migrations V34 and V8 of the worker. Not in these notes yet |
+| SCRUM-199 Show Escala in Portuguese or English | #210 | Includes #208. Not in these notes yet |
+| SCRUM-219 The member who asked for a swap is never told that the rules refused it | #209 | Browser tests only |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
-**#201 enters only after #199.** The migration of #201 is V33 and those of #199 are V32 to V32.3: Flyway does not start the API with an older migration that arrives later. **until #201 is in**
+**#201 enters before #208 and #210.** Its migration is V33 and theirs is V34: Flyway does not start the API with an older migration that arrives later. **until #201 is in**
 
 [TODO: when `main` stops, Diogo Costa and Diogo Pereira. Once the tests on dev start, only fixes go into `main`, and each fix means testing again.]
 
@@ -240,10 +242,10 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V29 | Table `extra_hours_request`; five notification types | #162 | Migration yes, **rows no** |
 | V30 | Two limits in `corps_settings`; table `cover_overload_warning`; one notification type | #164 | Migration yes, **rows no** |
 | V31 | `corps_settings.certification_warning_days`, default 30 | #165 | Yes |
-| V32 **not on main yet (#199)** | Five columns in `hour_limits`: the four minimum rests and the shift limit of volunteers, with the values that the worker already used (11, 24, 48, 72 and 12 hours). `hour_limit_change` accepts their names | #199 | Yes |
-| V32.1 **not on main yet (#199)** | `corps_settings.admins_approve`, default no; table `corps_settings_approving_rank`. `approving_rank` stays, but the new version does not read it | #199 | Yes |
-| V32.2 **not on main yet (#199)** | Table `corps_setting_change`: the history of the other settings | #199 | Yes |
-| V32.3 **not on main yet (#199)** | `hour_limits.rest_after_volunteer_shift`, which starts with the rest after a shift under 12 hours | #199 | Yes |
+| V32 | Five columns in `hour_limits`: the four minimum rests and the shift limit of volunteers, with the values that the worker already used (11, 24, 48, 72 and 12 hours). `hour_limit_change` accepts their names | #199 | Yes |
+| V32.1 | `corps_settings.admins_approve`, default no; table `corps_settings_approving_rank`. `approving_rank` stays, but the new version does not read it | #199 | Yes |
+| V32.2 | Table `corps_setting_change`: the history of the other settings | #199 | Yes |
+| V32.3 | `hour_limits.rest_after_volunteer_shift`, which starts with the rest after a shift under 12 hours | #199 | Yes |
 | V33 **not on main yet (#201)** | `notification.cleared_at`, nullable, and an index for the list of the bell | #201 | Yes |
 
 "Rows no" means that the new version writes values that 0.5.0 cannot read. The SQL in [Rollback](#rollback) puts them back.
@@ -256,8 +258,8 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 |---|---|---|---|
 | V4 | `outbox_event.traceparent`, nullable | #142 | Yes |
 | V5 | Four nullable columns in `evaluation`, with the hour limits used | #153 | Yes |
-| V6 **not on main yet (#199)** | Five nullable columns in `evaluation`, with the minimum rests and the volunteer limit used | #199 | Yes |
-| V7 **not on main yet (#199)** | One more nullable column in `evaluation`, with the rest of volunteers used | #199 | Yes |
+| V6 | Five nullable columns in `evaluation`, with the minimum rests and the volunteer limit used | #199 | Yes |
+| V7 | One more nullable column in `evaluation`, with the rest of volunteers used | #199 | Yes |
 
 V20 does not keep the rule of [Deploy](../operations/deployment-and-operations.md#deploy) that a migration works with the previous version of the service. A merged migration is never edited, so the fix is either the first line of the rollback SQL or a new migration that gives `changed_at` a default. [TODO: decide, Diogo Costa and the author of SCRUM-79]
 
@@ -288,9 +290,9 @@ qa is not in the table, because this version is not installed there. Its files a
 - **Memory of the worker with AI on.** The comment beside the limit of dev adds up to more than the limit: 381Mi measured plus a peak of 191 MiB is 572 MiB, for a limit of 512Mi. Those numbers are from 2026-11-23, before the smaller JVM settings of 2026-11-30. The AI test on dev passed with the same 512Mi on 2026-12-04. Step 7.3 of the checklist looks at the restarts of the worker. prod has AI off.
 - **New optional variables.** They have defaults in the code and are not set in any ConfigMap:
   - `escala-api`: `SHIFT_CONFIRMATION_ANSWER_DEADLINE_HOURS` (4) and `SWAP_MINIMUM_NOTICE` (`PT2H`);
-  - `elegibilidade-worker`: `MAX_WEEKLY_HOURS_PROFESSIONAL` (40), `MAX_WEEKLY_HOURS_VOLUNTEER` (24), `MAX_EXTRA_HOURS_PROFESSIONAL` (10), `MAX_EXTRA_HOURS_VOLUNTEER` (8), `VOLUNTEER_SHIFT_LIMIT` (12), and `MIN_REST_AFTER_SHORT_SHIFT`, `_DAY_`, `_NIGHT_` and `_FULL_DAY_SHIFT` (11, 24, 48 and 72).
+  - `elegibilidade-worker`: `MAX_WEEKLY_HOURS_PROFESSIONAL` (40), `MAX_WEEKLY_HOURS_VOLUNTEER` (24), `MAX_EXTRA_HOURS_PROFESSIONAL` (10), `MAX_EXTRA_HOURS_VOLUNTEER` (8), `VOLUNTEER_SHIFT_LIMIT` (12), and `MIN_REST_AFTER_VOLUNTEER_SHIFT`, `_SHORT_`, `_DAY_`, `_NIGHT_` and `_FULL_DAY_SHIFT` (11, 11, 24, 48 and 72).
 - **Changed in the app, not in a file:** the hour limits, the supervisor approval and the warning about members who cover often are now in Settings, for the admin.
-- **The minimum rests and the volunteer limit are in Settings too.** `MIN_REST_*` and `VOLUNTEER_SHIFT_LIMIT` count only for a check that comes without them. A worker with a rest of 0 hours, or not in whole hours, does not start. **not on main yet (#199)**
+- **The minimum rests and the volunteer limit are in Settings too.** `MIN_REST_*` and `VOLUNTEER_SHIFT_LIMIT` count only for a check that comes without them. A worker with a rest of 0 hours, or not in whole hours, does not start.
 - **The two services go together.** The event `AvaliacaoPedida` now requires `serviceType`, and the rules engine is `REGRAS_V6`.
 
 ## Upgrade: 0.5.0 → X.Y.Z
@@ -422,7 +424,7 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    - a backup also leaves the cluster: `kubectl -n escala-prod create job --from=cronjob/backup-pg-escala-api backup-after-release`, and a minute later `kubectl -n escala-prod logs job/backup-after-release -c offsite-copy` says `off-cluster copy stored` ([more](../operations/deployment-and-operations.md#backups-outside-the-cluster-and-restore-scrum-91));
    - a week that was published before the release still opens, and so do the notifications;
    - *When I can't* shows only the form, because AI is off on prod;
-   - as *Synthetic Admin*, Settings shows under "Minimum rest" 11 for volunteers, and 11, 24, 48 and 72 for professionals, and 12 in "Maximum shift hours". **not on main yet (#199)**
+   - as *Synthetic Admin*, Settings shows under "Minimum rest" 11 for volunteers, and 11, 24, 48 and 72 for professionals, and 12 in "Maximum shift hours".
 
 ### 5. Finish
 
@@ -510,11 +512,11 @@ These do not come back when the new version returns:
 
 What 0.5.0 does not know and only ignores is still there when the new version returns: the swaps, the extra hours, the settings and the hour limits.
 
-- **The six values, who else approves, and the history of both stay too.** **not on main yet (#199)**
+- **The six values, who else approves, and the history of both stay too.**
 - **What members cleared from the bell shows again while 0.5.0 runs**, and is hidden again when the new version returns. **not on main yet (#201)**
 - **A week that 0.5.0 publishes during a rollback** has the same problem as the ones from before the release: publish it again when the new version returns ([step 4](#4-install-on-prod)).
 - **While 0.5.0 runs, its worker does not check the new rules** of the [Highlights](#highlights): the weekly hours, the minimum rest, the TAS, the driving licence, the age limit and the ones for volunteers.
-- **On dev, going back only to a `main` without #199** needs no SQL. If one of the six values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables. Who approves goes back to the lowest rank that was set before: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback). **not on main yet (#199)**
+- **On dev, going back only to a `main` without #199** needs no SQL. If one of the six values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables. Who approves goes back to the lowest rank that was set before: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback).
 
 ### What was tested, and what was not
 

@@ -2,6 +2,8 @@ package pt.isep.escala.escalaapi.settings;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import pt.isep.escala.escalaapi.member.Rank;
 
@@ -9,15 +11,20 @@ import pt.isep.escala.escalaapi.member.Rank;
  * The corps' settings as the admin reads and changes them (SCRUM-74), with when a member covering often is warned
  * about (SCRUM-83).
  */
-record CorpsSettingsResponse(boolean approvalRequired, Rank approvingRank, BigDecimal overloadMultiple,
-		int overloadMinimum, int certificationWarningDays, UUID updatedBy, Instant updatedAt) {
+record CorpsSettingsResponse(boolean approvalRequired, boolean adminsApprove, List<Rank> approvingRanks,
+		BigDecimal overloadMultiple, int overloadMinimum, int certificationWarningDays, UUID updatedBy, Instant updatedAt) {
 }
 
 /**
- * approvalRequired is required; approvingRank is optional (null: any supervisor may approve). overloadMultiple (1.0 to
- * 10.0, one decimal), overloadMinimum (1 to 31) and certificationWarningDays (1 to 365, SCRUM-81) are optional: left
- * out, they stay as they are.
+ * approvalRequired is required. adminsApprove and approvingRanks (who else may approve, besides the supervisors),
+ * overloadMultiple (1.0 to 10.0, one decimal), overloadMinimum (1 to 31) and certificationWarningDays (1 to 365,
+ * SCRUM-81) are optional: left out, they stay as they are.
  */
-record CorpsSettingsChange(Boolean approvalRequired, Rank approvingRank, BigDecimal overloadMultiple,
-		Integer overloadMinimum, Integer certificationWarningDays) {
+record CorpsSettingsChange(Boolean approvalRequired, Boolean adminsApprove, Set<Rank> approvingRanks,
+		BigDecimal overloadMultiple, Integer overloadMinimum, Integer certificationWarningDays) {
+}
+
+/** One change of one setting; APPROVING_ROLES has ADMIN and ranks, with commas. */
+record SettingChangeResponse(SettingChange.Setting setting, String oldValue, String newValue, String changedBy,
+		Instant changedAt) {
 }

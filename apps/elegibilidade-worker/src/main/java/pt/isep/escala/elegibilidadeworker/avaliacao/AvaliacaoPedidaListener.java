@@ -64,7 +64,7 @@ class AvaliacaoPedidaListener {
 				return;
 			}
 			UUID assignmentId = EventFields.uuid(body, "assignmentId");
-			RuleLimits used = limits.withReceivedHours(body.path("hourLimits"));
+			RuleLimits used = limits.orReceived(body);
 			List<String> violated = EligibilityRules.violated(body.path("slot"), body.path("candidate"), used);
 			String result = EligibilityRules.result(violated);
 			evaluations.save(new Evaluation(
@@ -74,7 +74,7 @@ class AvaliacaoPedidaListener {
 					result,
 					violated,
 					EligibilityRules.ENGINE_VERSION,
-					used.hours(),
+					used,
 					traceId,
 					Instant.now()));
 			UUID resultEventId = UUID.randomUUID();

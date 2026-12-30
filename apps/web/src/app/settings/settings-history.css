@@ -1,0 +1,86 @@
+/* On a narrow screen: a card under the settings, or the button that shows it again */
+.panel {
+  box-sizing: border-box;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+}
+
+:host(.closed) .panel,
+:host(:not(.closed)) .show {
+  display: none;
+}
+
+.hide,
+.show {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-weight: 600;
+  color: var(--mat-sys-on-surface);
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.show {
+  margin-top: 1rem;
+  padding: 0 1rem 0 0.5rem;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+/* On a computer: at the right of the cards, from the top of the first to the end of the last */
+@media (width >= 70rem) and (height >= 20rem) {
+  .panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 20rem;
+    margin: 0;
+    overflow-y: auto;
+  }
+
+  :host(.closed) .panel {
+    display: block;
+    visibility: hidden;
+    translate: calc(100% + 1rem) 0;
+  }
+
+  .show {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .panel {
+      transition: translate 0.25s ease;
+    }
+
+    /* Seen until it is out; when it opens it is there at once, to take the focus */
+    :host(.closed) .panel {
+      transition:
+        translate 0.25s ease,
+        visibility 0.25s;
+    }
+  }
+}
