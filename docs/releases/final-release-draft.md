@@ -40,7 +40,7 @@ What is lost:
 
 1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. What makes up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
-   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055` and the pull requests #191, #193, #196, #199 and #201 to #206 together ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md)): Flyway applied V17 to V33 in `escala-api` and V4 to V6 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. **It has to be repeated on the final commit:** #199 was in that rehearsal as it was at `8b8eecd`, and it changed on 2026-12-30, after it.
+   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055` and the pull requests #191, #193, #196, #199 and #201 to #206 together ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md)): Flyway applied V17 to V33 in `escala-api` and V4 to V6 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. **It has to be repeated on the final commit:** #199 was in that rehearsal as it was at `8b8eecd`, and it changed on 2026-12-30, after it. #208 was not in it.
 2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
@@ -183,6 +183,7 @@ Open on 2026-12-30. None of this is in `main` at `209414b`.
 
 | Issue | Pull request | Note |
 |---|---|---|
+| SCRUM-230 On a slow network, "Assign directly" gives up before the answer | #211 | In review. It corrects #208 |
 | SCRUM-199 Show Escala in Portuguese or English | #210 | Approved, in conflict with `main` since #201 and #208 entered. Not in these notes yet |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
@@ -512,7 +513,7 @@ On 2026-12-30 the whole way was done on Docker Compose, with the broker and the 
 - the same: this rehearsal is valid for the release;
 - different: do the upgrade and the rollback again. That is the case if an open pull request is left out, if a conflict is solved in another way, or if another pull request enters. #194 changes only the backup jobs of the cluster, which Docker Compose does not run.
 
-**#208 was not in that rehearsal, so the two are different already.** Its own part was tried on 2026-12-30 on Docker Compose, with the same code as `main` at `209414b` and synthetic data: 0.5.0 made the database, the new version applied V17 to V34 and V4 to V8, and a member was assigned directly. After the SQL above, 0.5.0 opened every notification and week, and checked and published a new week. Then the new version started again and assigned another member. The whole way is still to be repeated on the final `main`.
+**#208 was not in that rehearsal, so the two are different already.** Its own part was tried on 2026-12-30 on Docker Compose, with the same code as `main` at `209414b` and synthetic data: 0.5.0 made the database, the new version applied V17 to V34 and V4 to V8, and a member was assigned directly. After the SQL above, 0.5.0 opened every notification and week, and checked and published a new week. Then the new version started again, and a member could be assigned directly once more. The whole way is still to be repeated on the final `main`.
 
 [TODO: repeat the upgrade and the rollback on the final `main`, Diogo Pereira]
 
