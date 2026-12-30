@@ -2,6 +2,7 @@ import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
+import { RosterChanges } from './roster-changes';
 import { ScheduleDraftService } from './schedule-draft.service';
 import { WeekSchedule } from './week-schedule';
 import {
@@ -2012,6 +2013,48 @@ describe('WeekSchedule', () => {
       expect(element(fixture).querySelector('.none-mine')).toBeNull();
       flushWeek(fixture, '2026-W48', [theirs]);
       expect(element(fixture).querySelector('.none-mine')).not.toBeNull();
+    });
+
+    describe('TC-SCRUM-221-22 a week seen before in this visit, while it is read again', () => {
+      const away = (fixture: ComponentFixture<WeekSchedule>) => {
+        click(fixture, '[aria-label="Next week"]');
+        flushWeek(fixture, '2026-W49');
+        click(fixture, '[aria-label="Previous week"]');
+      };
+
+      it.each(['MEMBER', 'SUPERVISOR'])('%s: it was empty, and "No shifts yet" is not said before it is known', (role) => {
+        const fixture = render(role);
+        flushWeek(fixture, '2026-W48');
+        expect(status(fixture)).toBe('No shifts yet');
+        away(fixture);
+        expect(status(fixture)).toBe('Loading…');
+        flushWeek(fixture, '2026-W48', [theirs]); // Published meanwhile
+        expect(status(fixture)).toBe('Published');
+      });
+
+      it('the shifts it had stay on the page, and it says that it is loading', () => {
+        const fixture = render('MEMBER');
+        flushWeek(fixture, '2026-W48', [mine, theirs]);
+        away(fixture);
+        expect(cardIds(fixture)).toEqual(['p-mine', 'p-theirs']);
+        expect(status(fixture)).toBe('Loading…');
+        expect(element(fixture).querySelector('.week-status--green')).toBeNull();
+        flushWeek(fixture, '2026-W48', [theirs]);
+        expect(cardIds(fixture)).toEqual(['p-theirs']);
+        expect(status(fixture)).toBe('Published');
+      });
+
+      it('on the screen with none of their shifts, when a notification says that it changed', () => {
+        const fixture = renderMine();
+        flushWeek(fixture, '2026-W48');
+        expect(words(element(fixture).querySelector('.none-mine p'))).toBe('You have no shifts this week.');
+        TestBed.inject(RosterChanges).changed.next();
+        fixture.detectChanges();
+        expect(element(fixture).querySelector('.none-mine')).toBeNull();
+        expect(status(fixture)).toBe('Loading…');
+        flushWeek(fixture, '2026-W48', [mine]);
+        expect(cardIds(fixture)).toEqual(['p-mine']);
+      });
     });
 
     it('TC-SCRUM-221-07 on a desktop, the weekly schedule with nothing published says so, and never before it is here', () => {

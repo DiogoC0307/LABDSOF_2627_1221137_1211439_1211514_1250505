@@ -254,10 +254,8 @@
   }
 </section>
 
-<!-- The week's status (an output is announced like role="status"); in the page once. Until the week is here nobody knows
-     whether it has shifts -->
+<!-- The week's status (an output is announced like role="status"); in the page once -->
 <ng-template #weekStatus>
-  @let unknown = weekKind() !== 'past' && drafts.week(monday()) === undefined;
   <output
     class="week-status text-[1rem] font-semibold rounded-full"
     [class.week-status--green]="status().tone === 'green'"
@@ -269,7 +267,7 @@
       [class.status-dot--amber]="status().tone === 'amber'"
       aria-hidden="true"
     ></span>
-    {{ !unknown ? status().text : error() ? 'Not loaded' : 'Loading…' }}
+    {{ status().text }}
   </output>
 </ng-template>
 

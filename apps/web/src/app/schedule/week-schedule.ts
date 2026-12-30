@@ -414,6 +414,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
       };
     }
 
+    // Until the week is here nobody knows whether it has shifts, nor what changed since it was last seen (SCRUM-221)
+    if (this.loadedWeek() !== this.monday()) {
+      return { text: this.error() ? 'Not loaded' : 'Loading…', tone: 'grey' };
+    }
+
     if (this.weekKind() === 'current' && this.editing()) {
       return { text: 'Editing · no changes yet', tone: 'grey' };
     }
@@ -559,6 +564,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // Refresh the week from the server after changes occur (Ex: a presence was confirmed)
   protected reloadFromServer(): void {
+    if (this.shifts().length === 0) {
+      this.loadedWeek.set(null); // It may have shifts now: until it is read, not said that there are none
+    }
     this.load();
   }
 

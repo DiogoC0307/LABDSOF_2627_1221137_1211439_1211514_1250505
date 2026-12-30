@@ -2,7 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { axeAtBothWidths } from './axe';
 import { cut, small } from './layout-checks';
 import { bell, item, list, openWithNotifications, type MadeUpNotification } from './made-up-notifications';
-import { openWeek } from './made-up-week';
+import { openWeek, type MadeUpShift } from './made-up-week';
 
 /**
  * What a slow network made false (SCRUM-221): the answers are held here until the test lets them go, so the moment that a fire
@@ -131,6 +131,29 @@ for (const size of SIZES) {
       await hold(page, '**/api/v1/swaps/swap-1'); // Never answered: it is read again, and the list does not wait for it
       await bell(page).click();
       await expect(item(page, 'Filipe Simões').getByRole('button', { name: 'Accept' })).toBeEnabled();
+    });
+
+    test('TC-SCRUM-221-23 a week seen empty and published since then says "Loading…", never "No shifts yet"', async ({ page }) => {
+      const later: Record<string, MadeUpShift[]> = {};
+      await openWeek(page, 'Synthetic Member', { later });
+      const status = page.locator('output.week-status');
+      const next = page.getByRole('button', { name: 'Next week', exact: true });
+      await next.click();
+      await expect(status).toHaveText('No shifts yet');
+      await next.click();
+      await expect(page).toHaveURL(/week=2027-W01/);
+      await expect(page.getByText('You have no shifts this week.')).toBeVisible();
+
+      later['2026-W53'] = [{ id: 'new-year', date: '2027-01-01', places: [{ role: 'CREW_MEMBER', name: 'me' }] }];
+      const week = await hold(page, '**/api/v1/piquetes?week=2026-W53');
+      await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+      await expect(status).toHaveText('Loading…');
+      await expect(page.getByText(/no shifts/i)).toHaveCount(0);
+      expect(await axeAtBothWidths(page, 'a week seen before, while it loads')).toEqual([]);
+      await page.setViewportSize(size);
+      await week.go();
+      await expect(status).toHaveText('Published');
+      await expect(page.locator('.shift-card').first()).toBeVisible();
     });
 
     test('TC-SCRUM-221-20 "Remove" pressed twice removes once, and does not say that it could not', async ({ page }) => {
