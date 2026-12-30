@@ -48,8 +48,10 @@ class DirectAssignmentIT extends CoverITSupport {
 	MeterRegistry registry;
 
 	@AfterEach
-	void theSettingsOfEveryoneElse() throws Exception {
+	void whatTheOtherTestsExpect() throws Exception {
 		settings("false", "0");
+		jdbc.update("UPDATE member SET access_role = 'MEMBER' WHERE access_role = 'SUPERVISOR' AND id <> ?",
+				MockTokens.SUPERVISOR_ID);
 	}
 
 	// ---- AC1: the alert, and the wait before it ----
@@ -323,7 +325,7 @@ class DirectAssignmentIT extends CoverITSupport {
 	@DisplayName("TC-SCRUM-86-02 two supervisors at once: one assigns, and the other is told that the place is taken")
 	void twoSupervisorsAtOnce() throws Exception {
 		DriverCover cover = alerted(nobodyLeft());
-		UUID other = member("Direct Second Supervisor", "CREW_CHIEF");
+		UUID other = member("Direct Second Supervisor", "CREW_MEMBER");
 		jdbc.update("UPDATE member SET access_role = 'SUPERVISOR' WHERE id = ?", other);
 		UUID free = checked(cover, cover.free(), "ELIGIBLE");
 		UUID onDuty = checked(cover, cover.onDuty(), "ELIGIBLE");
