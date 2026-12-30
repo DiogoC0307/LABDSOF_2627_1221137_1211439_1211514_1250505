@@ -109,6 +109,65 @@ describe('SwapDialog', () => {
     expect(text(fixture)).toContain('Nobody with the right function');
   });
 
+  describe('a swap that the rules refused (SCRUM-219)', () => {
+    const REFUSED = { ...swap('PENDING'), refusal: "Your colleague can't take this shift." };
+    const askElse = (fixture: ComponentFixture<SwapDialog>) =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.ask-someone-else');
+
+    async function opened(request: object) {
+      const fixture = await open({ kind: 'request', requestId: 'swap-1' });
+      http().expectOne('/api/v1/swaps/swap-1').flush(request);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    async function askingElse(request: object, options: object[]) {
+      const fixture = await opened(request);
+      askElse(fixture)!.click();
+      const read = http().expectOne((req) => req.url === '/api/v1/swaps/options');
+      expect(read.request.params.get('slotId')).toBe('slot-mine');
+      read.flush(options);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('TC-SCRUM-219-08 lets the member who asked ask someone else, for the same shift of theirs', async () => {
+      const other = { ...option(), slotId: 'slot-other', memberId: 'm-3', memberName: 'Another Colleague' };
+      const fixture = await askingElse(REFUSED, [other]);
+      expect(words(fixture)).toContain('You give: Driver, Sat 5 Dec, 20:00 – 08:00 (next day).');
+      fixture.nativeElement.querySelector('button.ask-colleague').click();
+      const asked = http().expectOne({ method: 'POST', url: '/api/v1/swaps' });
+      expect(asked.request.body).toEqual({ requesterSlotId: 'slot-mine', colleagueSlotId: 'slot-other' });
+      asked.flush({ id: 'swap-2', status: 'PENDING' });
+      fixture.detectChanges();
+      expect(words(fixture)).toContain('Asked Another Colleague.');
+    });
+
+    it.each([
+      ['the colleague', { ...REFUSED, requesterId: 'm-2', colleagueId: ME }],
+      ['who asked, while the colleague has not answered', swap('PENDING')],
+      ['who asked, when the check failed', { ...swap('PENDING'), checkFailed: true }],
+      ['who asked, once the swap is done', swap('ACCEPTED')],
+    ])('TC-SCRUM-219-08 does not offer it to %s', async (_, request) => {
+      expect(askElse(await opened(request))).toBeNull();
+    });
+
+    it('TC-SCRUM-219-09 leaves out the shift that was refused, which the API does not let them ask for again', async () => {
+      const sameColleague = { ...option(), slotId: 'slot-theirs-2', startsAt: '2026-12-03T08:00:00Z', endsAt: '2026-12-03T20:00:00Z' };
+      const shown = (fixture: ComponentFixture<SwapDialog>) =>
+        [...(fixture.nativeElement as HTMLElement).querySelectorAll('button.ask-colleague')].map((each) => each.textContent!.replace(/\s+/g, ' ').trim());
+      const refused = await askingElse(REFUSED, [option(), sameColleague]);
+      expect(shown(refused)).toHaveLength(1);
+      expect(shown(refused)[0]).toContain('Thu 3 Dec');
+
+      const nobody = await askingElse(REFUSED, [option()]);
+      expect(words(nobody)).toContain('Nobody else with the right function has a shift you can swap.');
+
+      // A colleague who declined can be asked again
+      expect(shown(await askingElse(swap('DECLINED'), [option(), sameColleague]))).toHaveLength(2);
+    });
+  });
+
   it('shows that the asker is waiting, and lets the colleague decline', async () => {
     const waiting = await open({ kind: 'request', requestId: 'swap-1' });
     http().expectOne('/api/v1/swaps/swap-1').flush(swap('PENDING'));

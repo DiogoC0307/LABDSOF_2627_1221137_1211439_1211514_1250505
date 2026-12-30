@@ -118,6 +118,8 @@ export class SwapDialog {
   protected readonly asked = signal<string | null>(null); // Who was asked
   // What the colleague who accepted reads while the swap is checked
   private readonly checkNote = signal<string | null>(null);
+  // The colleague's shift that the rules refused: that swap is still pending, so the API does not let it be asked again
+  protected readonly refusedSlotId = signal<string | null>(null);
   private slotId: string | null = this.data.kind === 'ask' ? this.data.slotId : null;
   protected readonly giving = signal(this.data.kind === 'ask' ? this.data.shift : null); // That shift, in words
 
@@ -193,9 +195,14 @@ export class SwapDialog {
     return Math.min(Date.parse(requesterStartsAt), Date.parse(colleagueStartsAt)) <= Date.now();
   }
 
+  // The colleague declined, or accepted and the rules refused it: that swap stays pending (SCRUM-219)
   protected canAskSomeoneElse(): boolean {
     const request = this.request();
-    return request?.status === 'DECLINED' && request.requesterId === this.auth.session()?.memberId;
+    return request !== null && (request.status === 'DECLINED' || this.refused(request)) && this.mine();
+  }
+
+  private refused({ status, refusal }: SwapView): boolean {
+    return status === 'PENDING' && Boolean(refusal);
   }
 
   protected ask(option: SwapOption): void {
@@ -270,6 +277,7 @@ export class SwapDialog {
       return;
     }
     this.giving.set(this.yours());
+    this.refusedSlotId.set(this.refused(request) ? request.colleagueSlotId : null);
     this.request.set(null);
     this.asked.set(null);
     this.slotId = request.requesterSlotId;
@@ -309,7 +317,7 @@ export class SwapDialog {
     this.http.get<SwapOption[]>('/api/v1/swaps/options', { params: { slotId } }).subscribe({
       next: (options) => {
         this.loading.set(false);
-        this.options.set(options);
+        this.options.set(options.filter((option) => option.slotId !== this.refusedSlotId()));
       },
       error: (error: HttpErrorResponse) => {
         this.loading.set(false);
