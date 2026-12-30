@@ -68,7 +68,7 @@ None of this is in v0.5.0.
   - for volunteers, shifts under 12 h and no two night shifts in a row.
 - **Settings page** for the admin: hour limits with their history, supervisor approval, and the warning about members who cover often.
 - **Minimum rest and volunteer shift limit in Settings.** The admin changes the six values without a new deploy: a rest for volunteers, four for professionals, and the longest shift of a volunteer. The list "Changes" says who changed each setting, and when.
-- **Who else approves swaps and covers.** With the approval on, every supervisor approves, and the admin can add the admins, or everyone of a rank, also members. The lowest rank of a supervisor, which #144 brought, no longer counts.
+- **Who else approves swaps and covers.** With the approval on, every supervisor approves, and the admin can add the admins, or everyone of a rank, also members. The lowest rank of a supervisor, which #144 brought, no longer counts. This changes RN11.
 - **Expiring certifications.** The admin sees, above the member list, the certifications that have expired or expire within 30 days. The number of days is in Settings.
 - **Extra hours.** Professionals register a shift extension or an off-hours call-out, and a supervisor decides.
 - **New look**, made for the phone: the menu, the Schedule, the shifts, the swaps, the notifications, "When I can't" and Members.
@@ -532,6 +532,8 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 - **A cover already offered is not checked again** when the member's functions, licence or certifications change, or when a limit changes. It is checked again only when the member's shifts change ([ADR 0021](../adr/0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md)).
 - **"Yes, I can" is back after a reload** while the cover waits for the supervisor. The app does not know that the member already answered.
 - **The warning that the fire risk is old can show every afternoon**, also when IPMA answers. It was seen on one day (SCRUM-225).
+- **With two Settings pages open, the older one can bring back who may approve.** Saving sends every value of the page, also the ones that were changed in the other one since. No warning is shown, but "Changes" keeps a record. Reload the page before changing something.
+- **When a rank can no longer approve while a request waits**, its members read "You may not approve this one.", and the buttons are back after a reload. A rank added after the request can approve it, but is not told of it.
 - **AI turned off while a member is writing:** the member gets the form but loses the text ([record](../operations/rehearsals/2026-12-26-ai-down.md)).
 - **The AI can read the wrong day.** On dev, on 2026-12-30, "quinta à noite" (Thursday night) came back as a Friday. The app shows the date and asks "Is this right?" before it saves anything ([record](../testing/functional/2026-12-30-scrum-198-checklist-on-dev/README.md)). AI is off on prod.
 

@@ -66,6 +66,7 @@ In this order. With the images already built, steps 1 to 3 take less than a minu
 
 ### 30 minutes before
 
+- [ ] **Before anything else, on every device and browser profile: Escala is in English**, as this script is. If the account menu offers a language, choose "English". The choice stays on that device, also after "Sign out". With SCRUM-199 (#210), Escala opens in Portuguese on a device in Portuguese
 - [ ] The computer has *Synthetic Supervisor* signed in, on the prepared week
 - [ ] One phone per member, or one browser profile per member at phone size: *Alfa Demo*, *Bravo Demo* and *Charlie Demo* signed in
 - [ ] The phone is shown on the big screen
