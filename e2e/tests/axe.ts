@@ -3,8 +3,12 @@ import { expect, test, type Page } from '@playwright/test';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
-/** Waits until what is opening is open: a dialog still opening is smaller, and has half its contrast. */
+/**
+ * Waits until what is opening is open: a dialog still opening is smaller, and has half its contrast. It starts to grow a frame
+ * after it is on the page, which is long on a busy machine: until then nothing moves, and it is at its smallest (SCRUM-219).
+ */
 export async function animationsDone(page: Page): Promise<void> {
+  await expect(page.locator('mat-dialog-container:not(.mdc-dialog--open)')).toHaveCount(0);
   await page.evaluate(() =>
     Promise.all(
       document

@@ -140,10 +140,10 @@ for (const size of SIZES) {
 
       await asks();
       if (week === '2026-W52') {
+        await animationsDone(page); // It has the focus a moment before it is as large as it gets
         expect(await cut(page, '.mat-ripple', 'mat-dialog-container')).toEqual([]);
         expect(await small(page, 'mat-dialog-container')).toEqual([]);
         expect(await axeAtBothWidths(page, 'the question')).toEqual([]);
-        await animationsDone(page);
       }
       await page.keyboard.press('Tab');
       await expect(dialog(page).getByRole('button', { name: 'Discard', exact: true })).toBeFocused();
