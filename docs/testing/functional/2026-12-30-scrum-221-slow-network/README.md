@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30.
 - **Version:** "Before" is `main` at `3ae70551`. "Now" is branch `fix/SCRUM-221-while-it-loads`, which starts from it.
 - **Who:** Diogo Pereira, with AI assistance (Claude), driving the PWA with Playwright.
-- **Where:** the Docker Compose stack on a laptop, with the demo data of SCRUM-217 (`tools/demo-data`), for what is read and pressed in the tables. The pictures and the browser tests are on a week and notifications made up in the browser, except the first of picture 04.
+- **Where:** the Docker Compose stack on a laptop, with the demo data of SCRUM-217 (`tools/demo-data`), for what is read and pressed in the tables. The pictures and the browser tests are on a week and notifications made up in the browser, except the first of picture 04. The pictures 07 are of the built app with a made-up sign-in, without the stack.
 - **Network:** slow 3G (400 ms, 400 kbit/s), and every answer of the API 3 seconds late. Where it is said, one answer was later than the others.
 - **Browser and device:** Chromium on Windows 11, headless, with windows of 320, 360 and 1280 px. Not a real phone, not a real 3G network and not a real screen reader.
 - **Data:** synthetic only. The people do not exist.
@@ -18,7 +18,7 @@
 | Seen before in this visit, with no shifts, and published since then on another device | Before: "No shifts yet". Now: "Loading…" | On the page, and it works |
 | On the screen with nothing for the member, when they press the notification that says that it changed | Before: "You have no shifts this week." Now: "Loading…" | A member has none |
 
-If nothing changed after all, the page does not jump: the note says "Loading…" in the same place.
+If nothing changed after all, the page does not jump: the note says "Loading…" in the same place. If the week can not be read again, the status says "Not loaded", beside the error; it said "No shifts yet".
 
 ### A shift added before the week arrives
 
@@ -40,11 +40,12 @@ So nobody loses a shift. It is what happens when two people edit the same week (
 | Point | Before | Now | Test | Picture |
 |---|---|---|---|---|
 | A week seen before, published since then | "No shifts yet" for 3.5 s | "Loading…" | TC-SCRUM-221-22, 23 | [04](04-week-before-after-360.png), [05](05-the-same-at-320.png), [06](06-the-same-at-1280.png) |
-| A swap declined on another device, a cover already theirs, or an approval already decided, when the notifications open | For 3.3 to 3.7 s the list asked for an answer it had: "Accept", "Yes, I can", "Approve". "Accept" was refused ("This request is already closed."). Then the notification moved, and **"I'm coming" was at the point where "Accept" had been**: one touch there sends it | The list shows that it is loading until it knows. No button takes the place of another | TC-SCRUM-221-16, 19 | [01](01-notifications-before-after-360.png), [05](05-the-same-at-320.png), [06](06-the-same-at-1280.png) |
+| A week on the screen with nothing for the member, when a notification says that it changed | "You have no shifts this week." and "No shifts yet" until it was read again, also if it could not be | "Loading…" in the same place, and "Not loaded" if it can not be read | TC-SCRUM-221-22 | 07 at [320](07-note-before-after-320.png), [360](07-note-before-after-360.png) and [1280](07-note-before-after-1280.png) px |
+| A swap declined on another device, a cover already theirs, or an approval already decided, when the notifications open | For 3.3 to 3.7 s the list asked for an answer it had: "Accept", "Yes, I can", "Approve". "Accept" was refused ("This request is already closed."). Then the notification moved, and **"I'm coming" was at the point where "Accept" had been**: one touch there sends it | The list shows that it is loading until it knows, 10 seconds at most. In that time no button takes the place of another | TC-SCRUM-221-16, 19 | [01](01-notifications-before-after-360.png), [05](05-the-same-at-320.png), [06](06-the-same-at-1280.png) |
 | "Remove" pressed twice in When I can't | The dates were removed, and the page said "Could not remove the dates. Try again." | It removes once. The button is grey until the API answers, and then the dates go | TC-SCRUM-221-17, 20 | [02](02-remove-before-after-360.png), [05](05-the-same-at-320.png), [06](06-the-same-at-1280.png) |
 | A shift of a week being prepared, opened before the members are here | "Unknown member" | "Loading…", then the name | TC-SCRUM-221-18, 21 | [03](03-name-before-after-360.png), [05](05-the-same-at-320.png), [06](06-the-same-at-1280.png) |
 
-The list waits only when it has something to answer that it does not know yet, and once per visit. If it can not be read, or takes more than 10 seconds, the list comes with its answers, and the API still refuses what is too late. What arrives after that still corrects it. From the press on the bell to the list, with a swap to answer: 25 ms on this computer, 140 ms with 100 ms of delay, 3.4 s on the slow network.
+The list waits only when it has something to answer that it does not know yet, and once per visit. If it can not be read, or takes more than 10 seconds, the list comes with its answers, and the API still refuses what is too late. What arrives after that still corrects it, and then the list can move ([number 5](#left)). From the press on the bell to the list, with a swap to answer: 25 ms on this computer, 140 ms with 100 ms of delay, 3.4 s on the slow network.
 
 "Remove" pressed twice at the same point of the screen, 0.3, 1.2 and 2.5 s apart, on the real API: one request each time, and the other dates stay.
 
@@ -63,7 +64,7 @@ The list waits only when it has something to answer that it does not know yet, a
 
 ## Left
 
-By importance. Numbers 1 and 3 can put another button under the finger. They need a choice that is not of this correction, so they are not changed here.
+By importance. Numbers 1, 3, 4 and 5 can put another button under the finger. Each needs a choice that is not of this correction, so they are not changed here.
 
 | # | Problem | Proposal |
 |---|---|---|
@@ -71,7 +72,7 @@ By importance. Numbers 1 and 3 can put another button under the finger. They nee
 | 2 | A past week says "Past week · can't be changed" over an empty week while it loads | Say "Loading…" until it is here, as in the other weeks. Today a test keeps it as it is |
 | 3 | A week seen before keeps its shifts on the page until it is read again, now under "Loading…". One that is no longer theirs still has "I'm coming" for 3.5 s, and then the next shift takes its place | To decide: with little network, seeing the last known week at once is worth more than an empty page |
 | 4 | In My Shifts, "Hide" of "My covers" is where the first shift comes | Show "My covers" only with the week |
-| 5 | When the notifications open again, a request known as open is shown at once, and read again: if it was answered meanwhile on another device, its buttons stay for 3 s | Accept: to wait each time would be worse |
+| 5 | The notifications can still move in two cases. When they open again, a request known as open is shown at once, and read again: if it was answered meanwhile on another device, its buttons stay for 3 s. And when an answer takes more than 10 s, the list is already there when it comes | Accept: to wait each time, or with no limit, would be worse |
 | 6 | In When I can't, the form comes after the dates and pushes them 314 px down | Keep its place |
 | 7 | On a phone, the cards of the week jump when the week comes, and again with the fire risk | Keep their place |
 | 8 | "Ask" in a swap says nothing for the 3 s that it takes | "Asking…" |
@@ -82,6 +83,6 @@ By importance. Numbers 1 and 3 can put another button under the finger. They nee
 
 | What | Result |
 |---|---|
-| `npx ng test --watch=false` | 680 of 680, in 34 files |
-| `npx playwright test`, on the Compose stack | 173 of 173, in parts: the laptop ran out of memory after 158, with none failed, and the files that were missing ran after it |
-| The new tests on the version from before | The 15 browser tests fail, and 10 of the 13 unit tests. The other three keep what did not change: an open list never goes back to loading, dates that could not be removed stay, and "Unknown member" is still said when the members can not be loaded |
+| `npx ng test --watch=false` | 681 of 681, in 34 files |
+| `npx playwright test`, on the Compose stack | 173 of 173, in parts: the laptop ran out of memory after 158, with none failed, and the files that were missing ran after it. What came after them, "Not loaded", has a unit test |
+| The new tests on the version from before | The 15 browser tests fail, and 11 of the 14 unit tests. The other three keep what did not change: an open list never goes back to loading, dates that could not be removed stay, and "Unknown member" is still said when the members can not be loaded |
