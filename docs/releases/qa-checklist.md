@@ -111,7 +111,7 @@ Do them in this order, on the same week, and publish that week only once. If it 
 
 | # | What is new | Do | Expect | Result |
 |---|---|---|---|---|
-| 6.1 | Minimum rest (SCRUM-160) | Synthetic Supervisor: in a week with no shifts, add a shift on Tuesday 08:00 to 20:00 and assign *Test Member A*. Add another on Wednesday 08:00 to 20:00. Then "Discard changes", and "Discard" | *Test Member A* is not offered on Wednesday: 12 h of rest, and 24 h are needed. "Discard changes" asks first, "Discard 2 changes?", and the week is empty again (SCRUM-221) | |
+| 6.1 | Minimum rest (SCRUM-160) | Synthetic Supervisor: in a week with no shifts, add a shift on Tuesday 08:00 to 20:00 and assign *Test Member A*. Add another on Wednesday 08:00 to 20:00. Then "Discard changes" (on a phone, "Discard"), and "Discard" | *Test Member A* is not offered on Wednesday: 12 h of rest, and 24 h are needed. "Discard changes" asks first, "Discard 2 changes?", and the week is empty again (SCRUM-221) | |
 | 6.2 | Volunteers under 12 h (SCRUM-179) | The same, with a shift from 08:00 to 16:00 | *Synthetic Member* is offered. Delete the shift | |
 | 6.3 | Supervisor approval (SCRUM-74) | *Synthetic Admin*: "Settings", turn on "Supervisor approves swaps and covers", "Save changes". *Test Member A* can't come on Friday, and *Test Member C* accepts | *Test Member C* reads "Waiting for the supervisor." *Synthetic Supervisor* gets "Approve cover?" | |
 | 6.4 | Supervisor approval | *Synthetic Supervisor*: "Approve". *Synthetic Admin*: turn the setting off again | "Approved.", and *Test Member C* gets "Cover approved" | |
