@@ -31,6 +31,7 @@
   @for (link of links(); track link.path) {
     <a
       class="group box-border flex min-w-0 flex-col items-center justify-center gap-0.5 py-1 text-ink-muted no-underline focus-visible:-outline-offset-2 aria-[current=page]:text-primary"
+      [class.invisible]="link.extraHours && notKnown()"
       [routerLink]="link.path"
       routerLinkActive
       [routerLinkActiveOptions]="link.path === '/' ? homeActive : { exact: false }"
@@ -66,6 +67,7 @@
       @for (link of links(); track link.path) {
         <a
           class="box-border flex h-16 flex-col items-center justify-center gap-0.5 border-y-[3px] border-transparent px-2 text-[0.8125rem] leading-tight font-semibold xl:flex-row xl:gap-2 xl:text-[1.0625rem] whitespace-nowrap text-ink-muted no-underline hover:border-b-line hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-b-primary aria-[current=page]:text-ink"
+          [class.invisible]="link.extraHours && notKnown()"
           [routerLink]="link.path"
           routerLinkActive
           [routerLinkActiveOptions]="link.path === '/' ? homeActive : { exact: false }"

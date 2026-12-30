@@ -37,13 +37,36 @@ class SwapRefusals {
 
 	@ExceptionHandler(SwapRefusal.class)
 	ResponseEntity<Map<String, Object>> refused(SwapRefusal refusal, HttpServletRequest request) {
+		Map<String, Object> body = body(refusal.getMessage(), request);
+		body.put("errors", List.of(Map.of("field", refusal.field, "code", refusal.code)));
+		return conflict(body);
+	}
+
+	/** The supervisor approved, and the checks are being asked again: the swap keeps waiting for them (SCRUM-229). */
+	static final class CheckPending extends RuntimeException {
+
+		CheckPending() {
+			super(AssignmentBlock.CHECK_PENDING);
+		}
+	}
+
+	/** Without errors, as the approval of a cover answers it: the app keeps Approve and says to try again. */
+	@ExceptionHandler(CheckPending.class)
+	ResponseEntity<Map<String, Object>> checkPending(CheckPending pending, HttpServletRequest request) {
+		return conflict(body(pending.getMessage(), request));
+	}
+
+	private static Map<String, Object> body(String message, HttpServletRequest request) {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("timestamp", Instant.now().toString());
 		body.put("status", HttpStatus.CONFLICT.value());
 		body.put("error", HttpStatus.CONFLICT.getReasonPhrase());
 		body.put("path", request.getRequestURI());
-		body.put("message", refusal.getMessage());
-		body.put("errors", List.of(Map.of("field", refusal.field, "code", refusal.code)));
+		body.put("message", message);
+		return body;
+	}
+
+	private static ResponseEntity<Map<String, Object>> conflict(Map<String, Object> body) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
 	}
 

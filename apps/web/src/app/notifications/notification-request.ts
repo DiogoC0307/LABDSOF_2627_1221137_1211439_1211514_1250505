@@ -1,4 +1,4 @@
-import { SWAP_CHECK_PENDING, SWAP_STARTED, swapRefusedText } from '../schedule/swap-accept';
+import { SWAP_CHECK_PENDING, SWAP_SHIFT_CHANGED, SWAP_STARTED, swapRefusedText, swapRejectedText } from '../schedule/swap-accept';
 import type { SwapView } from '../schedule/swap-dialog';
 import { COVERING, WAITING_FOR_SUPERVISOR } from './notification-text';
 import { AppNotification, NotificationType } from './notification.service';
@@ -10,7 +10,9 @@ export interface AskedRequest {
 }
 
 /** A swap or a cover as escala-api gives it now: the notification only says what it was when it was sent. */
-export type RequestNow = Pick<SwapView, 'status' | 'requesterName' | 'colleagueName' | 'refusal' | 'rejectionReason'> | CoverNow;
+export type RequestNow =
+  | Pick<SwapView, 'status' | 'requesterName' | 'colleagueName' | 'refusal' | 'rejectionReason' | 'shiftChanged'>
+  | CoverNow;
 
 interface CoverNow {
   status: 'OPEN' | 'AWAITING' | 'FILLED' | 'CLOSED';
@@ -50,7 +52,8 @@ export function isAnswered(each: AppNotification, now: RequestNow | undefined): 
 /** What came of a request already answered, for the member asked to swap or the supervisor asked to approve. */
 export function answeredNote(each: AppNotification, now: RequestNow): string {
   if (each.type !== 'SWAP_REQUESTED') {
-    return 'Already decided.';
+    // Ended by a published week, not by another supervisor (SCRUM-206)
+    return 'shiftChanged' in now && now.shiftChanged ? SWAP_SHIFT_CHANGED : 'Already decided.';
   }
   switch (now.status) {
     case 'DECLINED':
@@ -60,7 +63,7 @@ export function answeredNote(each: AppNotification, now: RequestNow): string {
     case 'AWAITING_APPROVAL':
       return WAITING_FOR_SUPERVISOR;
     case 'REJECTED':
-      return `Rejected: ${('rejectionReason' in now && now.rejectionReason) || 'no reason given'}`;
+      return swapRejectedText(now as SwapView);
     default:
       return swapRefusedText(now as SwapView) ?? SWAP_CHECK_PENDING;
   }
