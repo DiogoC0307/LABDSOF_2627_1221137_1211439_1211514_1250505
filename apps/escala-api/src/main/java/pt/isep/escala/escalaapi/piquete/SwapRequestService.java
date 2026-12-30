@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,8 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
  * the supervisors who may approve are asked, and nothing changes until one approves it, and only if its check is still
  * valid (RNF04). A rejection keeps its reason, which both members see. With approval off, the swap is applied at once
  * and the supervisor is only informed (D-01).
+ *
+ * <p>A published week that changes or deletes one of the two shifts ends a swap still waiting (SCRUM-206).
  */
 @Service
 class SwapRequestService {
@@ -59,6 +62,9 @@ class SwapRequestService {
 
 	// The longest reason a supervisor may give for a rejection (SCRUM-74)
 	static final int MAX_REASON = 500;
+
+	// What both members read when a published week ends their swap (SCRUM-206)
+	private static final String SHIFT_CHANGED = "One of the two shifts changed, so the swap did not go ahead.";
 
 	private final SwapRequestRepository requests;
 	private final AssignmentRepository assignments;
@@ -335,11 +341,36 @@ class SwapRequestService {
 		if (!request.reject(supervisorId, text, clock.instant())) {
 			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap is no longer waiting for approval.");
 		}
-		for (UUID member : List.of(request.getRequesterId(), request.getColleagueId())) {
-			tell(member, NotificationType.SWAP_REJECTED, request, text);
-		}
+		tellMembersRejected(request);
 		log.info("swap rejected id={} supervisorId={}", request.getId(), supervisorId);
 		return view(request, supervisorId, roster());
+	}
+
+	/**
+	 * A published week changed or deleted the shifts of these assignments, so a swap still waiting on one of them ends:
+	 * both members are told why, and so are the supervisors who were asked to approve it (SCRUM-206). The publication
+	 * already holds these swaps, so an acceptance or an approval at the same moment comes before it or finds them closed.
+	 */
+	@EventListener
+	@Transactional
+	public void shiftsChanged(Assignment.Cancelled cancelled) {
+		List<UUID> changed = cancelled.assignments().stream().map(Assignment::getId).toList();
+		for (SwapRequest request : requests.findWaitingOn(changed)) {
+			boolean askedSupervisors = request.isAwaitingApproval();
+			request.end(SHIFT_CHANGED, clock.instant());
+			tellMembersRejected(request);
+			if (askedSupervisors) {
+				settings.approvers(request.getRequesterId(), request.getColleagueId()).forEach(supervisor -> tell(
+						supervisor.getId(), NotificationType.SWAP_REJECTED, request, request.getRejectionReason()));
+			}
+			log.info("swap ended id={} because one of its shifts changed", request.getId());
+		}
+	}
+
+	private void tellMembersRejected(SwapRequest request) {
+		for (UUID member : List.of(request.getRequesterId(), request.getColleagueId())) {
+			tell(member, NotificationType.SWAP_REJECTED, request, request.getRejectionReason());
+		}
 	}
 
 	/**
@@ -542,7 +573,8 @@ class SwapRequestService {
 				request.getRequesterRole(), request.getRequesterStartsAt(), request.getRequesterEndsAt(),
 				request.getColleagueRole(), request.getColleagueStartsAt(), request.getColleagueEndsAt(),
 				request.getRequesterSlotId(), request.getColleagueSlotId(), request.getWeek(),
-				refusal, refusal == null && checks.stream().anyMatch(SwapCheck::isFailed), request.getRejectionReason());
+				refusal, refusal == null && checks.stream().anyMatch(SwapCheck::isFailed), request.getRejectionReason(),
+				request.isEndedByShiftChange() ? Boolean.TRUE : null);
 	}
 
 	private static SwapOption option(Assignment assignment, Member member) {

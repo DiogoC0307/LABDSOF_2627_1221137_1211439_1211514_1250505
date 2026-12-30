@@ -142,11 +142,13 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         title: 'Approve swap?',
         detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Both passed the rules check when it was accepted.`,
       };
-    case 'SWAP_REJECTED':
-      return {
-        title: 'Swap rejected',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Rejected: ${notification.note ?? 'no reason given'}`,
-      };
+    case 'SWAP_REJECTED': {
+      const shifts = `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`;
+      // A published week changed one of them (SCRUM-206): nobody rejected it
+      return notification.reason === 'SHIFT_CHANGED'
+        ? { title: "Swap can't be done", detail: `${shifts} One of the two shifts changed, so the swap did not go ahead.` }
+        : { title: 'Swap rejected', detail: `${shifts} Rejected: ${notification.note ?? 'no reason given'}` };
+    }
     case 'COVER_APPROVAL_REQUESTED':
       return { title: 'Approve cover?', detail: `${slotWords(notification)}. The member passed the rules check when asked.` };
     case 'COVER_APPROVED':

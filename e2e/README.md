@@ -142,6 +142,11 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-221-14 | "Can you cover a shift?" says "You are covering this shift." after "Yes, I can" and a reload, and "You are on this shift." when the supervisor put the member there, in the place of its answers; axe. If the keyboard was on "Yes, I can" at that moment, the focus goes to the notification |
 | TC-SCRUM-221-15 | With the keyboard only, "Discard changes" asks "Discard 2 changes?". The focus starts on "Keep editing", goes back to "Discard changes" with it and with Escape, and after "Discard" to "Edit schedule", or to the week when nothing takes its place; axe |
 
+`tests/swap-ended.spec.ts` checks what is said of a swap that ended because a published week changed one of its shifts (SCRUM-206), at 320, 360 and 1280 px, with the API's answers made up:
+
+- TC-SCRUM-206-15: who asked reads that it can't be done, never that it was rejected, and asks someone else for their shift as it is now
+- TC-SCRUM-206-16 and 17: the colleague who was asked, and the supervisor who had to approve it, read the same and have nothing left to answer
+
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 
 | Test | What it checks |

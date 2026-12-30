@@ -2888,7 +2888,7 @@ components:
         the member who couldn't come, the others asked and the supervisor once a member accepted. On SWAP_REQUESTED and
         SWAP_DECLINED (SCRUM-68), startsAt is the shift of the member who asked, previousStartsAt is the colleague's
         shift, role and counterpartRole are those functions, and swapRequestId is the request. reason is set only on
-        SLOT_OPENED and COVER_ESCALATED.
+        SLOT_OPENED, COVER_ESCALATED and a SWAP_REJECTED that no supervisor decided.
         SHIFT_CONFIRMATION_REQUESTED (SCRUM-70, RF42) goes to the member on the shift once the confirmation advance (24 h
         by default) before its start has been reached, and names the slotId to answer for with POST /api/v1/slots/{id}/presence.
         SHIFT_CONFIRMATION_EXPIRED (SCRUM-71 AC2) goes to the member who did not answer by the deadline (4 h before the
@@ -2898,6 +2898,9 @@ components:
         the other swap and cover notifications; SWAP_REJECTED goes to both members of the swap, COVER_APPROVED and
         COVER_REJECTED to the member who accepted the cover. note is the supervisor's reason on SWAP_REJECTED and
         COVER_REJECTED.
+        SWAP_REJECTED also goes to both members, with or without approval, when a published week changes or deletes one
+        of the two shifts before the swap is applied (SCRUM-206), and to the supervisors who had been asked to approve
+        it; reason is then SHIFT_CHANGED, and note says that one of the shifts changed.
         Extra hours (SCRUM-84): EXTRA_HOURS_REQUESTED and EXTRA_HOURS_CONTESTED go to the supervisors except the member
         themself, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED and EXTRA_HOURS_REJECTED_AGAIN to the member. extraHoursId is the
         request, startsAt and endsAt its time, and note the reason of a rejection. They are decided on the Extra hours
@@ -2971,12 +2974,14 @@ components:
             (SCRUM-218).
         reason:
           type: string
-          enum: [CANNOT_COME, NO_ANSWER, NO_CANDIDATES, NO_ACCEPTANCE]
+          enum: [CANNOT_COME, NO_ANSWER, NO_CANDIDATES, NO_ACCEPTANCE, SHIFT_CHANGED]
           nullable: true
           description: >-
             Why. On SLOT_OPENED, why the slot opened: CANNOT_COME when the member said they can't come, NO_ANSWER when
             they did not confirm in time (SCRUM-71). On COVER_ESCALATED, why nobody covers it: NO_CANDIDATES when nobody
-            is free and qualified (SCRUM-72 AC3), NO_ACCEPTANCE when nobody accepted in time (SCRUM-72 AC4)
+            is free and qualified (SCRUM-72 AC3), NO_ACCEPTANCE when nobody accepted in time (SCRUM-72 AC4). On
+            SWAP_REJECTED, SHIFT_CHANGED when a published week changed or deleted one of the two shifts (SCRUM-206), and
+            null when the supervisor rejected it. Null on every other type
         swapRequestId:
           type: string
           format: uuid
@@ -2991,6 +2996,7 @@ components:
           type: string
           maxLength: 500
           description: >-
+            That one of the two shifts changed, on a SWAP_REJECTED that no supervisor decided (SCRUM-206).
             The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
             EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); the warning's sentence on COVER_OVERLOAD (SCRUM-83); left out
             otherwise
@@ -3028,7 +3034,8 @@ components:
           enum: [PENDING, DECLINED, ACCEPTED, AWAITING_APPROVAL, REJECTED]
           description: >
             AWAITING_APPROVAL: the colleague accepted and the corps requires the supervisor's approval; nothing has
-            changed yet. REJECTED: the supervisor rejected it, with rejectionReason (SCRUM-74).
+            changed yet. REJECTED, with rejectionReason: the supervisor rejected it (SCRUM-74), or a published week
+            changed or deleted one of the two shifts while it was PENDING or AWAITING_APPROVAL (SCRUM-206).
         requesterId:
           type: string
           format: uuid
@@ -3081,7 +3088,13 @@ components:
           type: string
           nullable: true
           maxLength: 500
-          description: The supervisor's reason, set only on REJECTED (SCRUM-74 AC2)
+          description: >
+            Set only on REJECTED: the supervisor's reason (SCRUM-74 AC2), or that one of the shifts changed (SCRUM-206)
+        shiftChanged:
+          type: boolean
+          description: >
+            True when it is REJECTED because a published week changed or deleted one of the two shifts, and not by the
+            supervisor (SCRUM-206). Left out otherwise.
     SwapOption:
       type: object
       required: [slotId, memberId, memberName, role, startsAt, endsAt]
