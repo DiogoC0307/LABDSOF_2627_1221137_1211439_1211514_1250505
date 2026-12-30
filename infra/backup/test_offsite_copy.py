@@ -114,6 +114,14 @@ def check(name, condition, detail=""):
     print(f"ok  {name}")
 
 
+def postgres_ready(container, db):
+    # Over TCP, not the Unix socket: on first start the image runs a temporary server on the socket only, to create
+    # the database, then stops it and starts the real one. A check on the socket can pass on the temporary server and
+    # the next command then finds no server (seen in CI). The real server is the only one listening on TCP.
+    return sh("docker", "exec", container, "psql", "-h", "127.0.0.1", "-U", "postgres", "-d", db, "-c", "select 1",
+              check=False).returncode == 0
+
+
 def wait_for(fn, what, seconds=60):
     end = time.time() + seconds
     while time.time() < end:
@@ -158,9 +166,7 @@ def main():
             sh("docker", "run", "-d", "--name", pg, "-e", "POSTGRES_PASSWORD=test", "-e", "POSTGRES_DB=escala",
                "-v", f"{backups}:/backups", POSTGRES)
             containers.append(pg)
-            wait_for(lambda: sh("docker", "exec", pg, "pg_isready", "-U", "postgres", "-d", "escala", check=False).returncode == 0
-                     and sh("docker", "exec", pg, "psql", "-U", "postgres", "-d", "escala", "-c", "select 1", check=False).returncode == 0,
-                     "PostgreSQL did not start")
+            wait_for(lambda: postgres_ready(pg, "escala"), "PostgreSQL did not start")
             sh("docker", "exec", pg, "psql", "-U", "postgres", "-d", "escala", "-v", "ON_ERROR_STOP=1", "-c",
                "create table piquete (id uuid primary key, starts_at timestamptz not null);"
                "insert into piquete select gen_random_uuid(), now() + (n || ' hours')::interval from generate_series(1, 5000) n;")
@@ -221,8 +227,7 @@ def main():
             scratch = f"scrum91-scratch-{RUN}"
             sh("docker", "run", "-d", "--name", scratch, "-e", "POSTGRES_PASSWORD=test", "-v", f"{restore_dir}:/restore:ro", POSTGRES)
             containers.append(scratch)
-            wait_for(lambda: sh("docker", "exec", scratch, "psql", "-U", "postgres", "-c", "select 1", check=False).returncode == 0,
-                     "scratch PostgreSQL did not start")
+            wait_for(lambda: postgres_ready(scratch, "postgres"), "scratch PostgreSQL did not start")
             sh("docker", "exec", scratch, "createdb", "-U", "postgres", "restore_check")
             sh("docker", "exec", scratch, "pg_restore", "-U", "postgres", "-d", "restore_check", "--no-owner", "--exit-on-error",
                "/restore/latest.dump")
