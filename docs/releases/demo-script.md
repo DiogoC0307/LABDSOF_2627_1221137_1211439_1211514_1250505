@@ -90,7 +90,8 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 
 - AI is off on prod, so step 1.6 shows the form. The free text is shown in part 2.
 - The worker answers in seconds. If "Checking who can come…" stays for 20 seconds, the page says "Couldn't check who can come." and has a "Check again" button.
-- **If "Check again" says the same and the worker is running, the network of the computer is too slow** (SCRUM-230): with more than half a second for each answer, step 1.1 does not work. Change the network. On Docker Compose on the laptop this does not happen.
+- **If "Check again" says the same and the worker is running, the network of the computer is too slow** (SCRUM-230): with more than half a second for each answer, step 1.1 does not work. Change the network. On Docker Compose on the laptop this does not happen. **until #206 is in**
+- **On a slow network, wait:** with every answer 3 seconds late, "can come" shows after 7 seconds in step 1.1, and "Published" after 13 seconds in step 1.2 ([record](../testing/functional/2026-12-30-scrum-230-slow-answers/README.md)). **not on main yet (#206)**
 - **With little signal on a phone, every step works,** but step 1.5 takes about 40 seconds. With no network, the page says "You are offline. Showing the last loaded roster", and the bell says "Couldn't load notifications." When the network is back, reload.
 - **Before you record part 1 again,** press "Mark all as read" in every bell. Then press only what has the dates of this week: an old "Schedule published" opens the old week. In the bell of Charlie, an old request says "You are covering this shift." or "Already covered."; one that nobody accepted still shows "Yes, I can".
 
