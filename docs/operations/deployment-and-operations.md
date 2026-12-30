@@ -41,8 +41,8 @@ A clean machine needs only Docker and Git: every image is built with a multi-sta
   | What | Memory | Disk |
   |---|---|---|
   | First build | up to 2.7 GiB | 6.2 GB of build cache |
-  | The stack, after the principal journey | 1.2 GiB | 2.1 GB of images and 0.1 GB of volumes |
-  | With the profile `evaluation` and the demo data | the same | 0.25 GB more |
+  | The stack, after the principal journey | 1.15 GiB | 2.1 GB of images and 0.1 GB of volumes |
+  | With the profile `evaluation` and the demo data | 1.05 GiB | 0.25 GB more |
   | With the profile `observability` | 1.5 GiB | 1.6 GB more |
 
 - Development only: JDK 21 (`escala-api`, `elegibilidade-worker`), Node.js 22.22.3+ or 24.15+ (`apps/web`, the minimum of Angular 22)
@@ -57,7 +57,7 @@ cd LABDSOF_2627_1221137_1211439_1211514_1250505
 docker compose up --build
 ```
 
-The commands on this page are for bash. On Windows, use Git Bash, which is installed with Git: some of them do not work in PowerShell.
+The commands of this section are for bash. On Windows, use Git Bash, which is installed with Git: some of them do not work in PowerShell.
 
 The first build takes several minutes. On 2026-12-30, on a fast computer that already had the images of PostgreSQL and RabbitMQ, it was 2 minutes from this command to every service healthy, and 43 seconds the second time ([record](rehearsals/2026-12-30-clean-clone.md)). The web page opens 12 to 16 seconds before the API; until then it says "Escala is not answering. Try again in a moment." It works when:
 
@@ -496,7 +496,7 @@ The waiting requests are processed:
 |---|---|---|
 | Unavailability in the member's own words, read by the AI (SCRUM-75), and the evaluation of the AI (profile `ai-eval`, SCRUM-38) | It needs the login token of a team member, which is not shipped, and the network. The form is shown instead (SCRUM-89) | [The real model on dev](../testing/functional/2026-12-04-ai-on-dev.md), with screenshots; [how often it is right](../ai/haiku-results-2026-12-24-prompt-v2.md), with the prompt that the product uses |
 | Live fire risk from IPMA (SCRUM-76) | The profile uses the simulator, so that it works offline and can show an IPMA that fails | The simulator answers with a file saved from IPMA on 2026-11-21. With a network, the same stack without the profile reads the live service |
-| Deployment by GitOps (Argo CD), rollback and automatic scaling | They belong to the Kubernetes cluster of the team, not to Compose ([ADR 0018](../adr/0018-run-docker-compose-for-evaluation-and-kubernetes-with-argo-cd-for-team-environments.md)) | [Rollback](#rollback) rehearsed on qa on 2026-11-01; the worker stopped and started on dev, [record](rehearsals/2026-12-01-worker-down-dev.md). Automatic scaling has only its files (`infra/k8s/prod/*/hpa.yaml`): no record shows it adding a pod |
+| Deployment by GitOps (Argo CD), rollback and automatic scaling | They belong to the Kubernetes cluster of the team, not to Compose ([ADR 0018](../adr/0018-run-docker-compose-for-evaluation-and-kubernetes-with-argo-cd-for-team-environments.md)) | [Rollback](#rollback) rehearsed on qa on 2026-11-01; the worker stopped and started on dev, [record](rehearsals/2026-12-01-worker-down-dev.md). Each service has an autoscaler (`infra/k8s/<env>/<service>/hpa.yaml`), which can add a second pod only on prod. No record shows one adding a pod |
 | Grafana with the data of dev, qa and prod, and the logs of every service in one place (Loki) | Loki and the collector of the logs run only in the cluster. The profile `observability` has the same dashboard, with the metrics and traces of your own stack, and `docker compose logs` has the logs | Two screenshots of the dashboard of the cluster, in the [record of dev](rehearsals/2026-12-01-worker-down-dev.md). None of the logs |
 | Nightly backups and their restore | They are jobs of the Kubernetes cluster | None yet: no restore was recorded (SCRUM-91). The jobs are `infra/k8s/<env>/<service>/backup.yaml` |
 | The app installed on a phone, and opened there with no network | A browser installs an app only from HTTPS or from `localhost`. A phone reaches this stack by the address of the computer, without HTTPS: the page opens, but without the service worker that the app needs. On the computer itself, `localhost` is accepted | dev, qa and prod have HTTPS. The app opening with no network is tested in a browser on each pull request (TC-SCRUM-183-03 and TC-SCRUM-184-08, in [`e2e`](../../e2e/README.md)). Not tried on a real phone yet |

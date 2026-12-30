@@ -3,7 +3,7 @@
 The [README](../../../README.md#how-to-run) and [Run locally](../deployment-and-operations.md#run-locally) were followed to the letter from a new clone, as someone who receives the repository would do: start the stack, fill it with the demo data and do the principal journey. Then the same with the IPMA simulator, and with no network.
 
 - **Who:** Claude Code (an AI session), for Diogo Pereira, on their computer. **No person did it**, so it does not close the first box of [Done when](../deployment-and-operations.md#done-when).
-- **Version:** `main` at `85b9370`, which is not v0.5.0.
+- **Version:** `main` at `85b9370`, which is not v0.5.0. The texts were corrected on `main` at `3ae7055`: between the two, nothing changed in `compose.yaml`, the Dockerfiles, `infra/`, `tools/` or these texts.
 - **Computer:** Windows 11, AMD Ryzen 5 5600GT, 30 GB of memory, of which Docker had 5.8 GiB. Docker 29.10.2, Docker Compose v5.8.1. Commands in Git Bash.
 - **Data:** synthetic only, from [tools/demo-data](../../../tools/demo-data/README.md).
 
