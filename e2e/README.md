@@ -121,6 +121,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-221-05 | "Could not send your answer. There is no network." goes away when it is back, and the answer is not sent by itself |
 | TC-SCRUM-221-07, 08 | At 1280 px, the weekly schedule with nothing published says so in the place of the empty grid; "My covers" is right under a week with nothing to show or that did not load; the grid is there while a week loads; axe |
 
+`tests/two-taps.spec.ts` checks two taps that misled (SCRUM-221), on the made-up week and notifications, at 360 and 1280 px:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-221-14 | "Can you cover a shift?" says "You are covering this shift." after "Yes, I can" and a reload, and "You are on this shift." when the supervisor put the member there, in the place of its answers; axe. If the keyboard was on "Yes, I can" at that moment, the focus goes to the notification |
+| TC-SCRUM-221-15 | With the keyboard only, "Discard changes" asks "Discard 2 changes?". The focus starts on "Keep editing", goes back to "Discard changes" with it and with Escape, and after "Discard" to "Edit schedule", or to the week when nothing takes its place; axe |
+
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 
 | Test | What it checks |

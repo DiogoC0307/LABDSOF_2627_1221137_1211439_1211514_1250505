@@ -1577,6 +1577,60 @@ describe('WeekSchedule', () => {
       expect(status(fixture)).toBe('No shifts yet');
     });
 
+    describe('"Discard changes" with more than one change (SCRUM-221)', () => {
+      const drafts = (method: string) =>
+        http().match((req) => req.method === method && req.url === '/api/v1/schedule-drafts/2026-W49');
+      const cards = (fixture: ComponentFixture<WeekSchedule>) => element(fixture).querySelectorAll('.shift-card').length;
+
+      async function closed(fixture: ComponentFixture<WeekSchedule>, answer: string) {
+        press(fixture, answer);
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(dialog()).toBeNull();
+      }
+
+      it('TC-SCRUM-221-12 asks first: "Keep editing" loses nothing, and "Discard" goes back to the published week', async () => {
+        const fixture = await nextWeek();
+        await addShift(fixture, 0);
+        await addShift(fixture, 1);
+        flushDraftRequests();
+
+        press(fixture, 'Discard changes');
+        press(fixture, 'Discard changes'); // Pressed twice before the question has the focus
+        expect(document.querySelectorAll('mat-dialog-container').length).toBe(1);
+        expect(dialog()!.getAttribute('role')).toBe('alertdialog');
+        expect(dialog()!.querySelector('h2')?.textContent).toBe('Discard 2 changes?');
+        expect(dialog()!.textContent).toContain("30 Nov – 6 Dec 2026 goes back to what members see now. You can't undo this.");
+        expect(Array.from(dialog()!.querySelectorAll('button'), (each) => each.textContent?.trim())).toEqual(['Keep editing', 'Discard']);
+        expect(drafts('DELETE')).toEqual([]);
+
+        await closed(fixture, 'Keep editing');
+        expect(drafts('DELETE')).toEqual([]);
+        expect(status(fixture)).toBe('2 changes not published');
+        expect(cards(fixture)).toBe(2);
+
+        press(fixture, 'Discard changes');
+        await closed(fixture, 'Discard');
+        const discard = drafts('DELETE');
+        expect(discard).toHaveLength(1);
+        discard[0].flush(null, { status: 204, statusText: 'No Content' });
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('No shifts yet');
+        expect(cards(fixture)).toBe(0);
+      });
+
+      it('TC-SCRUM-221-13 with one change there is nothing to ask', async () => {
+        const fixture = await nextWeek();
+        await addShift(fixture, 0);
+        flushDraftRequests();
+
+        press(fixture, 'Discard changes');
+        expect(dialog()).toBeNull();
+        expect(status(fixture)).toBe('No shifts yet');
+        flushDraftRequests();
+      });
+    });
+
     it('says so when a change could not be saved on the server, and keeps it on this device', async () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0);
