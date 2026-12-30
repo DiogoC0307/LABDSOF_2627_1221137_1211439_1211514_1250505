@@ -186,6 +186,7 @@ Open on 2026-12-30. None of this is in `main` at `3eec908`.
 | Issue | Pull request | Note |
 |---|---|---|
 | SCRUM-230 On a slow network, "Assign directly" gives up before the answer | #211 | In review. It corrects #208 |
+| SCRUM-100 The browser tests may take 8 minutes instead of 5 | #212 | Draft. Tests only |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
