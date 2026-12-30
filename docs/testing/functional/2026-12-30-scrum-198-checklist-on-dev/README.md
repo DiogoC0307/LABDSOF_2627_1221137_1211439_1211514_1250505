@@ -8,6 +8,8 @@
 - **Data:** synthetic only. *Accept Crew A*, *B* and *C*, already on dev, take the place of *Test Member A*, *B* and *C*. The week of the test is 8 to 14 March 2027 (2027-W10).
 - **Checklist:** `docs/releases/qa-checklist.md` with the texts of #198.
 
+> **ℹ️ The steps that changed after this version were repeated on `main` at `3ae7055`:** [see below](#repeated-on-main-at-3ae7055).
+
 ## Result
 
 **The five principal journeys pass. No step failed.** The queues and Grafana (0.3, 7.1, 7.2) were not checked, so a fault that the screen does not show is not ruled out.
@@ -62,6 +64,25 @@ Only the first was saved. The second was sent once and not repeated. Neither a c
 | Medium with AI on, none with AI off (prod) | "quinta" (Thursday) came back as a Friday. The answer was marked as the model's, and in the code neither the worker nor the page changes the date, so the model is the likely cause. The app shows the date and asks "Is this right?", and nothing is saved before "Yes, save it". A member who confirms without reading marks the wrong night | On Wednesday 30 December, send "quinta à noite não posso". It may not happen every time |
 | Low, already known, corrected in #195 | Who accepted a cover still sees "Yes, I can" on that request after the page is loaded again ([07](07-left-yes-i-can-after-reload-360.png), the request of Sunday 14 March). According to the code, a second tap changes nothing | Accept a cover with the approval off, load the page again and open the bell |
 
+## Repeated on `main` at `3ae7055`
+
+#190, #192, #195 and #197 entered `main` after the test above. On the same day, from 07:03 to 07:05 UTC, journeys 1 to 5 were done again from the start, with the steps that those pull requests changed or added. dev was at `3ae70551` (`deploy/dev` at `026b31f5`), synced at 07:00 UTC and *Healthy* at 07:01. The browser, the widths and the members were the same. The week was 15 to 21 March 2027 (2027-W11).
+
+**All passed.** The only error of the API was the same `404` of a week with no draft.
+
+| Steps | What was seen |
+|---|---|
+| 1.1 to 1.6 (#190 changed 1.6) | "Published" 1.4 s after the tap. The button said "Publishing…" meanwhile, seen in the second publication of the week |
+| 2.1 to 2.6 (#197 changed 2.3) | The notification opened that week, with the two shifts of the member |
+| 3.1 to 3.6 | "Checking both shifts…", then "Swap done." |
+| 4.1 to 4.8 (#195 changed 4.4) | "You are covering this shift.", and the same after the page was loaded again, with no "Yes, I can" ([09](09-cover-after-reload-360.png)). This corrects the low problem above |
+| 5.1 to 5.5 (#192 changed 5.2 and 5.3) | The AI read "Não posso na quinta-feira, dia 25 de março de 2027" as Thursday 25 March in 3.2 s, and it was saved. It was the only message sent, so the wrong day above was not tried again |
+| 6.1 (#195) | The member on Tuesday was not offered for Wednesday. "Discard 2 changes?", *Keep editing* kept them and *Discard* left the week empty |
+| 6.9 (#197), in part | The icon for the iPhone is served (`apple-touch-icon.png`, `200`). No phone was used |
+| 6.11 (new, #195) | A member asked to cover a shift, whom the supervisor then put on it, reads "You are on this shift." ([10](10-you-are-on-this-shift-360.png)) |
+
+Not repeated: 0.1 to 0.7, 6.2 to 6.8, 7.1 and 7.2. 6.10 needs a Mac or an iPad. For 7.3, no container restarted between the Sync and the end of these steps.
+
 ## Not covered here
 
 - **The queues of RabbitMQ** (0.3, 7.1) and **Grafana** (7.2): they need the access of the platform owner.
@@ -70,6 +91,7 @@ Only the first was saved. The second was sent once and not repeated. Neither a c
 ## What stays on dev
 
 - The week 2027-W10, published, with three shifts: *Accept Crew B* on Tuesday, and *Accept Crew C* on Friday and Sunday.
+- The week 2027-W11, published, with three shifts: *Accept Crew A* on Tuesday and Friday, and *Accept Crew C* on Sunday.
 - The approved call-out of *Accept Crew B*, two lines in the history of the hour limits, and the notifications. One tells the supervisor that *Accept Crew C* is covering often.
 
-Put back or removed, and read again through the API: approval off, limits at 40, 24, 10 and 8 hours, no drafts in the weeks of the test, and the two dates of *Accept Crew C* deleted.
+Put back or removed, and read again through the API: approval off, limits at 40, 24, 10 and 8 hours, no drafts in the weeks of the test, and the dates of *Accept Crew C* deleted. It was read again after the steps on `3ae7055`, with the same result.
