@@ -378,6 +378,9 @@ class CoverRequestService {
 	@Scheduled(fixedDelayString = "${escala.cover.check-ms:60000}", initialDelayString = "${escala.cover.check-ms:60000}")
 	@Transactional
 	public void checkDeadlines() {
+		if (!requests.tryLock("cover-deadlines")) {
+			return;
+		}
 		Instant now = clock.instant();
 		for (CoverRequest request : requests.findByStatus(CoverRequest.Status.OPEN)) {
 			if (!now.isBefore(request.getStartsAt())) {

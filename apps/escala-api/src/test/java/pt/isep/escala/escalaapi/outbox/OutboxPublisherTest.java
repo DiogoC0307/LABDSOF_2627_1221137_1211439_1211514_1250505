@@ -49,6 +49,7 @@ class OutboxPublisherTest {
 		when(connectionFactory.isPublisherConfirms()).thenReturn(true);
 		when(rabbit.getConnectionFactory()).thenReturn(connectionFactory);
 		publisher = new OutboxPublisher(outbox, rabbit, openTelemetry);
+		when(outbox.tryLock(anyString())).thenReturn(true);
 		when(outbox.findByPublishedAtIsNullOrderByCreatedAtAsc()).thenReturn(List.of(first, second));
 	}
 

@@ -9,8 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import pt.isep.escala.escalaapi.scheduling.JobLock;
 
-interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID> {
+interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID>, JobLock {
 
 	Optional<CoverRequest> findBySlotIdAndStatus(UUID slotId, CoverRequest.Status status);
 
