@@ -137,11 +137,11 @@ The traces have the same gap: the message of a failed SQL statement, with the re
 
 ## Last security scan
 
-Job `security` of the [Build run 52365872758](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/actions/runs/52365872758), on `main` at `a17f4983`, 2026-12-28. The job reports and does not stop a merge.
+Job `security` of the [Build run 52819361148](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/actions/runs/52819361148), on `main` at `36af26eb`, 2026-12-30. The job reports and does not stop a merge.
 
 | Check | Result | What we do |
 |---|---|---|
-| Secrets (gitleaks, 373 commits) | 0 | Nothing |
+| Secrets (gitleaks, 584 commits) | 0 | Nothing |
 | `apps/web` packages (npm audit) | 0 | Nothing |
 | `escala-api` and `elegibilidade-worker` libraries (OSV), high or critical | 0 | Nothing |
 | The same, medium: CVE-2026-118259 in `opentelemetry-api` 1.60.1 (fixed in 1.67.0) | 1 in each service | Accepted for now |
