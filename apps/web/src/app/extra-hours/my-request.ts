@@ -5,7 +5,7 @@ import { Observable } from 'rxjs';
 import { todayInLisbon } from '../schedule/iso-week';
 import { FINAL_REJECTION, failureText, fieldError } from './extra-hours-text';
 import { ExtraHours, ExtraHoursService } from './extra-hours.service';
-import { focusAfterRender } from './focus';
+import { focusAfterRender } from '../shared/focus';
 import { MomentField } from './moment-field';
 import { ReasonField } from './reason-field';
 import { ExtraHoursDetails } from './request-details';

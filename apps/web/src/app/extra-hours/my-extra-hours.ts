@@ -20,7 +20,7 @@ import { RegisterExtraHoursDialog } from './register-dialog';
         <h2 id="my-extra-hours" class="m-0 text-lg! outline-none" tabindex="-1" #heading>My extra hours</h2>
         <button matButton="filled" type="button" class="register-call-out" (click)="register()">Register call-out</button>
       </div>
-      <p class="lead">To extend a shift, open the shift in My shifts and choose "Register extension".</p>
+      <p class="lead">To extend a shift, open the shift in My Shifts and choose "Register extension".</p>
       <output class="m-0! font-semibold" [class.mb-3!]="done()">{{ done() }}</output>
       @if (error(); as text) {
         <app-load-error class="mb-4" [text]="text" [title]="heading" (retry)="load()" />
@@ -34,7 +34,7 @@ import { RegisterExtraHoursDialog } from './register-dialog';
           @if (requests()) {
             <li class="text-ink-muted">Nothing registered yet.</li>
           } @else if (!error()) {
-            <li class="text-ink-muted">Loading…</li>
+            <li class="text-ink-muted"><output class="m-0!">Loading…</output></li>
           }
         }
       </ul>

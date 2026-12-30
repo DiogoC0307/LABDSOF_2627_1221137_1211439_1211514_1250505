@@ -264,11 +264,12 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
     await page.keyboard.press('Enter');
     await expect(details(page).getByRole('heading', { name: '08:00 – 20:00' })).toBeFocused();
     const reached = new Set<string>();
-    for (let step = 0; step < 6; step++) {
+    for (let step = 0; step < 7; step++) {
       await page.keyboard.press('Tab');
       reached.add(await page.evaluate(() => document.activeElement!.ariaLabel ?? document.activeElement!.textContent!.trim()));
     }
-    expect([...reached].sort()).toEqual(['Ask to swap', 'Close shift details', "I can't come", "I'm coming"]);
+    // The crew too, with nothing to press in it: the arrows scroll it (SCRUM-189)
+    expect([...reached].sort()).toEqual(['Ask to swap', 'Close shift details', "I can't come", "I'm coming", 'Who is on this shift']);
     await page.keyboard.press('Escape');
     await expect(details(page)).toHaveCount(0);
     await expect(page.locator('[data-shift-id="sat"]')).toBeFocused();
@@ -287,7 +288,7 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
         }
       };
       await openWeek(page, 'Synthetic Supervisor', { staleRisk: true });
-      await expect(page.getByText('This fire risk may be out of date')).toBeVisible();
+      await expect(page.getByText('so it may be out of date')).toBeVisible();
       await check('the week, published');
       await page.locator('[data-shift-id="sat"]').first().click();
       await details(page).getByRole('button', { name: /^Ana Rocha/ }).click();

@@ -117,6 +117,7 @@ function toPiquete({ id, date, night, places }: MadeUpShift, me: { id: string; n
 
 export interface Answers {
   week?: MadeUpShift[];
+  later?: Record<string, MadeUpShift[]>; // Other weeks, as "2026-W53"; those not here have no shifts
   staleRisk?: boolean; // The fire risk is 20 hours old: its notice shows
   professional?: boolean; // Who is signed in; a volunteer registers no extra hours (SCRUM-84)
 }
@@ -128,7 +129,7 @@ export interface Answers {
 export async function openWeek(
   page: Page,
   who: 'Synthetic Member' | 'Synthetic Supervisor',
-  { week = WEEK, staleRisk = false, professional = false }: Answers = {},
+  { week = WEEK, later = {}, staleRisk = false, professional = false }: Answers = {},
 ): Promise<string[]> {
   const shifts = structuredClone(week);
   const sent: string[] = [];
@@ -141,11 +142,11 @@ export async function openWeek(
     me = who === 'Synthetic Member' ? { id: session.memberId, name: who } : COLLEAGUE;
     await route.fulfill({ response });
   });
-  await page.route('**/api/v1/piquetes?week=*', (route) =>
-    route.fulfill({
-      json: route.request().url().endsWith('2026-W52') ? shifts.map((shift) => toPiquete(shift, me)) : [],
-    }),
-  );
+  await page.route('**/api/v1/piquetes?week=*', (route) => {
+    const asked = new URL(route.request().url()).searchParams.get('week')!;
+    const of = asked === '2026-W52' ? shifts : (later[asked] ?? []);
+    return route.fulfill({ json: of.map((shift) => toPiquete(shift, me)) });
+  });
   await page.route('**/api/v1/members/*/cover-balance', (route) =>
     route.fulfill({ json: { given: 3, received: 1, hidden: false, since: '2025-12-24T10:00:00Z' } }),
   );

@@ -333,7 +333,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       expect(page(fixture).querySelectorAll('.answers button').length).toBe(2);
     });
 
-    it('sends it once confirmed; the shift leaves My Shifts and the page says what was answered', async () => {
+    it('TC-SCRUM-182-29 sends it once confirmed; the shift leaves My Shifts and the page says who was told', async () => {
       const fixture = open('MEMBER', [friday]);
       await ask(fixture);
       await choose(fixture, "I can't come");
@@ -345,9 +345,27 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
 
       expect(ids(page(fixture))).toEqual([]);
       expect(words(page(fixture).querySelector('output.notice'))).toBe(
-        "You said you can't come. Friday 27 November, 08:00 – 20:00.",
+        "You said you can't come. Friday 27 November, 08:00 – 20:00. " +
+          'The supervisor was told. Escala is now looking for someone to cover it.',
       );
       expect(document.activeElement).toBe(page(fixture).querySelector('.week-grid'));
+    });
+
+    it('TC-SCRUM-182-29 the supervisor who marks a colleague reads that someone is being looked for', async () => {
+      const fixture = open('SUPERVISOR', [friday]);
+      openShift(fixture);
+      press(fixture, 'Synthetic Member');
+      press(fixture, "Mark as can't come");
+      await fixture.whenStable();
+      await choose(fixture, "Mark as can't come");
+      http()
+        .expectOne({ method: 'POST', url: '/api/v1/slots/p-fri-1/presence' })
+        .flush({ slotId: 'p-fri-1', presenceStatus: 'CANNOT_COME', slotStatus: 'OPEN', slotFreed: true });
+      weekRequest().flush([shift('p-fri', '2026-11-27', [rita, nobody('CREW_MEMBER')])]);
+      fixture.detectChanges();
+      expect(words(page(fixture).querySelector('output.notice'))).toBe(
+        "Synthetic Member is marked as can't come. Friday 27 November, 08:00 – 20:00. Escala is now looking for someone to cover it.",
+      );
     });
 
     it('says when it could not be sent, and keeps the two answers', async () => {
@@ -360,10 +378,50 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       fixture.detectChanges();
 
       expect(words(page(fixture).querySelector('[role="alert"]'))).toBe(
-        'Could not update shift confirmation. Escala is not answering. Try again in a moment.',
+        'Could not send your answer. Escala is not answering. Try again in a moment.',
       );
       const buttons = page(fixture).querySelectorAll<HTMLButtonElement>('.answers button');
       expect(Array.from(buttons).map((button) => button.disabled)).toEqual([false, false]);
+    });
+
+    it('TC-SCRUM-221-05 that there is no network goes away when it is back, and nothing is sent by itself', async () => {
+      const fixture = open('MEMBER', [friday]);
+      const alert = () => words(page(fixture).querySelector('[role="alert"]'));
+      const fails = (status: number) => {
+        press(fixture, "I'm coming on Friday 27 November", page(fixture).querySelector('.answers')!);
+        const request = http().expectOne({ method: 'POST', url: '/api/v1/slots/p-fri-1/presence' });
+        if (status === 0) {
+          request.error(new ProgressEvent('error'));
+        } else {
+          request.flush('', { status, statusText: 'Service Unavailable' });
+        }
+        fixture.detectChanges();
+      };
+      const networkBack = () => {
+        window.dispatchEvent(new Event('online'));
+        fixture.detectChanges();
+      };
+
+      fails(0);
+      expect(alert()).toBe('Could not send your answer. There is no network. Check it, then try again.');
+      networkBack();
+      expect(alert()).toBe('');
+      expect(page(fixture).querySelectorAll('.answers button').length).toBe(2);
+
+      // Another reason is still true
+      fails(503);
+      networkBack();
+      expect(alert()).toBe('Could not send your answer. Escala is not answering. Try again in a moment.');
+
+      // And it goes when the answer is sent
+      press(fixture, "I'm coming on Friday 27 November", page(fixture).querySelector('.answers')!);
+      expect(alert()).toBe('');
+      http()
+        .expectOne({ method: 'POST', url: '/api/v1/slots/p-fri-1/presence' })
+        .flush({ slotId: 'p-fri-1', presenceStatus: 'COMING', slotStatus: 'FILLED', slotFreed: false });
+      weekRequest().flush([friday]);
+      fixture.detectChanges();
+      expect(alert()).toBe('');
     });
 
     it('closes the shift when it was given up from there, in My Shifts', async () => {
@@ -627,7 +685,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         fail(status);
         fixture.detectChanges();
         expect(note(fixture)).toBe(`${start} Showing the last loaded roster, last updated at 10:00.`);
-        expect(page(fixture).querySelector('p.notice')!.getAttribute('role')).toBe('status');
+        expect(words(page(fixture).querySelector('p.notice > output'))).toBe(note(fixture)); // An output is a status
         expect(ids(page(fixture))).toEqual(['p-fri']);
 
         press(fixture, 'Try again');
@@ -638,7 +696,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         press(fixture, 'Try again');
         weekRequest().flush([friday]);
         fixture.detectChanges();
-        expect(page(fixture).querySelector('.notice[role], output.notice')).toBeNull();
+        expect(page(fixture).querySelector('.notice')).toBeNull();
       });
     }
 
@@ -897,9 +955,10 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
   });
 
   describe('TC-SCRUM-184-05 a week with no shifts says what to do next', () => {
-    it('to a member in My Shifts', () => {
+    it('to a member in My Shifts, and where the other weeks are (TC-SCRUM-182-36)', () => {
       const fixture = open('MEMBER', [shift('p-fri', '2026-11-27', [rita])]);
-      expect(words(page(fixture).querySelector('.none-mine'))).toBe('You have no shifts this week. See the weekly schedule');
+      const said = [...page(fixture).querySelectorAll('.none-mine :is(p, button)')].map(words);
+      expect(said).toEqual(['You have no shifts this week.', 'The arrows above show other weeks.', 'See the weekly schedule']);
     });
 
     it('to a member in the weekly schedule, without seven empty days', () => {

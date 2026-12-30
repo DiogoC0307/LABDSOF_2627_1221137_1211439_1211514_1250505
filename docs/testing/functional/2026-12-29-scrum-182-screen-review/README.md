@@ -70,11 +70,11 @@ Not corrected in the first round: it changes what the app does, is in a file of 
 | # | Severity | Width, px | Screen | Problem and rule | Proposal | Size | Second round |
 |---|---|---|---|---|---|---|---|
 | L2 | High | All | Extra hours, professional | While their own record loads, and for good after an error, they read "Only professionals register extra hours." and the menu has no "Extra hours". States | A third state, "not known yet", in `my-service-type.ts`: "Loading…", then an error that can be tried again | Small | Corrected |
-| L3 | High | All | Settings | "Who may approve" lists the API's codes (`FIREFIGHTER_3RD_CLASS`, `CADET`). No codes shown | The words of `shared/labels.ts`, as in Members. In `corps-settings`, which PR #165 is changing | Small | Waits for PR #165 |
+| L3 | High | All | Settings | "Who may approve" lists the API's codes (`FIREFIGHTER_3RD_CLASS`, `CADET`). No codes shown | The words of `shared/labels.ts`, as in Members. In `corps-settings`, which PR #165 is changing | Small | Corrected once PR #165 was in: [Members and Settings](../2026-12-29-scrum-182-members-settings/README.md) |
 | L1 | Medium | All | Schedule | When the server fails, it says "You are offline". States | Two sentences: no network, and "Escala is not answering. Try again." | Small | [Corrected](#second-round-the-app-says-only-what-it-knows) |
-| L4 | Medium | All | Members, member form, Settings | Nothing while they load. "Edit member" is an empty form after "Could not load the member." Doherty; states | "Loading…", and no form without its member. The list and the settings are in PR #165 | Small | Corrected in the member form. The list and the settings wait for PR #165 |
+| L4 | Medium | All | Members, member form, Settings | Nothing while they load. "Edit member" is an empty form after "Could not load the member." Doherty; states | "Loading…", and no form without its member. The list and the settings are in PR #165 | Small | Corrected in the member form, and once PR #165 was in, [in the list and the settings](../2026-12-29-scrum-182-members-settings/README.md) |
 | L5 | Medium | All | Ask for a swap | "Could not ask for this swap." when it was the list of colleagues that did not load. States | Its own sentence, with "Try again" | Small | Corrected |
-| L6 | Medium | 1024, 1280 | Schedule on a computer, member with no shifts in the week | An empty grid with no words. States | The note of the phone, "You have no shifts this week." A test of SCRUM-67 asks for no message, so it is for the team to decide | Small | For the team to decide |
+| L6 | Medium | 1024, 1280 | Schedule on a computer, member with no shifts in the week | An empty grid with no words. States | The note of the phone, "You have no shifts this week." A test of SCRUM-67 asks for no message, so it is for the team to decide | Small | The PO decided on 29 December that a computer says it too. [Corrected](../2026-12-29-scrum-182-members-settings/README.md) |
 | L7 | Medium | All | Choose a week | The name of a week for a screen reader does not have the numbers that are drawn (axe, `label-content-name-mismatch`). WCAG 2.5.3 | With SCRUM-189 | Small | With SCRUM-189 |
 | L8 | Low | 320, 360 | Extra hours | "(6 h 30 min)" can break after the 6. Proximity | A space that does not break | Small | Corrected |
 | L9 | Low | 320 | Schedule on a phone, supervisor | The seven days are 40 x 59 px at 320 px. Fitts | Accept: seven of 44 px do not fit in 320 | – | Accepted |
@@ -87,8 +87,8 @@ Not corrected in the first round: it changes what the app does, is in a file of 
 | L16 | Low | All | Add someone | One filled "Assign" for each person who can come. Von Restorff | Accept: each is the main action of its row | – | Accepted |
 | L17 | Low | 1024 | Schedule being edited, 1024 px, wide letters | The status and the buttons go to a second line, on the left. Proximity | Align them to the right | Small | Corrected |
 | L18 | Low | 320, 360, 768 | Schedule on a phone, supervisor | With an error and no week kept, the days are titles with nothing under them. States | Hide them, with "Try again" | Small | Corrected |
-| L19 | Low | All | Members | "All 10" is filled beside the filled "Register member". Von Restorff | The chosen filter in light blue | Small | The chosen filter is light blue, as it shares the style of L14. The rest waits for PR #165 |
-| L20 | Low | 320, 360 | Settings, 360 px | "Times the average" and "At least, covers a month" are not aligned. Proximity | Labels of the same height | Small | Waits for PR #165 |
+| L19 | Low | All | Members | "All 10" is filled beside the filled "Register member". Von Restorff | The chosen filter in light blue | Small | The chosen filter is light blue, as it shares the style of L14. [Seen again](../2026-12-29-scrum-182-members-settings/README.md) with PR #165: nothing is left |
+| L20 | Low | 320, 360 | Settings, 360 px | "Times the average" and "At least, covers a month" are not aligned. Proximity | Labels of the same height | Small | Corrected once PR #165 was in: [Members and Settings](../2026-12-29-scrum-182-members-settings/README.md) |
 | L21 | Low | 320 (tab bar); 1024, 1280 (week) | The bars, widest letters | A name of the tab bar is 1 px wider than its place for the admin at 320 px, and the week is slightly wider than its button at 1024 px. Nothing is hidden | Accept | – | Accepted |
 
 ## Second round: the app says only what it knows
@@ -118,7 +118,7 @@ What each screen says now. "Why" is one of two sentences: **"Escala is not answe
 | A swap that is opened | "Loading…" | – | "Could not open this swap." + why |
 | Notifications (no change) | "Loading notifications" | "You're all caught up" | "Couldn't load notifications." and "Try again" |
 | Fire risk, and "My covers" (no change) | Nothing | Nothing | Nothing: ADR 0013 and SCRUM-82 decided it |
-| Members, and the other settings (no change) | Nothing | "No members yet." | "Could not load the members." and "Could not load the settings.", with no "Try again": PR #165 |
+| Members, and the other settings (no change) | Nothing | "No members yet." | "Could not load the members." and "Could not load the settings.", with no "Try again": PR #165. [Corrected since](../2026-12-29-scrum-182-members-settings/README.md) |
 
 | # | Now | Before and after |
 |---|---|---|

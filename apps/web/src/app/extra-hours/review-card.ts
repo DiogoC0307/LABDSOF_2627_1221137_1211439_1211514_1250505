@@ -5,7 +5,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Observable } from 'rxjs';
 import { failureText, fieldError, weekLine } from './extra-hours-text';
 import { ExtraHoursReview, ExtraHoursService } from './extra-hours.service';
-import { focusAfterRender } from './focus';
+import { focusAfterRender } from '../shared/focus';
 import { ReasonField } from './reason-field';
 import { ExtraHoursDetails } from './request-details';
 

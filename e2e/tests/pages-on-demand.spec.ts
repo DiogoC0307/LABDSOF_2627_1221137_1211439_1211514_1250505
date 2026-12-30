@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { animationsDone, axe } from './axe';
+import { animationsDone, axe, axeAtBothWidths } from './axe';
 import { cut } from './layout-checks';
 import { SUPERVISOR_TOLD, bell, item, list, openWithNotifications } from './made-up-notifications';
 import { openWeek } from './made-up-week';
@@ -78,10 +78,10 @@ test.describe('Pages on demand (SCRUM-190)', () => {
       await signIn(page, 'Synthetic Admin');
       for (const name of ["When I can't", 'Members', 'Settings']) {
         await opens(name);
-        // As before: the focus stays on the link that was pressed, and the tab keeps the name of the app
+        // The focus stays on the link that was pressed, and the tab says which page it is (SCRUM-189)
         await expect(link(page, name)).toBeFocused();
         await expect(link(page, name)).toHaveAttribute('aria-current', 'page');
-        await expect(page).toHaveTitle('Escala');
+        await expect(page).toHaveTitle(`${name} – Escala`);
       }
       await link(page, 'Members').click();
       await opens('Register member', page.getByRole('link', { name: 'Register member' }));
@@ -103,7 +103,7 @@ test.describe('Pages on demand (SCRUM-190)', () => {
     await expect(title(page, 'This page did not open')).toBeVisible();
     await expect(page.getByRole('alert')).toHaveText('There is no network. Check it, then try again.');
     await expect(bar(page)).toBeVisible();
-    expect(await axe(page, 'This page did not open')).toEqual([]);
+    expect(await axeAtBothWidths(page, 'This page did not open')).toEqual([]);
 
     // Still no network: the app stays, and does not become the browser's own error
     const tryAgain = page.getByRole('button', { name: 'Try again' });

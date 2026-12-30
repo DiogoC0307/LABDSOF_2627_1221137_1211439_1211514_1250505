@@ -28,7 +28,17 @@
     </button>
   </header>
 
-  <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+  <!-- With nothing in it to press, it takes the focus itself, so that the keyboard can scroll it (WCAG 2.1.1) -->
+  @let onlyRead =
+    !editing() &&
+    !onlyCandidates() &&
+    !rows().some((row) => row.hasActions || (editable() && row.memberId === null));
+  <div
+    class="between-bars flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 focus-visible:-outline-offset-2"
+    [attr.tabindex]="onlyRead ? 0 : null"
+    [attr.role]="onlyRead ? 'group' : null"
+    [attr.aria-label]="onlyRead ? 'Who is on this shift' : null"
+  >
     <!-- Why the shift can't be changed -->
     @if (!editable() && note()) {
       <p class="m-0 rounded-xl bg-divider px-4 py-3 text-[1rem] text-ink-soft">{{ note() }}</p>
@@ -74,6 +84,7 @@
           mat-flat-button
           type="button"
           class="confirm-coming wide"
+          disabledInteractive
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'COMING')"
         >
@@ -90,6 +101,7 @@
           mat-stroked-button
           type="button"
           class="confirm-cannot-come"
+          disabledInteractive
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'CANNOT_COME')"
         >
@@ -140,6 +152,7 @@
                     mat-stroked-button
                     type="button"
                     class="confirm-coming"
+                    disabledInteractive
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'COMING')"
                   >
@@ -151,6 +164,7 @@
                     mat-stroked-button
                     type="button"
                     class="confirm-cannot-come"
+                    disabledInteractive
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'CANNOT_COME')"
                   >
@@ -191,7 +205,9 @@
     <span class="flex min-w-0 flex-1 basis-24 flex-col">
       <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name }}</strong>&ngsp;
       <span class="text-[0.9375rem] text-ink-muted"
-        >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{ row.memberId === null ? 'Nobody yet' : row.roleName }}</span
+        >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{
+          row.memberId !== null ? row.roleName : editable() && !wide() ? 'Nobody yet. Add someone' : 'Nobody yet'
+        }}</span
       >
     </span>&ngsp;
     @if (row.memberId === null) {

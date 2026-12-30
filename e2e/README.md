@@ -1,4 +1,4 @@
-# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190)
+# End-to-end tests (SCRUM-100, SCRUM-183, SCRUM-185, SCRUM-184, SCRUM-182, SCRUM-190, SCRUM-189, SCRUM-221)
 
 The principal journey and the look of the app on a phone run in a browser (Playwright, Chromium) against the Docker Compose stack, with synthetic data only. The test cases are in [`docs/testing/test-strategy.md`](../docs/testing/test-strategy.md) (`TC-SCRUM-100-nn`, `TC-SCRUM-183-nn`).
 
@@ -96,6 +96,9 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-24 | A chosen role is light blue with its tick, and there is no empty space under "Requires TAS" |
 | TC-SCRUM-182-25 | At 1024 px, with the widest letters, the status and the buttons of the week are on the right |
 | TC-SCRUM-182-26 | The second button is the same on the Schedule, in a dialog, in Extra hours and in "When I can't", and as high as the first |
+| TC-SCRUM-182-34 | At 1024 and 1280 px the arrows of the week stay where they are in four weeks with dates of different lengths |
+| TC-SCRUM-182-35 | At 320 and 360 px an open place says "Nobody yet. Add someone" while the supervisor edits, its words are not cut, and a tap shows who can come |
+| TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, the rank that may approve is read whole, nothing is cut or under 44 px; axe |
 
 `tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
 
@@ -104,19 +107,45 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the history of the hour limits, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
 | TC-SCRUM-182-19 | When the AI gives no answer, Escala says so, and not that the message has no dates; the text stays and the form opens |
 | TC-SCRUM-182-20 | With the service worker and no network, the page says that there is no network, and "Try again" works once it is back |
+| TC-SCRUM-182-38 | The same for Members, with the box of what expires, and for Settings |
+| TC-SCRUM-182-39 | The same at 1280 px for a member with no shifts in the week: "You have no shifts this week." only once the week is here, in the place of the empty grid; with the keyboard, "See the weekly schedule" shows the seven days and has the focus there |
 | TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths. "Discard" then brings the draft on the server |
+
+`tests/notification-week.spec.ts`, and two tests of `tests/screen-states.spec.ts`, check the way from a notification to its week, and what is said when there is nothing (SCRUM-221), on the made-up week and notifications:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-221-01 | At 360 px, one tap on "Schedule published" opens that week in My Shifts, two weeks from now, with the list closed; Back returns to the week, the view or the page it was opened from, and a reload stays; axe |
+| TC-SCRUM-221-03 | On the week that is on the screen, the notification loads it again and adds no step to the history; after the arrows it returns to it |
+| TC-SCRUM-221-04 | At 1280 px, with the keyboard only, the focus goes from the bell to the name of the week, with its ring; axe |
+| TC-SCRUM-221-05 | "Could not send your answer. There is no network." goes away when it is back, and the answer is not sent by itself |
+| TC-SCRUM-221-07, 08 | At 1280 px, the weekly schedule with nothing published says so in the place of the empty grid; "My covers" is right under a week with nothing to show or that did not load; the grid is there while a week loads; axe |
 
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 
 | Test | What it checks |
 |---|---|
 | TC-SCRUM-190-01 | The first visit, and a shift that is opened, ask for no file of another page |
-| TC-SCRUM-190-02 | At 360 and 1280 px, each page opened for the first time has the bar and "Loading…" at once, and nothing jumps when it comes; the focus and the title of the tab are as before |
+| TC-SCRUM-190-02 | At 360 and 1280 px, each page opened for the first time has the bar and "Loading…" at once, and nothing jumps when it comes; the focus stays on the link, and the tab says which page it is |
 | TC-SCRUM-190-03, 04 | With no network, or when a new version took the old files off the server, the page says what to do, and its button opens it |
 | TC-SCRUM-190-05 | Going back to the Schedule while a page is coming keeps the Schedule |
 | TC-SCRUM-190-06, 07 | At 360 and 1280 px, the times of a shift are "Loading…" in the place of their boxes, and say so when they do not come |
 | TC-SCRUM-190-08 | "Extra hours" from the notifications of a phone, with a slow network, stays, and Back goes to the Schedule |
 | TC-SCRUM-190-09 | With the service worker, after the first visit every page opens with no network, from its link and loaded again |
+
+`tests/accessibility.spec.ts` is the part of the accessibility review that a machine can do (SCRUM-189), on the states that no other test opens. Which test covers each screen, role and state is in [the record of the review](../docs/testing/functional/2026-12-30-scrum-189-accessibility/README.md):
+
+| Test case | What it checks |
+|---|---|
+| TC-SCRUM-189-03 | For the member, the supervisor and the admin: axe at 360 and 1280 px (nothing serious or critical), no text cut with more space between letters, words and lines, and at 400% zoom no sideways scroll and every control within reach. Each dialog gives the focus back to what opened it |
+| TC-SCRUM-189-04 | At 360 and 1280 px, going down with Tab and up with Shift+Tab, what has the focus is never under the top bar, the tabs or "Publish" |
+| TC-SCRUM-189-05 | With the keyboard only, at 360 and 1280 px: a member opens a shift, says they are coming, then that they can't, and hears each answer |
+| TC-SCRUM-189-06 | With the keyboard only, at 360 and 1280 px: a member goes to "When I can't" and saves a day |
+| TC-SCRUM-189-07 | With "reduce motion" on, nothing moves in the week, the calendar, a shift, the notifications and the switch of Settings |
+| TC-SCRUM-189-08 to 13 | When the button that was pressed goes away, the focus goes to the next control or to the title, never to the top of the page: on a shift (08), in the notifications (09, with "Close" on a computer), in a swap (10), in "When I can't" (11), editing the week (12, with the room for the ring in "Add shift"), and signing in and out and My Shifts (13). The button keeps the focus while its answer comes, pressing it again sends nothing, the answer is in one `status`, and after a mouse or a finger there is no ring |
+| TC-SCRUM-182-40, 42 | With the keyboard only, the admin registers a member (the first time the server fails), adds and removes a licence and a certification, finds a member and opens their form, and changes the settings. The focus is never lost, and "Demo Newcomer was added." is seen and has it |
+
+`tests/axe.ts` is what every spec calls. It fails a test for what is serious or critical in WCAG 2.1 A and AA; what is moderate or minor, and axe's best practices, are written as annotations of the test in the HTML report.
 
 ## Run it locally
 
@@ -135,7 +164,7 @@ npx playwright show-report                   # the HTML report; the trace of a f
 - **No fixed waits:** the worker's answers are awaited with `expect.poll` or `toPass` and an explicit timeout (60 s, as long as the PWA itself follows a publication). `waitForTimeout` is not used.
 - **Two files at a time (SCRUM-224):** `workers: 2`, and the tests of one file keep their order (`fullyParallel: false`). So nothing that a file saves on the server may change the result of another file. Only two files save there: `principal-journey.spec.ts` (its own two members, their week and its draft) and `settings.spec.ts` (the weekly limit of the volunteers; the members of the journey are professionals). The others answer in the browser what they would save, and pass with the next week empty, in draft or published, and with any limits. A new test does the same, or saves only data of its own.
 - **Isolated data:** each run registers its own member and colleague, `E2E Member <GITHUB_RUN_ID>` and `E2E Colleague <GITHUB_RUN_ID>` (`local-<time>` outside CI), and publishes the first week from next week that has no shifts and no draft saved on the server (SCRUM-170). On a new database this is next week. A run stopped halfway, or a second run on the same database, therefore does not reuse the first run's data. The colleague is new, so the only request to cover they get is this run's.
-- **Under 5 minutes:** `globalTimeout` is 5 minutes. On Compose the run takes about 35 s with the worker up: 9 s for the journey, the rest for the look of the app.
+- **Under 5 minutes:** `globalTimeout` is 5 minutes. With the worker up, the 124 tests take about 4 and a half minutes in the CI: 9 s for the journey, about 1 min for the accessibility review, the rest for the look of the app. A new test must be short, or take the place of another; to wait for a time of the app, move the clock of the browser on (`page.clock`).
 - **In CI:** the `e2e` job of `build.yml` runs `npx playwright test` with no `continue-on-error`, so a failed test fails the job and the Build. The HTML report, with the trace and a screenshot of a failed test, is uploaded as the artefact `e2e-report` on every run (`if: always()`); when the job fails, the Compose logs too (`e2e-compose-logs`).
 - **No retries**, and the service worker is blocked, so the PWA's cache never serves an app from an earlier stack. Only TC-SCRUM-183-03 and TC-SCRUM-184-08 allow it, each in a browser context of its own.
 - **It fails when the worker is down:** with `elegibilidade-worker` stopped, "who can come" never offers the member, and TC-SCRUM-100-01 fails after 60 s; the report keeps the trace and a screenshot ("Couldn't check who can come."). With the worker stopped after the member says they can't come, nobody is checked for the cover, the colleague is never asked, and TC-SCRUM-100-05 fails after 60 s.

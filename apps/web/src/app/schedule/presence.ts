@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -11,8 +12,8 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { Subject, finalize } from 'rxjs';
-import { whyNot } from '../shared/load-error';
+import { Subject, finalize, fromEvent } from 'rxjs';
+import { noNetwork, whyNot } from '../shared/load-error';
 import { PresenceStatus, Slot } from './piquete';
 import { scheduleDialogConfig } from './schedule-dialogs';
 
@@ -78,13 +79,21 @@ export class PresenceAnswers {
   private readonly dialog = inject(MatDialog);
 
   readonly sending = signal<string | null>(null); // The slot whose answer is on its way
-  readonly failed = signal<{ slotId: string; message: string } | null>(null);
+  readonly failed = signal<{ slotId: string; message: string; offline: boolean } | null>(null);
   // The last answer in words: read by a screen reader, and on the page when the place was given up
   readonly said = signal<{ text: string; gaveUp: boolean }>({ text: '', gaveUp: false });
   readonly answered = new Subject<string>(); // The slot answered
 
   // The answers given since the week was loaded, by slot
   private readonly given = signal<Record<string, PresenceStatus>>({});
+
+  constructor() {
+    // "There is no network" is over when it is back (SCRUM-221). The answer is not sent by itself: the buttons are there,
+    // and "I can't come" can't be undone
+    fromEvent(window, 'online')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.failed.update((failed) => (failed?.offline ? null : failed)));
+  }
 
   statusOf(slot: Slot): PresenceStatus | null {
     return this.given()[slot.id] ?? slot.presenceStatus ?? null;
@@ -130,7 +139,10 @@ export class PresenceAnswers {
           const words = decision === 'COMING' ? 'coming' : "can't come";
           const you = decision === 'COMING' ? "You said you're coming" : "You said you can't come";
           const who = member ? `${member} is marked as ${words}` : you;
-          const text = `${who}. ${shift}.`;
+          // Never that colleagues were asked: when nobody has the function, or the rules refuse everyone, nobody is
+          const told = member ? '' : ' The supervisor was told.';
+          const next = decision === 'COMING' ? '' : `${told} Escala is now looking for someone to cover it.`;
+          const text = `${who}. ${shift}.${next}`;
           this.said.set({ text, gaveUp: decision === 'CANNOT_COME' });
           this.answered.next(slotId);
         },
@@ -140,7 +152,8 @@ export class PresenceAnswers {
             message:
               failure.status === 403
                 ? 'Only the member on this shift can confirm it.'
-                : `Could not update shift confirmation. ${whyNot(failure)}`,
+                : `Could not send your answer. ${whyNot(failure)}`,
+            offline: noNetwork(failure),
           }),
       });
   }

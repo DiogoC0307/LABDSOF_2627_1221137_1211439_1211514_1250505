@@ -14,25 +14,30 @@ export function onDemand(load: () => Promise<Type<unknown>>): () => Promise<Type
 
 const memberForm = onDemand(() => import('./members/member-form').then((file) => file.MemberForm));
 
+// Each page has its own title for the tab, the words of its menu entry or its heading (page-title.ts)
 export const routes: Routes = [
-  { path: '', component: Schedule },
+  { path: '', title: 'Schedule', component: Schedule },
   {
     path: 'members',
+    title: 'Members',
     loadComponent: onDemand(() => import('./members/members-list').then((file) => file.MembersList)),
     canActivate: [roleGuard('SUPERVISOR', 'ADMIN')],
   },
-  { path: 'members/new', loadComponent: memberForm, canActivate: [roleGuard('ADMIN')] },
-  { path: 'members/:id/edit', loadComponent: memberForm, canActivate: [roleGuard('ADMIN')] },
+  { path: 'members/new', title: 'Register member', loadComponent: memberForm, canActivate: [roleGuard('ADMIN')] },
+  { path: 'members/:id/edit', title: 'Edit member', loadComponent: memberForm, canActivate: [roleGuard('ADMIN')] },
   {
     path: 'unavailability',
+    title: "When I can't",
     loadComponent: onDemand(() => import('./unavailability/unavailability').then((file) => file.Unavailability)),
   },
   {
     path: 'extra-hours',
+    title: 'Extra hours',
     loadComponent: onDemand(() => import('./extra-hours/extra-hours').then((file) => file.ExtraHoursPage)),
   },
   {
     path: 'settings',
+    title: 'Settings',
     loadComponent: onDemand(() => import('./settings/corps-settings').then((file) => file.CorpsSettings)),
     canActivate: [roleGuard('ADMIN')],
   },

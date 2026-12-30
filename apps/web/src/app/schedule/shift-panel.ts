@@ -14,12 +14,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { AuthService } from '../auth/auth.service';
 import { RegisterExtension } from '../extra-hours/register-extension';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
+import { keepFocus } from '../shared/focus';
 import { PRESENCE_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
 import { LoadError } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
@@ -160,6 +162,7 @@ export class ShiftPanel {
   private readonly now = nowEveryMinute();
   protected readonly directory = inject(ScheduleDirectory);
   private readonly injector = inject(Injector);
+  private readonly keepFocus = keepFocus();
 
   readonly monday = input.required<string>();
   readonly shift = input.required<DraftShift>();
@@ -401,6 +404,13 @@ export class ShiftPanel {
       untracked(() => questions.forEach((question) => this.checks.ask(question)));
     });
 
+    // The answer is given and its button is gone: on to what else can be done for the same person. The title when the place
+    // was given up, as nothing is left to do for them
+    this.presence.answered.pipe(takeUntilDestroyed()).subscribe(() => {
+      const next = this.presence.said().gaveUp ? [] : ['.row-actions button', '.actions button'];
+      this.keepFocus(...next, 'h2');
+    });
+
     // A newly selected shift starts with short candidate lists and takes the focus, so the panel is read from its top.
     const shiftId = computed(() => this.shift().id);
     effect(() => {
@@ -416,7 +426,8 @@ export class ShiftPanel {
 
   protected askSwap(row: PlaceRow): void {
     if (row.place) {
-      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: row.place.slotId }, 'dialog'));
+      const shift = `${row.roleName}, ${row.place.shift}`;
+      this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: row.place.slotId, shift }, 'dialog'));
     }
   }
 
@@ -563,10 +574,12 @@ export class ShiftPanel {
     const question = this.questions().get(groupKey(group));
     if (question) {
       this.checks.retry(question);
+      this.keepFocus('#offer-title');
     }
   }
 
   protected showAll(): void {
     this.expanded.set(true);
+    this.keepFocus(`.candidate:nth-child(${NUM_CANDIDATES + 1}) button`, '#offer-title'); // The first that was not shown
   }
 }

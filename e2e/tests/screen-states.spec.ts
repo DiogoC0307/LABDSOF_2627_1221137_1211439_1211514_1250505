@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { animationsDone, axe } from './axe';
+import { animationsDone, axeAtBothWidths } from './axe';
 import { cut, small, widestLetters } from './layout-checks';
+import { PEOPLE, signInAsAdmin } from './made-up-admin';
 import { bell, openWithNotifications } from './made-up-notifications';
-import { openWeek } from './made-up-week';
+import { WEEK as MADE_UP, openWeek } from './made-up-week';
 import { appKeptOffline } from './service-worker';
 import { account, signIn } from './sign-in';
 
@@ -35,7 +36,8 @@ async function hold(page: Page, address: Address) {
 /** Nothing cut, no sideways scroll and nothing to touch under 44 px, at the five widths. */
 async function fits(page: Page, state: string, root: string): Promise<void> {
   const found: string[] = [];
-  const { height } = page.viewportSize()!;
+  const before = page.viewportSize()!;
+  const { height } = before;
   await animationsDone(page);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height });
@@ -44,7 +46,7 @@ async function fits(page: Page, state: string, root: string): Promise<void> {
     const parts = [...(await cut(page, '', inError)), ...(await small(page, inError))];
     found.push(...parts.map((part) => `${state}, ${width} px: ${part}`), ...(wider > 0 ? [`${state}, ${width} px: +${wider}`] : []));
   }
-  await page.setViewportSize({ width: 360, height });
+  await page.setViewportSize(before);
   expect(found).toEqual([]);
 }
 
@@ -72,7 +74,7 @@ async function goesThrough(page: Page, address: Awaited<ReturnType<typeof hold>>
   await expect(part.getByText(loading, { exact: true })).toHaveCount(0);
   await expect(part).not.toContainText(never, { useInnerText: true });
   await fits(page, what, root);
-  expect(await axe(page, what)).toEqual([]);
+  expect(await axeAtBothWidths(page, what)).toEqual([]);
 
   await again.click();
   await expect(alert).toHaveCount(0);
@@ -115,6 +117,69 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     });
   }
 
+  test('TC-SCRUM-182-39 on a computer, a member with no shifts in the week reads it, and only once the week is here', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const withoutMe = MADE_UP.map((shift) => ({ ...shift, places: shift.places.filter(({ name }) => name !== 'me') }));
+    await openWeek(page, 'Synthetic Member', { week: withoutMe });
+    const week = await hold(page, WEEK);
+    await page.evaluate(() => localStorage.removeItem('escala.lastPiquetes'));
+    await page.reload();
+    const none = page.getByText('You have no shifts this week.');
+    const days = page.locator('.day-column');
+    await goesThrough(page, week, { what: "Could not load the week's schedule.", then: none, never: /no shifts/i });
+    await expect(days).toHaveCount(0); // Not over an empty grid
+    expect(await axeAtBothWidths(page, 'no shifts')).toEqual([]);
+
+    await page.getByRole('button', { name: 'See the weekly schedule' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(days).toHaveCount(7);
+    await expect(page.locator('.week-grid')).toBeFocused();
+    await expect(none).toBeHidden();
+  });
+
+  test('TC-SCRUM-221-07, 08 on a computer, a week with nothing published says so, and "My covers" is right under it', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openWeek(page, 'Synthetic Member', { week: [] });
+    const grid = page.locator('.day-column');
+    const covers = page.locator('.cover-balance');
+    const under = async (above: Locator) => {
+      await expect(above).toBeVisible();
+      const [top, bottom] = [(await covers.boundingBox())!.y, await above.evaluate((each) => each.getBoundingClientRect().bottom)];
+      return Math.round(top - bottom);
+    };
+    expect(await under(page.locator('.none-mine')), 'no shifts of the member').toBeLessThanOrEqual(32);
+
+    await page.getByRole('button', { name: 'Weekly Schedule', exact: true }).click();
+    await expect(page.locator('.empty-week')).toHaveText('No shifts are published for this week yet.');
+    await expect(grid).toHaveCount(0);
+    expect(await axeAtBothWidths(page, 'nothing published')).toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'My Shifts' }).click();
+
+    // While another week loads the grid is there, as before; when it does not come, only what went wrong
+    const week = await hold(page, WEEK);
+    await page.getByRole('button', { name: 'Next week', exact: true }).click();
+    await expect(grid).toHaveCount(7);
+    await week.fails();
+    await expect(grid).toHaveCount(0);
+    expect(await under(page.locator('app-load-error')), 'not loaded').toBeLessThanOrEqual(32);
+  });
+
+  test('TC-SCRUM-221-05 "There is no network" goes away when it is back, and the answer is not sent by itself', async ({ page, context }) => {
+    await openWeek(page, 'Synthetic Member');
+    let tries = 0;
+    await page.route('**/api/v1/slots/*/presence', (route) => (++tries, route.abort('internetdisconnected')));
+    const coming = page.getByRole('button', { name: /^I'm coming/ });
+    const alert = page.getByRole('alert');
+    await context.setOffline(true);
+    await coming.click();
+    await expect(alert).toHaveText('Could not send your answer. There is no network. Check it, then try again.');
+    await context.setOffline(false);
+    await expect(alert).toHaveCount(0);
+    await expect(coming).toBeVisible();
+    expect(tries).toBe(1);
+  });
+
   test('TC-SCRUM-182-18 the Schedule, with the week kept on the device', async ({ page }) => {
     await openWeek(page, 'Synthetic Member');
     const week = await hold(page, WEEK);
@@ -129,7 +194,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
       expect((await again.boundingBox())!.height, `${width} px`).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     }
-    expect(await axe(page, 'the week kept')).toEqual([]);
+    expect(await axeAtBothWidths(page, 'the week kept')).toEqual([]);
     await again.click();
     await expect(page.locator('output.notice').getByText('Loading…')).toBeVisible();
     await week.noNetwork();
@@ -201,7 +266,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await expect(saturday.locator('app-person-circle[data-initials="IM"]')).toBeVisible();
     await expect(saturday.locator('app-person-circle[data-initials="TV"]')).toHaveCount(0);
     expect(writes).toEqual(['PUT']);
-    expect(await axe(page, 'changes, and a draft not checked')).toEqual([]);
+    expect(await axeAtBothWidths(page, 'changes, and a draft not checked')).toEqual([]);
 
     // The status fits beside its buttons, and is not higher than "1 change not published"
     await widestLetters(page);
@@ -288,6 +353,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await expect(page.getByText('No dates found')).toHaveCount(0);
     await expect(text).toHaveValue('não posso sábado de manhã');
     await expect(page.getByLabel('First day')).toBeVisible();
+    expect(await axeAtBothWidths(page, 'the AI gave no answer')).toEqual([]);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 740 });
       expect([...(await cut(page)), ...(await small(page))], `${width} px`).toEqual([]);
@@ -328,6 +394,26 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await types.answers();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(name).toHaveValue('Synthetic Lopes');
+  });
+
+  test('TC-SCRUM-182-38 Members, with what expires, and Settings', async ({ page }) => {
+    await signInAsAdmin(page);
+    const members = await hold(page, (url) => /^\/api\/v1\/(members|expiring-certifications)$/.test(url.pathname));
+    await page.goto('/members');
+    await goesThrough(page, members, {
+      what: 'Could not load the members.',
+      then: page.locator('[data-member-id]').nth(PEOPLE.length - 1),
+      never: /No members|Search by name/,
+    });
+    await expect(page.getByRole('region', { name: /^Expiring soon/ }).getByRole('link')).toHaveCount(2);
+
+    const settings = await hold(page, /\/api\/v1\/(corps-settings|hour-limits)$/);
+    await page.goto('/settings');
+    await goesThrough(page, settings, {
+      what: 'Could not load the settings.',
+      then: page.getByRole('button', { name: 'Save changes' }),
+      never: /Save changes/,
+    });
   });
 
   test('TC-SCRUM-182-18 Settings: the history of the hour limits', async ({ page }) => {
@@ -392,6 +478,7 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     await again.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Extra hours', exact: true })).toBeFocused();
+    await expect(again).toHaveCount(0); // The one that was pressed, still there for an instant
     await own.noNetwork();
     await expect(again).toBeVisible();
     await page.keyboard.press('Tab');
