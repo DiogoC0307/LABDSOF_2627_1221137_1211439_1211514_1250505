@@ -414,6 +414,29 @@ test.describe('App shell (SCRUM-183)', () => {
     });
   }
 
+  test('TC-SCRUM-182-44 an iPhone gets a PNG of 180 px with no transparent part, and no icon is the one of Angular', async ({ page }) => {
+    await page.goto('/');
+    const drawn = await page.evaluate(async () => {
+      const draw = async (address: string) => {
+        const image = new Image();
+        image.src = address;
+        await image.decode();
+        const { naturalWidth: width, naturalHeight: height } = image;
+        const canvas = Object.assign(document.createElement('canvas'), { width, height });
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, width, height);
+        const seeThrough = data.filter((value, index) => index % 4 === 3 && value < 255).length;
+        return { width, height, seeThrough, top: [...context.getImageData(width / 2, 1, 1, 1).data] };
+      };
+      const home = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')!.href;
+      const type = (await fetch(home)).headers.get('content-type');
+      return { type, home: await draw(home), favicon: (await draw('/favicon.ico')).top };
+    });
+    const blue = [11, 92, 171, 255]; // The colour of icon.svg
+    expect(drawn).toEqual({ type: 'image/png', home: { width: 180, height: 180, seeThrough: 0, top: blue }, favicon: blue });
+  });
+
   test('TC-SCRUM-183-09 every icon the app uses is in the file it serves', async ({ page }) => {
     const used = new Set<string>();
     for (const { text } of sources(/\.(?:html|ts)$/)) {

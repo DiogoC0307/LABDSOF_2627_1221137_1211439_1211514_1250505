@@ -324,7 +324,14 @@
       }
 
       @if (wide() || canPublish() || publishing()) {
-        <button mat-flat-button type="button" class="btn-publish" [disabled]="!canPublish()" (click)="confirmPublish()">
+        <button
+          mat-flat-button
+          type="button"
+          class="btn-publish"
+          disabledInteractive
+          [disabled]="!canPublish()"
+          (click)="confirmPublish()"
+        >
           {{ publishing() ? 'Publishing…' : wide() ? 'Publish schedule' : 'Publish' }}
         </button>
       }

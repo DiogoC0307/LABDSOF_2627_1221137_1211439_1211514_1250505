@@ -305,6 +305,11 @@ describe('WeekSchedule', () => {
     return buttonByText(element(fixture), 'Publish schedule')!;
   }
 
+  // "Publish" says that it is off and keeps the focus (SCRUM-216), so it is not `disabled`
+  function isOff(button: HTMLButtonElement) {
+    return button.getAttribute('aria-disabled') === 'true';
+  }
+
   // A shift on 2026-11-26 (Thursday) from 00:00 to 08:00 that needs one crew member
   const thursdayNight = {
     id: 'p-thu',
@@ -502,7 +507,7 @@ describe('WeekSchedule', () => {
       expect(element(fixture).querySelector('.status-dot--green')).not.toBeNull();
       expect(element(fixture).querySelectorAll('.add-slot').length).toBe(0);
       expect(element(fixture).querySelectorAll('.day-add').length).toBe(0);
-      expect(publishButton(fixture).disabled).toBe(true);
+      expect(isOff(publishButton(fixture))).toBe(true);
 
       press(fixture, 'Edit schedule');
       expect(status(fixture)).toBe('Editing · no changes yet');
@@ -647,7 +652,7 @@ describe('WeekSchedule', () => {
       expect(columns(fixture)[0].querySelectorAll('.add-slot').length).toBe(2);
       expect(status(fixture)).toBe('1 change not published');
       expect(element(fixture).querySelector('.status-dot--amber')).not.toBeNull();
-      expect(publishButton(fixture).disabled).toBe(false);
+      expect(isOff(publishButton(fixture))).toBe(false);
 
       press(fixture, 'Discard changes');
       expect(columns(fixture)[0].querySelector('.shift-card')).toBeNull();
@@ -1222,7 +1227,7 @@ describe('WeekSchedule', () => {
         },
       ]);
       expect(status(fixture)).toBe('Published');
-      expect(publishButton(fixture).disabled).toBe(true);
+      expect(isOff(publishButton(fixture))).toBe(true);
       expect(element(fixture).querySelector('.tag--change')).toBeNull();
       expect(columns(fixture)[0].querySelector('.shift-card')?.textContent).toContain(
         '1 of 1 firefighter',
@@ -1449,6 +1454,55 @@ describe('WeekSchedule', () => {
       expect(TestBed.inject(ScheduleDraftService).changes('2026-11-30')).toBe(1);
     });
 
+    it('TC-SCRUM-216-03 says that it is publishing, and does nothing when pressed, until the week is read again', async () => {
+      const fixture = await nextWeek();
+      await addShift(fixture, 0);
+      publishButton(fixture).click(); // Twice, before the dialog has the focus: asked once
+      publishButton(fixture).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.querySelectorAll('mat-dialog-container').length).toBe(1);
+      buttonByText(dialog()!, 'Publish')!.click();
+      await fixture.whenStable();
+      const publish = http().expectOne('/api/v1/schedule-publications');
+      fixture.detectChanges();
+      const busy = element(fixture).querySelector<HTMLButtonElement>('.btn-publish')!;
+      const pressed = async () => {
+        busy.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return dialog();
+      };
+
+      expect(words(busy)).toBe('Publishing…');
+      expect(isOff(busy)).toBe(true);
+      expect(busy.disabled).toBe(false); // It would lose the focus
+      expect(await pressed()).toBeNull();
+
+      // Published, but the page still has the draft: publishing now would send the same week again
+      publish.flush({ id: 'pub-1', week: '2026-W49', status: 'PUBLISHED', conflicts: [] });
+      flushDraftRequests();
+      fixture.detectChanges();
+      expect(isOff(busy)).toBe(true);
+      expect(await pressed()).toBeNull();
+
+      flushWeek(fixture, '2026-W49', [driverShift('p-mon', '2026-11-30', 'm-rui')]);
+      expect(words(busy)).toBe('Publish schedule');
+      expect(isOff(busy)).toBe(true); // Nothing to publish
+      expect(await pressed()).toBeNull();
+    });
+
+    it('TC-SCRUM-216-03 can be pressed again when the week was published but could not be read', async () => {
+      const fixture = await nextWeek();
+      await addShift(fixture, 0);
+      (await confirmPublish(fixture)).flush({ id: 'pub-1', week: '2026-W49', status: 'PUBLISHED', conflicts: [] });
+      flushDraftRequests();
+      flushWeek(fixture, '2026-W49', '', { status: 503, statusText: 'Service Unavailable' });
+
+      expect(words(publishButton(fixture))).toBe('Publish schedule');
+      expect(isOff(publishButton(fixture))).toBe(false);
+    });
+
     it('says so when the week could not be sent, and keeps the draft', async () => {
       const fixture = await nextWeek();
       await addShift(fixture, 0);
@@ -1461,7 +1515,7 @@ describe('WeekSchedule', () => {
         'Could not publish the week. Nothing was published; try again.',
       );
       expect(status(fixture)).toBe('1 change not published');
-      expect(publishButton(fixture).disabled).toBe(false);
+      expect(isOff(publishButton(fixture))).toBe(false);
     });
 
     it('keeps the changes when the supervisor looks at another week and comes back', async () => {
@@ -1521,6 +1575,60 @@ describe('WeekSchedule', () => {
       discard.flush(null, { status: 204, statusText: 'No Content' });
       fixture.detectChanges();
       expect(status(fixture)).toBe('No shifts yet');
+    });
+
+    describe('"Discard changes" with more than one change (SCRUM-221)', () => {
+      const drafts = (method: string) =>
+        http().match((req) => req.method === method && req.url === '/api/v1/schedule-drafts/2026-W49');
+      const cards = (fixture: ComponentFixture<WeekSchedule>) => element(fixture).querySelectorAll('.shift-card').length;
+
+      async function closed(fixture: ComponentFixture<WeekSchedule>, answer: string) {
+        press(fixture, answer);
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(dialog()).toBeNull();
+      }
+
+      it('TC-SCRUM-221-12 asks first: "Keep editing" loses nothing, and "Discard" goes back to the published week', async () => {
+        const fixture = await nextWeek();
+        await addShift(fixture, 0);
+        await addShift(fixture, 1);
+        flushDraftRequests();
+
+        press(fixture, 'Discard changes');
+        press(fixture, 'Discard changes'); // Pressed twice before the question has the focus
+        expect(document.querySelectorAll('mat-dialog-container').length).toBe(1);
+        expect(dialog()!.getAttribute('role')).toBe('alertdialog');
+        expect(dialog()!.querySelector('h2')?.textContent).toBe('Discard 2 changes?');
+        expect(dialog()!.textContent).toContain("30 Nov – 6 Dec 2026 goes back to what members see now. You can't undo this.");
+        expect(Array.from(dialog()!.querySelectorAll('button'), (each) => each.textContent?.trim())).toEqual(['Keep editing', 'Discard']);
+        expect(drafts('DELETE')).toEqual([]);
+
+        await closed(fixture, 'Keep editing');
+        expect(drafts('DELETE')).toEqual([]);
+        expect(status(fixture)).toBe('2 changes not published');
+        expect(cards(fixture)).toBe(2);
+
+        press(fixture, 'Discard changes');
+        await closed(fixture, 'Discard');
+        const discard = drafts('DELETE');
+        expect(discard).toHaveLength(1);
+        discard[0].flush(null, { status: 204, statusText: 'No Content' });
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('No shifts yet');
+        expect(cards(fixture)).toBe(0);
+      });
+
+      it('TC-SCRUM-221-13 with one change there is nothing to ask', async () => {
+        const fixture = await nextWeek();
+        await addShift(fixture, 0);
+        flushDraftRequests();
+
+        press(fixture, 'Discard changes');
+        expect(dialog()).toBeNull();
+        expect(status(fixture)).toBe('No shifts yet');
+        flushDraftRequests();
+      });
     });
 
     it('says so when a change could not be saved on the server, and keeps it on this device', async () => {
@@ -1972,7 +2080,7 @@ describe('WeekSchedule', () => {
       flushWeek(fixture, '2026-W47');
 
       expect(status(fixture)).toBe("Past week · can't be changed");
-      expect(publishButton(fixture).disabled).toBe(true);
+      expect(isOff(publishButton(fixture))).toBe(true);
       expect(buttonByText(element(fixture), 'Edit schedule')).toBeUndefined();
       expect(element(fixture).querySelectorAll('.add-slot').length).toBe(0);
     });
@@ -2069,6 +2177,74 @@ describe('WeekSchedule', () => {
       press(fixture, 'Hide earlier days');
       expect(days().length).toBe(5);
     });
+
+    // Someone else published what the supervisor was about to: with nothing left to publish, "Publish" goes away on a phone
+    for (const read of ['before', 'after'] as const) {
+      it(`TC-SCRUM-216-01 goes to the week when "Publish" is gone, read again ${read} the message is closed`, async () => {
+        const fixture = render('SUPERVISOR');
+        flushWeek(fixture, '2026-W48');
+        click(fixture, '[aria-label="Next week"]');
+        const onIt = (memberId: string) => ({
+          ...mondayDay,
+          id: 'p-mon',
+          dutyDate: '2026-11-30',
+          startsAt: '2026-11-30T08:00:00Z',
+          endsAt: '2026-11-30T20:00:00Z',
+          slots: [{ id: 's-mon', role: 'DRIVER', status: 'FILLED', memberId }],
+        });
+        flushWeek(fixture, '2026-W49', [onIt('m-rui')]);
+        const drafts = TestBed.inject(ScheduleDraftService);
+        drafts.unassign('2026-11-30', 'p-mon', 'DRIVER', 'm-rui');
+        drafts.assign('2026-11-30', 'p-mon', 'DRIVER', 'm-marta');
+        fixture.detectChanges();
+
+        const publish = () => element(fixture).querySelector<HTMLButtonElement>('.btn-publish');
+        publish()!.focus();
+        publish()!.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        buttonByText(dialog()!, 'Publish')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        http()
+          .expectOne('/api/v1/schedule-publications')
+          .flush({
+            id: 'pub-6',
+            week: '2026-W49',
+            status: 'BLOCKED',
+            conflicts: [
+              {
+                type: 'SHIFT_CHANGED',
+                shiftKey: 'p-mon',
+                shiftId: 'p-mon',
+                dutyDate: '2026-11-30',
+                onShift: [{ role: 'DRIVER', memberId: 'm-marta', memberName: 'Marta Silva' }],
+              },
+            ],
+          });
+        await fixture.whenStable();
+        const close = async () => {
+          buttonByText(dialog()!, 'Back to the schedule')!.click();
+          await vi.waitFor(() => expect(dialog()).toBeNull());
+          await fixture.whenStable(); // The focus moves on the render after the message is gone
+        };
+        const readAgain = async () => {
+          flushWeek(fixture, '2026-W49', [onIt('m-marta')]);
+          await fixture.whenStable();
+        };
+
+        if (read === 'before') {
+          await readAgain();
+          await close();
+        } else {
+          await close();
+          expect(document.activeElement).toBe(publish());
+          await readAgain();
+        }
+        expect(publish()).toBeNull();
+        expect(document.activeElement).toBe(element(fixture).querySelector('.week-grid'));
+      });
+    }
 
     it("shows today's shifts first in this week, and not in another week", () => {
       const fixture = render('SUPERVISOR');
