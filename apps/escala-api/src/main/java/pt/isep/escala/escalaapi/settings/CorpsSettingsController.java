@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.settings;
 
+import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -10,7 +11,7 @@ import pt.isep.escala.escalaapi.auth.SignedInMember;
 
 /**
  * The corps' settings (SCRUM-74). The supervisor and the admin read them; only the admin changes them (403 otherwise,
- * in SecurityConfig).
+ * in SecurityConfig) and reads who changed them.
  */
 @RestController
 @RequestMapping("/api/v1/corps-settings")
@@ -30,5 +31,10 @@ class CorpsSettingsController {
 	@PutMapping
 	CorpsSettingsResponse change(@RequestBody CorpsSettingsChange change, @AuthenticationPrincipal SignedInMember admin) {
 		return settings.change(admin.memberId(), change);
+	}
+
+	@GetMapping("/history")
+	List<SettingChangeResponse> history() {
+		return settings.history();
 	}
 }

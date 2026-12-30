@@ -38,6 +38,7 @@ export const routes: Routes = [
   {
     path: 'settings',
     title: 'Settings',
+    data: { wide: true }, // As wide while its files come, so that nothing jumps (styles.scss)
     loadComponent: onDemand(() => import('./settings/corps-settings').then((file) => file.CorpsSettings)),
     canActivate: [roleGuard('ADMIN')],
   },

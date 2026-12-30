@@ -5,7 +5,6 @@ import {
   ElementRef,
   Injector,
   OnInit,
-  computed,
   inject,
   signal,
   viewChild,
@@ -13,48 +12,48 @@ import {
 import { MatButton } from '@angular/material/button';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { firstValueFrom } from 'rxjs';
-import { RANKS } from '../members/member.service';
 import { focusFirstInvalid } from '../shared/field-error';
-import { RANK_LABELS, inWords } from '../shared/labels';
 import { LoadError, whyNot } from '../shared/load-error';
-import { HourLimits, changedText } from './hour-limits';
+import { ApprovingRole, ApprovingRoles, ROLES } from './approving-roles';
+import { HourLimits } from './hour-limits';
+import { NumberField } from './number-field';
+import { SettingsHistory } from './settings-history';
 
 /** The corps' settings as GET and PUT /api/v1/corps-settings carry them (SCRUM-74). */
 export interface CorpsSettingsView {
   approvalRequired: boolean;
-  approvingRank: (typeof RANKS)[number] | null;
+  /** SCRUM-203: who may approve besides the supervisors. */
+  adminsApprove?: boolean;
+  approvingRanks?: Exclude<ApprovingRole, 'ADMIN'>[];
   /** SCRUM-83: a member is warned about when their covers in a month are more than this times the average. */
   overloadMultiple?: number;
   /** SCRUM-83: and at least this many covers in the month. */
   overloadMinimum?: number;
   /** SCRUM-81: the admin sees the certifications that expire within this many days. */
   certificationWarningDays?: number;
-  updatedBy?: string | null;
-  updatedAt?: string | null;
 }
 
 /**
  * The admin's settings of the corps: whether swaps and covers need the supervisor's approval, off by default (the
- * supervisor is then only informed, D-01), and, as RN11 allows, the lowest rank of a supervisor who may approve
- * (SCRUM-74); when the supervisor is warned that a member covers often (SCRUM-83); how
- * early the admin sees a certification to renew (SCRUM-81); and the hour limits (SCRUM-177).
+ * supervisor is then only informed, D-01), and, as RN11 allows, who else may approve (SCRUM-74, SCRUM-203);
+ * when the supervisor is warned that a member covers often (SCRUM-83); how
+ * early the admin sees a certification to renew (SCRUM-81); and the hour limits and minimum rest (SCRUM-177, SCRUM-203).
  * One button saves what changed.
  */
 @Component({
   selector: 'app-corps-settings',
-  imports: [HourLimits, LoadError, MatButton, MatSlideToggle],
+  imports: [ApprovingRoles, HourLimits, LoadError, MatButton, MatSlideToggle, NumberField, SettingsHistory],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './corps-settings.html',
+  styleUrl: './corps-settings.css',
 })
 export class CorpsSettings implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly hourLimits = viewChild.required(HourLimits);
+  private readonly history = viewChild.required(SettingsHistory);
 
-  protected readonly ranks = RANKS;
-  protected readonly rankLabels = RANK_LABELS;
-  protected readonly words = inWords;
   /** With "reduce motion", Material's switch still changes the size of its handle for 75 ms (SCRUM-189). */
   protected readonly noMotion =
     'motion-reduce:**:transition-none! motion-reduce:**:before:transition-none! motion-reduce:**:after:transition-none!';
@@ -62,13 +61,16 @@ export class CorpsSettings implements OnInit {
   protected readonly settings = signal<CorpsSettingsView | null>(null);
   /** The settings as the API has them, to send them only when they changed. */
   private readonly stored = signal<CorpsSettingsView | null>(null);
-  protected readonly changed = computed(() => changedText(this.stored()?.updatedAt));
+  protected readonly roles = signal<ApprovingRole[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
-  /** SCRUM-83: the multiple and the minimum as typed, and what is wrong with each. */
-  protected readonly overload = signal({ multiple: '2', minimum: '3' });
-  protected readonly overloadErrors = signal<{ multiple?: string; minimum?: string }>({});
+  /**
+   * SCRUM-83: the multiple, and the covers allowed without a warning, as typed, and what is wrong with each. The API
+   * keeps the first number that warns: one more than those allowed.
+   */
+  protected readonly overload = signal({ multiple: '2', allowed: '2' });
+  protected readonly overloadErrors = signal<{ multiple?: string; allowed?: string }>({});
   /** SCRUM-81: the days as typed, and what is wrong with them. */
   protected readonly warningDays = signal('30');
   protected readonly warningDaysError = signal<string | null>(null);
@@ -93,9 +95,10 @@ export class CorpsSettings implements OnInit {
       next: (settings) => {
         this.settings.set(settings);
         this.stored.set(settings);
+        this.roles.set(rolesOf(settings));
         this.overload.set({
           multiple: String(settings.overloadMultiple ?? 2),
-          minimum: String(settings.overloadMinimum ?? 3),
+          allowed: String((settings.overloadMinimum ?? 3) - 1),
         });
         this.warningDays.set(String(settings.certificationWarningDays ?? 30));
       },
@@ -108,18 +111,12 @@ export class CorpsSettings implements OnInit {
     this.settings.update((current) => current && { ...current, approvalRequired: on });
   }
 
-  protected setRank(rank: string): void {
+  protected setRoles(roles: ApprovingRole[]): void {
     this.saved.set(false);
-    this.settings.update(
-      (current) =>
-        current && {
-          ...current,
-          approvingRank: rank === '' ? null : (rank as CorpsSettingsView['approvingRank']),
-        },
-    );
+    this.roles.set(roles);
   }
 
-  protected setOverload(field: 'multiple' | 'minimum', value: string): void {
+  protected setOverload(field: 'multiple' | 'allowed', value: string): void {
     this.saved.set(false);
     this.overload.update((current) => ({ ...current, [field]: value }));
     this.overloadErrors.update((current) => ({ ...current, [field]: undefined }));
@@ -165,31 +162,34 @@ export class CorpsSettings implements OnInit {
       if (!underItsField) {
         this.error.set(
           limitsSaved
-            ? 'The hour limits were saved, but the approval setting was not. Try again.'
+            ? 'The hour limits and the minimum rest were saved, but the approval setting was not. Try again.'
             : 'Could not save the settings. Try again.',
         );
       }
     } finally {
       this.saving.set(false);
+      if (limitsSaved || this.saved()) {
+        this.history().load();
+      }
     }
   }
 
-  // SCRUM-83: from 1 to 10 with one decimal at most, and a whole number from 1 to 31; says what is wrong under each
+  // SCRUM-83: from 1 to 10 with one decimal at most, and a whole number from 0 to 30; says what is wrong under each
   private checkOverload(): boolean {
     if (!this.settings()) {
       return true;
     }
-    const { multiple, minimum } = this.overload();
-    const errors: { multiple?: string; minimum?: string } = {};
+    const { multiple, allowed } = this.overload();
+    const errors: { multiple?: string; allowed?: string } = {};
     const times = Number(multiple.trim().replace(',', '.'));
     if (!/^\d+([.,]\d)?$/.test(multiple.trim()) || times < 1 || times > 10) {
       errors.multiple = 'Write a number from 1 to 10, with one decimal at most.';
     }
-    if (!/^\d+$/.test(minimum.trim()) || Number(minimum) < 1 || Number(minimum) > 31) {
-      errors.minimum = 'Write a whole number from 1 to 31.';
+    if (!/^\d+$/.test(allowed.trim()) || Number(allowed) > 30) {
+      errors.allowed = 'Write a whole number from 0 to 30.';
     }
     this.overloadErrors.set(errors);
-    return !errors.multiple && !errors.minimum;
+    return !errors.multiple && !errors.allowed;
   }
 
   // SCRUM-81: a whole number of days from 1 to 365
@@ -204,12 +204,13 @@ export class CorpsSettings implements OnInit {
   private async saveApproval(): Promise<void> {
     const [current, stored] = [this.settings(), this.stored()];
     const overloadMultiple = Number(this.overload().multiple.trim().replace(',', '.'));
-    const overloadMinimum = Number(this.overload().minimum.trim());
+    const overloadMinimum = Number(this.overload().allowed.trim()) + 1;
     const certificationWarningDays = Number(this.warningDays().trim());
+    const roles = this.roles();
     if (
       !current ||
       (current.approvalRequired === stored?.approvalRequired &&
-        current.approvingRank === stored.approvingRank &&
+        String(roles) === String(rolesOf(stored)) &&
         overloadMultiple === (stored.overloadMultiple ?? 2) &&
         overloadMinimum === (stored.overloadMinimum ?? 3) &&
         certificationWarningDays === (stored.certificationWarningDays ?? 30))
@@ -218,7 +219,8 @@ export class CorpsSettings implements OnInit {
     }
     const body = {
       approvalRequired: current.approvalRequired,
-      approvingRank: current.approvingRank,
+      adminsApprove: roles.includes('ADMIN'),
+      approvingRanks: roles.filter((role) => role !== 'ADMIN'),
       overloadMultiple,
       overloadMinimum,
       certificationWarningDays,
@@ -227,4 +229,9 @@ export class CorpsSettings implements OnInit {
       await firstValueFrom(this.http.put<CorpsSettingsView>('/api/v1/corps-settings', body)),
     );
   }
+}
+
+// The admins first, then the highest rank first, as "Add role" lists them
+function rolesOf({ adminsApprove, approvingRanks = [] }: CorpsSettingsView): ApprovingRole[] {
+  return ROLES.filter((role) => (role === 'ADMIN' ? adminsApprove : approvingRanks.includes(role)));
 }

@@ -13,8 +13,8 @@ info:
     (SCRUM-64), GET /api/v1/risk/today for the supervisor (SCRUM-76), the candidate checks under
     /api/v1/candidate-checks (SCRUM-171), publishing a week under /api/v1/schedule-publications and the member's own
     notifications under /api/v1/notifications (SCRUM-66), the supervisor's draft of a week under
-    /api/v1/schedule-drafts (SCRUM-170), the corps' hour limits under /api/v1/hour-limits for the admin
-    (SCRUM-177), and the three Actuator health
+    /api/v1/schedule-drafts (SCRUM-170), the corps' hour limits and minimum rest under /api/v1/hour-limits for the admin
+    (SCRUM-177, SCRUM-203), and the three Actuator health
     endpoints under /actuator/health. Every other path
     is the planned product API and does not exist yet; escala-api answers 401 or 403 on it.
 
@@ -47,7 +47,7 @@ tags:
   - name: members
     description: Members with their functions, licences and certifications, and the certification types (SCRUM-77)
   - name: hour-limits
-    description: The corps' weekly and extra hour limits, for the admin (SCRUM-177)
+    description: The corps' weekly and extra hour limits, volunteer shift limit and minimum rest, for the admin (SCRUM-177, SCRUM-203)
   - name: piquetes
     description: Piquetes and their slots
   - name: assignments
@@ -692,7 +692,7 @@ paths:
   /api/v1/hour-limits:
     get:
       tags: [hour-limits]
-      summary: The corps' hour limits, with who changed them last and when
+      summary: The corps' hour limits and minimum rest, with who changed them last and when
       description: ADMIN only.
       operationId: getHourLimits
       parameters:
@@ -710,13 +710,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
     put:
       tags: [hour-limits]
-      summary: Change the corps' hour limits
+      summary: Change the corps' hour limits and minimum rest
       description: >
-        ADMIN only (ADR 0022). The four limits are sent together, each a whole number of hours from 1 to 168. Nothing is
-        saved when one is invalid: 400 with a code for each invalid field (required, invalid for anything but a whole
-        number, too_small, too_large). Each value that changed is kept in the history. The next checks use the new
-        limits; the ones already asked keep the limits they were sent with, except that a swap still being checked is
-        checked again with the new ones before it is applied.
+        ADMIN only (ADR 0022, ADR 0024). weeklyHours and extraHours are always sent, each value a whole number of hours
+        from 1 to 168. minimumRest (from 1 to 72) and volunteerShift (from 1 to 24) stay as they are when they are not
+        sent; one that is sent has all its values. Nothing is saved when a value is invalid: 400 with a code for each
+        invalid field (required, invalid for anything but a whole number, too_small, too_large). Each value that changed
+        is kept in the history. The next checks use the new values; the ones already asked keep the values they were
+        sent with, except that a swap still being checked is checked again with the new ones before it is applied.
       operationId: changeHourLimits
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -742,7 +743,7 @@ paths:
   /api/v1/hour-limits/history:
     get:
       tags: [hour-limits]
-      summary: Every change of an hour limit, the newest first
+      summary: Every change of an hour limit or a minimum rest, the newest first
       description: ADMIN only.
       operationId: listHourLimitChanges
       parameters:
@@ -1722,8 +1723,8 @@ paths:
       tags: [swaps]
       summary: The supervisor approves a swap waiting for them (SCRUM-74)
       description: >
-        Only a supervisor who may approve (RN11: of the approving rank or above, when the corps sets one) and who is not
-        one of the two members; 403 otherwise. The swap is applied only if both shifts are still held by the same
+        Only who may approve (RN11: a supervisor, or whoever else the corps settings say) and is not one of the two
+        members; 403 otherwise. The swap is applied only if both shifts are still held by the same
         members with the functions they take and the eligibility check is still valid (RNF04): when an hour limit, or a
         member's other shifts or certifications, changed since the check, it is asked again first (409 with the message
         "Check pending", SCRUM-229). Both members and the supervisors are told (SWAP_APPLIED). Approving again what this
@@ -1788,7 +1789,7 @@ paths:
       tags: [swaps]
       summary: The supervisor rejects a swap waiting for them, with a reason (SCRUM-74 AC2)
       description: >
-        Only a supervisor who may approve, as for approve. Nothing changes; both members are told (SWAP_REJECTED with
+        Only who may approve, as for approve. Nothing changes; both members are told (SWAP_REJECTED with
         the reason in note) and see the reason when they open the request. Rejecting again answers 200 (RNF05).
       operationId: rejectSwap
       parameters:
@@ -1979,7 +1980,7 @@ paths:
   /api/v1/cover-requests/{id}:
     get:
       tags: [cover]
-      summary: A cover request with who leaves and who accepted, for the supervisor (SCRUM-74)
+      summary: A cover request with who leaves and who accepted, for who may approve it (SCRUM-74)
       operationId: getCoverRequest
       parameters:
         - name: id
@@ -2010,7 +2011,7 @@ paths:
       tags: [cover]
       summary: The supervisor approves a cover waiting for them (SCRUM-74 AC4)
       description: >
-        Only a supervisor who may approve (RN11), and not the member who couldn't come nor the one who accepted; 403
+        Only who may approve (RN11), and not the member who couldn't come nor the one who accepted; 403
         otherwise. The member who accepted takes the slot as on an acceptance without approval (SCRUM-73), only if they
         declared no unavailability and took no other shift at that time since (RNF04: 409 no_longer_eligible with the
         reason), and only if the eligibility rules accept them with the other shifts they have now: when those changed
@@ -2057,7 +2058,7 @@ paths:
       tags: [cover]
       summary: The supervisor rejects a cover waiting for them, with a reason (SCRUM-74 AC4)
       description: >
-        Only a supervisor who may approve, as for approve. The member who accepted is told (COVER_REJECTED with the
+        Only who may approve, as for approve. The member who accepted is told (COVER_REJECTED with the
         reason in note), and the request goes back to the other free and qualified members asked, who get
         COVER_REQUESTED again (UC05 3a). Rejecting again with the same reason answers 200 (RNF05).
       operationId: rejectCover
@@ -2260,7 +2261,7 @@ paths:
       tags: [extra-hours]
       summary: A supervisor approves extra hours (SCRUM-84)
       description: >
-        Any supervisor, whatever their rank (the approving rank of the corps settings is for swaps and covers), except the
+        Any supervisor, and nobody else (the approving roles of the corps settings are for swaps and covers), except the
         member themself (403). The hours count as extra hours of their week and the member is told
         (EXTRA_HOURS_APPROVED). Above the corps' weekly limit it is still allowed. Approving again answers 200 (RNF05).
       operationId: approveExtraHours
@@ -2353,7 +2354,7 @@ paths:
     get:
       tags: [settings]
       summary: The corps' settings (SCRUM-74)
-      description: SUPERVISOR or ADMIN. Whether swaps and covers need the supervisor's approval, and the approving rank.
+      description: SUPERVISOR or ADMIN. Whether swaps and covers need the supervisor's approval, and who else may give it.
       operationId: getCorpsSettings
       responses:
         "200":
@@ -2386,6 +2387,25 @@ paths:
                 $ref: "#/components/schemas/CorpsSettings"
         "400":
           $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/corps-settings/history:
+    get:
+      tags: [settings]
+      summary: Every change of a corps setting, the newest first (SCRUM-203)
+      description: ADMIN only. The hour limits and the minimum rest have their own history.
+      operationId: listCorpsSettingChanges
+      responses:
+        "200":
+          description: One entry for each value that changed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CorpsSettingChange"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2925,7 +2945,7 @@ components:
         SHIFT_CONFIRMATION_EXPIRED (SCRUM-71 AC2) goes to the member who did not answer by the deadline (4 h before the
         shift by default), because their slot was opened; the supervisor gets SLOT_OPENED with reason NO_ANSWER.
         When the corps requires the supervisor's approval (SCRUM-74): SWAP_APPROVAL_REQUESTED and
-        COVER_APPROVAL_REQUESTED go to the supervisors who may approve, with the swap's or the cover's fields as on
+        COVER_APPROVAL_REQUESTED go to everyone who may approve, with the swap's or the cover's fields as on
         the other swap and cover notifications; SWAP_REJECTED goes to both members of the swap, COVER_APPROVED and
         COVER_REJECTED to the member who accepted the cover. note is the supervisor's reason on SWAP_REJECTED and
         COVER_REJECTED.
@@ -3342,6 +3362,47 @@ components:
           type: integer
           minimum: 1
           maximum: 168
+    MinimumRest:
+      type: object
+      description: >
+        The rest a member is owed after a shift (RN07), in whole hours. A volunteer is owed afterVolunteerShift after
+        any shift; the other four are for professionals
+      required: [afterVolunteerShift, afterShortShift, afterDayShift, afterNightShift, afterFullDayShift]
+      properties:
+        afterVolunteerShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After any shift of a volunteer
+        afterShortShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a shift under 12 h of a professional
+        afterDayShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a day shift of 12 h or more, under 24 h
+        afterNightShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a night shift of 12 h or more, under 24 h
+        afterFullDayShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a shift of 24 h
+    VolunteerShift:
+      type: object
+      required: [shorterThan]
+      properties:
+        shorterThan:
+          type: integer
+          minimum: 1
+          maximum: 24
+          description: A volunteer's shift must be shorter than this many hours (RN14)
     HourLimitsRequest:
       type: object
       required: [weeklyHours, extraHours]
@@ -3350,17 +3411,31 @@ components:
           $ref: "#/components/schemas/HoursByServiceType"
         extraHours:
           $ref: "#/components/schemas/HoursByServiceType"
+        minimumRest:
+          $ref: "#/components/schemas/MinimumRest"
+        volunteerShift:
+          $ref: "#/components/schemas/VolunteerShift"
     HourLimits:
       allOf:
         - $ref: "#/components/schemas/HourLimitsRequest"
         - type: object
-          required: [changedBy, changedAt]
+          required: [minimumRest, volunteerShift, changedBy, changedAt, minimumRestChangedBy, minimumRestChangedAt]
           properties:
             changedBy:
               type: string
               nullable: true
-              description: The name of the admin who changed a limit last; null while they are the defaults
+              description: >
+                The name of the admin who last changed a limit, the one on a volunteer's shift included; null while they
+                are the defaults
             changedAt:
+              type: string
+              format: date-time
+              nullable: true
+            minimumRestChangedBy:
+              type: string
+              nullable: true
+              description: The name of the admin who last changed a minimum rest; null while they are the defaults
+            minimumRestChangedAt:
               type: string
               format: date-time
               nullable: true
@@ -3370,7 +3445,17 @@ components:
       properties:
         limit:
           type: string
-          enum: [WEEKLY_PROFESSIONAL, WEEKLY_VOLUNTEER, EXTRA_PROFESSIONAL, EXTRA_VOLUNTEER]
+          enum:
+            - WEEKLY_PROFESSIONAL
+            - WEEKLY_VOLUNTEER
+            - EXTRA_PROFESSIONAL
+            - EXTRA_VOLUNTEER
+            - VOLUNTEER_SHIFT_LIMIT
+            - REST_AFTER_VOLUNTEER_SHIFT
+            - REST_AFTER_SHORT_SHIFT
+            - REST_AFTER_DAY_SHIFT
+            - REST_AFTER_NIGHT_SHIFT
+            - REST_AFTER_FULL_DAY_SHIFT
         oldValue:
           type: integer
         newValue:
@@ -4017,12 +4102,21 @@ components:
         approvalRequired:
           type: boolean
           description: Swaps and covers need the supervisor's approval (SCRUM-74, RN11). Off by default.
-        approvingRank:
-          type: string
-          nullable: true
-          enum: [CADET, TRAINEE, FIREFIGHTER_3RD_CLASS, FIREFIGHTER_2ND_CLASS, FIREFIGHTER_1ST_CLASS, SUB_CHIEF, CHIEF,
-            OFFICER, COMMANDER, null]
-          description: The lowest rank of a supervisor who may approve; null means any supervisor (RN11)
+        adminsApprove:
+          type: boolean
+          description: >
+            SCRUM-203: the admins may approve too, besides every supervisor (RN11). false by default. Left out of a PUT,
+            it stays as it is.
+        approvingRanks:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum: [CADET, TRAINEE, FIREFIGHTER_3RD_CLASS, FIREFIGHTER_2ND_CLASS, FIREFIGHTER_1ST_CLASS, SUB_CHIEF, CHIEF,
+              OFFICER, COMMANDER]
+          description: >
+            SCRUM-203: the members of these ranks may approve too, whatever their access role (RN11). Empty by default.
+            Left out of a PUT, it stays as it is.
         overloadMultiple:
           type: number
           minimum: 1.0
@@ -4054,6 +4148,26 @@ components:
           format: date-time
           nullable: true
           readOnly: true
+    CorpsSettingChange:
+      type: object
+      required: [setting, oldValue, newValue, changedBy, changedAt]
+      properties:
+        setting:
+          type: string
+          enum: [APPROVAL_REQUIRED, APPROVING_ROLES, OVERLOAD_MULTIPLE, OVERLOAD_MINIMUM, CERTIFICATION_WARNING_DAYS]
+        oldValue:
+          type: string
+          description: >
+            As text. APPROVAL_REQUIRED is true or false. APPROVING_ROLES has ADMIN and ranks, with commas between them:
+            who may approve besides the supervisors, empty when nobody else.
+        newValue:
+          type: string
+        changedBy:
+          type: string
+          description: The admin's name
+        changedAt:
+          type: string
+          format: date-time
     TodayRisk:
       type: object
       required: [dico, source, assumedHigher]

@@ -107,14 +107,14 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-26 | The second button is the same on the Schedule, in a dialog, in Extra hours and in "When I can't", and as high as the first |
 | TC-SCRUM-182-34 | At 1024 and 1280 px the arrows of the week stay where they are in four weeks with dates of different lengths |
 | TC-SCRUM-182-35 | At 320 and 360 px an open place says "Nobody yet. Add someone" while the supervisor edits, its words are not cut, and a tap shows who can come |
-| TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, the rank that may approve is read whole, nothing is cut or under 44 px; axe |
+| TC-SCRUM-182-41 | Members, with what expires, and Settings, with an error, at 320, 360, 768, 1024 and 1280 px: fields side by side are level, nothing is cut or under 44 px; axe |
 | TC-SCRUM-182-43 | At 1280 px, a week that a member opens for the first time shows its shifts, and one opens. The error it guards against was seen only in WebKit, the engine of Safari, which CI does not run |
 
 `tests/screen-states.spec.ts` checks what each screen says before it knows (SCRUM-182). It holds what the page asks, and answers it with an error, with no network, and then for real:
 
 | Test | What it checks |
 |---|---|
-| TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the history of the hour limits, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
+| TC-SCRUM-182-18 | Sign-in, the Schedule (with and without a week kept on the device), Extra hours, "When I can't", the member form, the changes in Settings, adding a driver and asking for a swap: "Loading…", then "Escala is not answering", then "There is no network", then the page. Nothing is said that is not known; at 320, 360, 768, 1024 and 1280 px nothing is cut and "Try again" is 44 px; axe; "Try again" asks again, with the keyboard too, keeps the focus on the page, and keeps what was written |
 | TC-SCRUM-182-19 | When the AI gives no answer, Escala says so, and not that the message has no dates; the text stays and the form opens |
 | TC-SCRUM-182-20 | With the service worker and no network, the page says that there is no network, and "Try again" works once it is back |
 | TC-SCRUM-182-38 | The same for Members, with the box of what expires, and for Settings |

@@ -13,8 +13,8 @@
   }
   @if (auth.session()) {
     <!-- The first time a page opens, its files have to come (SCRUM-190) -->
-    @if (pageLoading()) {
-      <output class="my-4! text-ink-muted">Loading…</output>
+    @if (pageLoading(); as page) {
+      <output class="my-4! text-ink-muted" [class.wide-page]="page.data?.['wide']">Loading…</output>
     } @else {
       <router-outlet />
     }

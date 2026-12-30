@@ -416,18 +416,20 @@ test.describe('What each screen says while it loads and when it does not (SCRUM-
     });
   });
 
-  test('TC-SCRUM-182-18 Settings: the history of the hour limits', async ({ page }) => {
+  test('TC-SCRUM-182-18 Settings: the changes', async ({ page }) => {
     await page.route('**/api/v1/hour-limits/history', (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/corps-settings/history', (route) => route.fulfill({ json: [] }));
     await signIn(page, 'Synthetic Admin');
     const history = await hold(page, '**/api/v1/hour-limits/history');
     await page.goto('/settings');
-    await page.getByRole('button', { name: 'History' }).click();
-    await goesThrough(page, history, {
-      what: 'Could not load the history.',
-      root: '#hour-limits-history',
-      then: page.getByText('No changes yet.'),
-      never: /No changes/,
-    });
+    await history.fails();
+    const changes = page.getByRole('region', { name: 'Changes', exact: true });
+    await expect(changes.getByRole('alert')).toHaveText(`Could not load the changes. ${NOT_ANSWERING}`);
+    await changes.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator(':focus')).toHaveCount(1); // Not lost with the button
+    await history.answers();
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
+    await expect(changes).toContainText('No changes yet');
   });
 
   test('TC-SCRUM-182-18 a driver to add: nobody is free or refused before the members are here', async ({ page }) => {

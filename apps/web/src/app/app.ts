@@ -40,12 +40,12 @@ export class App implements OnInit, OnDestroy {
   protected readonly update = inject(AppUpdate);
   private readonly router = inject(Router);
   private readonly keepFocus = keepFocus();
+  /** The route of the page that is coming, or nothing. */
   protected readonly pageLoading = toSignal(
     this.router.events.pipe(
       filter((event) => PAGE_EVENTS.some((type) => event instanceof type)),
-      map((event) => event instanceof RouteConfigLoadStart),
+      map((event) => (event instanceof RouteConfigLoadStart ? event.route : undefined)),
     ),
-    { initialValue: false },
   );
   private deferredInstall: BeforeInstallPromptEvent | null = null;
   private readonly onBeforeInstall = (event: Event) => this.captureInstallPrompt(event);
