@@ -41,7 +41,7 @@ What is lost:
 1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. What makes up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
    - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30 with `main` at `3eec908`** ([record](../testing/functional/2026-12-30-scrum-198-final-main/README.md)): Flyway applied V17 to V34 in `escala-api` and V4 to V8 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. If a pull request that changes the code enters after `3eec908`, see [what to repeat](#what-was-tested-and-what-was-not).
-2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
+2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). **`escala-api` does not start with what `main` gives it at `3eec908`** ([memory](#memory-of-escala-api-448mi-is-not-enough)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
 
@@ -185,8 +185,10 @@ Open on 2026-12-30. None of this is in `main` at `3eec908`.
 
 | Issue | Pull request | Note |
 |---|---|---|
+| `escala-api` needs more memory to start | none yet | **Blocks the release**, see [memory](#memory-of-escala-api-448mi-is-not-enough). [TODO: Diogo Costa] |
 | SCRUM-230 On a slow network, "Assign directly" gives up before the answer | #211 | In review. It corrects #208 |
-| SCRUM-100 The browser tests may take 8 minutes instead of 5 | #212 | Draft. Tests only |
+| SCRUM-199 Small corrections to the app in Portuguese on a phone | #213 | In review. It corrects #210 |
+| SCRUM-100 The browser tests may take 8 minutes instead of 5 | #212 | In review. Tests only |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 
 [TODO: when `main` stops, Diogo Costa and Diogo Pereira. Once the tests on dev start, only fixes go into `main`, and each fix means testing again.]
@@ -247,7 +249,7 @@ What changes when prod goes from 0.5.0 to this release. "Before" is the manifest
 |---|---|---|---|
 | Secret `claude-code-auth`, key `token` → `CLAUDE_CODE_OAUTH_TOKEN` | yes | none (AI off) | `infra/k8s/<env>/elegibilidade-worker/` (#121) |
 | `AI_ENABLED`, the same in both services | `true` | `false` | ConfigMaps, no change |
-| `escala-api` memory limit | 448Mi | 448Mi (before: 768Mi) | `deployment.yaml` |
+| `escala-api` memory limit: [not enough](#memory-of-escala-api-448mi-is-not-enough) | 448Mi | 448Mi (before: 768Mi) | `deployment.yaml` |
 | `elegibilidade-worker` memory limit | 512Mi | 512Mi (before: 768Mi) | `deployment.yaml` |
 | `JAVA_OPTS`: heap up to 60 % of the limit, serial GC, first-tier compiler | yes | new | ConfigMaps |
 | Pods of `escala-api` and `web` (autoscaler) | 1 | 1 to 2 (before: 2 to 4) | `hpa.yaml` |
@@ -407,6 +409,29 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
 - If `release/X.Y.Z` got commits of its own, open a pull request from it into `main`. Then delete the branch.
 - Rename this file to `docs/releases/vX.Y.Z.md`, set its status, and paste it into the GitHub Release.
 
+### Memory of `escala-api`: 448Mi is not enough
+
+**With `main` at `3eec908`, `escala-api` does not start on dev, and prod has the same settings.** dev got this version on 2026-12-30 at 23:24 UTC. Kubernetes stops the API about 18 seconds after each start, with `OOMKilled` (exit code 137).
+
+The same happened in Docker on one computer, 3 times out of 3, with the limit and the `JAVA_OPTS` of dev. The Java heap may take 60% of the limit, 269Mi. The other 179Mi are for everything else, which needs about 215Mi to start and 270Mi in use.
+
+| Limit | `MaxRAMPercentage` | What happened | Left free |
+|---|---|---|---|
+| 448Mi | 60 (`main`) | Killed at the start | |
+| 448Mi | 40 | It runs | 15Mi |
+| 512Mi | 60 | Killed at the start | |
+| **576Mi** | **40** | **It runs** | **90Mi** |
+| 640Mi | 60 | It starts, and is killed later, in use | |
+| 640Mi | 50 | It runs | 65Mi |
+
+"Left free" is with the whole heap taken and ten people reading at the same time for 35 seconds, on two processors, as on the VM.
+
+With 576Mi and 40, the whole app went from the databases of 0.5.0 to this version. Journeys 1 to 5 of the [test checklist](qa-checklist.md) passed, except the step that needs the AI, which was off.
+
+- **Before the release:** in dev, qa and prod, 576Mi in `escala-api/deployment.yaml` and `-XX:MaxRAMPercentage=40` in `escala-api/configmap.yaml`. [TODO: Diogo Costa]
+- **More memory alone is not enough:** see the line of 640Mi and 60.
+- **On the VM:** 128Mi more for each copy. In the table below, this version goes from 1.6 to 1.75 GiB on dev and on prod, and up to 2.9 on prod.
+
 ### Memory: dev and prod on at the same time
 
 dev, qa and prod share one VM of 7.7 GiB ([operations](../operations/deployment-and-operations.md#running-dev-qa-and-prod-on-one-vm-escala-vm-77-gib)). These are the sums of the memory limits in the Kubernetes files. A limit is the most that a container may use, not what it uses.
@@ -512,7 +537,7 @@ On 2026-12-30 the whole way was done on Docker Compose, with the broker and the 
 
 An [earlier rehearsal](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md) of the same day, before #208 and #210, had the same result with 69 notifications of 12 types.
 
-**If a pull request enters after `3eec908`:** compare the two commits without `docs/`. If `apps/escala-api`, `apps/elegibilidade-worker` or `compose.yaml` changed, do the upgrade and the rollback again. #211 changes only the web, and #212 only the browser tests. After #211, do step 6.21 of the [test checklist](qa-checklist.md) again: it changes that window.
+**If a pull request enters after `3eec908`:** compare the two commits without `docs/`. If `apps/escala-api`, `apps/elegibilidade-worker` or `compose.yaml` changed, do the upgrade and the rollback again. #211 and #213 change only the web, and #212 only the browser tests. After #211, do step 6.21 of the [test checklist](qa-checklist.md) again: it changes that window.
 
 On 2026-12-29 a test put one row of each of the 16 notification types that were new then in by SQL: the same SQL removes them all. The 17th came with #208.
 
