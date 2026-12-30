@@ -179,6 +179,11 @@
         }
       </div>
     }
+    @if (item.canAssign) {
+      <div class="cover">
+        <button matButton="outlined" type="button" class="assign-directly" (click)="assignDirectly(item)">Assign directly</button>
+      </div>
+    }
     @if (item.canDecide && item.rejecting) {
       <form class="reject-form" novalidate (submit)="$event.preventDefault(); decide(item, 'reject')">
         <label class="reject-label" [attr.for]="'reason-' + item.id">Reason (required)</label>

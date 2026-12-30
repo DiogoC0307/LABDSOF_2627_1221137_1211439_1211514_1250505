@@ -180,16 +180,24 @@ abstract class CoverITSupport {
 	}
 
 	void answer(UUID offerId, String result, String... rules) {
-		String violated = Arrays.stream(rules).map(code -> "\"" + code + "\"").collect(Collectors.joining(","));
+		answer(offerId, result, List.of(rules), List.of());
+	}
+
+	/** Also with the rules that a supervisor may override (SCRUM-86). */
+	void answer(UUID offerId, String result, List<String> rules, List<String> overridable) {
 		String body = """
 				{"eventId":"%s","type":"AvaliacaoConcluida","schemaVersion":1,"occurredAt":"%s","traceId":"%s",
-				 "requestEventId":"%s","assignmentId":"%s","result":"%s","violatedRules":[%s],"engineVersion":"REGRAS_V1"}
+				 "requestEventId":"%s","assignmentId":"%s","result":"%s","violatedRules":%s,"overridableRules":%s,"engineVersion":"REGRAS_V1"}
 				""".formatted(UUID.randomUUID(), Instant.now(), UUID.randomUUID(), UUID.randomUUID(), offerId, result,
-				violated);
+				quoted(rules), quoted(overridable));
 		MessageProperties properties = new MessageProperties();
 		properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
 		rabbitTemplate.send("escala.events", "avaliacao.concluida",
 				new Message(body.getBytes(StandardCharsets.UTF_8), properties));
+	}
+
+	private static String quoted(List<String> codes) {
+		return codes.stream().map(code -> "\"" + code + "\"").collect(Collectors.joining(",", "[", "]"));
 	}
 
 	// The member's notifications about this cover request

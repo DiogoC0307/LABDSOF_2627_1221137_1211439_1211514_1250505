@@ -1918,6 +1918,131 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cover-requests/{id}/direct-checks:
+    post:
+      tags: [cover]
+      summary: Check who could be assigned directly to a slot nobody covered (SCRUM-86, ADR 0023)
+      description: >
+        Any supervisor, once they were alerted that nobody took the cover and while it is open. Every member with the
+        function of the slot, except the one who left it, is checked by the eligibility rules with the facts of now. The
+        check of a member whose facts did not change since is kept. The answer is CHECKING, or DONE when nobody is left to
+        check; GET says when it ends.
+      operationId: startDirectChecks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: The checks, the ones just asked still PENDING
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChecks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such cover request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            not_alerted (nobody was alerted that the slot has no one yet), already_filled, awaiting_approval (a member's
+            acceptance waits for the supervisor) or closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRefusal"
+    get:
+      tags: [cover]
+      summary: The members who could be assigned directly, each with their check (SCRUM-86)
+      description: Supervisor only. The supervisor who reads it is not in the list, as nobody assigns themself.
+      operationId: getDirectChecks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChecks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such cover request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cover-requests/{id}/assign:
+    post:
+      tags: [cover]
+      summary: The supervisor assigns a member directly to a slot nobody covered (SCRUM-86, ADR 0023)
+      description: >
+        Any supervisor, never for themself (403), and always with a reason. The member passed every rule (ELIGIBLE), or
+        breaks only rules that can be overridden (OVERRIDABLE) and overrideConfirmed is true. The slot is FILLED at once,
+        with no other approval even when the corps requires one for covers; the member gets COVER_ASSIGNED with the reason,
+        and the others asked get COVER_FILLED. The assignment is recorded as exceptional, with the reason, who did it, the
+        rules overridden and the version of the rules. Whoever is stored first has the slot: a member who accepts, or
+        another supervisor. The same supervisor sending the same member again gets 200 with the same assignment.
+      operationId: assignDirectly
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectAssignment"
+      responses:
+        "200":
+          description: The slot is the member's
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverAcceptance"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such cover request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Nothing was assigned: already_filled, closed, awaiting_approval, not_alerted, not_checked (the check is not
+            back, or could not be made), not_eligible (a rule that can't be overridden refuses the member), or
+            check_outdated: the shifts, the unavailability, the extra hours or the limits changed since the check, and a
+            new check started, to read with GET direct-checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRefusal"
   /api/v1/cover-requests/{id}/accept:
     post:
       tags: [cover]
@@ -2735,6 +2860,18 @@ components:
           description: >-
             The full name of the member who holds the slot, so every member sees who is on a shift with them
             (SCRUM-67); null when nobody does
+        exceptionalReason:
+          type: string
+          maxLength: 500
+          description: >
+            Why a supervisor assigned this member directly (SCRUM-86). Only for a supervisor and for the member; for
+            anyone else it is left out, as when the member was not assigned so
+        alertedCoverRequestId:
+          type: string
+          format: uuid
+          description: >
+            The cover request of a place nobody took, once the supervisor was alerted: they can assign someone directly
+            (SCRUM-86). Only for a supervisor; left out otherwise
     PublicationRequest:
       type: object
       required: [week, shifts]
@@ -2905,7 +3042,7 @@ components:
           type: string
           nullable: true
           description: The version of the rules that refused the member (SCRUM-80); null when no rule ran
-          example: REGRAS_V6
+          example: REGRAS_V7
         onShift:
           type: array
           description: Who is on the shift now; only on SHIFT_CHANGED, and empty when nobody is
@@ -2934,7 +3071,8 @@ components:
         swap notifications, shiftCount only on WEEKLY_SCHEDULE_PUBLISHED. coverRequestId and role are set on the cover
         notifications (SCRUM-72, SCRUM-73), where shiftId and the times are the shift of the open slot: SLOT_OPENED and
         COVER_ESCALATED go to the supervisor, COVER_REQUESTED to a member the eligibility rules accept, COVER_FILLED to
-        the member who couldn't come, the others asked and the supervisor once a member accepted. On SWAP_REQUESTED and
+        the member who couldn't come, the others asked and the supervisor once a member accepted or was assigned directly.
+        COVER_ASSIGNED goes to the member a supervisor assigned directly, with the reason in note (SCRUM-86). On SWAP_REQUESTED and
         SWAP_DECLINED (SCRUM-68), startsAt is the shift of the member who asked, previousStartsAt is the colleague's
         shift, role and counterpartRole are those functions, and swapRequestId is the request. SWAP_DECLINED also tells
         the member who asked, once, that the rules refused a swap the colleague accepted (SCRUM-219): then note is set and
@@ -2971,7 +3109,7 @@ components:
             SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED, SHIFT_CONFIRMATION_EXPIRED, SWAP_APPROVAL_REQUESTED,
             SWAP_REJECTED, COVER_APPROVAL_REQUESTED, COVER_APPROVED, COVER_REJECTED, EXTRA_HOURS_REQUESTED,
             EXTRA_HOURS_CONTESTED, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED, EXTRA_HOURS_REJECTED_AGAIN,
-            COVER_OVERLOAD]
+            COVER_OVERLOAD, COVER_ASSIGNED]
         week:
           type: string
           example: "2026-W49"
@@ -3049,8 +3187,8 @@ components:
           description: >-
             That one of the two shifts changed, on a SWAP_REJECTED that no supervisor decided (SCRUM-206).
             The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
-            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); the warning's sentence on COVER_OVERLOAD (SCRUM-83); on
-            SWAP_DECLINED, that the rules refused the swap (SCRUM-219); left out otherwise
+            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84), and on COVER_ASSIGNED (SCRUM-86); the warning's sentence on
+            COVER_OVERLOAD (SCRUM-83); on SWAP_DECLINED, that the rules refused the swap (SCRUM-219); left out otherwise
         extraHoursId:
           type: string
           format: uuid
@@ -3731,7 +3869,7 @@ components:
               type: string
               nullable: true
               description: The version of the rules that refused it; null when they did not
-              example: REGRAS_V6
+              example: REGRAS_V7
     RuleCheck:
       type: object
       required: [memberId, result, rules, engineVersion, evaluatedAt]
@@ -3754,7 +3892,7 @@ components:
           type: string
           nullable: true
           description: Null while PENDING and when NOT_CHECKED
-          example: REGRAS_V6
+          example: REGRAS_V7
         evaluatedAt:
           type: string
           format: date-time
@@ -3767,7 +3905,8 @@ components:
           properties:
             code:
               type: string
-              enum: [already_filled, closed, no_longer_eligible, awaiting_approval, not_awaiting]
+              enum: [already_filled, closed, no_longer_eligible, awaiting_approval, not_awaiting, not_alerted,
+                check_outdated, not_checked, not_eligible]
             message:
               type: string
               description: >
@@ -3779,6 +3918,62 @@ components:
               enum: [UNAVAILABLE, ON_DUTY, REJECTED]
               nullable: true
               description: Set only with no_longer_eligible; REJECTED when the supervisor rejected this member's answer (SCRUM-74)
+    DirectChecks:
+      type: object
+      required: [status, candidates]
+      properties:
+        status:
+          type: string
+          enum: [CHECKING, DONE]
+        candidates:
+          type: array
+          description: By name
+          items:
+            type: object
+            required: [memberId, memberName, checkId, result, rules]
+            properties:
+              memberId:
+                type: string
+                format: uuid
+              memberName:
+                type: string
+              checkId:
+                type: string
+                format: uuid
+                description: Sent back with the assignment, which is refused once the member's facts changed
+              result:
+                type: string
+                enum: [PENDING, ELIGIBLE, OVERRIDABLE, INELIGIBLE, NOT_CHECKED]
+                description: >
+                  OVERRIDABLE when the only rules broken are RN06 (said they can't come) and RN12 (over the weekly hours,
+                  up to the corps' extra-hour limit above them), which the supervisor may override. INELIGIBLE when any
+                  other is. NOT_CHECKED when the worker could not check them; POST asks again.
+              rules:
+                type: array
+                description: The codes of the rules broken
+                items:
+                  type: string
+                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
+    DirectAssignment:
+      type: object
+      required: [memberId, checkId, reason]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        checkId:
+          type: string
+          format: uuid
+          description: The check of the member the supervisor saw
+        overrideConfirmed:
+          type: boolean
+          default: false
+          description: Must be true for a member who is OVERRIDABLE (400 otherwise)
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why, in the supervisor's words. The member and the supervisors read it
     CoverAwaiting:
       type: object
       required: [coverRequestId, slotId, piqueteId, role, startsAt, endsAt, acceptedAt, status]
@@ -4138,6 +4333,14 @@ components:
           description: >
             SCRUM-81: the admin sees the certifications that expire within this many days. 30 by default. Left out of
             a PUT, it stays as it is.
+        coverAlertWaitMinutes:
+          type: integer
+          minimum: 0
+          maximum: 120
+          description: >
+            SCRUM-86: when nobody is left to ask for a cover, how many minutes to wait before the supervisor is alerted.
+            0, the default, alerts at once. Never later than for a cover nobody accepts. Left out of a PUT, it stays as
+            it is.
         updatedBy:
           type: string
           format: uuid
@@ -4154,7 +4357,8 @@ components:
       properties:
         setting:
           type: string
-          enum: [APPROVAL_REQUIRED, APPROVING_ROLES, OVERLOAD_MULTIPLE, OVERLOAD_MINIMUM, CERTIFICATION_WARNING_DAYS]
+          enum: [APPROVAL_REQUIRED, APPROVING_ROLES, OVERLOAD_MULTIPLE, OVERLOAD_MINIMUM, CERTIFICATION_WARNING_DAYS,
+            COVER_ALERT_WAIT_MINUTES]
         oldValue:
           type: string
           description: >

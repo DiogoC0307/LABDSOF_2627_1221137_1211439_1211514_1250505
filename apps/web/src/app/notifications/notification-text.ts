@@ -57,6 +57,7 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   COVER_APPROVAL_REQUESTED: { icon: 'approval', kind: 'changed' },
   COVER_APPROVED: { icon: 'event_available', kind: 'assigned' },
   COVER_REJECTED: { icon: 'block', kind: 'removed' },
+  COVER_ASSIGNED: { icon: 'person_add', kind: 'assigned' },
   EXTRA_HOURS_REQUESTED: { icon: 'approval', kind: 'changed' },
   EXTRA_HOURS_CONTESTED: { icon: 'approval', kind: 'changed' },
   EXTRA_HOURS_APPROVED: { icon: 'event_available', kind: 'assigned' },
@@ -107,7 +108,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}. ${LOOKING}`,
       };
     case 'COVER_FILLED':
-      return { title: 'Shift covered', detail: `${slotWords(notification)}. Someone accepted it.` };
+      return { title: 'Shift covered', detail: `${slotWords(notification)}.` };
     case 'SHIFT_CONFIRMATION_REQUESTED':
       return {
         title: `Confirm your shift ${whenWords(notification)}`,
@@ -159,6 +160,11 @@ export function notificationCopy(notification: AppNotification): NotificationCop
       return {
         title: 'Cover rejected',
         detail: `${slotWords(notification)}. Rejected: ${notification.note ?? 'no reason given'}`,
+      };
+    case 'COVER_ASSIGNED':
+      return {
+        title: 'You were assigned to a shift',
+        detail: `${slotWords(notification)}. Nobody took it, so a supervisor assigned you. Reason: ${notification.note ?? 'no reason given'}`,
       };
     case 'EXTRA_HOURS_REQUESTED':
       return { title: 'Extra hours to approve', detail: `${shiftWords(notification)}. Open to decide.` };

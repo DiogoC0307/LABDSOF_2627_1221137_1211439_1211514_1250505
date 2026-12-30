@@ -73,7 +73,8 @@ class EventContractIT {
 				 "candidate":{"memberId":"%s","serviceType":"PROFESSIONAL","inActiveRoster":true,"withinAgeLimit":true,
 				              "certifications":[{"type":"TAS","expiresOn":"2032-03-31"}],"licenceClasses":["C"],
 				              "unavailabilities":[{"start":"2031-07-01T00:00:00Z","end":"2031-07-03T00:00:00Z"}],
-				              "otherAssignments":[{"start":"2031-08-03T08:00:00Z","end":"2031-08-03T20:00:00Z","period":"DAY"}]}}
+				              "otherAssignments":[{"start":"2031-08-03T08:00:00Z","end":"2031-08-03T20:00:00Z","period":"DAY"}],
+				              "approvedExtraHours":[{"monday":"2031-07-28","minutes":90}]}}
 				""".formatted(requestEventId, Instant.now(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 		assertThat(Contracts.eventErrors(AVALIACAO_PEDIDA, full)).isEmpty();
 

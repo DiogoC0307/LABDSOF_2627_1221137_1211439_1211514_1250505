@@ -532,7 +532,7 @@ class PublicationClosesCoverIT extends CoverITSupport {
 	}
 
 	private boolean check(UUID assignment) {
-		return publications.onEvaluated(assignment, "ELIGIBLE", List.of(), ENGINE, Instant.now(), UUID.randomUUID());
+		return publications.onEvaluated(assignment, "ELIGIBLE", List.of(), List.of(), ENGINE, Instant.now(), UUID.randomUUID());
 	}
 
 	private JsonNode read(UUID publication) throws Exception {

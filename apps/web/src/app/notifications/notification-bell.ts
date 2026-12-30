@@ -29,6 +29,7 @@ import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { DirectAssignDialog } from '../schedule/direct-assign-dialog';
 import { Piquete } from '../schedule/piquete';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
 import { RosterChanges } from '../schedule/roster-changes';
@@ -57,6 +58,7 @@ import {
   answeredPresenceNote,
   coverAnswer,
   decisionAnswer,
+  formatShift,
   groupNotifications,
   notificationAge,
   notificationCopy,
@@ -75,6 +77,7 @@ const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
   'REMOVED_FROM_SHIFT',
   'SHIFT_TIMES_CHANGED',
   'SHIFT_CANCELLED',
+  'COVER_ASSIGNED',
 ]);
 
 // The list waits this long for what it asks about; then it is shown, as when that can't be read (SCRUM-221)
@@ -108,6 +111,8 @@ interface Row {
   coverRequestId: string | null;
   canAccept: boolean;
   canSayNotNow: boolean;
+  /** Nobody took the place, and this supervisor can assign someone (SCRUM-86). */
+  canAssign: boolean;
   swapRequestId: string | null;
   canAcceptSwap: boolean;
   accepting: boolean;
@@ -300,6 +305,7 @@ export class NotificationBell {
         ...rowOf(each, question, state, request),
         age: notificationAge(each.createdAt, now),
         canSayNotNow: question.open && question.kind === 'cover' && first && state?.answer?.note !== NOT_THIS_TIME,
+        canAssign: canAssign(each, known, now) && !state?.answer?.done,
         rejecting: rejecting.has(each.id),
       });
     }
@@ -561,6 +567,24 @@ export class NotificationBell {
     });
   }
 
+  /** A place that nobody took (SCRUM-86): the supervisor chooses who gets it. */
+  protected assignDirectly(item: Row): void {
+    const found = this.find(item)!;
+    this.markRead(item);
+    const place = formatShift(found.role, found.startsAt, found.endsAt);
+    const dialog = this.dialog.open(DirectAssignDialog, {
+      ...scheduleDialogConfig({ coverRequestId: found.coverRequestId!, place }, 'dialog'),
+      ...this.overConfig(),
+    });
+    const { outcome } = dialog.componentInstance;
+    this.openedOver(dialog).subscribe(() => {
+      const note = outcome();
+      if (note) {
+        this.setCover(item.id, { accepting: false, answer: { note, done: true } });
+      }
+    });
+  }
+
   /** SCRUM-74: Reject opens a required reason before anything is sent. */
   protected startReject(item: Row): void {
     if (item.accepting) {
@@ -738,6 +762,13 @@ function knownFrom(list: readonly AppNotification[], myShifts: Readonly<Record<s
   };
 }
 
+// A place that nobody took, until someone does or its shift starts (SCRUM-86)
+function canAssign(each: AppNotification, known: Known, now: Date): boolean {
+  return (
+    each.type === 'COVER_ESCALATED' && !known.filled.has(each.coverRequestId) && tooLate(each, now) === null
+  );
+}
+
 // What a notification asks the member, and what became of it
 interface Question {
   kind: 'cover' | 'swap' | 'presence' | 'approval' | null;
@@ -822,7 +853,7 @@ function rowOf(
   { kind, open, note }: Question,
   state: CoverState | undefined,
   request: RequestNow | undefined,
-): Omit<Row, 'age' | 'canSayNotNow' | 'rejecting'> {
+): Omit<Row, 'age' | 'canSayNotNow' | 'canAssign' | 'rejecting'> {
   const approval = approvalOf(each);
   const { title, detail } = notificationCopy(each);
   const canDecide = open && kind === 'approval';

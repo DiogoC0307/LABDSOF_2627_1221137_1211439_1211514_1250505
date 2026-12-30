@@ -30,6 +30,11 @@
       "description": "FAILED: the worker could not evaluate the request after its retries; the request is in the worker's dead-letter queue and violatedRules is empty."
     },
     "violatedRules": { "type": "array", "items": { "type": "string" } },
+    "overridableRules": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["RN06", "RN12"] },
+      "description": "The rules of violatedRules that a supervisor may override in a direct assignment (SCRUM-86, ADR 0023). Empty when any other rule failed; RN12 is left out above the weekly limit plus the extra hours the member has left. Optional, so older messages still validate; without it none can be overridden."
+    },
     "engineVersion": { "type": "string", "minLength": 1 }
   }
 }

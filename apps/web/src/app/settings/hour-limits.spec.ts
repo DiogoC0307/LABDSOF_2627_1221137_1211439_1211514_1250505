@@ -277,6 +277,7 @@ describe('Hour limits', () => {
         setting('OVERLOAD_MULTIPLE', '2.0', '2.5'),
         setting('OVERLOAD_MINIMUM', '3', '4'),
         setting('CERTIFICATION_WARNING_DAYS', '30', '45'),
+        setting('COVER_ALERT_WAIT_MINUTES', '0', '15'),
       ]);
     fixture.detectChanges();
     const saves = Array.from(page.querySelectorAll('#settings-history-list > li'), (item) => [
@@ -293,6 +294,7 @@ describe('Hour limits', () => {
         'Cover warnings, times the average: 2 to 2.5',
         'Cover warnings, times allowed without warnings: 2 to 3',
         'Certification warning, days before expiration: 30 to 45',
+        'Alert that nobody can cover, minutes to wait: 0 to 15',
         'Volunteers, maximum weekly extra hours: 8\u00a0h to 6\u00a0h',
         'Volunteers, maximum weekly hours: 24\u00a0h to 30\u00a0h',
       ],

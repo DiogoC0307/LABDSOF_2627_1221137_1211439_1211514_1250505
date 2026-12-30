@@ -34,6 +34,7 @@ What the later features brought:
 
 - **Extra hours (SCRUM-84):** T-03 (another member's hours), T-12 (approving one's own hours) and T-15 (the reasons).
 - **Hour limits (SCRUM-177) and minimum rest (SCRUM-203):** T-16.
+- **Direct assignment (SCRUM-86):** T-08 (the label and the reason can say that a member is away, so only supervisors and that member get them), T-12 (assigning oneself) and T-15 (the reason, which is never logged).
 - **Cover balance and overload warning (SCRUM-82, SCRUM-83):** T-08. The balance is only for its owner. The warning names a member and their number of covers to the supervisors, and never tells the member (TC-SCRUM-83-01).
 
 ## Access by role
@@ -80,6 +81,9 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 | GET | `/api/v1/cover-requests/{id}` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, as for approve |
 | GET | `/api/v1/cover-requests/{id}/checks` | ❌ | ❌ | ✅ | ❌ | |
 | POST | `/api/v1/cover-requests/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`CoverApprovalServiceTest`) |
+| POST | `/api/v1/cover-requests/{id}/direct-checks` | ❌ | ❌ | ✅ | ❌ | Only after the alert that nobody took the cover (TC-SCRUM-86-02) |
+| GET | `/api/v1/cover-requests/{id}/direct-checks` | ❌ | ❌ | ✅ | ❌ | |
+| POST | `/api/v1/cover-requests/{id}/assign` | ❌ | ❌ | ✅ | ❌ | Never for oneself, and always with a reason (TC-SCRUM-86-02, -06) |
 | POST | `/api/v1/cover-requests/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`CoverApprovalServiceTest`) |
 | GET | `/api/v1/extra-hours` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-84-06) |
 | POST | `/api/v1/extra-hours` | ❌ | ✅ | ✅ | ✅ | Only a professional, for themself (TC-SCRUM-84-06) |

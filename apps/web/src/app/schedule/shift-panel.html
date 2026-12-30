@@ -190,11 +190,28 @@
           } @else {
             <div class="row"><ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" /></div>
           }
+          @if (row.exceptional; as reason) {
+            <p class="exceptional"><span class="tag tag--short">Exceptional</span>&ngsp;{{ reason }}</p>
+          }
         </li>
       } @empty {
         <li class="text-[1rem] text-ink-muted">No roles chosen for this shift.</li>
       }
     </ul>
+
+    @for (place of nobodyTook(); track place.coverRequestId) {
+      <div class="nobody-took">
+        <p class="m-0">Nobody took the {{ place.roleName }} place.</p>
+        <button
+          mat-stroked-button
+          type="button"
+          class="assign-directly"
+          (click)="assignDirectly(place.coverRequestId, place.roleName)"
+        >
+          Assign directly<span class="sr-only">: {{ place.roleName }}</span>
+        </button>
+      </div>
+    }
   </div>
 </ng-template>
 

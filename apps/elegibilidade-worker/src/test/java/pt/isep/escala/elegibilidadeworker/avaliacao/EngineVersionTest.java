@@ -24,7 +24,9 @@ class EngineVersionTest {
 			"REGRAS_V3", Set.of("RN01", "RN02", "RN05", "RN06", "RN12"),
 			"REGRAS_V4", Set.of("RN01", "RN02", "RN03", "RN05", "RN06", "RN08", "RN12"),
 			"REGRAS_V5", Set.of("RN01", "RN02", "RN03", "RN05", "RN06", "RN07", "RN08", "RN12"),
-			"REGRAS_V6", Set.of("RN01", "RN02", "RN03", "RN05", "RN06", "RN07", "RN08", "RN12", "RN13", "RN14"));
+			"REGRAS_V6", Set.of("RN01", "RN02", "RN03", "RN05", "RN06", "RN07", "RN08", "RN12", "RN13", "RN14"),
+			// The same rules; it also says which of them a supervisor may override (SCRUM-86)
+			"REGRAS_V7", Set.of("RN01", "RN02", "RN03", "RN05", "RN06", "RN07", "RN08", "RN12", "RN13", "RN14"));
 
 	@Test
 	@DisplayName("TC-SCRUM-80-03 a rule added or removed needs a new version of the rules")

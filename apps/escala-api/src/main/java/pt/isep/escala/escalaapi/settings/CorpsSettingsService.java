@@ -3,6 +3,7 @@ package pt.isep.escala.escalaapi.settings;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,7 @@ public class CorpsSettingsService {
 	private static final BigDecimal MAX_MULTIPLE = BigDecimal.TEN;
 	private static final int MAX_MINIMUM = 31;
 	private static final int MAX_WARNING_DAYS = 365;
+	private static final BigDecimal MAX_ALERT_WAIT = BigDecimal.valueOf(120);
 
 	// The codes of the spec for a number out of its range
 	private static final String TOO_SMALL = "too_small";
@@ -108,6 +110,12 @@ public class CorpsSettingsService {
 		return current().getCertificationWarningDays();
 	}
 
+	/** SCRUM-86: how long nobody has to be left to ask for a cover before the supervisor is alerted. */
+	@Transactional(readOnly = true)
+	public Duration coverAlertWait() {
+		return Duration.ofMinutes(current().getCoverAlertWaitMinutes());
+	}
+
 	@Transactional(readOnly = true)
 	CorpsSettingsResponse get() {
 		return view(current());
@@ -132,6 +140,7 @@ public class CorpsSettingsService {
 		Integer minimum = change.overloadMinimum();
 		Integer warningDays = change.certificationWarningDays();
 		Set<Rank> ranks = change.approvingRanks();
+		BigDecimal alertWait = change.coverAlertWaitMinutes();
 		CorpsSettings found = current();
 		Map<SettingChange.Setting, String> before = found.values();
 		Instant now = clock.instant();
@@ -146,6 +155,9 @@ public class CorpsSettingsService {
 				minimum == null ? found.getOverloadMinimum() : minimum);
 		if (warningDays != null) {
 			found.changeCertificationWarningDays(warningDays);
+		}
+		if (alertWait != null) {
+			found.changeCoverAlertWaitMinutes(alertWait.intValueExact());
 		}
 		Map<SettingChange.Setting, String> after = found.values();
 		changes.saveAll(before.entrySet().stream()
@@ -163,7 +175,7 @@ public class CorpsSettingsService {
 			throw new InvalidRequestException(List.of(new InvalidField("approvalRequired", "required")));
 		}
 		List<InvalidField> errors = new ArrayList<>();
-		String multipleError = multipleError(change.overloadMultiple());
+		String multipleError = error(change.overloadMultiple(), 1, MIN_MULTIPLE, MAX_MULTIPLE);
 		if (multipleError != null) {
 			errors.add(new InvalidField("overloadMultiple", multipleError));
 		}
@@ -183,23 +195,25 @@ public class CorpsSettingsService {
 		if (ranks != null && ranks.contains(null)) {
 			errors.add(new InvalidField("approvingRanks", "invalid"));
 		}
-		if (!errors.isEmpty()) {
-			throw new InvalidRequestException(errors);
+		String alertWaitError = error(change.coverAlertWaitMinutes(), 0, BigDecimal.ZERO, MAX_ALERT_WAIT);
+		if (alertWaitError != null) {
+			errors.add(new InvalidField("coverAlertWaitMinutes", alertWaitError));
 		}
+		InvalidRequestException.throwIfAny(errors);
 	}
 
-	// From 1.0 to 10.0, with one decimal at most, as 2.5; null when it is right or left out
-	private static String multipleError(BigDecimal multiple) {
-		if (multiple == null) {
+	// Between the two, with these decimals at most; null when it is right or left out
+	private static String error(BigDecimal value, int decimals, BigDecimal min, BigDecimal max) {
+		if (value == null) {
 			return null;
 		}
-		if (multiple.stripTrailingZeros().scale() > 1) {
+		if (value.stripTrailingZeros().scale() > decimals) {
 			return "invalid";
 		}
-		if (multiple.compareTo(MIN_MULTIPLE) < 0) {
+		if (value.compareTo(min) < 0) {
 			return TOO_SMALL;
 		}
-		return multiple.compareTo(MAX_MULTIPLE) > 0 ? TOO_LARGE : null;
+		return value.compareTo(max) > 0 ? TOO_LARGE : null;
 	}
 
 	private CorpsSettings current() {
@@ -209,6 +223,6 @@ public class CorpsSettingsService {
 	private static CorpsSettingsResponse view(CorpsSettings found) {
 		return new CorpsSettingsResponse(found.isApprovalRequired(), found.isAdminsApprove(),
 				found.getApprovingRanks().stream().sorted().toList(), found.getOverloadMultiple(), found.getOverloadMinimum(),
-				found.getCertificationWarningDays(), found.getUpdatedBy(), found.getUpdatedAt());
+				found.getCertificationWarningDays(), found.getCoverAlertWaitMinutes(), found.getUpdatedBy(), found.getUpdatedAt());
 	}
 }

@@ -75,6 +75,10 @@ const SETTINGS: Readonly<Record<string, { name: string; values: (old: string, no
     name: 'Certification warning, days before expiration',
     values: (old, now) => `${old} to ${now}`,
   },
+  COVER_ALERT_WAIT_MINUTES: {
+    name: 'Alert that nobody can cover, minutes to wait',
+    values: (old, now) => `${old} to ${now}`,
+  },
 };
 
 const WHEN = new Intl.DateTimeFormat('en-GB', {

@@ -123,7 +123,10 @@ public class Notifications {
 				colleagueEndsAt, swapRequestId, requesterRole, colleagueRole).withNote(note));
 	}
 
-	/** A cover waiting for the supervisor, approved or rejected by them (SCRUM-74), with the rejection's reason. */
+	/**
+	 * A cover waiting for the supervisor, approved or rejected by them (SCRUM-74), or given by them (SCRUM-86), with the
+	 * reason of a rejection or of a direct assignment.
+	 */
 	@SuppressWarnings("java:S107")
 	public void coverDecision(UUID memberId, NotificationType type, String week, UUID piqueteId, Instant startsAt,
 			Instant endsAt, UUID coverRequestId, String role, String note) {

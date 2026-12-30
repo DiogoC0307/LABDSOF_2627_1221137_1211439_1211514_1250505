@@ -23,7 +23,8 @@ class AvaliacaoConcluidaContractTest {
 	void matchesTheSchema(String result) {
 		String json = AvaliacaoConcluidaJson.of(new ObjectMapper(), UUID.randomUUID(), UUID.randomUUID(),
 				UUID.randomUUID(), "contract-96-10", result,
-				"INELIGIBLE".equals(result) ? List.of("RN05", "RN06") : List.of());
+				"INELIGIBLE".equals(result) ? List.of("RN06", "RN12") : List.of(),
+				"INELIGIBLE".equals(result) ? List.of("RN06") : List.of());
 		assertThat(Contracts.eventErrors("avaliacao-concluida.schema.json", json)).as(json).isEmpty();
 	}
 }

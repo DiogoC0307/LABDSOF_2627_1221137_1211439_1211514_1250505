@@ -54,7 +54,7 @@ class EvaluationFailedOnExhaustedRetries implements RetriesExhaustedHandler {
 				resultEventId,
 				AvaliacaoPedidaListener.ROUTING_AVALIACAO_CONCLUIDA,
 				AvaliacaoConcluidaJson.of(objectMapper, resultEventId, requestEventId, assignmentId, traceId, "FAILED",
-						List.of()),
+						List.of(), List.of()),
 				Instant.now()));
 		metrics.completed("FAILED", EvaluationMetrics.RETRIES_EXHAUSTED);
 		log.warn("evaluation failed after the retries assignmentId={} resultEventId={}", assignmentId, resultEventId);

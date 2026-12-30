@@ -25,6 +25,7 @@ export type NotificationType =
   | 'COVER_APPROVAL_REQUESTED'
   | 'COVER_APPROVED'
   | 'COVER_REJECTED'
+  | 'COVER_ASSIGNED'
   | 'EXTRA_HOURS_REQUESTED'
   | 'EXTRA_HOURS_CONTESTED'
   | 'EXTRA_HOURS_APPROVED'
@@ -64,8 +65,8 @@ export interface AppNotification {
   /** The extra hours this notification is about (SCRUM-84); left out on every other type. */
   extraHoursId?: string | null;
   /**
-   * The supervisor's reason on a rejection: a swap or a cover (SCRUM-74), or extra hours (SCRUM-84). On SWAP_DECLINED, that
-   * the rules refused the swap (SCRUM-219); left out when the colleague declined.
+   * The supervisor's reason: of a rejection (SCRUM-74, SCRUM-84), or of a direct assignment (SCRUM-86). On SWAP_DECLINED,
+   * that the rules refused the swap (SCRUM-219); left out when the colleague declined.
    */
   note?: string | null;
   createdAt: string;

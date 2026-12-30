@@ -33,6 +33,17 @@ interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID>, JobL
 
 	List<CoverRequest> findByStatus(CoverRequest.Status status);
 
+	/** Holds the request until the end of the transaction, so that its direct checks are asked once (SCRUM-86). */
+	@Query(value = "SELECT id FROM cover_request WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+	Optional<UUID> hold(@Param("id") UUID id);
+
+	/** The requests a supervisor was alerted about, not started nor taken, for these slots (SCRUM-86). */
+	@Query("""
+			SELECT request FROM CoverRequest request WHERE request.slotId IN :slotIds AND request.escalation IS NOT NULL
+			AND request.status = pt.isep.escala.escalaapi.piquete.CoverRequest.Status.OPEN AND request.startsAt > :now
+			""")
+	List<CoverRequest> findAlerted(@Param("slotIds") Collection<UUID> slotIds, @Param("now") Instant now);
+
 	/** SCRUM-205: the requests in these states for any of these slots. */
 	List<CoverRequest> findBySlotIdInAndStatusIn(Collection<UUID> slotIds, Collection<CoverRequest.Status> statuses);
 

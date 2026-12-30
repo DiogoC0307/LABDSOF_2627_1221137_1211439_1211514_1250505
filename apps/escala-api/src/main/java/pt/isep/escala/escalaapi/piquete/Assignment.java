@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /**
  * A member is assigned to a slot in a shift: by a published week (publicationId), or by accepting a cover request
- * (coverRequestId, SCRUM-73), never both
+ * or being assigned to it directly (coverRequestId, SCRUM-73, SCRUM-86), never both
  */
 @Entity
 @Table(name = "assignment")
@@ -88,6 +88,9 @@ class Assignment {
 	@Column(length = 255)
 	private String violatedRules; // Codes of the violated rules
 
+	@Column(length = 255)
+	private String overridableRules; // Those of them a recorded override may cover (SCRUM-86)
+
 	@Column(length = 64)
 	private String engineVersion;
 
@@ -133,13 +136,28 @@ class Assignment {
 	 * that asked them as its evaluation.
 	 */
 	static Assignment ofCover(CoverRequest request, CoverOffer offer, Instant at) {
+		return filling(request, offer.getMemberId(), List.of(), offer.getEngineVersion(), offer.getEvaluatedAt(), at);
+	}
+
+	/**
+	 * The member a supervisor assigned directly holds the slot at once (SCRUM-86, ADR 0023), with the check they were
+	 * assigned with. Its violated rules, if any, are those the supervisor overrode.
+	 */
+	static Assignment direct(CoverRequest request, DirectCheck check, Instant at) {
+		return filling(request, check.getMemberId(), check.getViolatedRules(), check.getEngineVersion(),
+				check.getEvaluatedAt(), at);
+	}
+
+	private static Assignment filling(CoverRequest request, UUID memberId, List<String> violated, String engine,
+			Instant evaluatedAt, Instant at) {
 		Assignment assignment = new Assignment(UUID.randomUUID(), null, request.getPiqueteId(), request.getSlotId(),
-				offer.getMemberId(), request.getRole(), request.getStartsAt(), request.getEndsAt(), at);
+				memberId, request.getRole(), request.getStartsAt(), request.getEndsAt(), at);
 		assignment.coverRequestId = request.getId();
 		assignment.evaluationState = EvaluationState.EVALUATED;
-		assignment.result = ELIGIBLE;
-		assignment.engineVersion = offer.getEngineVersion();
-		assignment.evaluatedAt = offer.getEvaluatedAt();
+		assignment.result = violated.isEmpty() ? ELIGIBLE : INELIGIBLE;
+		assignment.violatedRules = String.join(",", violated);
+		assignment.engineVersion = engine;
+		assignment.evaluatedAt = evaluatedAt;
 		assignment.confirm(at);
 		return assignment;
 	}
@@ -213,7 +231,23 @@ class Assignment {
 	}
 
 	List<String> getViolatedRules() {
-		return violatedRules == null || violatedRules.isBlank() ? List.of() : Arrays.asList(violatedRules.split(","));
+		return codes(violatedRules);
+	}
+
+	static List<String> codes(String rules) {
+		return rules == null || rules.isBlank() ? List.of() : Arrays.asList(rules.split(","));
+	}
+
+	/** Refused only by rules a supervisor may override (SCRUM-86); whether one did is in the records of it. */
+	boolean canBeOverridden() {
+		List<String> violated = getViolatedRules();
+		return evaluationState == EvaluationState.EVALUATED && !violated.isEmpty()
+				&& codes(overridableRules).containsAll(violated);
+	}
+
+	/** Which of the rules just answered as violated can be overridden. */
+	void overridable(List<String> rules) {
+		this.overridableRules = String.join(",", rules);
 	}
 
 	boolean isPending() {
