@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.isep.escala.escalaapi.auth.SignedInMember;
 import tools.jackson.databind.JsonNode;
 
-/** The corps' hour limits (SCRUM-177). Only the admin reads and changes them: the role is checked in SecurityConfig. */
+/**
+ * The corps' hour limits (SCRUM-177) and minimum rest (SCRUM-203). Only the admin reads and changes them: the role is
+ * checked in SecurityConfig.
+ */
 @RestController
 @RequestMapping("/api/v1/hour-limits")
 class HourLimitsController {

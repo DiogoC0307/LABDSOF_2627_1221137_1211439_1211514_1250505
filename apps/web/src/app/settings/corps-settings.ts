@@ -37,7 +37,7 @@ export interface CorpsSettingsView {
  * The admin's settings of the corps: whether swaps and covers need the supervisor's approval, off by default (the
  * supervisor is then only informed, D-01), and, as RN11 allows, the lowest rank of a supervisor who may approve
  * (SCRUM-74); when the supervisor is warned that a member covers often (SCRUM-83); how
- * early the admin sees a certification to renew (SCRUM-81); and the hour limits (SCRUM-177).
+ * early the admin sees a certification to renew (SCRUM-81); and the hour limits and minimum rest (SCRUM-177, SCRUM-203).
  * One button saves what changed.
  */
 @Component({
@@ -165,7 +165,7 @@ export class CorpsSettings implements OnInit {
       if (!underItsField) {
         this.error.set(
           limitsSaved
-            ? 'The hour limits were saved, but the approval setting was not. Try again.'
+            ? 'The hour limits and the minimum rest were saved, but the approval setting was not. Try again.'
             : 'Could not save the settings. Try again.',
         );
       }

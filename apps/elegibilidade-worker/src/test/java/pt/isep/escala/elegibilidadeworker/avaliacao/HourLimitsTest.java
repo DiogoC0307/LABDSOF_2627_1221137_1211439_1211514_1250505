@@ -86,7 +86,8 @@ class HourLimitsTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "null", "{}", "{\"weeklyHours\":{\"professional\":40,\"volunteer\":24}}",
 			"{\"weeklyHours\":{\"professional\":40,\"volunteer\":1.5},\"extraHours\":{\"professional\":10,\"volunteer\":8}}",
-			"{\"weeklyHours\":{\"professional\":40,\"volunteer\":0},\"extraHours\":{\"professional\":10,\"volunteer\":8}}" })
+			"{\"weeklyHours\":{\"professional\":40,\"volunteer\":0},\"extraHours\":{\"professional\":10,\"volunteer\":8}}",
+			"{\"weeklyHours\":{\"professional\":169,\"volunteer\":24},\"extraHours\":{\"professional\":10,\"volunteer\":8}}" })
 	@DisplayName("TC-SCRUM-177-02 limits that don't follow the contract are a malformed event, never a check with other limits")
 	void malformedLimits(String received) {
 		HourLimits configured = bind(properties());

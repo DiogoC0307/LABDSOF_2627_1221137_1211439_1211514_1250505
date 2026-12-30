@@ -35,6 +35,10 @@ class AvaliacaoPedidaFactory {
 
 	private static final String HOUR_LIMITS = "hourLimits";
 
+	private static final String MINIMUM_REST = "minimumRest";
+
+	private static final String VOLUNTEER_SHIFT_LIMIT = "volunteerShiftLimit";
+
 	record Period(Instant start, Instant end) {
 	}
 
@@ -109,10 +113,11 @@ class AvaliacaoPedidaFactory {
 		return objectMapper.writeValueAsString(root);
 	}
 
-	/** What the rules read in a payload: slot, hour limits and candidate, the same text whatever the order of each list. */
+	/** What the rules read in a payload: slot, limits and candidate, the same text whatever the order of each list. */
 	String facts(String payload) {
 		JsonNode root = objectMapper.readTree(payload);
-		return root.path("slot").toString() + root.path(HOUR_LIMITS) + root.path(CANDIDATE).properties().stream()
+		return root.path("slot").toString() + root.path(HOUR_LIMITS) + root.path(MINIMUM_REST)
+				+ root.path(VOLUNTEER_SHIFT_LIMIT) + root.path(CANDIDATE).properties().stream()
 				.map(fact -> fact.getKey() + "=" + (fact.getValue().isArray()
 						? fact.getValue().valueStream().map(JsonNode::toString).sorted().toList()
 						: fact.getValue()))
@@ -143,11 +148,18 @@ class AvaliacaoPedidaFactory {
 		} else {
 			slotNode.put("requiredLicenceClass", requirements.licenceClass().name());
 		}
-		// The limits in force when the check is asked (RN12, SCRUM-177)
+		// The limits in force when the check is asked (RN12, SCRUM-177; RN07 and RN14, SCRUM-203)
 		HourLimits limits = hourLimits.current();
 		ObjectNode limitsNode = root.putObject(HOUR_LIMITS);
 		byServiceType(limitsNode.putObject("weeklyHours"), limits.weeklyHours());
 		byServiceType(limitsNode.putObject("extraHours"), limits.extraHours());
+		HourLimits.MinimumRest rest = limits.minimumRest();
+		root.putObject(MINIMUM_REST)
+				.put("afterShortShift", rest.afterShortShift())
+				.put("afterDayShift", rest.afterDayShift())
+				.put("afterNightShift", rest.afterNightShift())
+				.put("afterFullDayShift", rest.afterFullDayShift());
+		root.put(VOLUNTEER_SHIFT_LIMIT, limits.volunteerShift().shorterThan());
 		return root;
 	}
 

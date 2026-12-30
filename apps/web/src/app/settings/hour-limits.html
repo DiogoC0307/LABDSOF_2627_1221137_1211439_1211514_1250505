@@ -1,50 +1,55 @@
 @if (values(); as current) {
-  <section
-    class="rounded-2xl border border-line bg-surface p-4"
-    aria-labelledby="hour-limits-title"
-  >
-    <h2 id="hour-limits-title" class="m-0 text-[18px] font-bold text-ink">Hour limits</h2>
-    <p id="hour-limits-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
-      Whole hours, from 1 to 168. The next check uses the new weekly limits.
-    </p>
+  @for (section of sections; track section.id) {
+    <section
+      class="rounded-2xl border border-line bg-surface p-4"
+      [attr.aria-labelledby]="section.id + '-title'"
+    >
+      <h2 [id]="section.id + '-title'" class="m-0 text-[18px] font-bold text-ink">
+        {{ section.name }}
+      </h2>
+      <p [id]="section.id + '-hint'" class="m-0 mt-1 text-[15px] text-ink-muted">
+        {{ section.hint }}
+      </p>
 
-    @for (group of groups; track group.name) {
-      <fieldset class="roles-fieldset">
-        <legend class="mb-1 p-0 pt-4 text-[16px] font-bold text-ink">{{ group.name }}</legend>
-        <div class="grid grid-cols-2 items-start gap-3">
-          @for (each of group.fields; track each.field) {
-            <div class="field">
-              <label [for]="each.id">{{ each.label }}</label>
-              <span class="flex items-center gap-2">
-                <input
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  class="w-full min-w-0 text-[18px] font-bold aria-invalid:border-error"
-                  [id]="each.id"
-                  [name]="each.field"
+      @for (group of section.groups; track $index) {
+        <fieldset
+          class="roles-fieldset"
+          [attr.aria-labelledby]="group.name ? null : section.id + '-title'"
+        >
+          @if (group.name) {
+            <legend class="mb-1 p-0 pt-4 text-[16px] font-bold text-ink">{{ group.name }}</legend>
+          }
+          @for (row of group.rows; track $index) {
+            <div class="grid grid-cols-2 gap-x-3" [class.mt-3]="!group.name || $index > 0">
+              @for (each of row; track each.field) {
+                <app-hour-field
+                  [fieldId]="each.id"
+                  [label]="each.label"
                   [value]="current[each.field]"
-                  [attr.aria-invalid]="errors()[each.field] ? true : null"
-                  [attr.aria-describedby]="
-                    (errors()[each.field] ? each.id + '-error ' : '') + 'hour-limits-hint'
-                  "
-                  (input)="edit(each.field, $any($event.target).value)"
+                  [error]="errors()[each.field]"
+                  [hintId]="section.id + '-hint'"
+                  [alone]="row.length === 1"
+                  (edited)="edit(each.field, $event)"
                 />
-                <span class="text-[15px] text-ink-muted" aria-hidden="true">h</span>
-              </span>
-              @if (errors()[each.field]; as error) {
-                <p class="m-0 text-[15px] font-semibold text-error" [id]="each.id + '-error'">
-                  {{ error }}
-                </p>
               }
             </div>
           }
-        </div>
-      </fieldset>
-    }
+        </fieldset>
+      }
 
-    <div class="mt-3 flex items-center justify-between gap-3">
-      <p class="changed m-0 text-[15px] text-ink-muted">{{ changed() }}</p>
+      <p class="changed m-0 mt-3 text-[15px] text-ink-muted">{{ changed()[section.id] }}</p>
+    </section>
+  }
+
+  <!-- One history for the two sections -->
+  <section
+    class="rounded-2xl border border-line bg-surface p-4"
+    aria-labelledby="hour-limits-history-title"
+  >
+    <div class="flex items-center justify-between gap-3">
+      <h2 id="hour-limits-history-title" class="m-0 text-[18px] font-bold text-ink">
+        Changes to the limits and the rest
+      </h2>
       <button
         #historyButton
         matButton

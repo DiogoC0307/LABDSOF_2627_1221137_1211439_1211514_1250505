@@ -175,6 +175,11 @@ class HourLimitSettings {
   weeklyVolunteer: int
   extraProfessional: int
   extraVolunteer: int
+  volunteerShiftLimit: int
+  restAfterShortShift: int
+  restAfterDayShift: int
+  restAfterNightShift: int
+  restAfterFullDayShift: int
   changedBy, changedAt
   --
   One row, table hour_limits
@@ -256,6 +261,11 @@ enum LimitName {
   WEEKLY_VOLUNTEER
   EXTRA_PROFESSIONAL
   EXTRA_VOLUNTEER
+  VOLUNTEER_SHIFT_LIMIT
+  REST_AFTER_SHORT_SHIFT
+  REST_AFTER_DAY_SHIFT
+  REST_AFTER_NIGHT_SHIFT
+  REST_AFTER_FULL_DAY_SHIFT
 }
 
 AccessRole -[hidden]right- Rank
@@ -655,6 +665,11 @@ package "elegibilidade-worker (elegibilidade-db)" {
     weeklyLimitVolunteer: Integer
     extraLimitProfessional: Integer
     extraLimitVolunteer: Integer
+    restAfterShortShift: Integer
+    restAfterDayShift: Integer
+    restAfterNightShift: Integer
+    restAfterFullDayShift: Integer
+    volunteerShiftLimit: Integer
     traceId: String
     createdAt: Instant
     --

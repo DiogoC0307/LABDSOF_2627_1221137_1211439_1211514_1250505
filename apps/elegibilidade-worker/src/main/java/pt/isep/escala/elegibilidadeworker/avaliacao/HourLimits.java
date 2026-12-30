@@ -5,7 +5,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.convert.DurationUnit;
-import pt.isep.escala.elegibilidadeworker.messaging.MalformedEventException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -17,6 +16,9 @@ import tools.jackson.databind.JsonNode;
  */
 @ConfigurationProperties(prefix = "escala.eligibility")
 record HourLimits(ByServiceType weeklyHours, ByServiceType extraHours) {
+
+	private static final String FIELD = "hourLimits";
+	private static final Duration WEEK = Duration.ofHours(168);
 
 	HourLimits {
 		if (weeklyHours == null || extraHours == null) {
@@ -34,14 +36,8 @@ record HourLimits(ByServiceType weeklyHours, ByServiceType extraHours) {
 	}
 
 	private static ByServiceType byServiceType(JsonNode hours) {
-		return new ByServiceType(hours(hours.path("professional")), hours(hours.path("volunteer")));
-	}
-
-	private static Duration hours(JsonNode value) {
-		if (!value.isIntegralNumber() || !value.canConvertToInt() || value.intValue() < 1) {
-			throw new MalformedEventException("hourLimits is not a whole number of hours");
-		}
-		return Duration.ofHours(value.intValue());
+		return new ByServiceType(WholeHours.received(hours.path("professional"), FIELD, WEEK),
+				WholeHours.received(hours.path("volunteer"), FIELD, WEEK));
 	}
 
 	// One limit for each service type

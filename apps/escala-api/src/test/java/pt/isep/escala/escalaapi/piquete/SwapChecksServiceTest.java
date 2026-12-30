@@ -19,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -39,7 +41,7 @@ class SwapChecksServiceTest {
 	private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
 
 	private static final HourLimits LIMITS = new HourLimits(new HourLimits.ByServiceType(40, 24),
-			new HourLimits.ByServiceType(10, 8));
+			new HourLimits.ByServiceType(10, 8), new HourLimits.MinimumRest(11, 24, 48, 72), new HourLimits.VolunteerShift(12));
 
 	@Mock
 	SwapCheckRepository checks;
@@ -166,9 +168,20 @@ class SwapChecksServiceTest {
 		assertThat(failed.isFreshEligible(NOW)).isTrue();
 	}
 
-	@Test
-	@DisplayName("TC-SCRUM-177-06 the same limits ask nothing more, and a changed one asks for both members again")
-	void aChangedHourLimitAsksAgain() {
+	private static List<HourLimits> aChangedLimit() {
+		return List.of(
+				new HourLimits(new HourLimits.ByServiceType(40, 20), LIMITS.extraHours(), LIMITS.minimumRest(),
+						LIMITS.volunteerShift()),
+				new HourLimits(LIMITS.weeklyHours(), LIMITS.extraHours(), new HourLimits.MinimumRest(12, 24, 48, 72),
+						LIMITS.volunteerShift()),
+				new HourLimits(LIMITS.weeklyHours(), LIMITS.extraHours(), LIMITS.minimumRest(),
+						new HourLimits.VolunteerShift(10)));
+	}
+
+	@ParameterizedTest
+	@MethodSource("aChangedLimit")
+	@DisplayName("TC-SCRUM-177-06, TC-SCRUM-203-02, 07 the same limits ask nothing more, and a changed hour limit, minimum rest or volunteer shift limit asks for both members again")
+	void aChangedLimitAsksAgain(HourLimits changed) {
 		Assignment mine = shift(UUID.randomUUID());
 		Assignment theirs = shift(UUID.randomUUID());
 		SwapRequest request = new SwapRequest(UUID.randomUUID(), mine, theirs, "2026-W49", NOW);
@@ -188,7 +201,7 @@ class SwapChecksServiceTest {
 		verify(outbox, times(2)).save(any());
 		List<SwapCheck> old = List.copyOf(stored);
 
-		limits = new HourLimits(new HourLimits.ByServiceType(40, 20), LIMITS.extraHours());
+		limits = changed;
 		service.request(request, mine, theirs);
 
 		verify(outbox, times(4)).save(any());

@@ -8,8 +8,12 @@ const LIMITS = '/api/v1/hour-limits';
 const LIMITS_NOW = {
   weeklyHours: { professional: 40, volunteer: 24 },
   extraHours: { professional: 10, volunteer: 8 },
+  volunteerShift: { shorterThan: 12 },
+  minimumRest: { afterShortShift: 11, afterDayShift: 24, afterNightShift: 48, afterFullDayShift: 72 },
   changedBy: null,
   changedAt: null,
+  minimumRestChangedBy: null,
+  minimumRestChangedAt: null,
 };
 
 /** The admin's settings: the supervisor's approval of swaps and covers (SCRUM-74) and one button for all (SCRUM-177). */
@@ -127,7 +131,7 @@ describe('Corps settings', () => {
     put(APPROVAL).flush(null, { status: 500, statusText: 'Server Error' });
     await settle();
     expect(alert()).toBe(
-      'The hour limits were saved, but the approval setting was not. Try again.',
+      'The hour limits and the minimum rest were saved, but the approval setting was not. Try again.',
     );
 
     // only what is still not saved is sent again
@@ -145,6 +149,21 @@ describe('Corps settings', () => {
     await save();
     http().expectNone((request) => request.method === 'PUT');
     expect(status()).toBe('');
+  });
+
+  it('TC-SCRUM-203-03, 07 saves nothing when a minimum rest or the volunteer shift limit is wrong', async () => {
+    render();
+    toggle().click();
+    for (const [id, value] of [
+      ['rest-night-shift', '73'],
+      ['volunteer-shift', '25'],
+    ]) {
+      setValue(page.querySelector<HTMLInputElement>(`#${id}`)!, value);
+      await save();
+      http().expectNone((request) => request.method === 'PUT');
+      expect(status()).toBe('');
+      setValue(page.querySelector<HTMLInputElement>(`#${id}`)!, '12');
+    }
   });
 
   it('SCRUM-83 shows when a member covering often is warned about, labelled, and saves a change', async () => {
@@ -322,7 +341,7 @@ describe('Corps settings', () => {
       http().expectOne(APPROVAL).flush({ approvalRequired: false, approvingRank: null });
       fail(LIMITS, 503);
       fixture.detectChanges();
-      expect(alert()).toBe('Could not load the hour limits. Escala is not answering. Try again in a moment.');
+      expect(alert()).toBe('Could not load the hour limits and the minimum rest. Escala is not answering. Try again in a moment.');
       setValue(page.querySelector<HTMLInputElement>('#certificationWarningDays')!, '45');
       fixture.detectChanges();
 

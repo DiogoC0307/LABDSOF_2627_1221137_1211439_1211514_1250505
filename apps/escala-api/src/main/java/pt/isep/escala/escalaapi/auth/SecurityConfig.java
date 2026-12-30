@@ -105,7 +105,8 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*", MEMBERS + "/*/certifications").hasRole(ADMIN)
-						// SCRUM-177: only the admin reads and changes the corps' hour limits, and sees who changed them (ADR 0022)
+						// SCRUM-177, SCRUM-203: only the admin reads and changes the corps' hour limits and minimum rest, and sees
+						// who changed them (ADR 0022, ADR 0024)
 						.requestMatchers(HttpMethod.GET, HOUR_LIMITS, HOUR_LIMITS + "/history").hasRole(ADMIN)
 						.requestMatchers(HttpMethod.PUT, HOUR_LIMITS).hasRole(ADMIN)
 						// SCRUM-64: every role declares its own unavailability (09); only one's own periods are

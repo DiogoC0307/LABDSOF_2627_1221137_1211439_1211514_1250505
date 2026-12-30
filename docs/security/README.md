@@ -27,13 +27,13 @@ Threat Dragon has only the states Open and Mitigated. A threat that is accepted 
 | T-13 | Brute force on exposed admin UIs | Partly mitigated | `infra/argocd/ingress.yaml`, `infra/k8s/observability/grafana/`. No test yet |
 | T-14 | Backups lost with the cluster | Open | `infra/k8s/*/*/backup.yaml` (same cluster). SCRUM-91. No test yet |
 | T-15 | Health detail written in a reason | Open | No test yet |
-| T-16 | Admin account weakens a safety rule | Partly mitigated | TC-SCRUM-177-03, TC-SCRUM-177-04, TC-SCRUM-177-05 |
+| T-16 | Admin account weakens a safety rule | Partly mitigated | TC-SCRUM-177-03, TC-SCRUM-177-04, TC-SCRUM-177-05, TC-SCRUM-203-03, TC-SCRUM-203-04, TC-SCRUM-203-05, TC-SCRUM-203-07 |
 | T-17 | Schedule stays on the phone after sign-out | Open | `apps/web/ngsw-config.json`. Mitigated once pull request #166 is merged (TC-SCRUM-184-08) |
 
 What the later features brought:
 
 - **Extra hours (SCRUM-84):** T-03 (another member's hours), T-12 (approving one's own hours) and T-15 (the reasons).
-- **Hour limits (SCRUM-177):** T-16.
+- **Hour limits (SCRUM-177) and minimum rest (SCRUM-203):** T-16.
 - **Cover balance and overload warning (SCRUM-82, SCRUM-83):** T-08. The balance is only for its owner. The warning names a member and their number of covers to the supervisors, and never tells the member (TC-SCRUM-83-01).
 
 ## Access by role
@@ -127,7 +127,7 @@ Open without a token, and not in the table because they are not endpoints of a c
 | T-13 Argo CD and Grafana on the Internet | High: control of the deployments, or access to the logs | TLS; the first password was changed; no sign-up | Allowed addresses only, or single sign-on | None | TODO: team |
 | T-14 Backups in the same cluster | Medium: the data and its copies are lost together | A backup every night, kept 7 days | A copy outside the cluster and a tested restore | SCRUM-91 | TODO: team |
 | T-15 Health detail in a reason | Medium: colleagues or supervisors read it, and it is never deleted | At most 500 characters; the reason of extra hours is not logged | A hint on the screens; a date to delete the reasons | None | TODO: team |
-| T-16 Admin weakens a rule | Medium: tired or unsuitable members on a shift | Hour limits from 1 to 168 h, and each change is kept | Keep each change of the approval and overload settings | None | TODO: team |
+| T-16 Admin weakens a rule | Medium: tired or unsuitable members on a shift | Hour limits from 1 to 168 h, minimum rest from 1 to 72 h and volunteer shift limit from 1 to 24 h, and each change is kept | Keep each change of the approval and overload settings | None | TODO: team |
 | T-17 Schedule on the phone | Medium: the next person on the phone reads names and shifts | The copy lasts 7 days at most | Merge pull request #166 | SCRUM-184 | TODO: team |
 | OpenTelemetry API 1.60.1 | Medium: a request can use more processor time or memory | The servers limit the size of the headers | Update the API and the Java agent together (see below) | None | TODO: team |
 
