@@ -1816,6 +1816,47 @@ describe('Notifications', () => {
         expect(button('Reject')).toBeDefined();
       });
 
+      describe('a swap that is checked again when it is approved (SCRUM-229)', () => {
+        beforeEach(() => {
+          answer([swapApproval]);
+          openList();
+          http().expectOne('/api/v1/swaps/swap-7').flush({ status: 'AWAITING_APPROVAL', requesterName: 'Ana Silva', colleagueName: 'Rui Costa' });
+          fixture.detectChanges();
+        });
+
+        function approve(body: object, status = 409): void {
+          button('Approve').click();
+          fixture.detectChanges();
+          http()
+            .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-7/approve')
+            .flush(body, { status, statusText: status === 200 ? 'OK' : 'Conflict' });
+          fixture.detectChanges();
+        }
+
+        it('TC-SCRUM-229-07 says that both members are being checked, and to try again; approving again works', () => {
+          approve({ status: 409, message: 'Check pending' });
+
+          expect(note()).toBe('Escala is checking both members again. Try again in a moment.');
+          expect(isOff(button('Approve'))).toBe(false);
+          expect(isOff(button('Reject'))).toBe(false);
+          approve({}, 200);
+          expect(note()).toBe('Approved.');
+        });
+
+        it('TC-SCRUM-229-08 once the rules refuse one of them, says who and why, and leaves only Reject', () => {
+          approve({ status: 409, message: 'Check pending' });
+          approve({
+            status: 409,
+            message: "This swap can't be approved. Rui Costa: Over the weekly hours limit with this shift.",
+            errors: [{ field: 'id', code: 'not_eligible' }],
+          });
+
+          expect(note()).toBe("This swap can't be approved. Rui Costa: Over the weekly hours limit with this shift.");
+          expect(button('Approve')).toBeUndefined();
+          expect(isOff(button('Reject'))).toBe(false);
+        });
+      });
+
       it('names the member of each acceptance: after a rejection, the new one shows who accepted next', () => {
         const next = { ...coverApproval, id: 'n-44', createdAt: '2026-12-01T11:00:00Z' };
         answer([next, { ...coverApproval, createdAt: '2026-12-01T10:00:00Z' }]);

@@ -5,7 +5,8 @@ import { bell, item, list, openWithNotifications } from './made-up-notifications
 
 /**
  * A cover that the rules no longer let someone take (SCRUM-204, the app's part), with the API's answers made up: first
- * "Check pending", then every sentence that the API has for a rule, which is the longest text that can come.
+ * "Check pending", then every sentence that the API has for a rule, which is the longest text that can come. And the same for a
+ * swap that the supervisor approves, where both members are checked (SCRUM-229).
  */
 
 const PENDING = 'Check pending';
@@ -108,5 +109,42 @@ for (const widths of [[360, 320], [1280]]) {
     await answer(row, 'Reject').click();
     await expect(row.getByRole('status')).toHaveText('Rejected.');
     expect(sent.at(-1)).toBe('POST cover-requests/cover-2/reject {"reason":"Not enough rest.","memberId":"m-tiago-vaz"}');
+  });
+
+  test(`TC-SCRUM-229-09 the supervisor hears that both members of a swap are being checked, then who can't and why, at ${widths.join(' and ')} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: widths[0], height: 740 });
+    const sent = await openWithNotifications(page, 'Synthetic Supervisor');
+    const refusal = `This swap can't be approved. Duarte Matos: ${EVERY_RULE} Bruno Lopes: ${EVERY_RULE}`;
+    const answers: object[] = [{ message: PENDING }, { message: refusal, errors: [{ field: 'id', code: 'not_eligible' }] }];
+    await page.route('**/api/v1/swaps/swap-2/approve', (route) =>
+      route.fulfill({ status: 409, json: { status: 409, error: 'Conflict', ...answers.shift() } }),
+    );
+    await bell(page).click();
+    const row = item(page, 'Approve swap?');
+    const said = await row.getByRole('status').elementHandle();
+
+    await answer(row, 'Approve').press('Enter');
+    await expect(row.getByRole('status')).toHaveText('Escala is checking both members again. Try again in a moment.');
+    // The same press works again: nobody has to look for the button
+    await expect(answer(row, 'Approve')).toBeFocused();
+    await expect(answer(row, 'Approve')).toBeEnabled();
+    await expect(answer(row, 'Reject')).toBeEnabled();
+    expect(await axe(page, 'Both checked again, supervisor')).toEqual([]);
+
+    await page.keyboard.press('Enter');
+    await expect(row.getByRole('status')).toHaveText(refusal);
+    expect(await said!.evaluate((note) => note.isConnected && note.textContent)).toBe(refusal);
+    await expect(answer(row, 'Approve')).toHaveCount(0);
+    await expect(row.getByRole('button').first()).toBeFocused();
+    expect(await axe(page, 'Swap refused, supervisor')).toEqual([]);
+    await fitsAt(widths, page, 'Approve swap?');
+
+    await answer(row, 'Reject').click();
+    await row.getByLabel('Reason (required)').fill('Over the weekly hours.');
+    await answer(row, 'Reject').click();
+    await expect(row.getByRole('status')).toHaveText('Rejected.');
+    expect(sent.at(-1)).toBe('POST swaps/swap-2/reject {"reason":"Over the weekly hours."}');
   });
 }
