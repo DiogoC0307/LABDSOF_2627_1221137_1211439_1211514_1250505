@@ -12,6 +12,8 @@ enum LimitName {
 	EXTRA_VOLUNTEER("extraHours", "volunteer", 168, limits -> limits.extraHours().volunteer()),
 	VOLUNTEER_SHIFT_LIMIT("volunteerShift", "shorterThan", 24, limits -> limits.volunteerShift().shorterThan()),
 	// The checks carry the shifts within 3 days of the slot: a longer rest could not be checked
+	REST_AFTER_VOLUNTEER_SHIFT(LimitName.MINIMUM_REST, "afterVolunteerShift", 72,
+			limits -> limits.minimumRest().afterVolunteerShift()),
 	REST_AFTER_SHORT_SHIFT(LimitName.MINIMUM_REST, "afterShortShift", 72, limits -> limits.minimumRest().afterShortShift()),
 	REST_AFTER_DAY_SHIFT(LimitName.MINIMUM_REST, "afterDayShift", 72, limits -> limits.minimumRest().afterDayShift()),
 	REST_AFTER_NIGHT_SHIFT(LimitName.MINIMUM_REST, "afterNightShift", 72, limits -> limits.minimumRest().afterNightShift()),

@@ -14,20 +14,15 @@ test.describe('Settings, hour limits (SCRUM-177)', () => {
 
   test('TC-SCRUM-177-01, 05 the admin changes a limit with the keyboard and finds it in the history', async ({ page }) => {
     await openSettings(page);
-    const weekly = field(page, 'Volunteers', 'Per week');
+    const weekly = field(page, 'Volunteers', 'Maximum weekly hours');
     const before = await weekly.inputValue();
     const after = before === '30' ? '31' : '30';
     try {
       await type(page, weekly, after);
       await expect(page.getByText('Saved.')).toBeVisible();
-      await expect(page.getByText(/^Changed by Synthetic Admin on \d{1,2} \w+ \d{4}$/)).toBeVisible();
 
-      const history = page.getByRole('button', { name: 'History' });
-      await tabTo(page, history);
-      await page.keyboard.press('Enter');
-      await expect(history).toHaveAttribute('aria-expanded', 'true');
-      const newest = page.locator('#hour-limits-history li').first();
-      await expect(newest).toContainText(`Volunteers, per week: ${before} h to ${after} h`);
+      const newest = page.locator('#settings-history-list > li').first();
+      await expect(newest).toContainText(`Volunteers, maximum weekly hours: ${before} h to ${after} h`);
       await expect(newest).toContainText('Synthetic Admin');
       expect(await problems(page)).toEqual([]);
 
@@ -42,12 +37,12 @@ test.describe('Settings, hour limits (SCRUM-177)', () => {
 
   test('TC-SCRUM-177-03 a limit over 168 is refused under its field and nothing is saved', async ({ page }) => {
     await openSettings(page);
-    const extra = field(page, 'Professionals', 'Extra per week');
+    const extra = field(page, 'Professionals', 'Maximum weekly extra hours');
     const before = await extra.inputValue();
     await type(page, extra, '169');
     await expect(page.getByText('Use a number from 1 to 168.')).toBeVisible();
     await expect(extra).toBeFocused();
-    await expect(extra).toHaveAccessibleDescription(/^Use a number from 1 to 168\. Whole hours, from 1 to 168\./);
+    await expect(extra).toHaveAccessibleDescription('Use a number from 1 to 168.');
     expect(await problems(page)).toEqual([]);
 
     await page.reload();
@@ -60,7 +55,7 @@ async function openSettings(page: Page): Promise<void> {
     await signIn(page, 'Synthetic Admin');
   }
   await page.goto('/settings');
-  await expect(field(page, 'Volunteers', 'Per week')).toBeVisible();
+  await expect(field(page, 'Volunteers', 'Maximum weekly hours')).toBeVisible();
 }
 
 function field(page: Page, group: string, label: string): Locator {

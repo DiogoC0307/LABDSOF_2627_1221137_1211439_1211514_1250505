@@ -489,7 +489,7 @@ class WeekPublicationIT {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{"weeklyHours":{"professional":40,"volunteer":24},"extraHours":{"professional":10,"volunteer":8},
-								 "minimumRest":{"afterShortShift":11,"afterDayShift":%d,"afterNightShift":48,"afterFullDayShift":72},
+								 "minimumRest":{"afterVolunteerShift":11,"afterShortShift":11,"afterDayShift":%d,"afterNightShift":48,"afterFullDayShift":72},
 								 "volunteerShift":{"shorterThan":%d}}
 								""".formatted(rest, shorterThan)))
 				.andExpect(status().isOk());

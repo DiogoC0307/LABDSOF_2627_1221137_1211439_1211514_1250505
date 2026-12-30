@@ -30,6 +30,9 @@ class HourLimitSettings {
 	private int extraVolunteer;
 
 	@Column(nullable = false)
+	private int restAfterVolunteerShift;
+
+	@Column(nullable = false)
 	private int restAfterShortShift;
 
 	@Column(nullable = false)
@@ -57,7 +60,8 @@ class HourLimitSettings {
 	HourLimits limits() {
 		return new HourLimits(new HourLimits.ByServiceType(weeklyProfessional, weeklyVolunteer),
 				new HourLimits.ByServiceType(extraProfessional, extraVolunteer),
-				new HourLimits.MinimumRest(restAfterShortShift, restAfterDayShift, restAfterNightShift, restAfterFullDayShift),
+				new HourLimits.MinimumRest(restAfterVolunteerShift, restAfterShortShift, restAfterDayShift, restAfterNightShift,
+						restAfterFullDayShift),
 				new HourLimits.VolunteerShift(volunteerShiftLimit));
 	}
 
@@ -69,6 +73,7 @@ class HourLimitSettings {
 			case EXTRA_PROFESSIONAL -> extraProfessional = hours;
 			case EXTRA_VOLUNTEER -> extraVolunteer = hours;
 			case VOLUNTEER_SHIFT_LIMIT -> volunteerShiftLimit = hours;
+			case REST_AFTER_VOLUNTEER_SHIFT -> restAfterVolunteerShift = hours;
 			case REST_AFTER_SHORT_SHIFT -> restAfterShortShift = hours;
 			case REST_AFTER_DAY_SHIFT -> restAfterDayShift = hours;
 			case REST_AFTER_NIGHT_SHIFT -> restAfterNightShift = hours;

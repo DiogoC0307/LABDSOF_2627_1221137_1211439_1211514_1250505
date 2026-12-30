@@ -72,10 +72,11 @@
     },
     "minimumRest": {
       "type": "object",
-      "description": "The corps' minimum rest after a shift (RN07), whole hours, when the check was asked (SCRUM-203, ADR 0024). A volunteer is owed afterShortShift after any shift; the other three are for professionals. Optional, so older messages still validate; without it the worker uses its own configuration.",
+      "description": "The corps' minimum rest after a shift (RN07), whole hours, when the check was asked (SCRUM-203, ADR 0024). A volunteer is owed afterVolunteerShift after any shift; the other four are for professionals. Optional, so older messages still validate; without it the worker uses its own configuration.",
       "additionalProperties": false,
-      "required": ["afterShortShift", "afterDayShift", "afterNightShift", "afterFullDayShift"],
+      "required": ["afterVolunteerShift", "afterShortShift", "afterDayShift", "afterNightShift", "afterFullDayShift"],
       "properties": {
+        "afterVolunteerShift": { "$ref": "#/$defs/restHours" },
         "afterShortShift": { "$ref": "#/$defs/restHours" },
         "afterDayShift": { "$ref": "#/$defs/restHours" },
         "afterNightShift": { "$ref": "#/$defs/restHours" },

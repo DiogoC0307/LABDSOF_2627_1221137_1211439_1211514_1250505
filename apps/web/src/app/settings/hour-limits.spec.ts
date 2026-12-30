@@ -4,11 +4,13 @@ import { CorpsSettings } from './corps-settings';
 
 const LIMITS = '/api/v1/hour-limits';
 const HISTORY = '/api/v1/hour-limits/history';
+const OTHER_HISTORY = '/api/v1/corps-settings/history';
 const DEFAULTS = {
   weeklyHours: { professional: 40, volunteer: 24 },
   extraHours: { professional: 10, volunteer: 8 },
   volunteerShift: { shorterThan: 12 },
   minimumRest: {
+    afterVolunteerShift: 11,
     afterShortShift: 11,
     afterDayShift: 24,
     afterNightShift: 48,
@@ -34,7 +36,7 @@ describe('Hour limits', () => {
     fixture.detectChanges();
     http()
       .expectOne('/api/v1/corps-settings')
-      .flush({ approvalRequired: false, approvingRank: null });
+      .flush({ approvalRequired: false, adminsApprove: false, approvingRanks: [] });
     http()
       .expectOne(LIMITS)
       .flush({
@@ -48,6 +50,7 @@ describe('Hour limits', () => {
   });
 
   afterEach(() => {
+    http().match(({ url }) => url === HISTORY || url === OTHER_HISTORY); // Read when the page opens and after each save
     http().verify();
     page.remove();
     localStorage.clear();
@@ -79,13 +82,14 @@ describe('Hour limits', () => {
       ),
     ]);
     expect(shown).toEqual([
-      ['Volunteers', 'Per week 24', 'Extra per week 8', 'Shift shorter than 12'],
-      ['Professionals', 'Per week 40', 'Extra per week 10'],
+      [
+        'Volunteers',
+        'Maximum shift hours 12',
+        'Maximum weekly hours 24',
+        'Maximum weekly extra hours 8',
+      ],
+      ['Professionals', 'Maximum weekly hours 40', 'Maximum weekly extra hours 10'],
     ]);
-    expect(section().textContent).toContain(
-      'Whole hours, from 1 to 168. The shift limit of volunteers: from 1 to 24. The next check uses the new weekly and shift limits.',
-    );
-    expect(section().querySelector('.changed')?.textContent).toBe('Not changed yet.');
 
     setValue(field('weekly-volunteer'), ' 30 ');
     await save();
@@ -94,20 +98,12 @@ describe('Hour limits', () => {
       ...DEFAULTS,
       weeklyHours: { professional: 40, volunteer: 30 },
     });
-    // 23:30 UTC on 30 June is 00:30 on 1 July in Lisbon
-    saved.flush({
-      ...saved.request.body,
-      changedBy: 'Synthetic Admin',
-      changedAt: '2027-06-30T23:30:00Z',
-    });
+    saved.flush(saved.request.body);
     await settle();
     expect(page.querySelector('output')?.textContent?.trim()).toBe('Saved.');
-    expect(section().querySelector('.changed')?.textContent).toBe(
-      'Changed by Synthetic Admin on 1 July 2027',
-    );
   });
 
-  it('TC-SCRUM-203-01, 02 shows the four rests with their names, and saves a changed one with its own "Changed by"', async () => {
+  it('TC-SCRUM-203-01, 02 shows the five rests with their names, and saves a changed one', async () => {
     const rest = section('minimum-rest');
     expect(rest.querySelector('h2')?.textContent.trim()).toBe('Minimum rest');
     expect(
@@ -117,12 +113,19 @@ describe('Hour limits', () => {
         input.value,
       ]),
     ).toEqual([
-      [undefined, 'After a shift under 12\u00a0h, and any volunteer shift', '11'],
-      ['Professionals', 'After a day shift of 12\u00a0h or more', '24'],
-      ['Professionals', 'After a night shift of 12\u00a0h or more', '48'],
-      ['Professionals', 'After a 24\u00a0h shift', '72'],
+      ['Volunteers', 'Required before next shift', '11'],
+      ['Professionals', 'Required after less than 12\u00a0h', '11'],
+      ['Professionals', 'Required after 12\u00a0h or more, day shift', '24'],
+      ['Professionals', 'Required after 12\u00a0h or more, night shift', '48'],
+      ['Professionals', 'Required after 24\u00a0h or more', '72'],
     ]);
-    expect(rest.querySelector('.changed')?.textContent).toBe('Not changed yet.');
+    const said = () =>
+      Array.from(rest.querySelectorAll('fieldset > p'), (text) => text.textContent);
+    expect(said()).toEqual(['Volunteers can have shifts of less than 12\u00a0h.']);
+    setValue(field('volunteer-shift'), '10');
+    fixture.detectChanges();
+    expect(said()[0]).toBe('Volunteers can have shifts of less than 10\u00a0h.');
+    setValue(field('volunteer-shift'), '12');
 
     setValue(field('rest-day-shift'), '36');
     await save();
@@ -131,18 +134,9 @@ describe('Hour limits', () => {
       ...DEFAULTS,
       minimumRest: { ...DEFAULTS.minimumRest, afterDayShift: 36 },
     });
-    saved.flush({
-      ...saved.request.body,
-      changedBy: null,
-      changedAt: null,
-      minimumRestChangedBy: 'Synthetic Admin',
-      minimumRestChangedAt: '2026-12-30T10:00:00Z',
-    });
+    saved.flush(saved.request.body);
     await settle();
-    expect(rest.querySelector('.changed')?.textContent).toBe(
-      'Changed by Synthetic Admin on 30 December 2026',
-    );
-    expect(section().querySelector('.changed')?.textContent).toBe('Not changed yet.');
+    expect(page.querySelector('output')?.textContent?.trim()).toBe('Saved.');
   });
 
   it.each([
@@ -172,10 +166,12 @@ describe('Hour limits', () => {
   ])(
     'TC-SCRUM-203-03, 07 accepts a rest of %s and a volunteer shift limit of %s',
     async (rest, shift) => {
+      setValue(field('rest-volunteer-shift'), rest);
       setValue(field('rest-short-shift'), rest);
       setValue(field('volunteer-shift'), shift);
       await save();
       const saved = put();
+      expect(saved.request.body.minimumRest.afterVolunteerShift).toBe(Number(rest));
       expect(saved.request.body.minimumRest.afterShortShift).toBe(Number(rest));
       expect(saved.request.body.volunteerShift.shorterThan).toBe(Number(shift));
       saved.flush(saved.request.body);
@@ -241,52 +237,94 @@ describe('Hour limits', () => {
   });
 
   it('TC-SCRUM-177-05 lists each change with the old and the new value, who and when, and reads it again after a save', async () => {
-    const history = page.querySelector<HTMLButtonElement>('.history-toggle')!;
-    expect(history.getAttribute('aria-expanded')).toBe('false');
-    history.click();
-    fixture.detectChanges();
-    expect(history.getAttribute('aria-expanded')).toBe('true');
     http().expectOne(HISTORY).flush([]);
+    http().expectOne(OTHER_HISTORY).flush([]);
     fixture.detectChanges();
-    expect(page.querySelector('#hour-limits-history')?.textContent).toContain('No changes yet.');
+    expect(section('settings-history').querySelector('p')?.textContent).toBe('No changes yet');
 
     setValue(field('weekly-volunteer'), '30');
     await save();
     const saved = put();
-    saved.flush({
-      ...saved.request.body,
-      changedBy: 'Synthetic Admin',
-      changedAt: '2026-12-23T10:05:00Z',
-    });
+    saved.flush(saved.request.body);
     await settle();
+    const change = (limit: string, oldValue: number, newValue: number, changedAt: string) => ({
+      limit,
+      oldValue,
+      newValue,
+      changedBy: 'Synthetic Admin',
+      changedAt,
+    });
+    const together = '2027-06-30T23:30:00Z'; // 00:30 on 1 July in Lisbon
     http()
       .expectOne(HISTORY)
       .flush([
-        {
-          limit: 'WEEKLY_VOLUNTEER',
-          oldValue: 24,
-          newValue: 30,
-          changedBy: 'Synthetic Admin',
-          changedAt: '2026-12-23T10:05:00Z',
-        },
+        change('EXTRA_VOLUNTEER', 8, 6, together),
+        change('WEEKLY_VOLUNTEER', 24, 30, together),
+        change('WEEKLY_VOLUNTEER', 20, 24, '2026-12-23T10:05:00Z'),
+      ]);
+    const setting = (name: string, oldValue: string, newValue: string) => ({
+      setting: name,
+      oldValue,
+      newValue,
+      changedBy: 'Synthetic Admin',
+      changedAt: '2027-06-30T23:30:01Z', // Sent right after the limits, by the same "Save changes"
+    });
+    http()
+      .expectOne(OTHER_HISTORY)
+      .flush([
+        setting('APPROVAL_REQUIRED', 'false', 'true'),
+        setting('APPROVING_ROLES', 'ADMIN,CHIEF', 'CHIEF,OFFICER'),
+        setting('OVERLOAD_MULTIPLE', '2.0', '2.5'),
+        setting('OVERLOAD_MINIMUM', '3', '4'),
+        setting('CERTIFICATION_WARNING_DAYS', '30', '45'),
       ]);
     fixture.detectChanges();
-    expect(
-      Array.from(page.querySelectorAll('#hour-limits-history li span'), (line) => line.textContent),
-    ).toEqual([
-      'Volunteers, per week: 24\u00a0h to 30\u00a0h',
-      'Synthetic Admin, 23 December 2026, 10:05',
+    const saves = Array.from(page.querySelectorAll('#settings-history-list > li'), (item) => [
+      item.querySelector('h3')!.textContent,
+      item.querySelector('p')!.textContent,
+      ...Array.from(item.querySelectorAll('li'), (line) => line.textContent.trim()),
+    ]);
+    expect(saves).toEqual([
+      [
+        '1 July 2027 at 00:30',
+        'Synthetic Admin',
+        'Supervisor approval: Off to On',
+        'Who can approve: Officer added, Admin removed',
+        'Cover warnings, times the average: 2 to 2.5',
+        'Cover warnings, times allowed without warnings: 2 to 3',
+        'Certification warning, days before expiration: 30 to 45',
+        'Volunteers, maximum weekly extra hours: 8\u00a0h to 6\u00a0h',
+        'Volunteers, maximum weekly hours: 24\u00a0h to 30\u00a0h',
+      ],
+      [
+        '23 December 2026 at 10:05',
+        'Synthetic Admin',
+        'Volunteers, maximum weekly hours: 20\u00a0h to 24\u00a0h',
+      ],
     ]);
   });
 
+  it('SCRUM-203 says the limits in red as soon as a number is out of them, and not for an empty box', () => {
+    setValue(field('volunteer-shift'), '25');
+    fixture.detectChanges();
+    expect(errorOf('volunteer-shift')).toBe('Use a number from 1 to 24.');
+
+    setValue(field('volunteer-shift'), '');
+    fixture.detectChanges();
+    expect(errorOf('volunteer-shift')).toBeUndefined();
+    expect(page.querySelector('#volunteer-shift-note')?.textContent).toBe(
+      'A shift must be shorter than this.',
+    );
+  });
+
   it.each([
-    ['VOLUNTEER_SHIFT_LIMIT', 'Volunteers, shift shorter than'],
-    ['REST_AFTER_SHORT_SHIFT', 'Rest after a shift under 12\u00a0h, and any volunteer shift'],
+    ['VOLUNTEER_SHIFT_LIMIT', 'Volunteers, maximum shift hours'],
+    ['REST_AFTER_VOLUNTEER_SHIFT', 'Volunteers, rest before next shift'],
+    ['REST_AFTER_SHORT_SHIFT', 'Professionals, rest after less than 12\u00a0h'],
     ['REST_AFTER_DAY_SHIFT', 'Professionals, rest after a day shift of 12\u00a0h or more'],
     ['REST_AFTER_NIGHT_SHIFT', 'Professionals, rest after a night shift of 12\u00a0h or more'],
-    ['REST_AFTER_FULL_DAY_SHIFT', 'Professionals, rest after a 24\u00a0h shift'],
+    ['REST_AFTER_FULL_DAY_SHIFT', 'Professionals, rest after 24\u00a0h or more'],
   ])('TC-SCRUM-203-05, 07 names %s in the history as "%s"', (limit, name) => {
-    page.querySelector<HTMLButtonElement>('.history-toggle')!.click();
     http()
       .expectOne(HISTORY)
       .flush([
@@ -298,29 +336,40 @@ describe('Hour limits', () => {
           changedAt: '2026-12-30T10:05:00Z',
         },
       ]);
+    http().expectOne(OTHER_HISTORY).flush([]);
     fixture.detectChanges();
-    expect(page.querySelector('#hour-limits-history li span')?.textContent).toBe(
+    expect(page.querySelector('#settings-history-list li li')?.textContent.trim()).toBe(
       `${name}: 11\u00a0h to 12\u00a0h`,
     );
   });
 
   it('says when the history could not be loaded', () => {
-    page.querySelector<HTMLButtonElement>('.history-toggle')!.click();
-    fixture.detectChanges();
-    const history = () => page.querySelector('#hour-limits-history')!.textContent!.trim();
-    expect(history()).toBe('Loading…');
-    expect(page.querySelector('#hour-limits-history output')).not.toBeNull(); // Announced (TC-SCRUM-189-14)
+    http().expectOne(OTHER_HISTORY).flush([]);
     http().expectOne(HISTORY).flush(null, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
-    expect(page.querySelector('[role="alert"]')?.textContent).toBe(
-      'Could not load the history. Escala is not answering. Try again in a moment.',
+    expect(section('settings-history').querySelector('[role="alert"]')?.textContent).toBe(
+      'Could not load the changes. Escala is not answering. Try again in a moment.',
     );
 
     page.querySelector<HTMLButtonElement>('app-load-error button')!.click();
-    fixture.detectChanges();
-    expect(history()).toBe('Loading…');
     http().expectOne(HISTORY).flush([]);
+    http().expectOne(OTHER_HISTORY).flush([]);
     fixture.detectChanges();
-    expect(history()).toBe('No changes yet.');
+    expect(section('settings-history').querySelector('p')?.textContent).toBe('No changes yet');
+    expect(document.activeElement).toBe(page.querySelector('h1'));
+  });
+
+  it('SCRUM-203 the changes close and open again, and the focus stays on their button', async () => {
+    const [panel, hide, show] = ['#settings-history', '.hide', '.show'].map((each) =>
+      page.querySelector<HTMLElement>(each)!,
+    );
+    hide.click();
+    await settle();
+    expect(panel.inert).toBe(true);
+    expect(document.activeElement).toBe(show);
+    show.click();
+    await settle();
+    expect(panel.inert).toBe(false);
+    expect(document.activeElement).toBe(hide);
   });
 });

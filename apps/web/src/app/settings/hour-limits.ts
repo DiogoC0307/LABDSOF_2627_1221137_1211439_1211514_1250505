@@ -11,13 +11,17 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { MatButton } from '@angular/material/button';
 import { Observable, tap } from 'rxjs';
-import { LoadError, whyNot } from '../shared/load-error';
-import { HourField } from './hour-field';
+import { whyNot } from '../shared/load-error';
+import { NumberField } from './number-field';
 
 type ServiceType = 'volunteer' | 'professional';
-type Rest = 'afterShortShift' | 'afterDayShift' | 'afterNightShift' | 'afterFullDayShift';
+type Rest =
+  | 'afterVolunteerShift'
+  | 'afterShortShift'
+  | 'afterDayShift'
+  | 'afterNightShift'
+  | 'afterFullDayShift';
 
 /** The hour limits (SCRUM-177) and the minimum rest (SCRUM-203) as GET and PUT /api/v1/hour-limits carry them. */
 export interface HourLimitsView {
@@ -25,19 +29,6 @@ export interface HourLimitsView {
   extraHours: Record<ServiceType, number>;
   volunteerShift: { shorterThan: number };
   minimumRest: Record<Rest, number>;
-  changedBy: string | null;
-  changedAt: string | null;
-  minimumRestChangedBy: string | null;
-  minimumRestChangedAt: string | null;
-}
-
-/** One value that changed, as GET /api/v1/hour-limits/history lists it, the newest first. */
-interface HourLimitChange {
-  limit: string;
-  oldValue: number;
-  newValue: number;
-  changedBy: string;
-  changedAt: string;
 }
 
 /** The fields, by the names the API gives them in its errors. */
@@ -52,14 +43,19 @@ interface FieldOption {
   id: string;
   label: string;
   max: number;
+  /** What the label alone does not say. */
+  note?: string;
 }
 
 interface Section {
   id: 'hour-limits' | 'minimum-rest';
   name: string;
-  hint: string;
   /** The fields of each group in rows of two at most. */
-  groups: readonly { name?: string; rows: readonly (readonly FieldOption[])[] }[];
+  groups: readonly {
+    name: string;
+    text?: (values: Values) => string;
+    rows: readonly (readonly FieldOption[])[];
+  }[];
 }
 
 const MIN_HOURS = 1;
@@ -71,33 +67,31 @@ const SECTIONS: readonly Section[] = [
   {
     id: 'hour-limits',
     name: 'Hour limits',
-    hint:
-      `Whole hours, from 1 to ${MAX_WEEK}. The shift limit of volunteers: from 1 to ${MAX_VOLUNTEER_SHIFT}. ` +
-      'The next check uses the new weekly and shift limits.',
     groups: [
       {
         name: 'Volunteers',
         rows: [
           [
             {
+              field: 'volunteerShift.shorterThan',
+              id: 'volunteer-shift',
+              label: 'Maximum shift hours',
+              max: MAX_VOLUNTEER_SHIFT,
+              note: 'A shift must be shorter than this.',
+            },
+          ],
+          [
+            {
               field: 'weeklyHours.volunteer',
               id: 'weekly-volunteer',
-              label: 'Per week',
+              label: 'Maximum weekly hours',
               max: MAX_WEEK,
             },
             {
               field: 'extraHours.volunteer',
               id: 'extra-volunteer',
-              label: 'Extra per week',
+              label: 'Maximum weekly extra hours',
               max: MAX_WEEK,
-            },
-          ],
-          [
-            {
-              field: 'volunteerShift.shorterThan',
-              id: 'volunteer-shift',
-              label: 'Shift shorter than',
-              max: MAX_VOLUNTEER_SHIFT,
             },
           ],
         ],
@@ -109,13 +103,13 @@ const SECTIONS: readonly Section[] = [
             {
               field: 'weeklyHours.professional',
               id: 'weekly-professional',
-              label: 'Per week',
+              label: 'Maximum weekly hours',
               max: MAX_WEEK,
             },
             {
               field: 'extraHours.professional',
               id: 'extra-professional',
-              label: 'Extra per week',
+              label: 'Maximum weekly extra hours',
               max: MAX_WEEK,
             },
           ],
@@ -126,17 +120,17 @@ const SECTIONS: readonly Section[] = [
   {
     id: 'minimum-rest',
     name: 'Minimum rest',
-    hint:
-      `Hours of rest before the next shift: whole hours, from 1 to ${MAX_REST}. The next check uses the new values. ` +
-      'A published week stays as it is until it is published again.',
     groups: [
       {
+        name: 'Volunteers',
+        text: (values) =>
+          `Volunteers can have shifts of less than ${hoursOf(values['volunteerShift.shorterThan'])}.`,
         rows: [
           [
             {
-              field: 'minimumRest.afterShortShift',
-              id: 'rest-short-shift',
-              label: 'After a shift under 12\u00a0h, and any volunteer shift',
+              field: 'minimumRest.afterVolunteerShift',
+              id: 'rest-volunteer-shift',
+              label: 'Required before next shift',
               max: MAX_REST,
             },
           ],
@@ -147,23 +141,29 @@ const SECTIONS: readonly Section[] = [
         rows: [
           [
             {
-              field: 'minimumRest.afterDayShift',
-              id: 'rest-day-shift',
-              label: 'After a day shift of 12\u00a0h or more',
+              field: 'minimumRest.afterShortShift',
+              id: 'rest-short-shift',
+              label: 'Required after less than 12\u00a0h',
               max: MAX_REST,
             },
             {
-              field: 'minimumRest.afterNightShift',
-              id: 'rest-night-shift',
-              label: 'After a night shift of 12\u00a0h or more',
+              field: 'minimumRest.afterDayShift',
+              id: 'rest-day-shift',
+              label: 'Required after 12\u00a0h or more, day shift',
               max: MAX_REST,
             },
           ],
           [
             {
+              field: 'minimumRest.afterNightShift',
+              id: 'rest-night-shift',
+              label: 'Required after 12\u00a0h or more, night shift',
+              max: MAX_REST,
+            },
+            {
               field: 'minimumRest.afterFullDayShift',
               id: 'rest-full-day-shift',
-              label: 'After a 24\u00a0h shift',
+              label: 'Required after 24\u00a0h or more',
               max: MAX_REST,
             },
           ],
@@ -174,49 +174,17 @@ const SECTIONS: readonly Section[] = [
 ];
 const FIELDS = SECTIONS.flatMap((section) => section.groups.flatMap((group) => group.rows.flat()));
 
-const LIMIT_LABELS: Readonly<Record<string, string>> = {
-  WEEKLY_VOLUNTEER: 'Volunteers, per week',
-  EXTRA_VOLUNTEER: 'Volunteers, extra per week',
-  VOLUNTEER_SHIFT_LIMIT: 'Volunteers, shift shorter than',
-  WEEKLY_PROFESSIONAL: 'Professionals, per week',
-  EXTRA_PROFESSIONAL: 'Professionals, extra per week',
-  REST_AFTER_SHORT_SHIFT: 'Rest after a shift under 12\u00a0h, and any volunteer shift',
-  REST_AFTER_DAY_SHIFT: 'Professionals, rest after a day shift of 12\u00a0h or more',
-  REST_AFTER_NIGHT_SHIFT: 'Professionals, rest after a night shift of 12\u00a0h or more',
-  REST_AFTER_FULL_DAY_SHIFT: 'Professionals, rest after a 24\u00a0h shift',
-};
-
-const DAY = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Lisbon',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-const CLOCK = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Lisbon',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-/** "Changed by Synthetic Admin on 23 December 2026", or without the name when the API has none. */
-export function changedText(at: string | null | undefined, by?: string | null): string {
-  if (!at) {
-    return 'Not changed yet.';
-  }
-  const who = by ? ` by ${by}` : '';
-  return `Changed${who} on ${DAY.format(new Date(at))}`;
-}
-
 /**
  * The corps' hour limits (SCRUM-177), with how long a volunteer's shift may be, and the minimum rest after a shift
- * (SCRUM-203): who changed each section last, and one history. The page around it has the one "Save changes" and calls save().
+ * (SCRUM-203), side by side. The page around it has the one "Save changes" and
+ * calls save().
  */
 @Component({
   selector: 'app-hour-limits',
-  imports: [HourField, LoadError, MatButton],
+  imports: [NumberField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hour-limits.html',
-  host: { class: 'contents' }, // Its sections are spaced as those of the page
+  host: { class: 'flex flex-col gap-4 md:flex-row' },
 })
 export class HourLimits implements OnInit {
   private readonly http = inject(HttpClient);
@@ -232,17 +200,6 @@ export class HourLimits implements OnInit {
   protected readonly values = signal<Values | null>(null);
   readonly loaded = computed(() => this.values() !== null);
   protected readonly errors = signal<Partial<Record<Field, string>>>({});
-  protected readonly changed = computed<Record<Section['id'], string>>(() => {
-    const limits = this.limits();
-    return {
-      'hour-limits': changedText(limits?.changedAt, limits?.changedBy),
-      'minimum-rest': changedText(limits?.minimumRestChangedAt, limits?.minimumRestChangedBy),
-    };
-  });
-
-  protected readonly historyOpen = signal(false);
-  protected readonly history = signal<{ text: string; when: string }[] | null>(null);
-  protected readonly historyError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.load();
@@ -297,6 +254,7 @@ export class HourLimits implements OnInit {
         },
         volunteerShift: { shorterThan: hours('volunteerShift.shorterThan') },
         minimumRest: {
+          afterVolunteerShift: hours('minimumRest.afterVolunteerShift'),
           afterShortShift: hours('minimumRest.afterShortShift'),
           afterDayShift: hours('minimumRest.afterDayShift'),
           afterNightShift: hours('minimumRest.afterNightShift'),
@@ -305,47 +263,22 @@ export class HourLimits implements OnInit {
       })
       .pipe(
         tap({
-          next: (limits) => {
-            this.limits.set(limits);
-            if (this.historyOpen()) {
-              this.loadHistory();
-            }
-          },
+          next: (limits) => this.limits.set(limits),
           error: (refused: HttpErrorResponse) =>
             this.showErrors(refused.status === 400 ? (refused.error?.errors ?? []) : []),
         }),
       );
   }
 
-  protected edit(field: Field, value: string): void {
+  protected edit({ field, max }: FieldOption, value: string): void {
     this.values.update((current) => current && { ...current, [field]: value });
-    this.errors.update((current) => ({ ...current, [field]: undefined }));
+    // An empty box is not said while the next number is being written
+    const code = value.trim() === '' ? null : problem(value, max);
+    this.errors.update((current) => ({
+      ...current,
+      [field]: code ? message(field, code) : undefined,
+    }));
     this.edited.emit();
-  }
-
-  protected toggleHistory(): void {
-    this.historyOpen.update((open) => !open);
-    if (this.historyOpen()) {
-      this.loadHistory();
-    }
-  }
-
-  protected loadHistory(): void {
-    this.historyError.set(null);
-    this.http.get<HourLimitChange[]>('/api/v1/hour-limits/history').subscribe({
-      next: (changes) =>
-        this.history.set(
-          changes.map((change) => {
-            const at = new Date(change.changedAt);
-            return {
-              text: `${LIMIT_LABELS[change.limit]}: ${change.oldValue}\u00a0h to ${change.newValue}\u00a0h`,
-              when: `${change.changedBy}, ${DAY.format(at)}, ${CLOCK.format(at)}`,
-            };
-          }),
-        ),
-      error: (error: unknown) =>
-        this.historyError.set(`Could not load the history. ${whyNot(error)}`),
-    });
   }
 
   private showErrors(wrong: { field: string; code: string }[]): void {
@@ -363,6 +296,11 @@ export class HourLimits implements OnInit {
   }
 }
 
+/** A number of hours as typed, inside a sentence. */
+function hoursOf(text: string): string {
+  return `${text.trim() || '?'}\u00a0h`;
+}
+
 function textsOf(limits: HourLimitsView): Values {
   return {
     'weeklyHours.volunteer': String(limits.weeklyHours.volunteer),
@@ -370,6 +308,7 @@ function textsOf(limits: HourLimitsView): Values {
     'weeklyHours.professional': String(limits.weeklyHours.professional),
     'extraHours.professional': String(limits.extraHours.professional),
     'volunteerShift.shorterThan': String(limits.volunteerShift.shorterThan),
+    'minimumRest.afterVolunteerShift': String(limits.minimumRest.afterVolunteerShift),
     'minimumRest.afterShortShift': String(limits.minimumRest.afterShortShift),
     'minimumRest.afterDayShift': String(limits.minimumRest.afterDayShift),
     'minimumRest.afterNightShift': String(limits.minimumRest.afterNightShift),

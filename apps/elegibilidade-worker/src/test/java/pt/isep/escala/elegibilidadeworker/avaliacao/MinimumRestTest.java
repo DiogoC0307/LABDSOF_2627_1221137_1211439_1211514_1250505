@@ -26,7 +26,7 @@ class MinimumRestTest {
 	@Test
 	@DisplayName("TC-SCRUM-160-10 the rests are read from escala.eligibility.minimum-rest.*, a plain number being hours")
 	void readFromConfiguration() {
-		assertThat(bind(properties())).isEqualTo(new MinimumRest(Duration.ofHours(11), Duration.ofHours(24),
+		assertThat(bind(properties())).isEqualTo(new MinimumRest(Duration.ofHours(11), Duration.ofHours(11), Duration.ofHours(24),
 				Duration.ofHours(48), Duration.ofHours(72)));
 	}
 
@@ -61,18 +61,19 @@ class MinimumRestTest {
 	void receivedRests() {
 		MinimumRest configured = bind(properties());
 		assertThat(configured.orReceived(JSON.readTree("""
-				{"afterShortShift":1,"afterDayShift":25,"afterNightShift":49,"afterFullDayShift":72}
-				"""))).isEqualTo(new MinimumRest(Duration.ofHours(1), Duration.ofHours(25), Duration.ofHours(49),
+				{"afterVolunteerShift":2,"afterShortShift":1,"afterDayShift":25,"afterNightShift":49,"afterFullDayShift":72}
+				"""))).isEqualTo(new MinimumRest(Duration.ofHours(2), Duration.ofHours(1), Duration.ofHours(25), Duration.ofHours(49),
 				Duration.ofHours(72)));
 
 		assertThat(configured.orReceived(JSON.readTree("{}").path("minimumRest"))).isSameAs(configured);
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "null", "{}", "{\"afterShortShift\":11,\"afterDayShift\":24,\"afterNightShift\":48}",
-			"{\"afterShortShift\":0,\"afterDayShift\":24,\"afterNightShift\":48,\"afterFullDayShift\":72}",
-			"{\"afterShortShift\":11,\"afterDayShift\":1.5,\"afterNightShift\":48,\"afterFullDayShift\":72}",
-			"{\"afterShortShift\":11,\"afterDayShift\":24,\"afterNightShift\":48,\"afterFullDayShift\":73}" })
+	@ValueSource(strings = { "null", "{}", "{\"afterShortShift\":11,\"afterDayShift\":24,\"afterNightShift\":48,\"afterFullDayShift\":72}",
+			"{\"afterVolunteerShift\":11,\"afterShortShift\":11,\"afterDayShift\":24,\"afterNightShift\":48}",
+			"{\"afterVolunteerShift\":11,\"afterShortShift\":0,\"afterDayShift\":24,\"afterNightShift\":48,\"afterFullDayShift\":72}",
+			"{\"afterVolunteerShift\":11,\"afterShortShift\":11,\"afterDayShift\":1.5,\"afterNightShift\":48,\"afterFullDayShift\":72}",
+			"{\"afterVolunteerShift\":11,\"afterShortShift\":11,\"afterDayShift\":24,\"afterNightShift\":48,\"afterFullDayShift\":73}" })
 	@DisplayName("TC-SCRUM-203-02 rests that don't follow the contract are a malformed event, never a check with other rests")
 	void malformedRests(String received) {
 		MinimumRest configured = bind(properties());
@@ -87,6 +88,7 @@ class MinimumRestTest {
 	// The defaults of application.properties
 	private static Map<String, String> properties() {
 		Map<String, String> properties = new HashMap<>();
+		properties.put(PREFIX + ".after-volunteer-shift", "11");
 		properties.put(PREFIX + ".after-short-shift", "11");
 		properties.put(PREFIX + ".after-day-shift", "24");
 		properties.put(PREFIX + ".after-night-shift", "48");

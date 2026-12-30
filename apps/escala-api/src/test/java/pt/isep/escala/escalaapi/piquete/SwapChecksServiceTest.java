@@ -41,7 +41,7 @@ class SwapChecksServiceTest {
 	private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
 
 	private static final HourLimits LIMITS = new HourLimits(new HourLimits.ByServiceType(40, 24),
-			new HourLimits.ByServiceType(10, 8), new HourLimits.MinimumRest(11, 24, 48, 72), new HourLimits.VolunteerShift(12));
+			new HourLimits.ByServiceType(10, 8), new HourLimits.MinimumRest(11, 11, 24, 48, 72), new HourLimits.VolunteerShift(12));
 
 	@Mock
 	SwapCheckRepository checks;
@@ -172,7 +172,7 @@ class SwapChecksServiceTest {
 		return List.of(
 				new HourLimits(new HourLimits.ByServiceType(40, 20), LIMITS.extraHours(), LIMITS.minimumRest(),
 						LIMITS.volunteerShift()),
-				new HourLimits(LIMITS.weeklyHours(), LIMITS.extraHours(), new HourLimits.MinimumRest(12, 24, 48, 72),
+				new HourLimits(LIMITS.weeklyHours(), LIMITS.extraHours(), new HourLimits.MinimumRest(12, 11, 24, 48, 72),
 						LIMITS.volunteerShift()),
 				new HourLimits(LIMITS.weeklyHours(), LIMITS.extraHours(), LIMITS.minimumRest(),
 						new HourLimits.VolunteerShift(10)));

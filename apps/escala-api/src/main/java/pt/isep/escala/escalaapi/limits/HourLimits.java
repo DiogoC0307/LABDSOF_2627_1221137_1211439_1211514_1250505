@@ -10,8 +10,9 @@ public record HourLimits(ByServiceType weeklyHours, ByServiceType extraHours, Mi
 	public record ByServiceType(int professional, int volunteer) {
 	}
 
-	/** RN07. A volunteer is owed afterShortShift after any shift; the other three are for professionals. */
-	public record MinimumRest(int afterShortShift, int afterDayShift, int afterNightShift, int afterFullDayShift) {
+	/** RN07. A volunteer is owed afterVolunteerShift after any shift; the other four are for professionals. */
+	public record MinimumRest(int afterVolunteerShift, int afterShortShift, int afterDayShift, int afterNightShift,
+			int afterFullDayShift) {
 	}
 
 	/** RN14: a volunteer's shift must be shorter than this. */

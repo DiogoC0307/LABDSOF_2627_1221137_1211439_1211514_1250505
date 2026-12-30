@@ -35,7 +35,7 @@ You need a computer, for the supervisor and the admin, and a phone, for the memb
 | 0.2 | `git fetch origin && git log -n 1 origin/deploy/dev`. Then open `escala-dev` in Argo CD | The first shows the tested commit. Argo CD says *Synced* and *Healthy*. Automatic sync is off, so without a Sync dev still runs an older commit | |
 | 0.3 | Ask Diogo Costa for the queues: `kubectl -n escala-dev exec rabbitmq-0 -- rabbitmqctl list_queues -q name messages` | Every DLQ at 0. If one has old messages, write down how many | |
 | 0.4 | Open `https://escala-dev.duckdns.org` on the computer. Under "Who are you?" choose *Synthetic Admin* | The Schedule opens. The menu has "Members" and "Settings" | |
-| 0.5 | "Settings": look at "Supervisor approves swaps and covers" | It is off. If it is on, turn it off and "Save changes" | |
+| 0.5 | "Settings": look at "Supervisor can approve swaps and covers" | It is off. If it is on, turn it off and "Save changes" | |
 | 0.6 | "Members", "Register". Name *Test Member A*, "Professional", "Crew member", "Active roster", and tick "Within the age limit". "Save member" | The member is in the list | |
 | 0.7 | The same for *Test Member B* and *Test Member C* | The three are in the list | |
 
@@ -109,9 +109,9 @@ Do them in this order, on the same week. **Do not publish that week again after 
 |---|---|---|---|---|
 | 6.1 | Minimum rest (SCRUM-160) | Synthetic Supervisor: in a week with no shifts, add a shift on Tuesday 08:00 to 20:00 and assign *Test Member A*. Add another on Wednesday 08:00 to 20:00 | *Test Member A* is not offered on Wednesday: 12 h of rest, and 24 h are needed. Delete both shifts | |
 | 6.2 | Volunteers under 12 h (SCRUM-179) | The same, with a shift from 08:00 to 16:00 | *Synthetic Member* is offered. Delete the shift | |
-| 6.3 | Supervisor approval (SCRUM-74) | *Synthetic Admin*: "Settings", turn on "Supervisor approves swaps and covers", "Save changes". *Test Member A* can't come on Friday, and *Test Member C* accepts | *Test Member C* reads "Waiting for the supervisor." *Synthetic Supervisor* gets "Approve cover?" | |
+| 6.3 | Supervisor approval (SCRUM-74) | *Synthetic Admin*: "Settings", turn on "Supervisor can approve swaps and covers", "Save changes". *Test Member A* can't come on Friday, and *Test Member C* accepts | *Test Member C* reads "Waiting for the supervisor." *Synthetic Supervisor* gets "Approve cover?" | |
 | 6.4 | Supervisor approval | *Synthetic Supervisor*: "Approve". *Synthetic Admin*: turn the setting off again | "Approved.", and *Test Member C* gets "Cover approved" | |
-| 6.5 | Hour limits (SCRUM-177) | *Synthetic Admin*: "Settings", change one limit, "Save changes", then "History" | "Saved.", and the change in the history, with who made it. Put the value back | |
+| 6.5 | Hour limits (SCRUM-177) | *Synthetic Admin*: "Settings", change one limit, "Save changes" | "Saved.", and the change under "Changes", with who made it. Put the value back | |
 | 6.6 | Extra hours (SCRUM-84) | *Test Member B*: "Extra hours", "Register call-out", from three hours ago to two hours ago, with a reason, "Register" | "Waiting for approval" | |
 | 6.7 | Extra hours | *Synthetic Supervisor*: open the bell and the notification, then "Approve" | "Extra hours to approve" opens the page. The member then reads "Approved" | |
 | 6.8 | Cover balance (SCRUM-82) | *Test Member C*: "My Shifts", below the week | "Covers given", with one for each cover that they took in this test | |

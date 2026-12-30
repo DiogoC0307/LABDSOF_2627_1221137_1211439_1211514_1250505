@@ -155,6 +155,7 @@ class AvaliacaoPedidaFactory {
 		byServiceType(limitsNode.putObject("extraHours"), limits.extraHours());
 		HourLimits.MinimumRest rest = limits.minimumRest();
 		root.putObject(MINIMUM_REST)
+				.put("afterVolunteerShift", rest.afterVolunteerShift())
 				.put("afterShortShift", rest.afterShortShift())
 				.put("afterDayShift", rest.afterDayShift())
 				.put("afterNightShift", rest.afterNightShift())

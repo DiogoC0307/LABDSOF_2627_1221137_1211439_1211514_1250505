@@ -48,6 +48,9 @@ class Evaluation {
 	private Integer extraLimitVolunteer;
 
 	@Column
+	private Integer restAfterVolunteerShift;
+
+	@Column
 	private Integer restAfterShortShift;
 
 	@Column
@@ -92,6 +95,7 @@ class Evaluation {
 		this.weeklyLimitVolunteer = hours(limits.hours().weeklyHours().volunteer());
 		this.extraLimitProfessional = hours(limits.hours().extraHours().professional());
 		this.extraLimitVolunteer = hours(limits.hours().extraHours().volunteer());
+		this.restAfterVolunteerShift = hours(limits.rest().afterVolunteerShift());
 		this.restAfterShortShift = hours(limits.rest().afterShortShift());
 		this.restAfterDayShift = hours(limits.rest().afterDayShift());
 		this.restAfterNightShift = hours(limits.rest().afterNightShift());

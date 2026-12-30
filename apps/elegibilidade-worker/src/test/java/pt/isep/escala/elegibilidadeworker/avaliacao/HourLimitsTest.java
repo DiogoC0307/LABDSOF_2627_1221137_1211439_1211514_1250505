@@ -21,7 +21,7 @@ class HourLimitsTest {
 
 	private static final ObjectMapper JSON = new ObjectMapper();
 
-	private static final MinimumRest REST = new MinimumRest(Duration.ofHours(11), Duration.ofHours(24),
+	private static final MinimumRest REST = new MinimumRest(Duration.ofHours(11), Duration.ofHours(11), Duration.ofHours(24),
 			Duration.ofHours(48), Duration.ofHours(72));
 
 	private static final VolunteerShift VOLUNTEER_SHIFT = new VolunteerShift(Duration.ofHours(12));

@@ -3,9 +3,13 @@ package pt.isep.escala.escalaapi.settings;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -13,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.isep.escala.escalaapi.member.AccessRole;
 import pt.isep.escala.escalaapi.member.Member;
 import pt.isep.escala.escalaapi.member.MemberRepository;
+import pt.isep.escala.escalaapi.member.Rank;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException;
 import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
 
@@ -35,11 +40,14 @@ public class CorpsSettingsService {
 	private static final String TOO_LARGE = "too_large";
 
 	private final CorpsSettingsRepository settings;
+	private final SettingChangeRepository changes;
 	private final MemberRepository members;
 	private final Clock clock;
 
-	CorpsSettingsService(CorpsSettingsRepository settings, MemberRepository members, Clock clock) {
+	CorpsSettingsService(CorpsSettingsRepository settings, SettingChangeRepository changes, MemberRepository members,
+			Clock clock) {
 		this.settings = settings;
+		this.changes = changes;
 		this.members = members;
 		this.clock = clock;
 	}
@@ -51,18 +59,26 @@ public class CorpsSettingsService {
 	}
 
 	/**
-	 * May this member approve or reject? An active supervisor, of the approving rank or above when RN11 sets one.
+	 * May this member approve or reject? Every active supervisor, and whoever else the admin chose: the admins, or the
+	 * members of a rank, whatever they may do in the app (RN11, SCRUM-203).
 	 */
 	@Transactional(readOnly = true)
 	public boolean canApprove(Member member) {
-		if (member == null || !member.isActive() || member.getAccessRole() != AccessRole.SUPERVISOR) {
+		if (member == null || !member.isActive()) {
 			return false;
 		}
-		var rank = current().getApprovingRank();
-		return rank == null || (member.getRank() != null && member.getRank().compareTo(rank) >= 0);
+		CorpsSettings now = current();
+		return member.getAccessRole() == AccessRole.SUPERVISOR
+				|| (member.getAccessRole() == AccessRole.ADMIN && now.isAdminsApprove())
+				|| now.getApprovingRanks().contains(member.getRank());
 	}
 
-	/** The supervisors who are asked to approve, leaving out the members the swap or cover is about. */
+	@Transactional(readOnly = true)
+	public boolean canApprove(UUID memberId) {
+		return canApprove(members.findById(memberId).orElse(null));
+	}
+
+	/** Those who are asked to approve, leaving out the members the swap or cover is about. */
 	@Transactional(readOnly = true)
 	public List<Member> approvers(UUID... about) {
 		List<UUID> excluded = List.of(about);
@@ -93,6 +109,18 @@ public class CorpsSettingsService {
 		return view(current());
 	}
 
+	/** Every change of a setting, the newest first (SCRUM-203). */
+	@Transactional(readOnly = true)
+	List<SettingChangeResponse> history() {
+		List<SettingChange> all = changes.findAllByOrderByChangedAtDescSettingAsc();
+		Map<UUID, String> admins = members.findAllById(all.stream().map(SettingChange::getChangedBy).distinct().toList())
+				.stream().collect(Collectors.toMap(Member::getId, Member::getFullName));
+		return all.stream()
+				.map(change -> new SettingChangeResponse(change.getSetting(), change.getOldValue(), change.getNewValue(),
+						admins.get(change.getChangedBy()), change.getChangedAt()))
+				.toList();
+	}
+
 	@Transactional
 	CorpsSettingsResponse change(UUID adminId, CorpsSettingsChange change) {
 		if (change == null || change.approvalRequired() == null) {
@@ -116,19 +144,36 @@ public class CorpsSettingsService {
 		} else if (warningDays != null && warningDays > MAX_WARNING_DAYS) {
 			errors.add(new InvalidField("certificationWarningDays", TOO_LARGE));
 		}
+		Set<Rank> ranks = change.approvingRanks();
+		if (ranks != null && ranks.contains(null)) {
+			errors.add(new InvalidField("approvingRanks", "invalid"));
+		}
 		if (!errors.isEmpty()) {
 			throw new InvalidRequestException(errors);
 		}
 		CorpsSettings found = current();
-		found.change(change.approvalRequired(), change.approvingRank(), adminId, clock.instant());
+		Map<SettingChange.Setting, String> before = found.values();
+		Instant now = clock.instant();
+		found.change(change.approvalRequired(), adminId, now);
+		if (change.adminsApprove() != null) {
+			found.changeAdminsApprove(change.adminsApprove());
+		}
+		if (ranks != null) {
+			found.changeApprovingRanks(ranks);
+		}
 		found.changeOverload(multiple == null ? found.getOverloadMultiple() : multiple.setScale(1, RoundingMode.UNNECESSARY),
 				minimum == null ? found.getOverloadMinimum() : minimum);
 		if (warningDays != null) {
 			found.changeCertificationWarningDays(warningDays);
 		}
-		log.info("corps settings changed approvalRequired={} approvingRank={} overloadMultiple={} overloadMinimum={} by={}",
-				change.approvalRequired(), change.approvingRank(), found.getOverloadMultiple(),
-				found.getOverloadMinimum(), adminId);
+		Map<SettingChange.Setting, String> after = found.values();
+		changes.saveAll(before.entrySet().stream()
+				.filter(old -> !old.getValue().equals(after.get(old.getKey())))
+				.map(old -> new SettingChange(old.getKey(), old.getValue(), after.get(old.getKey()), adminId, now))
+				.toList());
+		log.info("corps settings changed approvalRequired={} adminsApprove={} approvingRanks={} overloadMultiple={} "
+				+ "overloadMinimum={} by={}", change.approvalRequired(), found.isAdminsApprove(), found.getApprovingRanks(),
+				found.getOverloadMultiple(), found.getOverloadMinimum(), adminId);
 		return view(found);
 	}
 
@@ -146,13 +191,13 @@ public class CorpsSettingsService {
 		return multiple.compareTo(MAX_MULTIPLE) > 0 ? TOO_LARGE : null;
 	}
 
-		private CorpsSettings current() {
+	private CorpsSettings current() {
 		return settings.findById(CorpsSettings.ONLY_ROW).orElseThrow();
 	}
 
 	private static CorpsSettingsResponse view(CorpsSettings found) {
-		return new CorpsSettingsResponse(found.isApprovalRequired(), found.getApprovingRank(),
-				found.getOverloadMultiple(), found.getOverloadMinimum(), found.getCertificationWarningDays(),
-				found.getUpdatedBy(), found.getUpdatedAt());
+		return new CorpsSettingsResponse(found.isApprovalRequired(), found.isAdminsApprove(),
+				found.getApprovingRanks().stream().sorted().toList(), found.getOverloadMultiple(), found.getOverloadMinimum(),
+				found.getCertificationWarningDays(), found.getUpdatedBy(), found.getUpdatedAt());
 	}
 }

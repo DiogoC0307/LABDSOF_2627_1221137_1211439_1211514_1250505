@@ -70,17 +70,17 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 | GET | `/api/v1/swaps` | ❌ | ✅ | ✅ | ✅ | Only one's own (`SwapRequestServiceTest`) |
 | POST | `/api/v1/swaps` | ❌ | ✅ | ✅ | ✅ | Only for a published shift of one's own (`SwapRequestServiceTest`) |
 | GET | `/api/v1/swaps/options` | ❌ | ✅ | ✅ | ✅ | Only for a published shift of one's own (`SwapRequestServiceTest`) |
-| GET | `/api/v1/swaps/{id}` | ❌ | ✅ | ✅ | ✅ | Only the two members, and a supervisor who may approve it (`SwapRequestServiceTest`) |
+| GET | `/api/v1/swaps/{id}` | ❌ | ✅ | ✅ | ✅ | Only the two members, and who may approve it (`SwapRequestServiceTest`) |
 | GET | `/api/v1/swaps/{id}/checks` | ❌ | ❌ | ✅ | ❌ | |
 | POST | `/api/v1/swaps/{id}/accept` | ❌ | ✅ | ✅ | ✅ | Only the colleague who was asked (`SwapRequestServiceTest`) |
 | POST | `/api/v1/swaps/{id}/decline` | ❌ | ✅ | ✅ | ✅ | Only the colleague who was asked (`SwapRequestServiceTest`) |
-| POST | `/api/v1/swaps/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`SwapApprovalServiceTest`) |
-| POST | `/api/v1/swaps/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`SwapApprovalServiceTest`) |
+| POST | `/api/v1/swaps/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`SwapApprovalServiceTest`) |
+| POST | `/api/v1/swaps/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`SwapApprovalServiceTest`) |
 | POST | `/api/v1/cover-requests/{id}/accept` | ❌ | ✅ | ✅ | ✅ | Only a member who was asked (TC-SCRUM-73-05) |
-| GET | `/api/v1/cover-requests/{id}` | ❌ | ❌ | ✅ | ❌ | |
+| GET | `/api/v1/cover-requests/{id}` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, as for approve |
 | GET | `/api/v1/cover-requests/{id}/checks` | ❌ | ❌ | ✅ | ❌ | |
-| POST | `/api/v1/cover-requests/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`CoverApprovalServiceTest`) |
-| POST | `/api/v1/cover-requests/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`CoverApprovalServiceTest`) |
+| POST | `/api/v1/cover-requests/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`CoverApprovalServiceTest`) |
+| POST | `/api/v1/cover-requests/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`CoverApprovalServiceTest`) |
 | GET | `/api/v1/extra-hours` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-84-06) |
 | POST | `/api/v1/extra-hours` | ❌ | ✅ | ✅ | ✅ | Only a professional, for themself (TC-SCRUM-84-06) |
 | POST | `/api/v1/extra-hours/{id}/end` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-84-06) |
@@ -109,6 +109,7 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 | DELETE | `/api/v1/unavailability-messages/{id}` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-75-05) |
 | GET | `/api/v1/corps-settings` | ❌ | ❌ | ✅ | ✅ | |
 | PUT | `/api/v1/corps-settings` | ❌ | ❌ | ❌ | ✅ | |
+| GET | `/api/v1/corps-settings/history` | ❌ | ❌ | ❌ | ✅ | (`SupervisorApprovalIT`) |
 | GET | `/api/v1/hour-limits` | ❌ | ❌ | ❌ | ✅ | |
 | PUT | `/api/v1/hour-limits` | ❌ | ❌ | ❌ | ✅ | |
 | GET | `/api/v1/hour-limits/history` | ❌ | ❌ | ❌ | ✅ | |

@@ -14,18 +14,19 @@ ADR 0022 moved the four hour limits from configuration to the app, with an audit
 
 ## Decision
 
-We will store the four minimum rests and the volunteer shift limit in `escala-api`, beside the hour limits, let only the admin change them, keep every change, and send them to the worker with each check.
+We will store the minimum rests and the volunteer shift limit in `escala-api`, beside the hour limits, let only the admin change them, keep every change, and send them to the worker with each check.
 
 - **Who:** only the `ADMIN` role, as in ADR 0022. The admin is taken from the token.
-- **Values:** whole hours. Each rest is from 1 to 72, because a check carries the member's shifts within 3 days of the slot, and a longer rest could not be checked. The volunteer shift limit is from 1 to 24. An invalid value is refused with 400, naming the field and a code, and nothing is saved. No order is imposed between the four rests.
+- **Values:** whole hours. Each rest is from 1 to 72, because a check carries the member's shifts within 3 days of the slot, and a longer rest could not be checked. The volunteer shift limit is from 1 to 24. An invalid value is refused with 400, naming the field and a code, and nothing is saved. No order is imposed between the rests.
 - **Same resource:** `GET` and `PUT /api/v1/hour-limits` get two groups, `minimumRest` and `volunteerShift`. A group that is not sent stays as it is, so a page that was already open keeps working. A group that is sent must be complete. The history is one for all the values.
 - **Contract:** `AvaliacaoPedida` gets two optional fields, `minimumRest` and `volunteerShiftLimit`, and `schemaVersion` stays 1, by the precedent that ADR 0022 explains.
 - **Defaults:** the worker's current values, written by the migration in `escala-api`. The worker keeps its environment variables and uses them only for an event without the new fields. A configured rest is now also a whole number of hours from 1 to 72 (0 was allowed), so that the evaluation can keep it exactly.
-- **Evidence:** each evaluation also records these five values (RF23).
+- **Volunteers and professionals apart:** until now one value, 11 h, was the rest of a volunteer after any shift and of a professional after a shift under 12 h. They are now two values, with the same default, so the worker also gets `MIN_REST_AFTER_VOLUNTEER_SHIFT` (11). There are five rests: one for volunteers and four for professionals.
+- **Evidence:** each evaluation also records these six values (RF23).
 - **When it applies:** from the next check. A swap still being checked is checked again. A published week does not change; publishing it again checks it with the new values and shows the conflicts.
-- **What does not change:** the rules themselves, so the engine stays `REGRAS_V6`. A volunteer keeps the short rest after any shift, and the other three rests are for professionals only. A longer rest for volunteers is a separate story (SCRUM-227).
+- **What does not change:** the rules themselves, so the engine stays `REGRAS_V6`. A volunteer has one rest after any shift, and the other four are for professionals only. A rest for volunteers that depends on how long the shift was is a separate story (SCRUM-227).
 
-This replaces ADR 0014 for these five values, and narrows the sentence of ADR 0022 quoted above: ADR 0014 now holds for the operational rules other than the hour limits, the minimum rest and the volunteer shift limit.
+This replaces ADR 0014 for these values, and narrows the sentence of ADR 0022 quoted above: ADR 0014 now holds for the operational rules other than the hour limits, the minimum rest and the volunteer shift limit.
 
 ## Alternatives considered
 

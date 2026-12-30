@@ -264,7 +264,8 @@ class ApiContractIT {
 		assertThat(call("PUT", limits, limits, MockTokens.admin(), body).statusCode()).isEqualTo(200);
 		assertThat(call("PUT", limits, limits, MockTokens.admin(), """
 				{"weeklyHours":{"professional":40,"volunteer":20},"extraHours":{"professional":10,"volunteer":8},
-				 "minimumRest":{"afterShortShift":12,"afterDayShift":24,"afterNightShift":48,"afterFullDayShift":72},
+				 "minimumRest":{"afterVolunteerShift":11,"afterShortShift":12,"afterDayShift":24,"afterNightShift":48,
+				  "afterFullDayShift":72},
 				 "volunteerShift":{"shorterThan":10}}""").statusCode()).isEqualTo(200);
 		assertThat(call("PUT", limits, limits, MockTokens.admin(), "{}", false).statusCode()).isEqualTo(400);
 		assertThat(call("PUT", limits, limits, MockTokens.supervisor(), body).statusCode()).isEqualTo(403);

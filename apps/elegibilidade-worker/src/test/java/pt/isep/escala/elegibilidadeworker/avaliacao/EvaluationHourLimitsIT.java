@@ -67,7 +67,7 @@ class EvaluationHourLimitsIT {
 				new Message(pedido.getBytes(StandardCharsets.UTF_8), properties));
 		return await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForList("""
 				SELECT result, violated_rules, weekly_limit_professional, weekly_limit_volunteer, extra_limit_professional,
-				       extra_limit_volunteer, rest_after_short_shift, rest_after_day_shift, rest_after_night_shift,
+				       extra_limit_volunteer, rest_after_volunteer_shift, rest_after_short_shift, rest_after_day_shift, rest_after_night_shift,
 				       rest_after_full_day_shift, volunteer_shift_limit FROM evaluation WHERE request_event_id = ?
 				""", eventId), (List<Map<String, Object>> rows) -> !rows.isEmpty()).get(0);
 	}
@@ -94,10 +94,10 @@ class EvaluationHourLimitsIT {
 	@DisplayName("TC-SCRUM-203-02, 07 with a rest of 60 h and a volunteer shift limit of 11 h in the request, 59 h of rest is refused with RN07 and 11 h with RN14, and the evaluation keeps the values received")
 	void receivedRestAndVolunteerShift() {
 		assertThat(evaluated("""
-				"minimumRest":{"afterShortShift":60,"afterDayShift":25,"afterNightShift":49,"afterFullDayShift":71},
+				"minimumRest":{"afterVolunteerShift":60,"afterShortShift":12,"afterDayShift":25,"afterNightShift":49,"afterFullDayShift":71},
 				"volunteerShiftLimit":11,
 				""")).containsEntry("result", "INELIGIBLE").containsEntry("violated_rules", "RN07,RN14")
-				.containsEntry("rest_after_short_shift", 60).containsEntry("rest_after_day_shift", 25)
+				.containsEntry("rest_after_volunteer_shift", 60).containsEntry("rest_after_short_shift", 12).containsEntry("rest_after_day_shift", 25)
 				.containsEntry("rest_after_night_shift", 49).containsEntry("rest_after_full_day_shift", 71)
 				.containsEntry("volunteer_shift_limit", 11);
 	}
@@ -106,7 +106,7 @@ class EvaluationHourLimitsIT {
 	@DisplayName("TC-SCRUM-203-02, 07 a request without the rest nor the volunteer shift limit uses the configured ones and keeps them")
 	void withoutRestNorVolunteerShift() {
 		assertThat(evaluated("")).containsEntry("result", "ELIGIBLE")
-				.containsEntry("rest_after_short_shift", 11).containsEntry("rest_after_day_shift", 24)
+				.containsEntry("rest_after_volunteer_shift", 11).containsEntry("rest_after_short_shift", 11).containsEntry("rest_after_day_shift", 24)
 				.containsEntry("rest_after_night_shift", 48).containsEntry("rest_after_full_day_shift", 72)
 				.containsEntry("volunteer_shift_limit", 12);
 	}
