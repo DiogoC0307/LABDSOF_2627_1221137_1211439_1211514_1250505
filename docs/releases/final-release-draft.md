@@ -10,26 +10,26 @@
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
 | Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
 | Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
-| Content | `main` at `3ae7055` (2026-12-30) |
+| Content | `main` at `fd60beb` (2026-12-30) |
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `3ae7055` is not in the tables yet, except #191, #193, #196, #199, #201, #203, #204, #205 and #206. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `fd60beb` is not in the tables yet, except #199 and #201, which still wait. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 <!-- marks -->
-> **⏳ Seven pull requests still wait: #191, #193, #196, #199, #201, #203 and #206.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
+> **⏳ Two pull requests still wait: #199 and #201.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
 >
 > It is on `main`: the marks go, and so do the lines that it makes untrue.
 >
 > ```bash
-> n=191
+> n=199
 > sed -i "s/ \*\*not on main yet (#$n)\*\*//; /\*\*until #$n is in\*\*/d" docs/releases/*.md
 > ```
 >
 > It is not in this release: its lines go, and the others stay.
 >
 > ```bash
-> n=191
+> n=199
 > sed -i "/\*\*not on main yet (#$n)\*\*/d; s/ \*\*until #$n is in\*\*//" docs/releases/*.md
 > ```
 >
@@ -74,7 +74,7 @@ What is lost:
 None of this is in v0.5.0.
 
 - **Swaps.** A member asks a colleague to swap a published shift. The colleague accepts, the worker checks both members, and the two shifts change hands.
-- **Who asked for a swap is told when the rules refuse it**, and can ask someone else from there. **not on main yet (#193)**
+- **Who asked for a swap is told when the rules refuse it**, and can ask someone else from there.
 - **My Shifts.** A member opens Schedule on their own week. The view is made for the phone and shows today first.
 - **Covers and presence:**
   - a member gets a notification that asks them to confirm a shift before it starts;
@@ -107,7 +107,7 @@ None of this is in v0.5.0.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..3ae7055`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..fd60beb`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -160,7 +160,7 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 | SCRUM-215 With two replicas of the API, a member can get the same shift reminder twice (in review) | #205 |
 | SCRUM-216 Publishing a week can leave the keyboard focus on nothing (in review) | #190 |
 | SCRUM-218 A member who said they can't come is asked again, or reads "Thanks, you're coming", once a colleague takes the shift (in review) | #185 |
-| SCRUM-219 The member who asked for a swap is never told that the rules refused it (in review) **not on main yet (#193)** | #193 |
+| SCRUM-219 The member who asked for a swap is never told that the rules refused it (in review) | #193 |
 | SCRUM-222 After a swap or a new publication, the member who takes the place can lose the shift without ever being asked to confirm (in review) | #187 |
 | SCRUM-224 The browser tests are close to their 5-minute limit, so a slow CI machine can fail a good pull request (in review) | #189 |
 | SCRUM-226 A discarded message can get its text back if the AI answers at the same moment (in review) | #192 |
@@ -174,7 +174,7 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 | SCRUM-90 Claude Code CLI login in the worker with a long-lived token as a Sealed Secret | #121, #122, #133 |
 | SCRUM-93 Keep one trace across the outbox | #142 |
 | SCRUM-98 Scripted failure demo: worker down | #124 (on dev) |
-| SCRUM-100 End-to-end test of the principal journey in CI | #115, #119 |
+| SCRUM-100 End-to-end test of the principal journey in CI | #115, #119, #202 (two tests wait for the right moment) |
 | SCRUM-101 Sprint 2 deliverables page, documentation update and review preparation | #135, #136 |
 | SCRUM-157 AI prompt v1, measured on new cases | #151, #152 |
 | SCRUM-180 ADR 0022: admin-editable hour limits with audit (in review) | #140 |
@@ -199,16 +199,14 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 
 ### Not merged yet
 
-Open on 2026-12-30. None of this is in `main` at `3ae7055`.
+Open on 2026-12-30. None of this is in `main` at `fd60beb`.
 
 | Issue | Pull request | Note |
 |---|---|---|
-| SCRUM-219 The member who asked for a swap is never told that the rules refused it **until #193 is in** | #193 | Waits for approval. `escala-api` and web, no migration. In conflict with #196: the second one to enter receives `main` |
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Draft. Migrations V32 and V6 |
 | SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
 | SCRUM-91 Copy the database backups outside the cluster and test a restore | #194 | Approved, and in conflict with `main`. It changes the backup jobs of the three environments, and adds a Sealed Secret to each. [TODO: does it enter, and what to check on prod after the Sync, Diogo Costa] |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
-| SCRUM-216 and SCRUM-100, two browser tests that did not wait for the right moment | #202 | Two files of the browser tests. The app does not change |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
 **#201 enters only after #199.** The migration of #201 is V33 and the one of #199 is V32: Flyway does not start the API with an older migration that arrives later. **until #201 is in**
@@ -494,7 +492,6 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 **In the app:**
 
 - **A swap can wait for nothing** when one of its shifts changes without a publication: a member says "I can't come", or another swap of that shift is done first. Accepting it is refused, but nobody is told before that.
-- **The member who asked for a swap is not told that the rules refused it.** The colleague who accepted is told, and the other one keeps waiting (SCRUM-219). **until #193 is in**
 - **"Yes, I can" is back after a reload** on a request already read, when the member cleared its "Shift covered". Who presses it reads "Someone else covered it first." **not on main yet (#201)**
 - **A member asked shortly before the deadline can lose the shift a minute later**, and an answer still counts when the hours of the shift change after it (SCRUM-223).
 - **A cover already offered is not checked again** when the member's functions, licence or certifications change, or when a limit changes. It is checked again only when the member's shifts change ([ADR 0021](../adr/0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md)).
