@@ -253,6 +253,11 @@ class SwapRequest {
 		this.decidedAt = at;
 	}
 
+	/** Whether it ended because one of its shifts changed. A supervisor who rejects it is always recorded (SCRUM-206). */
+	boolean isEndedByShiftChange() {
+		return status == Status.REJECTED && decidedBy == null;
+	}
+
 	/** The supervisor approves it; {@link #accept} then records that the schedules changed. */
 	void approvedBy(UUID supervisorId, Instant at) {
 		this.decidedBy = supervisorId;

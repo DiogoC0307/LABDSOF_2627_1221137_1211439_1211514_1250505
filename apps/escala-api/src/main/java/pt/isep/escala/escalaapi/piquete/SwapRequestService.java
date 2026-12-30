@@ -573,7 +573,8 @@ class SwapRequestService {
 				request.getRequesterRole(), request.getRequesterStartsAt(), request.getRequesterEndsAt(),
 				request.getColleagueRole(), request.getColleagueStartsAt(), request.getColleagueEndsAt(),
 				request.getRequesterSlotId(), request.getColleagueSlotId(), request.getWeek(),
-				refusal, refusal == null && checks.stream().anyMatch(SwapCheck::isFailed), request.getRejectionReason());
+				refusal, refusal == null && checks.stream().anyMatch(SwapCheck::isFailed), request.getRejectionReason(),
+				request.isEndedByShiftChange() ? Boolean.TRUE : null);
 	}
 
 	private static SwapOption option(Assignment assignment, Member member) {
