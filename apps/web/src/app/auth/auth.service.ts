@@ -15,6 +15,8 @@ export interface Session {
   memberId: string;
   role: AccessRole;
   fullName: string;
+  /** What their record said the last time this device read it, for the bar to open with; not there until then (SCRUM-221). */
+  professional?: boolean;
 }
 
 const SESSION_KEY = 'escala.session';
@@ -43,6 +45,14 @@ export class AuthService {
         this.session.set(session);
       }),
     );
+  }
+
+  /** Kept with the session, so it goes with it; only while this device still has that member's (SCRUM-221). */
+  keepProfessional(memberId: string, professional: boolean): void {
+    const kept = readSession();
+    if (kept?.memberId === memberId) {
+      writeStorage(SESSION_KEY, JSON.stringify({ ...kept, professional }));
+    }
   }
 
   signOut(): void {

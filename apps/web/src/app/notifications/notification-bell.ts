@@ -78,7 +78,7 @@ const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
 ]);
 
 // The list waits this long for what it asks about; then it is shown, as when that can't be read (SCRUM-221)
-const WAIT_MS = 10_000;
+const WAIT_MS = 6_000;
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;

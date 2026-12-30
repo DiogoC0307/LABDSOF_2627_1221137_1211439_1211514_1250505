@@ -816,10 +816,10 @@ describe('Notifications', () => {
           expect(answersOf('swap')).toEqual(['Accept', 'Decline']);
         });
 
-        it('TC-SCRUM-221-16 when the swap does not come in 10 seconds, the list is there, and what comes later still corrects it', () => {
+        it('TC-SCRUM-221-16 when the swap does not come in 6 seconds, the list is there, and what comes later still corrects it', () => {
           answer([swap]);
           openList();
-          vi.advanceTimersByTime(9_999);
+          vi.advanceTimersByTime(5_999);
           fixture.detectChanges();
           expect(view()).toBe('loading');
           vi.advanceTimersByTime(1);
