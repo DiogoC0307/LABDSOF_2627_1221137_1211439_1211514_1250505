@@ -117,7 +117,7 @@ Issues and pull requests come from the merges in `git log bc34682..209414b`; tit
 | SCRUM-183 New look and app shell, made for the phone | #149 |
 | SCRUM-184 Schedule, shift and notifications redesigned for the phone | #166, #167 |
 | SCRUM-185 "When I can't" and Members redesigned for the phone | #157 |
-| SCRUM-203 Let the admin change the minimum rest between shifts in the app (in progress) | #199 |
+| SCRUM-203 Let the admin change the minimum rest between shifts in the app | #199 |
 | SCRUM-228 Clear one notification, or all of them, from my list (in review) | #201 |
 
 ### Bugs
@@ -151,7 +151,7 @@ Issues and pull requests come from the merges in `git log bc34682..209414b`; tit
 | Item | Pull requests |
 |---|---|
 | SCRUM-90 Claude Code CLI login in the worker with a long-lived token as a Sealed Secret | #121, #122, #133 |
-| SCRUM-91 Copy the database backups outside the cluster and test a restore (in progress) | #194 |
+| SCRUM-91 Copy the database backups outside the cluster and test a restore | #194 |
 | SCRUM-93 Keep one trace across the outbox | #142 |
 | SCRUM-98 Scripted failure demo: worker down | #124 (on dev) |
 | SCRUM-100 End-to-end test of the principal journey in CI | #115, #119, #202 (two tests wait for the right moment) |
@@ -159,7 +159,7 @@ Issues and pull requests come from the merges in `git log bc34682..209414b`; tit
 | SCRUM-157 AI prompt v1, measured on new cases | #151, #152 |
 | SCRUM-180 ADR 0022: admin-editable hour limits with audit (in review) | #140 |
 | SCRUM-181 ADR 0023: supervisor override of availability and weekly hours (Backlog; the ADR is merged, the feature does not exist) | #160 |
-| SCRUM-182 Improve the design and make the app responsive, from feedback (in review) | #169, #173, #181, #184, #186, #197 |
+| SCRUM-182 Improve the design and make the app responsive, from feedback | #169, #173, #181, #184, #186, #197 |
 | SCRUM-186 Root README and test strategy describe today's Escala | #148 |
 | SCRUM-189 Accessibility review (in progress) | #178, #180 |
 | SCRUM-190 Performance and scalability evidence | #171, #174 (the app comes compressed), #176 (a load test; opening a week reads its slots in one query) |
