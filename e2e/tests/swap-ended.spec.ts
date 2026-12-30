@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { animationsDone, axe } from './axe';
+import { animationsDone, axe, dialogReady } from './axe';
 import { cut, small } from './layout-checks';
 import { bell, item, list, openWithNotifications, type MadeUpNotification } from './made-up-notifications';
 
@@ -104,6 +104,7 @@ for (const size of [
     await expect(someoneElse).toBeVisible();
     await fits(page, 'the swap', 'mat-dialog-container');
 
+    await dialogReady(page);
     await someoneElse.press('Enter');
     await expect(dialog(page)).toContainText('You give: Crew member, Sat 26 Dec, 08:00 – 20:00.');
     await expect(dialog(page).getByRole('heading', { name: 'Swap a shift' })).toBeFocused();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { animationsDone, axe } from './axe';
+import { animationsDone, axe, dialogReady } from './axe';
 import { cut, small } from './layout-checks';
 import { bell, item, openWithNotifications, type MadeUpNotification } from './made-up-notifications';
 
@@ -80,6 +80,7 @@ for (const size of [
     await expect(dialog(page).getByRole('status')).toHaveText("This swap can't be done. Your colleague can't take this shift.");
     await fits('the swap', 'mat-dialog-container');
 
+    await dialogReady(page);
     await dialog(page).getByRole('button', { name: 'Ask someone else' }).press('Enter');
     await expect(dialog(page)).toContainText('You give: Crew member, Sat 26 Dec, 08:00 – 20:00.');
     await expect(dialog(page).getByRole('heading', { name: 'Swap a shift' })).toBeFocused();
@@ -104,6 +105,7 @@ for (const size of [
 
     await bell(page).press('Enter');
     await item(page, "Swap can't be done").getByRole('button').press('Enter');
+    await dialogReady(page);
     await dialog(page).getByRole('button', { name: 'Ask someone else' }).press('Enter');
     await expect(dialog(page).getByRole('alert')).toHaveText('You are no longer on this shift.');
     await expect(dialog(page).getByRole('heading', { name: 'Swap a shift' })).toBeFocused();

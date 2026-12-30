@@ -135,9 +135,12 @@ test.describe('Schedule on a phone (SCRUM-184)', () => {
       await page.setViewportSize({ width, height: 900 });
       const phone = width < 1024;
       await expect(page.locator('.day-column')).toHaveCount(phone ? 0 : 7);
-      const earlier = page.getByRole('button', { name: /^Show / });
-      if (phone && (await earlier.isVisible())) {
-        await earlier.click();
+      if (width === 360) {
+        await page.getByRole('button', { name: /^Show / }).click();
+      }
+      if (phone) {
+        // The click ends before the page draws the days it opened. They stay open at the next width
+        await expect(page.getByRole('button', { name: 'Hide earlier days' })).toBeVisible();
       }
       shown.push(
         await page.locator('app-shift-card').evaluateAll((cards) =>
