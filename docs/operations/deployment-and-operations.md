@@ -289,7 +289,7 @@ Versions before SCRUM-86 do not know the notification type `COVER_ASSIGNED`: Hib
 
 The two services can be rolled back one at a time: the new fields of both events are optional. With the previous worker, no rule can be overridden.
 
-Not rehearsed: this comes from the code of both versions.
+Rehearsed on Docker Compose on 2026-12-30, with synthetic data, from the same code as `main` at `209414b` to the version before it and forward again. Before step 2, the notifications of the two members who had been assigned directly answered `500`; after it, they opened. Publishing that week again was blocked by RN06. With only the previous worker, or only the previous API, the week and the other notifications opened. After rolling forward, members could be assigned directly again. Not rehearsed on a cluster.
 
 ## Backups outside the cluster and restore (SCRUM-91)
 

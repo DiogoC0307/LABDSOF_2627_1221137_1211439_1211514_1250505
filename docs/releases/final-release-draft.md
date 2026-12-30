@@ -10,11 +10,11 @@
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
 | Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
 | Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
-| Content | `main` at `923c470` (2026-12-30) |
+| Content | `main` at `209414b` (2026-12-30) |
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `923c470` is not in the tables yet. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `209414b` is not in the tables yet. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 ## Read this first
 
@@ -56,6 +56,7 @@ None of this is in v0.5.0.
   - a member gets a notification that asks them to confirm a shift before it starts;
   - a member who does not answer in time frees the slot, and the free and qualified colleagues are asked;
   - each member sees their own cover balance, and the supervisor is warned when someone covers too often.
+- **When nobody accepts a cover, a supervisor assigns someone directly**, with a written reason. If the member said that they can't come, or goes over the weekly hours, the supervisor can confirm it all the same, up to the weekly limit plus the extra hours. No other rule can be passed over ([ADR 0023](../adr/0023-let-the-supervisor-override-availability-and-weekly-hours-with-a-reason.md)).
 - **Supervisor approval** of swaps and covers, when the corps turns it on in Settings.
 - **A swap is checked again when the supervisor approves it**, if a limit or a shift changed after it was checked.
 - **What members agree on is not lost.** When the supervisor publishes a week, the covers and swaps accepted while they were editing it stay. If one of them clashes with the new week, nothing is published and the supervisor reads who is on the shift.
@@ -84,7 +85,7 @@ None of this is in v0.5.0.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..923c470`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..209414b`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -104,6 +105,7 @@ Issues and pull requests come from the merges in `git log bc34682..923c470`; tit
 | SCRUM-82 See my private cover balance | #154 |
 | SCRUM-83 Warn the supervisor when a member covers too often | #164 |
 | SCRUM-84 Register a shift extension or off-hours call-out after the fact | #162 |
+| SCRUM-86 Assign someone directly when nobody accepts a cover (in review) | #208 |
 | SCRUM-89 Fall back to the form when AI finds no dates, is off or is slow | #127 (model timeout of 7 s) |
 | SCRUM-159 Record whether a member is a professional or a volunteer | #130 |
 | SCRUM-160 Check the minimum rest between shifts before an assignment, swap or cover | #159 |
@@ -177,12 +179,11 @@ Issues and pull requests come from the merges in `git log bc34682..923c470`; tit
 
 ### Not merged yet
 
-Open on 2026-12-30. None of this is in `main` at `923c470`.
+Open on 2026-12-30. None of this is in `main` at `209414b`.
 
 | Issue | Pull request | Note |
 |---|---|---|
-| SCRUM-86 Assign someone directly when nobody accepts a cover | #208 | Approved, in conflict with `main` since #201 entered. All three applications. Migrations V34 and V8 of the worker. Not in these notes yet |
-| SCRUM-199 Show Escala in Portuguese or English | #210 | Approved, in conflict with `main` for the same reason. Includes #208. Not in these notes yet |
+| SCRUM-199 Show Escala in Portuguese or English | #210 | Approved, in conflict with `main` since #201 and #208 entered. Not in these notes yet |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
@@ -218,10 +219,11 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V32.2 | Table `corps_setting_change`: the history of the other settings | #199 | Yes |
 | V32.3 | `hour_limits.rest_after_volunteer_shift`, which starts with the rest after a shift under 12 hours | #199 | Yes |
 | V33 | `notification.cleared_at`, nullable, and an index for the list of the bell | #201 | Yes |
+| V34 | Tables `direct_check` and `exceptional_assignment`; `corps_settings.cover_alert_wait_minutes`, default 0; one nullable column in `cover_request` and one in `assignment`; one notification type | #208 | Migration yes, **rows no** |
 
 "Rows no" means that the new version writes values that 0.5.0 cannot read. The SQL in [Rollback](#rollback) puts them back.
 
-"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. It was also [tried](#what-was-tested-and-what-was-not) on 2026-12-30, before V32.1 to V32.3 and V7 existed: on a database with V17 to V33 and V4 to V6, 0.5.0 and its worker registered a member, checked and published a week, and covered a shift.
+"Yes" comes from reading the migration: a new table, or a new column that is nullable or has a default. It was also [tried](#what-was-tested-and-what-was-not) on 2026-12-30, before V32.1 to V32.3, V34, V7 and V8 existed: on a database with V17 to V33 and V4 to V6, 0.5.0 and its worker registered a member, checked and published a week, and covered a shift.
 
 ### `elegibilidade-worker` (`apps/elegibilidade-worker/src/main/resources/db/migration`)
 
@@ -231,6 +233,7 @@ Each service runs its own migrations when it starts (ADR 0019). v0.5.0 is at V16
 | V5 | Four nullable columns in `evaluation`, with the hour limits used | #153 | Yes |
 | V6 | Five nullable columns in `evaluation`, with the minimum rests and the volunteer limit used | #199 | Yes |
 | V7 | One more nullable column in `evaluation`, with the rest of volunteers used | #199 | Yes |
+| V8 | Two nullable columns in `evaluation`: the rules that a supervisor may pass over, and the extra hours already approved | #208 | Yes |
 
 V20 does not keep the rule of [Deploy](../operations/deployment-and-operations.md#deploy) that a migration works with the previous version of the service. A merged migration is never edited, so the fix is either the first line of the rollback SQL or a new migration that gives `changed_at` a default. [TODO: decide, Diogo Costa and the author of SCRUM-79]
 
@@ -449,7 +452,7 @@ Then click **Sync** on `escala-prod`. A rollback does not undo the database, so 
    BEGIN;
    -- V20: 0.5.0 does not write this column
    ALTER TABLE assignment ALTER COLUMN changed_at SET DEFAULT now();
-   -- the 16 notification types that 0.5.0 does not know
+   -- the 17 notification types that 0.5.0 does not know
    DELETE FROM notification WHERE type NOT IN ('WEEKLY_SCHEDULE_PUBLISHED', 'ADDED_TO_SHIFT', 'REMOVED_FROM_SHIFT',
      'SHIFT_TIMES_CHANGED', 'SHIFT_CANCELLED', 'SLOT_OPENED', 'COVER_REQUESTED', 'COVER_ESCALATED', 'COVER_FILLED');
    -- V21: nobody answered in time; for 0.5.0, the member can't come
@@ -477,7 +480,7 @@ Then click **Sync** on `escala-prod`. A rollback does not undo the database, so 
 
 These do not come back when the new version returns:
 
-- the notifications of the 16 types that 0.5.0 does not know are deleted;
+- the notifications of the 17 types that 0.5.0 does not know are deleted;
 - a cover that was waiting for the supervisor is open again, so the member has to accept it again;
 - a member rejected by the supervisor is written as unavailable, and "nobody answered" as "can't come".
 
@@ -487,7 +490,9 @@ What 0.5.0 does not know and only ignores is still there when the new version re
 - **What members cleared from the bell shows again while 0.5.0 runs**, and is hidden again when the new version returns.
 - **A week that 0.5.0 publishes during a rollback** has the same problem as the ones from before the release: publish it again when the new version returns ([step 4](#4-install-on-prod)).
 - **While 0.5.0 runs, its worker does not check the new rules** of the [Highlights](#highlights): the weekly hours, the minimum rest, the TAS, the driving licence, the age limit and the ones for volunteers.
-- **On dev, going back only to a `main` without #199** needs no SQL. If one of the six values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables. Who approves goes back to the lowest rank that was set before: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback).
+- **A member who was assigned directly keeps the shift**, and the record with the reason stays. 0.5.0 does not read that record, so it refuses to publish that week again while the member can't come.
+- **On dev, going back only to a `main` without #208** needs one line of SQL: see [Deployment and Operations](../operations/deployment-and-operations.md#rolling-back-to-a-version-without-direct-assignments).
+- **On dev, going back only to a `main` without #199** needs no SQL for #199. If one of the six values was changed, "History" in Settings answers `500` until the new version returns, and the worker uses its variables. Who approves goes back to the lowest rank that was set before: see [Deployment and Operations](../operations/deployment-and-operations.md#rollback).
 
 ### What was tested, and what was not
 
@@ -507,9 +512,11 @@ On 2026-12-30 the whole way was done on Docker Compose, with the broker and the 
 - the same: this rehearsal is valid for the release;
 - different: do the upgrade and the rollback again. That is the case if an open pull request is left out, if a conflict is solved in another way, or if another pull request enters. #194 changes only the backup jobs of the cluster, which Docker Compose does not run.
 
-[TODO: compare on the final `main`, Diogo Pereira]
+**#208 was not in that rehearsal, so the two are different already.** Its own part was tried on 2026-12-30 on Docker Compose, with the same code as `main` at `209414b` and synthetic data: 0.5.0 made the database, the new version applied V17 to V34 and V4 to V8, and a member was assigned directly. After the SQL above, 0.5.0 opened every notification and week, and checked and published a new week. Then the new version started again and assigned another member. The whole way is still to be repeated on the final `main`.
 
-On 2026-12-29 a test put one row of each of the 16 new notification types in by SQL: the same SQL removes them all.
+[TODO: repeat the upgrade and the rollback on the final `main`, Diogo Pereira]
+
+On 2026-12-29 a test put one row of each of the 16 notification types that were new then in by SQL: the same SQL removes them all. The 17th came with #208.
 
 **Not tested:** the workflow with these versions, the cluster, and the time that it takes. **This rollback is not rehearsed on a cluster.** It was planned for qa, which stays off, and no rollback has ever been rehearsed on prod.
 
@@ -534,6 +541,7 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 - **The warning that the fire risk is old can show every afternoon**, also when IPMA answers. It was seen on one day (SCRUM-225).
 - **With two Settings pages open, the older one can bring back who may approve.** Saving sends every value of the page, also the ones that were changed in the other one since. No warning is shown, but "Changes" keeps a record. Reload the page before changing something.
 - **When a rank can no longer approve while a request waits**, its members read "You may not approve this one.", and the buttons are back after a reload. A rank added after the request can approve it, but is not told of it.
+- **The hours above the weekly limit of a direct assignment do not show in the extra hours.** They count for the limit, but the supervisor and the member do not see them in that list.
 - **AI turned off while a member is writing:** the member gets the form but loses the text ([record](../operations/rehearsals/2026-12-26-ai-down.md)).
 - **The AI can read the wrong day.** On dev, on 2026-12-30, "quinta à noite" (Thursday night) came back as a Friday. The app shows the date and asks "Is this right?" before it saves anything ([record](../testing/functional/2026-12-30-scrum-198-checklist-on-dev/README.md)). AI is off on prod.
 
