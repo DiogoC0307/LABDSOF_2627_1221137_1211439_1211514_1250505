@@ -10,11 +10,11 @@
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
 | Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
 | Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
-| Content | `main` at `36af26e` (2026-12-30) |
+| Content | `main` at `9e13976` (2026-12-30) |
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `36af26e` is not in the tables yet, except #199 and #201, which still wait. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `9e13976` is not in the tables yet, except #199 and #201, which still wait. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 <!-- marks -->
 > **⏳ Two pull requests still wait: #199 and #201.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
@@ -109,7 +109,7 @@ None of this is in v0.5.0.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..36af26e`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..9e13976`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -162,7 +162,7 @@ Issues and pull requests come from the merges in `git log bc34682..36af26e`; tit
 | SCRUM-215 With two replicas of the API, a member can get the same shift reminder twice (in review) | #205 |
 | SCRUM-216 Publishing a week can leave the keyboard focus on nothing (in review) | #190 |
 | SCRUM-218 A member who said they can't come is asked again, or reads "Thanks, you're coming", once a colleague takes the shift (in review) | #185 |
-| SCRUM-219 The member who asked for a swap is never told that the rules refused it (in review) | #193 |
+| SCRUM-219 The member who asked for a swap is never told that the rules refused it (in review) | #193, #207 (browser tests that wait for the right moment) |
 | SCRUM-222 After a swap or a new publication, the member who takes the place can lose the shift without ever being asked to confirm (in review) | #187 |
 | SCRUM-224 The browser tests are close to their 5-minute limit, so a slow CI machine can fail a good pull request (in review) | #189 |
 | SCRUM-226 A discarded message can get its text back if the AI answers at the same moment (in review) | #192 |
@@ -202,13 +202,12 @@ Issues and pull requests come from the merges in `git log bc34682..36af26e`; tit
 
 ### Not merged yet
 
-Open on 2026-12-30. None of this is in `main` at `36af26e`.
+Open on 2026-12-30. None of this is in `main` at `9e13976`.
 
 | Issue | Pull request | Note |
 |---|---|---|
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Waits for the review. Migrations V32, V32.1 to V32.3, V6 and V7 |
 | SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
-| SCRUM-219 Tell the member who asked when their swap can't be done | #207 | Browser tests only. Without it, TC-SCRUM-219-14 and TC-SCRUM-184-06 can fail by chance and turn *Build* red: on 2026-12-30 it happened once with each of them on `main` |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
