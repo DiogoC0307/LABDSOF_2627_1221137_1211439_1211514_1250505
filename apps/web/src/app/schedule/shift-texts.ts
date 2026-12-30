@@ -61,7 +61,7 @@ export const PANEL = texts(
     nobodyYet: 'Ainda ninguém',
     nobodyYetAdd: 'Ainda ninguém. Adicionar alguém',
     needed: 'Em falta',
-    exceptional: 'Excecional',
+    exceptional: 'Atribuição direta',
     nobodyTook: (role) => `Ninguém aceitou a vaga de ${role}.`,
     assignDirectly: 'Atribuir diretamente',
 
@@ -116,7 +116,7 @@ export const DIRECT = texts(
     couldNotCheck: 'Não foi possível verificar.',
     checkAgain: 'Verificar de novo',
     member: 'Membro',
-    override: 'Exceção',
+    override: 'Precisa de confirmação',
     anyway: (name) => `Atribuir a ${name} mesmo assim.`,
     reason: 'Motivo',
     assign: 'Atribuir',

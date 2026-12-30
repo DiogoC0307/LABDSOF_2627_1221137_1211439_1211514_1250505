@@ -3,6 +3,9 @@
   <form (ngSubmit)="send()" [attr.aria-label]="t().freeText" class="m-0!" novalidate>
     <label>
       {{ t().question }}
+      @if (t().inPortuguese; as note) {
+        <span class="field-help">{{ note }}</span>
+      }
       <textarea
         name="text"
         maxlength="500"

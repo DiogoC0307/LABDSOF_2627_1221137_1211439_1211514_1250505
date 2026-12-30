@@ -20,11 +20,12 @@
 </header>
 
 <!-- Tab bar for phones, at the bottom of the screen; a label that does not fit goes on two
-     lines and the bar grows. 20vw shared by the tabs keeps the longest word inside its tab when the text is enlarged -->
+     lines and the bar grows. 20vw shared by the tabs keeps the longest word inside its tab when the text is enlarged, and a
+     longer one, as "Definições" with five tabs, makes its tab a little wider than the others -->
 <nav
   [attr.aria-label]="t().mainMenu"
   [style.--tabs]="links().length"
-  class="tab-bar fixed inset-x-0 bottom-0 z-20 box-border grid min-h-[calc(var(--app-tab-bar-height)+env(safe-area-inset-bottom))] auto-cols-fr grid-flow-col border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
+  class="tab-bar fixed inset-x-0 bottom-0 z-20 box-border grid min-h-[calc(var(--app-tab-bar-height)+env(safe-area-inset-bottom))] auto-cols-[minmax(min-content,1fr)] grid-flow-col border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
 >
   <!-- Icon and name for each navigation link. RouterLinkActive writes aria-current: it takes away one bound here at each
        change of the address, as from "My Shifts" to "Weekly Schedule" -->
@@ -38,7 +39,7 @@
       ariaCurrentWhenActive="page"
     >
       <span
-        class="flex h-[30px] w-14 max-w-full items-center justify-center rounded-full group-aria-[current=page]:bg-primary-container"
+        class="flex h-[30px] w-full max-w-14 items-center justify-center rounded-full group-aria-[current=page]:bg-primary-container"
       >
         <mat-icon fontSet="material-symbols-outlined">{{ link.icon }}</mat-icon>
       </span>

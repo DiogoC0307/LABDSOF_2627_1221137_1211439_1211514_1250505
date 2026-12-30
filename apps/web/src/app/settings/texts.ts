@@ -31,7 +31,7 @@ export const SETTINGS = texts(
     approvalOn: 'As alterações esperam até alguém com uma destas funções as aprovar.',
     approvalOff: 'As alterações são aplicadas de imediato. O supervisor é notificado.',
     whoCanApprove: 'Quem pode aprovar',
-    addRole: 'Adicionar função',
+    addRole: 'Adicionar posto',
     removeRole: (role) => `Retirar ${role}`,
     overloadTitle: 'Avisos mensais de coberturas',
     overloadMultiple: 'Avisar a partir de quantas vezes a média',
