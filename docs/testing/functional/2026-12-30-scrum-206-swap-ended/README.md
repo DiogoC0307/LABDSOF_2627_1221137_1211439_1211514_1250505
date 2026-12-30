@@ -41,5 +41,5 @@ When the shift changed while a swap was still being checked, whoever had pressed
 
 | What | Result |
 |---|---|
-| `npx ng test --watch=false` | 679 of 679, with `main` at `172be149`. Of the new tests of this change, 12 fail on the version from before |
-| `npx playwright test`, on the Compose stack | 165 of 165, with `main` at `172be149`. The 9 new ones fail with the app of `main`, since the title is "Swap rejected" |
+| `npx ng test --watch=false` | 679 of 679, with `main` at `3ae70551`. Of the new tests of this change, 12 fail on the version from before |
+| `npx playwright test`, on the Compose stack | 167 of 167, with `main` at `3ae70551`. The 9 new ones fail with the app of `main`, since the title is "Swap rejected" |
