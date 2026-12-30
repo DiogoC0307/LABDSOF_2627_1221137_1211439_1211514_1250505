@@ -420,8 +420,9 @@ The same happened in Docker on one computer, 3 times out of 3, with the limit an
 | 448Mi | 60 (`main`) | Killed at the start | |
 | 448Mi | 40 | It runs | 15Mi |
 | 512Mi | 60 | Killed at the start | |
+| 576Mi | 60 | It ran, but the heap may take 346Mi, and with the 270Mi of the rest that is over the limit | |
 | **576Mi** | **40** | **It runs** | **90Mi** |
-| 640Mi | 60 | It starts, and is killed later, in use | |
+| 640Mi | 60 | It ran with the same readers. With the whole heap taken it was killed under them | |
 | 640Mi | 50 | It runs | 65Mi |
 
 "Left free" is with the whole heap taken and ten people reading at the same time for 35 seconds, on two processors, as on the VM.
