@@ -31,10 +31,10 @@ Only Diogo Costa has the cluster's kubeconfig and access to the VM. Personal SSH
 
 ## Prerequisites
 
-A clean machine needs only Docker and Git: every image is built with a multi-stage Dockerfile (JDK 21 for the Java services, Node.js 24 for the web app), so no JDK or Node.js is needed on the host.
+A clean machine needs only Docker, and Git to clone the repository: every image is built with a multi-stage Dockerfile (JDK 21 for the Java services, Node.js 24 for the web app), so no JDK or Node.js is needed on the host.
 
 - Docker with Docker Compose v2. Tested on 2026-11-01 with Docker 29.9.2 and Docker Compose v5.6.1, and on 2026-12-30 with Docker 29.10.2 and Docker Compose v5.8.1, both on Windows 11 [TODO: minimum Docker and Compose versions, Diogo Costa]
-- Git
+- Git, to clone. A zip of the code runs without it
 - Free ports (all of them can be changed in `.env`, see [Configuration](#configuration)): 8000 (web), 8080 (`escala-api`), 8081 (`elegibilidade-worker`), 5432 and 5433 (PostgreSQL), 5672 and 15672 (RabbitMQ). With the Compose profile `evaluation`, also 8090 (the IPMA simulator). With `observability`, also 3000 (Grafana), 3200 (Tempo) and 9090 (Prometheus), which are fixed in `compose.yaml`. On Windows, Hyper-V can reserve 5672: set `RABBITMQ_PORT=5673`.
 - Memory and disk for the whole stack, measured on 2026-12-30 with `docker stats` and `docker system df` on one desktop computer, with 5.8 GiB given to Docker. Less was not tried ([record](rehearsals/2026-12-30-clean-clone.md)):
 
@@ -49,7 +49,7 @@ A clean machine needs only Docker and Git: every image is built with a multi-sta
 
 ## Run locally
 
-One command, from a clean clone, starts the web app, both backend services, both databases and RabbitMQ:
+One command, from a clean clone or from an opened zip of the code, starts the web app, both backend services, both databases and RabbitMQ:
 
 ```bash
 git clone https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505.git
@@ -57,7 +57,9 @@ cd LABDSOF_2627_1221137_1211439_1211514_1250505
 docker compose up --build
 ```
 
-The commands of this section are for bash. On Windows, use Git Bash, which is installed with Git: some of them do not work in PowerShell.
+From a zip, run only the last command, in the folder that has `compose.yaml` ([record](rehearsals/2026-12-30-clean-clone.md#from-a-zip-without-git)).
+
+The commands of this section are for bash. On Windows, use Git Bash, which is installed with Git: some of them do not work in PowerShell. Without Git, PowerShell is enough to start Escala, to fill it with the demo data and to stop it. The checks with `curl` below need bash.
 
 The first build takes several minutes. On 2026-12-30, on a fast computer that already had the images of PostgreSQL and RabbitMQ, it was 2 minutes from this command to every service healthy, and 43 seconds the second time ([record](rehearsals/2026-12-30-clean-clone.md)). The web page opens 12 to 16 seconds before the API; until then it says "Escala is not answering. Try again in a moment." It works when:
 

@@ -111,13 +111,15 @@ One monorepo, one folder per deployable component.
 
 ## How to run
 
-Prerequisites: Git and Docker with Docker Compose v2. Nothing else: the images build with multi-stage Dockerfiles, so no JDK or Node.js is needed on your machine.
+Prerequisites: Docker with Docker Compose v2, and Git to clone the repository. Nothing else: the images build with multi-stage Dockerfiles, so no JDK or Node.js is needed on your machine.
 
 ```bash
 git clone https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505.git
 cd LABDSOF_2627_1221137_1211439_1211514_1250505
 docker compose up --build
 ```
+
+If you received the code as a zip, you do not need Git: open the zip, and run only the last command, in the folder that has `compose.yaml`.
 
 The first build takes several minutes (Maven and npm downloads); later runs use the cache. The time, memory and disk that it took on one computer are in [Prerequisites](docs/operations/deployment-and-operations.md#prerequisites) and [Run locally](docs/operations/deployment-and-operations.md#run-locally). The stack starts the web app, both backend services, one PostgreSQL per service and RabbitMQ:
 

@@ -60,6 +60,32 @@ What was wrong or missing was in the texts. They were corrected in the README an
 | "The repository has no seed data yet", "every merge to `main` is deployed here", the profiles "are not built yet", the folder tree, 7 days of traces on the cluster | Corrected |
 | The list of what cannot run in this environment was a TODO | [Known limitations in the evaluation environment](../deployment-and-operations.md#known-limitations-in-the-evaluation-environment) |
 
+## From a zip, without Git
+
+The code is also delivered as a zip, which has no `.git` folder. On the same day and computer, `main` at `3ae7055` was made into a zip, opened in an empty folder outside any repository, and run from there.
+
+```bash
+git -c core.autocrlf=false archive --format=zip --prefix=escala/ -o escala.zip 3ae7055
+```
+
+For another version, only the commit at the end changes. The zip ends with the full commit id: `tail -c 40 escala.zip` shows it. It has 1243 files and 60.8 MB.
+
+`-c core.autocrlf=false` matters on Windows. Without it, a Git with `core.autocrlf=true` writes 938 of the files with Windows line endings, and the four scripts of `infra/scripts` do not run in bash on Linux.
+
+| Step | Command | Time | Result |
+|---|---|---|---|
+| Open the zip | `Expand-Archive`, in PowerShell | 14 s | 1243 files. `git rev-parse` fails there, as it should |
+| First start | `docker compose up --build`, with an empty builder | 153 s until every service was healthy | Passed |
+| Demo data | The command of [tools/demo-data](../../../tools/demo-data/README.md) | 6 s | 12 members and the three weeks |
+| Principal journey | As above | 19 s | 9 of 9 at 360 px and 9 of 9 at 1280 px |
+| Only PowerShell 5.1, with Git taken out of the `PATH` | Start and stop. The demo data too, before Git was taken out | 37 s until every service was healthy, with the images already built | Passed |
+| Browser test of the principal journey | `npm ci` and `npx playwright test principal`, in `e2e` | 10 s | 6 of 6 |
+| Build and test `elegibilidade-worker` | `./mvnw verify` | 7 min 42 s | 388 of 388 |
+| Build and test `escala-api` | `./mvnw verify` | 13 min 40 s | 612 of 612 |
+| Build and test the web app | `npm ci`, `npm run build` and `npm run test:ci` | 62 s | 667 of 667 |
+
+**Nothing in the zip needs Git, except the `git clone` of the instructions.** They now say what to do with a zip. The last three rows ran in Git Bash, with JDK 21 and Node.js 22.24. As above, the project had another name, because other stacks of Escala were on the computer.
+
 ## Not done
 
 - A person following the README on another computer.
