@@ -79,6 +79,11 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-204-17 | The member, with the keyboard: while they are checked again, "Yes, I can" stays; once refused, the reason is said in the part that a screen reader already follows, the answers go, and the focus is on the notification. At 320, 360 and 1280 px, with the text at 200% and the widest letters, nothing is cut; axe |
 | TC-SCRUM-204-18 | The same for the supervisor, who can then only reject, and the rejection is sent |
 
+`tests/swap-ended.spec.ts` checks what is said of a swap that ended because a published week changed one of its shifts (SCRUM-206), at 320, 360 and 1280 px, with the API's answers made up:
+
+- TC-SCRUM-206-15: who asked reads that it can't be done, never that it was rejected, and asks someone else for their shift as it is now
+- TC-SCRUM-206-16 and 17: the colleague who was asked, and the supervisor who had to approve it, read the same and have nothing left to answer
+
 `tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 is in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
 
 | Test | What it checks |
