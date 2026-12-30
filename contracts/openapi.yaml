@@ -3132,10 +3132,12 @@ components:
         needsAnswer:
           type: boolean
           description: >-
-            Whether the member can still answer what it asks (SCRUM-228): a COVER_REQUESTED they have not read, while the
+            Whether it still waits for the member's answer (SCRUM-228): a COVER_REQUESTED they have not read, while the
             cover is open and they are still asked; a SWAP_REQUESTED, a SWAP_APPROVAL_REQUESTED or the last
             COVER_APPROVAL_REQUESTED of a cover, while it waits and the shift has not started; a
-            SHIFT_CONFIRMATION_REQUESTED without an answer, until the shift ends. While it is true, it can't be cleared
+            SHIFT_CONFIRMATION_REQUESTED without an answer, until the shift ends. While it is true, it can't be cleared.
+            False on a COVER_REQUESTED they have read says nothing about the cover: they can still accept it while it is
+            open
     SwapAsk:
       type: object
       required: [requesterSlotId, colleagueSlotId]
