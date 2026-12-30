@@ -3,7 +3,7 @@
   "summary": {
     "title": "Escala",
     "owner": "Diogo Pereira",
-    "description": "Threat model of Escala (LABDSOF 2026/27), threats T-01 to T-17 as on main on 2026-12-29. Tests and open risks are in docs/security/README.md. Confluence page 09 · Security and Privacy Assessment summarises it.",
+    "description": "Threat model of Escala (LABDSOF 2026/27), threats T-01 to T-17 as on main on 2026-12-30. Tests and open risks are in docs/security/README.md. Confluence page 09 · Security and Privacy Assessment summarises it.",
     "id": 0
   },
   "detail": {
@@ -851,11 +851,11 @@
                 {
                   "id": "e0595ff9-a369-58df-9dd8-13fa9ce95017",
                   "title": "T-17 · Schedule stays on the phone after sign-out",
-                  "status": "Open",
+                  "status": "Mitigated",
                   "severity": "Medium",
                   "type": "Information disclosure",
-                  "description": "The service worker keeps the weeks read for up to 7 days, also after the member signs out, so the next person on the same phone can read names and shifts.",
-                  "mitigation": "Open on main (dataGroups in apps/web/ngsw-config.json). Pull request #166 (SCRUM-184) removes this cache and deletes the kept week on sign-out (TC-SCRUM-184-08); this threat is mitigated once it is merged. No test on main yet.",
+                  "description": "The last week read stays on the phone after the member signs out, so the next person on the same phone can read names and shifts.",
+                  "mitigation": "In place (SCRUM-184): the service worker keeps no answer of the API (TC-SCRUM-184-08a, service-worker-config.spec.ts). The app keeps the last week that was read, and signing out deletes it (app.spec.ts).",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 23,
@@ -1787,13 +1787,13 @@
                 "text": "Backups volume\n(pg_dump, 7 days)"
               },
               "topLine": {
-                "stroke": "red",
-                "strokeWidth": 2.5,
+                "stroke": "#333333",
+                "strokeWidth": 1,
                 "strokeDasharray": ""
               },
               "bottomLine": {
-                "stroke": "red",
-                "strokeWidth": 2.5,
+                "stroke": "#333333",
+                "strokeWidth": 1,
                 "strokeDasharray": ""
               }
             },
@@ -2687,7 +2687,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Free text with a health or family detail leaks through logs, the dead-letter queue or the AI provider.",
-                  "mitigation": "Partly mitigated. In place: free text is never logged (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08) or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining: an unexpected error that no handler catches is logged with its message, and the logs of PostgreSQL and RabbitMQ are not covered by these tests.",
+                  "mitigation": "Partly mitigated. In place: free text is never logged, not even in an unexpected error (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06, TC-SCRUM-208-01 to 208-08); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08), also when the answer of the AI is stored at the same time (TC-SCRUM-75-30 to 75-34), or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining (SCRUM-220): a row that PostgreSQL refuses can stay, with its text, in the log of PostgreSQL (Loki, 90 days) and in the traces (Tempo, 3 days). No request, message or scheduled job that does it was found in the code.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 14,
@@ -3133,7 +3133,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Free text with a health or family detail leaks through logs, the dead-letter queue or the AI provider.",
-                  "mitigation": "Partly mitigated. In place: free text is never logged (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08) or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining: an unexpected error that no handler catches is logged with its message, and the logs of PostgreSQL and RabbitMQ are not covered by these tests.",
+                  "mitigation": "Partly mitigated. In place: free text is never logged, not even in an unexpected error (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06, TC-SCRUM-208-01 to 208-08); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08), also when the answer of the AI is stored at the same time (TC-SCRUM-75-30 to 75-34), or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining (SCRUM-220): a row that PostgreSQL refuses can stay, with its text, in the log of PostgreSQL (Loki, 90 days) and in the traces (Tempo, 3 days). No request, message or scheduled job that does it was found in the code.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 15,
@@ -4969,7 +4969,7 @@
                   "severity": "High",
                   "type": "Information disclosure",
                   "description": "Free text with a health or family detail leaks through logs, the dead-letter queue or the AI provider.",
-                  "mitigation": "Partly mitigated. In place: free text is never logged (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08) or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining: an unexpected error that no handler catches is logged with its message, and the logs of PostgreSQL and RabbitMQ are not covered by these tests.",
+                  "mitigation": "Partly mitigated. In place: free text is never logged, not even in an unexpected error (TC-SCRUM-75-17, TC-SCRUM-75-25, TC-SCRUM-94-01 to 94-06, TC-SCRUM-208-01 to 208-08); it is deleted on confirmation (TC-SCRUM-75-04), when discarded (TC-SCRUM-75-08), also when the answer of the AI is stored at the same time (TC-SCRUM-75-30 to 75-34), or after 24 h (TC-SCRUM-75-07); a message in its dead-letter queue is deleted after 7 days (TC-SCRUM-195-02); no metric holds an ID or free text (TC-SCRUM-97-08); only the text and the reference date go to the model (TC-SCRUM-38-01); synthetic text only in demonstrations. Remaining (SCRUM-220): a row that PostgreSQL refuses can stay, with its text, in the log of PostgreSQL (Loki, 90 days) and in the traces (Tempo, 3 days). No request, message or scheduled job that does it was found in the code.",
                   "modelType": "STRIDE",
                   "new": false,
                   "number": 18,

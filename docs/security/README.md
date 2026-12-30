@@ -1,9 +1,9 @@
 # Security
 
-State of `main` at `a17f4983`, checked on 2026-12-29 (SCRUM-195). T-07 and the Jira issues of the open risks were checked again at `9db1037f`, and T-17 at `85b93706`, on the same day (SCRUM-197).
+State of `main` at `a17f4983`, checked on 2026-12-29 (SCRUM-195). T-07 and the Jira issues of the open risks were checked again at `9db1037f`, and T-17 at `85b93706`, on the same day (SCRUM-197). T-07 and T-14 were checked again at `36af26eb` on 2026-12-30.
 
 - `escala-threat-model.json` is the threat model (STRIDE): two data-flow diagrams and threats T-01 to T-17. It is edited in OWASP Threat Dragon v2 (open the JSON file there).
-- `escala-threat-model-report.pdf`, `dfd-1-application-data-flow.svg` and `dfd-2-delivery-and-operations.svg` were exported from that model with Threat Dragon 2.6.2 on 2026-12-29. Export them again when the model changes.
+- `escala-threat-model-report.pdf`, `dfd-1-application-data-flow.svg` and `dfd-2-delivery-and-operations.svg` were exported from that model with Threat Dragon 2.6.2 on 2026-12-30. Export them again when the model changes.
 - Confluence page "09 · Security and Privacy Assessment" has the data inventory and the retention periods. Its threat table was updated on 2026-12-29 and has T-01 to T-17.
 
 ## Threats
@@ -18,7 +18,7 @@ Threat Dragon has only the states Open and Mitigated. A threat that is accepted 
 | T-04 | Two members take the same cover | Mitigated | TC-SCRUM-73-02, TC-SCRUM-74-04 |
 | T-05 | Wrong certification lets an unqualified member drive | Partly mitigated | TC-SCRUM-77-05, TC-SCRUM-168-02 to 168-06, TC-SCRUM-161-03, TC-SCRUM-187-01, TC-SCRUM-187-02 |
 | T-06 | Member or supervisor denies an action | Partly mitigated | TC-SCRUM-177-05 (hour limits), `SwapApprovalServiceTest` (who decided a swap). No test yet for the other records |
-| T-07 | Free text with a health detail leaks | Partly mitigated | TC-SCRUM-75-04, 75-07, 75-08, 75-17 and 75-25, TC-SCRUM-94-01 to 94-06, TC-SCRUM-97-08, TC-SCRUM-195-02, TC-SCRUM-208-01 to 208-08 |
+| T-07 | Free text with a health detail leaks | Partly mitigated | TC-SCRUM-75-04, 75-07, 75-08, 75-17, 75-25 and 75-30 to 75-34, TC-SCRUM-94-01 to 94-06, TC-SCRUM-97-08, TC-SCRUM-195-02, TC-SCRUM-208-01 to 208-08 |
 | T-08 | Member reads other members' data | Mitigated | `MemberAccessIT`, TC-SCRUM-64-04, TC-SCRUM-82-02, TC-SCRUM-187-05 |
 | T-09 | Secret committed to the repository | Partly mitigated | Sealed Secrets; gitleaks in the `security` job of `build.yml`, which does not stop a merge. No test yet |
 | T-10 | IPMA or the AI slow or down | Mitigated | TC-SCRUM-76-02, TC-SCRUM-38-05, TC-SCRUM-75-28, TC-SCRUM-89-03, [AI down](../operations/rehearsals/2026-12-26-ai-down.md) and [IPMA down](../operations/rehearsals/2026-12-26-ipma-down.md) rehearsals |
@@ -134,8 +134,6 @@ Open without a token, and not in the table because they are not endpoints of a c
 **T-07, the log of PostgreSQL.** When a row fails a `CHECK` or a `NOT NULL`, PostgreSQL writes `Failing row contains (…)` in its own log, with the first 64 bytes of each value. This was tried on 2026-12-29 with Docker Compose, on `unavailability_message` and `extra_hours_request`: the text of the member was in the log of PostgreSQL, and not in the log of `escala-api`. The log of RabbitMQ did not have the text either, with the message in its queue and then in its dead-letter queue. A repeated key, a missing foreign key and a text that is too long do not write the row. On Kubernetes, Alloy sends the logs of every pod of the `escala-*` namespaces to Loki, which keeps them 90 days. With `log_error_verbosity=terse`, a row refused in a request is not written; SQL typed by hand still is, with its values. It is not set in any environment.
 
 The traces have the same gap: the message of a failed SQL statement, with the refused row, can be in Tempo for 3 days (see [Observability](../operations/deployment-and-operations.md#observability)).
-
-**T-07, a message that is discarded.** If a member discards a message in the same instant that the answer of the AI is stored, the text can come back, and stays until the 24-hour clean-up. It can only happen where AI is on: dev and qa, not prod. Pull request #192 fixes it (SCRUM-226) and is not merged yet.
 
 ## Last security scan
 

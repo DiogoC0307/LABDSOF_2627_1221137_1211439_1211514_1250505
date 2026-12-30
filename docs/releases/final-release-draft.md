@@ -10,11 +10,11 @@
 | Sprint | Sprint 3 (delivery on 2027-01-03) |
 | Dates | Tests on dev: [TODO: date, Diogo Pereira]. Prod on 2027-01-02 |
 | Previous release | [v0.5.0](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), commit `bc34682`, on prod since 2026-12-06 (`deploy/prod`: `0.5.0`) |
-| Content | `main` at `fd60beb` (2026-12-30) |
+| Content | `main` at `36af26e` (2026-12-30) |
 | Tested commit | [TODO: the commit tested on dev, which is also the one of the release, Diogo Pereira] |
 | Last updated | 2026-12-30 |
 
-> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `fd60beb` is not in the tables yet, except #199 and #201, which still wait. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
+> **ℹ️ About this page.** This is the draft of the notes of the final release, for the release owner. It lists what changed on `main` since the commit of v0.5.0, the new migrations and configuration, and the steps to install and to go back. The process is the one in the [README](../../README.md#releasing-git-flow) and in [Deployment and Operations](../operations/deployment-and-operations.md), except for one thing: [this version does not go through qa](#this-version-does-not-go-through-qa). A pull request merged after `36af26e` is not in the tables yet, except #199 and #201, which still wait. The hand tests are in the [test checklist](qa-checklist.md) and the demonstration is in the [demo script](demo-script.md).
 
 <!-- marks -->
 > **⏳ Two pull requests still wait: #199 and #201.** What they change is already written here, in the [test checklist](qa-checklist.md) and in the [demo script](demo-script.md), with a mark in each line. *not on main yet* marks what is true only when the pull request is in. *until … is in* marks what stops being true then. When one of them is decided, run **one** of these two blocks in the root of the repository, in Git Bash, with its number.
@@ -102,12 +102,12 @@ None of this is in v0.5.0.
 - **On a slow network, the supervisor sees who can come,** and a week that was published says "Published".
 - **Accessibility.** The review corrected what a machine can find on every screen, and the keyboard focus stays in its place when a button goes away ([record](../testing/functional/2026-12-30-scrum-189-accessibility/README.md)). The part that a person does, with a screen reader and a real phone, is not done yet.
 - **AI.** Prompt v2 reads more ways of saying when a member can't serve. The model has 7 s to answer, then the member gets the form.
-- **Operations.** The broker keeps its messages across a restart, one trace follows a request through the outbox, and IPMA down and AI down were rehearsed.
+- **Operations.** The broker keeps its messages across a restart, one trace follows a request through the outbox, the nightly backups are also copied outside the cluster, and IPMA down and AI down were rehearsed.
 - **A reminder comes once**, also with two copies of the API running. prod can have two.
 
 ## What changed since v0.5.0
 
-Issues and pull requests come from the merges in `git log bc34682..fd60beb`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
+Issues and pull requests come from the merges in `git log bc34682..36af26e`; titles, types and states come from Jira on 2026-12-30. Every issue is Done in Jira unless the table says otherwise.
 
 ### Stories
 
@@ -172,6 +172,7 @@ Issues and pull requests come from the merges in `git log bc34682..fd60beb`; tit
 | Item | Pull requests |
 |---|---|
 | SCRUM-90 Claude Code CLI login in the worker with a long-lived token as a Sealed Secret | #121, #122, #133 |
+| SCRUM-91 Copy the database backups outside the cluster and test a restore (in progress) | #194 |
 | SCRUM-93 Keep one trace across the outbox | #142 |
 | SCRUM-98 Scripted failure demo: worker down | #124 (on dev) |
 | SCRUM-100 End-to-end test of the principal journey in CI | #115, #119, #202 (two tests wait for the right moment) |
@@ -199,13 +200,12 @@ Issues and pull requests come from the merges in `git log bc34682..fd60beb`; tit
 
 ### Not merged yet
 
-Open on 2026-12-30. None of this is in `main` at `fd60beb`.
+Open on 2026-12-30. None of this is in `main` at `36af26e`.
 
 | Issue | Pull request | Note |
 |---|---|---|
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Draft. Migrations V32 and V6 |
 | SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
-| SCRUM-91 Copy the database backups outside the cluster and test a restore | #194 | Approved, and in conflict with `main`. It changes the backup jobs of the three environments, and adds a Sealed Secret to each. [TODO: does it enter, and what to check on prod after the Sync, Diogo Costa] |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
@@ -273,6 +273,7 @@ What changes when prod goes from 0.5.0 to this release. "Before" is the manifest
 | RabbitMQ: StatefulSet with the volume `data-rabbitmq-0` (512Mi) in place of the Deployment, limit 256Mi (before: 512Mi) | yes | new | `shared/rabbitmq.yaml` (#143) |
 | RabbitMQ policy `free-text-dlq-7-days` on `worker.extracao-pedida.dlq` | yes | new | `shared/rabbitmq-config.yaml` (#156) |
 | nginx sends the app compressed, and never the answers of `/api/` | yes | new | `web/configmap.yaml` (#174) |
+| The backup jobs also copy each dump to Azure Blob Storage, with the Secret `backup-offsite` | yes | new | `backup.yaml` of the two services, `shared/sealed-secret-backup-offsite.yaml` (#194) |
 | `web` memory limit | 64Mi | 64Mi (before: 96Mi) | `deployment.yaml` |
 
 qa is not in the table, because this version is not installed there. Its files are in `infra/k8s/qa`.
@@ -385,6 +386,7 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
    - `kubectl -n escala-prod get pvc data-rabbitmq-0` shows `Bound`;
    - `kubectl -n escala-prod exec rabbitmq-0 -- rabbitmqctl list_queues -q name messages` shows every DLQ at 0;
    - `kubectl -n escala-prod get pods` shows no restarts;
+   - a backup also leaves the cluster: `kubectl -n escala-prod create job --from=cronjob/backup-pg-escala-api backup-after-release`, and a minute later `kubectl -n escala-prod logs job/backup-after-release -c offsite-copy` says `off-cluster copy stored` ([more](../operations/deployment-and-operations.md#backups-outside-the-cluster-and-restore-scrum-91));
    - a week that was published before the release still opens, and so do the notifications;
    - *When I can't* shows only the form, because AI is off on prod;
    - as *Synthetic Admin*, Settings shows 11, 24, 48 and 72 under "Minimum rest", and 12 in "Shift shorter than". **not on main yet (#199)**
@@ -504,7 +506,8 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 
 - **AI is off on prod**, so members there use the form.
 - **When PostgreSQL refuses a row, the text in it can stay in its log and in the traces** (SCRUM-220). It is rare: no request of the app that does it was found.
-- **The backups stay on the VM's disk** (SCRUM-91, #194), and only Diogo Costa has access to the cluster (SCRUM-92).
+- **Only Diogo Costa has access to the cluster** (SCRUM-92).
+- **The restore from the copy outside the cluster was tried with an emulator of Azure** (SCRUM-91), and not yet from the real storage account.
 - **No alerts are defined** (see [Observability](../operations/deployment-and-operations.md#observability)).
 - **`infra/argocd/apps.yaml` still turns on the automatic sync** of dev and qa. It has been off in the cluster since 2026-11-29. Applying the file again would turn it back on, and qa would then start at the next push of a release branch.
 - **Sign-in is simulated in every environment**, prod included (ADR 0006), so only synthetic members may exist.
