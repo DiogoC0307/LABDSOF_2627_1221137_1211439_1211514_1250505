@@ -550,9 +550,10 @@ class Notification {
   piqueteId, slotId: UUID
   coverRequestId, swapRequestId: UUID
   extraHoursId: UUID
-  createdAt, readAt: Instant
+  createdAt, readAt, clearedAt: Instant
   --
   In the app only; the PWA writes the text
+  Clearing hides it, the row stays
 }
 
 enum NotificationType {
