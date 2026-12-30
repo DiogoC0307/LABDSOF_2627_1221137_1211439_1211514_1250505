@@ -181,6 +181,29 @@ describe('Notifications', () => {
       });
     });
 
+    it('TC-SCRUM-206-10 a swap that ended because a shift changed was not rejected; one that the supervisor rejected was', () => {
+      const swap = {
+        type: 'SWAP_REJECTED' as const,
+        role: 'DRIVER' as const,
+        counterpartRole: 'DRIVER' as const,
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        previousStartsAt: '2026-12-01T08:00:00Z',
+        previousEndsAt: '2026-12-01T20:00:00Z',
+      };
+      const shifts = 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day) and Driver, Tue 1 Dec, 08:00 – 20:00.';
+      const note = 'One of the two shifts changed, so the swap did not go ahead.';
+      expect(notificationCopy(notification({ ...swap, reason: 'SHIFT_CHANGED', note }))).toEqual({
+        title: "Swap can't be done",
+        detail: `${shifts} ${note}`,
+      });
+      expect(notificationCopy(notification({ ...swap, reason: 'SHIFT_CHANGED' })).detail).toBe(`${shifts} ${note}`);
+      expect(notificationCopy(notification({ ...swap, note: 'Both are needed.' }))).toEqual({
+        title: 'Swap rejected',
+        detail: `${shifts} Rejected: Both are needed.`,
+      });
+    });
+
     it('TC-SCRUM-73-01 tells the member who could not come, the others asked and the supervisor that the shift is covered', () => {
       expect(
         notificationCopy(
@@ -788,6 +811,21 @@ describe('Notifications', () => {
         expect(groupOf('Swap with Rui Costa?')).toBe('Earlier');
       });
 
+      it('TC-SCRUM-206-11 a swap whose shift changed says so under what was asked, to the colleague and to the supervisor', () => {
+        const ended = { status: 'REJECTED', shiftChanged: true, rejectionReason: 'One of the two shifts changed.' };
+        const people = { requesterName: 'Ana Silva', colleagueName: 'Rui Costa' };
+        const approval = notification({ ...swap, id: 'approval', type: 'SWAP_APPROVAL_REQUESTED', swapRequestId: 'swap-2' });
+        answer([swap, approval, { ...approval, id: 'by-supervisor', swapRequestId: 'swap-3' }]);
+        openList();
+        http().expectOne('/api/v1/swaps/swap-2').flush({ ...ended, ...people });
+        http().expectOne('/api/v1/swaps/swap-3').flush({ status: 'REJECTED', rejectionReason: 'Both are needed.', ...people });
+        swapNow('REJECTED', ended);
+
+        const changed = "This swap can't be done. One of the two shifts changed.";
+        expect([noteOf('swap'), noteOf('approval'), noteOf('by-supervisor')]).toEqual([changed, changed, 'Already decided.']);
+        expect([...answersOf('swap'), ...answersOf('approval')]).toEqual([]);
+      });
+
       it.each([
         ['one that has ended asks nothing', '2026-11-25T00:00:00Z', '2026-11-25T08:00:00Z', 'Earlier', []],
         ['one still on keeps its answers', '2026-11-25T08:00:00Z', '2026-11-25T20:00:00Z', 'Need your answer', ["I'm coming", "I can't come"]],
@@ -1311,6 +1349,14 @@ describe('Notifications', () => {
           read({ ...pending, refusal: 'Unavailable then.' });
 
           expect(note()).toBe("This swap can't be done. Unavailable then.");
+        });
+
+        it('TC-SCRUM-206-14 says that a shift changed, never that the swap is done, when it ends during the check', () => {
+          acceptedAndChecking();
+          read({ ...pending, status: 'REJECTED', shiftChanged: true });
+
+          expect(note()).toBe("This swap can't be done. One of the two shifts changed.");
+          expect(button('Accept')).toBeUndefined();
         });
 
         it('TC-SCRUM-187-07 stops at once when the check failed, and Accept stays', () => {

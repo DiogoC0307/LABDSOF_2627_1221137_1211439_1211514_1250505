@@ -38,6 +38,9 @@ export type SlotOpening = 'CANNOT_COME' | 'NO_ANSWER';
 /** Why nobody covers a slot yet (SCRUM-72): nobody is free and qualified, or nobody accepted in time. */
 export type CoverEscalation = 'NO_CANDIDATES' | 'NO_ACCEPTANCE';
 
+/** Why a swap was rejected when no supervisor did it (SCRUM-206): a published week changed one of its two shifts. */
+export type SwapEnd = 'SHIFT_CHANGED';
+
 // A notification as GET /api/v1/notifications answers it
 export interface AppNotification {
   id: string;
@@ -53,7 +56,7 @@ export interface AppNotification {
   slotId?: string | null; // The slot a SHIFT_CONFIRMATION_REQUESTED asks the member to answer for (SCRUM-70)
   presenceStatus?: PresenceStatus | null; // Set once that slot is no longer UNCONFIRMED, so a refresh does not ask again
   role?: SlotRole | null;
-  reason?: SlotOpening | CoverEscalation | null;
+  reason?: SlotOpening | CoverEscalation | SwapEnd | null;
   /** The swap this notification is about (SCRUM-68); null on every other type. */
   swapRequestId?: string | null;
   /** The function of the other shift on a swap notification. */
