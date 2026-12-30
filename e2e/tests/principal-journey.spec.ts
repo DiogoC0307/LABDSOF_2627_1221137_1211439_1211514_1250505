@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
 import { signIn } from './sign-in';
 
 /**
@@ -27,11 +27,8 @@ const WORKER_ANSWER = 60_000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * The Saturday of the week `ahead` weeks from this one, as the corps sees it in Lisbon, worked out here and not taken
- * from the PWA: "Saturday 12 December" (the shift panel) and "Sat 12" (the day's column).
- */
-function saturdayOf(ahead: number): { long: string; short: string } {
+/** Midnight UTC of the Monday of the week `ahead` weeks from this one, as the corps sees it in Lisbon. */
+function mondayOf(ahead: number): number {
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Lisbon',
     year: 'numeric',
@@ -40,8 +37,15 @@ function saturdayOf(ahead: number): { long: string; short: string } {
   }).format(new Date());
   const [year, month, day] = today.split('-').map(Number);
   const date = Date.UTC(year, month - 1, day);
-  const monday = date - ((new Date(date).getUTCDay() + 6) % 7) * DAY_MS;
-  const saturday = new Date(monday + (7 * ahead + 5) * DAY_MS);
+  return date + (7 * ahead - ((new Date(date).getUTCDay() + 6) % 7)) * DAY_MS;
+}
+
+/**
+ * The Saturday of the week `ahead` weeks from this one, worked out here and not taken from the PWA: "Saturday 12 December"
+ * (the shift panel) and "Sat 12" (the day's column).
+ */
+function saturdayOf(ahead: number): { long: string; short: string } {
+  const saturday = new Date(mondayOf(ahead) + 5 * DAY_MS);
   const words = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(saturday).replace(',', '');
   return {
@@ -50,10 +54,24 @@ function saturdayOf(ahead: number): { long: string; short: string } {
   };
 }
 
+/** The week `ahead` weeks from this one, as the API is asked for it: "2026-W50". Its Thursday says the year (ISO 8601). */
+function weekOf(ahead: number): string {
+  const thursday = mondayOf(ahead) + 3 * DAY_MS;
+  const year = new Date(thursday).getUTCFullYear();
+  const week = 1 + Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * DAY_MS));
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+/** The piquetes of that week, and of no other: the answer for the week shown before may still be on its way. */
+function piquetesOf(page: Page, ahead: number): Promise<Response> {
+  const address = `/api/v1/piquetes?week=${weekOf(ahead)}`;
+  return page.waitForResponse((response) => response.url().endsWith(address) && response.ok());
+}
+
 /** Shows the week `ahead` weeks from this one, waiting for each week's piquetes. */
 async function showWeek(page: Page, ahead: number): Promise<void> {
   for (let week = 1; week <= ahead; week++) {
-    const loaded = page.waitForResponse((response) => response.url().includes('/api/v1/piquetes?week=') && response.ok());
+    const loaded = piquetesOf(page, week);
     await page.getByRole('button', { name: 'Next week', exact: true }).click();
     await loaded;
   }
@@ -109,11 +127,10 @@ test.describe.serial('Principal journey (SCRUM-100)', () => {
       const status = page.locator('output.week-status');
       for (ahead = 1; ; ahead++) {
         expect(ahead, 'a week with no shifts and no draft within 26 weeks').toBeLessThanOrEqual(26);
-        const loaded = page.waitForResponse(
-          (response) => response.url().includes('/api/v1/piquetes?week=') && response.ok(),
-        );
+        const loaded = piquetesOf(page, ahead);
+        const draftAddress = `/api/v1/schedule-drafts/${weekOf(ahead)}`;
         const draft = page.waitForResponse(
-          (response) => response.request().method() === 'GET' && response.url().includes('/api/v1/schedule-drafts/'),
+          (response) => response.request().method() === 'GET' && response.url().endsWith(draftAddress),
         );
         await page.getByRole('button', { name: 'Next week', exact: true }).click();
         const week = (await (await loaded).json()) as unknown[];
