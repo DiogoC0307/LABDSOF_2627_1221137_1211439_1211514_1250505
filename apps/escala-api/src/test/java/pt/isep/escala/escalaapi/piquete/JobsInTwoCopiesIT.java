@@ -87,7 +87,7 @@ class JobsInTwoCopiesIT extends CoverITSupport {
 			copies.run(covers::checkAfterSwaps);
 		}
 
-		assertThat(offersOf(cover.coverId()).get(cover.free())).isNotEqualTo(before);
+		assertThat(offersOf(cover.coverId())).containsKey(cover.free()).doesNotContainEntry(cover.free(), before);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_event WHERE routing_key = 'avaliacao.pedida' "
 				+ "AND payload LIKE ?", Integer.class, "%" + cover.free() + "%"))
 				.as("the first check and the new one").isEqualTo(2);
