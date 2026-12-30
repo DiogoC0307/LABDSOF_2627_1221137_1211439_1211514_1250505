@@ -208,6 +208,9 @@ export function answeredPresenceNote(status: string | null | undefined): string 
   return null;
 }
 
+/** What a member sees under a request to cover once the shift is theirs (SCRUM-73). */
+export const COVERING = 'You are covering this shift.';
+
 /** What a member sees while their swap or cover waits for the supervisor (SCRUM-74). */
 export const WAITING_FOR_SUPERVISOR = 'Waiting for the supervisor.';
 
@@ -287,7 +290,7 @@ export interface CoverAnswer {
  */
 export function coverAnswer(status: number, body: unknown): CoverAnswer {
   if (status === 200) {
-    return { note: 'You are covering this shift.', done: true };
+    return { note: COVERING, done: true };
   }
   if (status === 202) {
     return { note: WAITING_FOR_SUPERVISOR, done: true };

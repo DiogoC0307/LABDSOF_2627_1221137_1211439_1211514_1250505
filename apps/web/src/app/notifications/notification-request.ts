@@ -1,6 +1,6 @@
 import { SWAP_CHECK_PENDING, SWAP_SHIFT_CHANGED, SWAP_STARTED, swapRefusedText, swapRejectedText } from '../schedule/swap-accept';
 import type { SwapView } from '../schedule/swap-dialog';
-import { WAITING_FOR_SUPERVISOR } from './notification-text';
+import { COVERING, WAITING_FOR_SUPERVISOR } from './notification-text';
 import { AppNotification, NotificationType } from './notification.service';
 
 /** What a notification asks to decide: a swap or a cover, by its id. */
@@ -73,12 +73,27 @@ export function answeredNote(each: AppNotification, now: RequestNow): string {
 export function coverDecisionNote(each: AppNotification): string | null {
   switch (each.type) {
     case 'COVER_APPROVED':
-      return 'You are covering this shift.';
+      return COVERING;
     case 'COVER_REJECTED':
       return `Rejected: ${each.note ?? 'no reason given'}`;
     default:
       return null;
   }
+}
+
+/**
+ * For a member who was asked to cover a shift and is on it now (SCRUM-221): they covered it, unless something newer says
+ * that the supervisor put them there, or that a swap did. The list has the newest ones, so a newer one is always in it.
+ */
+export function onShiftNote(asked: AppNotification, list: readonly AppNotification[]): string {
+  const placed = list.some(
+    (each) =>
+      Date.parse(each.createdAt) >= Date.parse(asked.createdAt) &&
+      (each.type === 'ADDED_TO_SHIFT'
+        ? each.shiftId === asked.shiftId
+        : each.type === 'SWAP_APPLIED' && [each.startsAt, each.previousStartsAt].includes(asked.startsAt)),
+  );
+  return placed ? 'You are on this shift.' : COVERING;
 }
 
 export const SWAP_DECLINED = 'You declined this swap.';

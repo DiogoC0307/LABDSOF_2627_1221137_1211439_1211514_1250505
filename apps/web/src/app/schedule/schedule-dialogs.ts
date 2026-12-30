@@ -54,6 +54,31 @@ export class DeleteShiftDialog {
   protected readonly data = inject<DeleteShiftData>(MAT_DIALOG_DATA);
 }
 
+export interface DiscardData {
+  range: string;
+  changes: number;
+}
+
+/** Asks before the changes of a week are lost, when there is more than one (SCRUM-221) */
+@Component({
+  selector: 'app-discard-dialog',
+  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>Discard {{ data.changes }} changes?</h2>
+    <mat-dialog-content>
+      <p>{{ data.range }} goes back to what members see now. You can't undo this.</p>
+    </mat-dialog-content>
+    <mat-dialog-actions>
+      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">Keep editing</button>
+      <button mat-flat-button type="button" class="dialog-destructive" [mat-dialog-close]="true">Discard</button>
+    </mat-dialog-actions>
+  `,
+})
+export class DiscardDialog {
+  protected readonly data = inject<DiscardData>(MAT_DIALOG_DATA);
+}
+
 export interface PublishData {
   range: string;
   changes: number;

@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
 import { RosterChanges } from '../schedule/roster-changes';
-import { http, signInAs, testProviders } from '../testing/test-support';
+import { http, signInAs, testProviders, users } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
 import { coverAnswer, decisionAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
 import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
@@ -1126,6 +1126,126 @@ describe('Notifications', () => {
         expect(button('Yes, I can')).toBeUndefined();
         const row = document.querySelector('[data-notification="n-9"]')?.closest('li');
         expect(row?.querySelector('.cover-note')?.textContent).toBe('Already covered.');
+      });
+
+      describe('of a shift that the member is on already (SCRUM-221)', () => {
+        const ME = users.find((each) => each.role === 'MEMBER')!.id;
+        const request = { ...asked, shiftId: 'shift-1', createdAt: '2026-11-25T10:00:00Z' };
+        const times = { startsAt: request.startsAt, endsAt: request.endsAt };
+        const news = (change: Partial<AppNotification>) =>
+          notification({ id: 'news', createdAt: '2026-11-25T14:00:00Z', read: true, ...times, ...change });
+        const covering = 'You are covering this shift.';
+        const assigned = 'You are on this shift.';
+
+        // GET /api/v1/piquetes?week=: who is on the shift asked about, and on another one of that week
+        function week(holder: string | null, shiftId = 'shift-1'): void {
+          const place = (id: string, memberId: string | null) => ({ id, role: 'DRIVER', status: memberId ? 'FILLED' : 'OPEN', memberId });
+          const asks = http().expectOne((req) => req.url === '/api/v1/piquetes');
+          expect(asks.request.params.get('week')).toBe('2026-W49');
+          asks.flush([
+            { id: shiftId, dutyDate: '2026-12-05', ...times, slots: [place('s-1', 'someone'), place('s-2', holder)] },
+            { id: 'shift-2', dutyDate: '2026-12-04', slots: [place('s-3', 'someone')] },
+          ]);
+          fixture.detectChanges();
+        }
+
+        it.each<[string, Partial<AppNotification>[], string]>([
+          ['because they covered it', [], covering],
+          ['because the supervisor put them there', [{ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1' }], assigned],
+          ['because of a swap', [{ type: 'SWAP_APPLIED', previousStartsAt: '2026-12-01T08:00:00Z' }], assigned],
+          [
+            'because they covered it, after another shift was given to them',
+            [{ type: 'ADDED_TO_SHIFT', shiftId: 'shift-2', startsAt: '2026-12-04T20:00:00Z' }],
+            covering,
+          ],
+          [
+            'because they covered it, long after the supervisor had taken them off it',
+            [{ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1', createdAt: '2026-11-24T10:00:00Z' }],
+            covering,
+          ],
+          // A supervisor is told of every cover, also of their own
+          ['because they covered it, as a supervisor', [{ type: 'COVER_FILLED', coverRequestId: 'c-1' }], covering],
+        ])('TC-SCRUM-221-10 says so in the place of its answers, from the first moment the list is open: %s', (_, others, words) => {
+          answer([...others.map(news), request]);
+          week(ME);
+          openList();
+
+          expect(button('Yes, I can')).toBeUndefined();
+          expect(button('Not this time')).toBeUndefined();
+          expect(document.querySelector('[data-notification="n-9"]')?.closest('li')?.querySelector('.cover-note')?.textContent).toBe(words);
+          expect(groupOf('Can you cover a shift?')).toBe('Earlier');
+          week(ME); // Read again, as something may have changed
+          expect(button('Yes, I can')).toBeUndefined();
+        });
+
+        it.each<[string, () => void]>([
+          ['nobody is on the place', () => week(null)],
+          ['a colleague is', () => week('someone else')],
+          ['they are on another shift', () => week(ME, 'shift-9')],
+          [
+            'the week can not be read',
+            () =>
+              http()
+                .expectOne((req) => req.url === '/api/v1/piquetes')
+                .flush('', { status: 503, statusText: 'Service Unavailable' }),
+          ],
+        ])('TC-SCRUM-221-11 keeps both answers when %s', (_, read) => {
+          answer([request]);
+          read();
+          openList();
+          read();
+
+          expect(button('Yes, I can')).toBeDefined();
+          expect(button('Not this time')).toBeDefined();
+          expect(note()).toBe('');
+          expect(groupOf('Can you cover a shift?')).toBe('Need your answer');
+        });
+
+        it('TC-SCRUM-221-11 reads the week again when something new is said of it, also with the list open', () => {
+          answer([request]);
+          week(null);
+          openList();
+          week(null);
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([request]);
+          http().expectNone((req) => req.url === '/api/v1/piquetes');
+
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([news({ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1' }), request]);
+          week(ME);
+          expect(button('Yes, I can')).toBeUndefined();
+          expect(document.querySelector('[data-notification="n-9"]')?.closest('li')?.querySelector('.cover-note')?.textContent).toBe(assigned);
+
+          // Taken off it again: it can be answered
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([
+            news({ id: 'off', type: 'REMOVED_FROM_SHIFT', shiftId: 'shift-1', createdAt: '2026-11-25T14:30:00Z' }),
+            news({ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1' }),
+            request,
+          ]);
+          week(null);
+          expect(button('Yes, I can')).toBeDefined();
+        });
+
+        it('TC-SCRUM-221-11 stays where it was tapped after "Yes, I can", and reads nothing for a shift that has started', () => {
+          answer([request]);
+          week(null);
+          openList();
+          week(null);
+          accept();
+          accepted({ coverRequestId: 'c-1', slotId: 's-2', assignmentId: 'a-1' });
+          expect(note()).toBe(covering);
+
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([news({ type: 'SHIFT_TIMES_CHANGED', shiftId: 'shift-2' }), request]);
+          week(ME);
+          expect(groupOf('Can you cover a shift?')).toBe('Need your answer');
+          expect(document.querySelector('[data-notification="n-9"]')?.closest('li')?.querySelector('.cover-note')?.textContent).toBe(covering);
+
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([{ ...request, id: 'n-11', startsAt: '2026-11-25T14:00:00Z' }]);
+          http().expectNone((req) => req.url === '/api/v1/piquetes');
+        });
       });
     });
 
