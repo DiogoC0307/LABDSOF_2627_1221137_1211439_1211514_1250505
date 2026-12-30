@@ -14,7 +14,7 @@ The script of the Sprint 3 technical demonstration (SCRUM-198, AC4). It shows th
 
 The times are a proposal, for 12 minutes. [TODO: correct them after the rehearsal]
 
-On 2026-12-30 an AI followed parts 1 and 2 in a browser, on Docker Compose, from an empty database: once with `main` at `3ae7055`, and once with #191, #196 and #199 too. Every step works in both. Without anyone talking, part 1 took 8 seconds with a reload before each bell, 77 seconds waiting for it, and 87 seconds with little signal on the phones; part 2 took 12 to 13 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** Parts 3 and 4, and part 1 on prod, were not tried.
+On 2026-12-30 an AI followed parts 1 and 2 in a browser, on Docker Compose, from an empty database: once with `main` at `3ae7055`, once with #191, #196 and #199 too, and once with #193 and #201 to #206 as well. Every step works in the three. Without anyone talking, part 1 took 8 seconds with a reload before each bell, 77 seconds waiting for it, and 87 seconds with little signal on the phones; part 2 took 11 to 13 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** Parts 3 and 4, and part 1 on prod, were not tried.
 
 | Part | What it shows | Time | Who shows it | Plan B |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ In this order. With the images already built, steps 1 to 3 take less than a minu
 7. Only then pause the worker, for [part 2](#2-degraded-mode-ai-down).
 
 - **Why on the day:** 4 hours before a shift, Escala opens the place of whoever was asked in time and did not answer, and asks others to cover it. An Escala filled the day before has questions in the bells that are not part of this script. On a Wednesday or a Saturday, the places of the night shift open at 16:00, and the bell of the supervisor says so (read in the code, not seen): finish before that.
-- **Start Escala between 09:40 and 12:30, and finish part 1 before 14:30.** IPMA published its file at 09:35 on 2026-12-29 and 2026-12-30. Escala shows a warning on the page of the supervisor when its last good reading is more than 3 hours old. Started before 09:35 or after 12:35, it can show the warning from the start. Started in between, the warning comes between 14:35 and 15:35 (read in the code, not seen).
+- **Start Escala between 09:40 and 12:30, and finish part 1 before 14:30.** IPMA published its file at 09:35 on 2026-12-29 and 2026-12-30. Escala shows a warning on the page of the supervisor when its last good reading is more than 3 hours old. Started before 09:35 or after 12:35, it can show the warning from the start: on 2026-12-30, started at 13:14, it did. Started in between, the warning comes between 14:35 and 15:35 (read in the code, not seen).
 - **On prod, which is always on,** the page has no warning from 10:35 at the latest until 14:35 at the earliest (read in the code; on dev it went away at 10:00 on 2026-12-30).
 - **To see step 1.6 as on prod,** start Escala with `AI_ENABLED=false` for part 1, and change it to `true` before part 2. The change takes 13 to 18 seconds, and everyone stays signed in.
 
