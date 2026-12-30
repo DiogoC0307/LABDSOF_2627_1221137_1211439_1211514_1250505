@@ -2056,6 +2056,16 @@ describe('WeekSchedule', () => {
         flushWeek(fixture, '2026-W48', [mine]);
         expect(cardIds(fixture)).toEqual(['p-mine']);
       });
+
+      it('it was empty and can not be read again: "Not loaded", as nobody knows whether it has shifts now', () => {
+        const fixture = renderMine();
+        flushWeek(fixture, '2026-W48');
+        localStorage.clear(); // No copy of the week on the device
+        TestBed.inject(RosterChanges).changed.next();
+        flushWeek(fixture, '2026-W48', '', { status: 503, statusText: 'Service Unavailable' });
+        expect(status(fixture)).toBe('Not loaded');
+        expect(element(fixture).querySelector('.none-mine')).toBeNull();
+      });
     });
 
     it('TC-SCRUM-221-07 on a desktop, the weekly schedule with nothing published says so, and never before it is here', () => {

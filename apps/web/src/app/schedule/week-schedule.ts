@@ -994,9 +994,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
             return;
           }
           this.tryingAgain.set(false);
-          this.readingAgain.set(false);
           const cached = readCache();
           if (cached?.week === week) {
+            this.readingAgain.set(false);
             this.error.set(null);
             this.keptNote.set(keptNote(error, cached.savedAt, this.today));
             this.loadedWeek.set(monday);
