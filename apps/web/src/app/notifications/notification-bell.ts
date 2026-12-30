@@ -560,18 +560,19 @@ export class NotificationBell {
     }
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
-    const path = item.approval.kind === 'swap' ? 'swaps' : 'cover-requests';
+    const { kind, id } = item.approval;
+    const path = kind === 'swap' ? 'swaps' : 'cover-requests';
     // A cover's rejection names the member it is for, so a late retry cannot reject the next one's acceptance
     const request = this.requests()[item.id];
     const memberId = request && 'awaitingMemberId' in request ? request.awaitingMemberId : null;
     const body = decision === 'reject' ? { reason, ...(memberId ? { memberId } : {}) } : null;
-    this.http.post(`/api/v1/${path}/${item.approval.id}/${decision}`, body).subscribe({
+    this.http.post(`/api/v1/${path}/${id}/${decision}`, body).subscribe({
       next: () => {
         this.cancelReject(item);
         this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, 200, null) });
       },
       error: (failure: HttpErrorResponse) =>
-        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error) }),
+        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error, kind) }),
     });
   }
 
