@@ -90,9 +90,10 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, DRAFTS + "/*").hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.PUT, DRAFTS + "/*").hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.DELETE, DRAFTS + "/*").hasRole(SUPERVISOR)
-						// SCRUM-66: every role reads and marks read its own notifications
+						// SCRUM-66: every role reads and marks read its own notifications; SCRUM-228: clears them, and undoes it
 						.requestMatchers(HttpMethod.GET, NOTIFICATIONS).hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
-						.requestMatchers(HttpMethod.POST, NOTIFICATIONS + "/read", NOTIFICATIONS + "/*/read")
+						.requestMatchers(HttpMethod.POST, NOTIFICATIONS + "/read", NOTIFICATIONS + "/*/read",
+								NOTIFICATIONS + "/clear", NOTIFICATIONS + "/*/clear", NOTIFICATIONS + "/clear/undo")
 								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						// SCRUM-77: only the admin edits members (09); supervisor and admin read them; a member reads
 						// only themself (checked in MemberController); the contact only for the admin and the member.

@@ -71,6 +71,9 @@ class Notification {
 
 	private Instant readAt;
 
+	// When the member cleared it from their list; the row stays (SCRUM-228)
+	private Instant clearedAt;
+
 	protected Notification() {
 	}
 

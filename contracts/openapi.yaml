@@ -944,7 +944,8 @@ paths:
         whose own shifts changed (ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED). The
         PWA asks every 30 seconds and writes the text itself. A SHIFT_CONFIRMATION_REQUESTED is left out when there is
         nothing to answer and the member's own answer is not known: they gave the shift in a swap, or a later
-        publication took them off it or moved them to a slot that was already answered (SCRUM-218).
+        publication took them off it or moved them to a slot that was already answered (SCRUM-218). The ones the member
+        cleared are left out (SCRUM-228).
       operationId: listNotifications
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -1001,6 +1002,122 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/notifications/{id}/clear:
+    post:
+      tags: [notifications]
+      summary: Clear one of the signed-in member's notifications from the list (SCRUM-228)
+      description: >
+        Any signed-in role, only their own. It leaves the list on every device; the row is kept, as the proof that the
+        member was told. One that still needs their answer (needsAnswer) is refused with 409 and stays. Clearing one
+        already cleared answers 200 too, with a new moment, which undoes only that one.
+      operationId: clearNotification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: Cleared; clearedAt undoes it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearedNotifications"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The member has no notification with that ID (the JSON error body)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: It still needs the member's answer (needs_answer), so it stays
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: object
+                    required: [message, errors]
+                    properties:
+                      message:
+                        type: string
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          required: [field, code]
+                          properties:
+                            field:
+                              type: string
+                            code:
+                              type: string
+                              enum: [needs_answer]
+  /api/v1/notifications/clear:
+    post:
+      tags: [notifications]
+      summary: Clear all the signed-in member's notifications that they have seen (SCRUM-228)
+      description: >
+        Any signed-in role, only their own. upTo is the createdAt of the newest notification the member saw, exactly as
+        GET gave it: with fewer decimals the newest ones would stay. All up to that moment leave the list, the older
+        ones that GET does not show included. Those that still need an answer stay, and so do those that arrived later.
+        Clearing again answers 200 with a new moment, which undoes nothing.
+      operationId: clearNotifications
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upTo]
+              properties:
+                upTo:
+                  type: string
+                  format: date-time
+                  example: "2026-12-30T10:15:30.123456Z"
+      responses:
+        "200":
+          description: Cleared; clearedAt undoes it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearedNotifications"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/notifications/clear/undo:
+    post:
+      tags: [notifications]
+      summary: Undo a clear, of one notification or of all (SCRUM-228)
+      description: >
+        Any signed-in role, only their own. clearedAt is what the clear answered, exactly as it came. What left the list
+        at that moment comes back to the same place, unread if it was unread. Answers 204 also when there is nothing to
+        bring back.
+      operationId: undoClearNotifications
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClearedNotifications"
+      responses:
+        "204":
+          description: They are on the list again
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/v1/candidate-checks:
     post:
       tags: [assignments]
@@ -2876,9 +2993,18 @@ components:
                 type: boolean
                 default: false
                 description: On one of the role's slots that require TAS (SCRUM-168)
+    ClearedNotifications:
+      type: object
+      required: [clearedAt]
+      properties:
+        clearedAt:
+          type: string
+          format: date-time
+          description: The moment of the clear, which undoes it (SCRUM-228)
+          example: "2026-12-30T10:16:02.654321Z"
     Notification:
       type: object
-      required: [id, type, week, createdAt, read]
+      required: [id, type, week, createdAt, read, needsAnswer]
       description: >
         About the member's own shifts, a cover request, or a swap; the PWA writes the text. shiftId and the times are
         null on WEEKLY_SCHEDULE_PUBLISHED; previousStartsAt and previousEndsAt are set on SHIFT_TIMES_CHANGED and on the
@@ -3003,6 +3129,13 @@ components:
           format: date-time
         read:
           type: boolean
+        needsAnswer:
+          type: boolean
+          description: >-
+            Whether the member can still answer what it asks (SCRUM-228): a COVER_REQUESTED they have not read, while the
+            cover is open and they are still asked; a SWAP_REQUESTED, a SWAP_APPROVAL_REQUESTED or the last
+            COVER_APPROVAL_REQUESTED of a cover, while it waits and the shift has not started; a
+            SHIFT_CONFIRMATION_REQUESTED without an answer, until the shift ends. While it is true, it can't be cleared
     SwapAsk:
       type: object
       required: [requesterSlotId, colleagueSlotId]

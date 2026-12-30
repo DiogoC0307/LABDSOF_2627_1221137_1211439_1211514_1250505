@@ -229,6 +229,19 @@ class ApiContractIT {
 		assertThat(call("POST", notifications + "/{id}/read", notifications + "/" + UUID.randomUUID() + "/read",
 				MockTokens.member(), null).statusCode()).isEqualTo(404);
 		assertThat(call("GET", notifications, notifications, null, null).statusCode()).isEqualTo(401);
+
+		// SCRUM-228: clearing one, all, and undoing it
+		assertThat(call("POST", notifications + "/{id}/clear", notifications + "/" + UUID.randomUUID() + "/clear",
+				MockTokens.member(), null).statusCode()).isEqualTo(404);
+		HttpResponse<String> cleared = call("POST", notifications + "/clear", notifications + "/clear", MockTokens.member(),
+				"{\"upTo\":\"2026-12-30T10:15:30.123456Z\"}");
+		assertThat(cleared.statusCode()).isEqualTo(200);
+		assertThat(call("POST", notifications + "/clear/undo", notifications + "/clear/undo", MockTokens.member(),
+				cleared.body()).statusCode()).isEqualTo(204);
+		assertThat(call("POST", notifications + "/clear", notifications + "/clear", MockTokens.member(), "{}", false)
+				.statusCode()).isEqualTo(400);
+		assertThat(call("POST", notifications + "/clear", notifications + "/clear", null, cleared.body(), false)
+				.statusCode()).isEqualTo(401);
 	}
 
 	@Test
