@@ -120,6 +120,13 @@ sequenceDiagram
 | Publisher confirms | `published_at` only on ack; nack or no answer leaves the row for the next run | TC-SCRUM-155-02 ([OutboxPublisherConfirmsIT](../../apps/escala-api/src/test/java/pt/isep/escala/escalaapi/outbox/OutboxPublisherConfirmsIT.java), a real nack; `OutboxPublisherTest` in [api](../../apps/escala-api/src/test/java/pt/isep/escala/escalaapi/outbox/OutboxPublisherTest.java) and [worker](../../apps/elegibilidade-worker/src/test/java/pt/isep/escala/elegibilidadeworker/outbox/OutboxPublisherTest.java)) |
 | Duplicate after a republish | The `eventId` idempotency above | TC-SCRUM-155-03 (the TC-SCRUM-95-02 tests) |
 
+**Two copies of `escala-api` (SCRUM-215).** Prod can have two (HPA `maxReplicas: 2`), and each runs every scheduled job. Five of them first take a PostgreSQL lock of their own (`pg_try_advisory_xact_lock`, [JobLock](../../apps/escala-api/src/main/java/pt/isep/escala/escalaapi/scheduling/JobLock.java)): the outbox relay, the reminders before a shift, the slots of who did not answer, the covers that nobody accepted, and the deletion of old free texts. The copy that does not get the lock does nothing and tries again on its next run. The lock lasts as long as the job's transaction, so a copy that stops halfway gives it back, and the rows it had not marked are sent by the other. The copies take turns and do not share the rows of one run, which keeps their order. The check after a swap and the deletion of old unavailabilities and candidate checks need no lock: they repeat nothing with two copies. The relay of `elegibilidade-worker` has no lock: with two workers an event can be sent twice, and the consumer ignores the second by its `eventId`.
+
+| SCRUM-215 | Mechanism | Tests |
+|---|---|---|
+| One reminder, one alert, one cover request | One lock for each job | TC-SCRUM-215-01, 04, 05, 06 ([JobsInTwoCopiesIT](../../apps/escala-api/src/test/java/pt/isep/escala/escalaapi/piquete/JobsInTwoCopiesIT.java)), 07 (`UnavailabilityMessageIT`) |
+| Each event sent by one copy, none left behind | The relay's lock, given back when the transaction ends | TC-SCRUM-215-02, 03 ([OutboxInTwoCopiesIT](../../apps/escala-api/src/test/java/pt/isep/escala/escalaapi/outbox/OutboxInTwoCopiesIT.java)) |
+
 The outbox does not use `mandatory`: a message the broker confirms but cannot route (no queue bound) is dropped, as before. Every routing key the services publish is bound in `definitions.json` (TC-SCRUM-95-05).
 
 **When an evaluation fails.**
