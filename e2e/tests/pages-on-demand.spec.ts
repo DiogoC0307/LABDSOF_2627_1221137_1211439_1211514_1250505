@@ -214,7 +214,7 @@ test.describe('Pages on demand (SCRUM-190)', () => {
     const before = await entries();
     const release = await holdFiles(page);
     await bell(page).click();
-    await item(page, 'Extra hours to approve').getByRole('button').click();
+    await item(page, 'Extra hours to approve').getByRole('button').first().click();
     await expect(list(page)).toBeHidden();
     await expect(loading(page)).toBeVisible();
     await page.waitForTimeout(500);

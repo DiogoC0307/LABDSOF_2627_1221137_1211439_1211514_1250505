@@ -664,6 +664,331 @@ describe('Notifications', () => {
       expect(bell().querySelector('.badge')?.textContent).toBe('1');
     });
 
+    describe('clearing them (SCRUM-228)', () => {
+      const CLEARED_AT = '2026-11-25T15:00:00.123456Z';
+      const NO_NETWORK = 'There is no network. Check it, then try again.';
+      const told = (id: string, title: 'published' | 'covered', change: Partial<AppNotification> = {}) =>
+        notification({
+          id,
+          needsAnswer: false,
+          ...(title === 'covered' ? { type: 'COVER_FILLED', coverRequestId: `c-${id}` } : {}),
+          ...change,
+        });
+      const newest = told('newest', 'published', { createdAt: '2026-11-25T14:59:00.123457Z' });
+      const middle = told('middle', 'covered', { createdAt: '2026-11-25T14:59:00.123456Z' });
+      const oldest = told('oldest', 'published', { createdAt: '2026-11-25T14:00:00Z', read: true });
+      const cover = notification({
+        id: 'cover',
+        type: 'COVER_REQUESTED',
+        coverRequestId: 'c-1',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        needsAnswer: true,
+      });
+
+      const ids = () => rows().map((each) => each.dataset['notification']);
+      const clearOf = (id: string) =>
+        document.querySelector(`[data-notification="${id}"]`)?.closest('li')?.querySelector<HTMLButtonElement>('.clear') ?? null;
+      const message = () => document.querySelector('.cleared output')?.textContent;
+      const focused = () => document.activeElement as HTMLElement;
+
+      // Each press a second after the one before: one right after a "Clear" is for the row that left
+      let clock = 0;
+      function press(target: HTMLElement, after = 1000) {
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+        Object.defineProperty(click, 'timeStamp', { value: (clock += after) });
+        target.focus();
+        target.dispatchEvent(click);
+        fixture.detectChanges();
+      }
+
+      const post = (path: string) => http().expectOne({ method: 'POST', url: `/api/v1/notifications/${path}` });
+
+      /** The API clears it, and the list is asked for again. */
+      function clears(path: string, left: AppNotification[]) {
+        post(path).flush({ clearedAt: CLEARED_AT });
+        fixture.detectChanges();
+        vi.advanceTimersByTime(0);
+        answer(left);
+      }
+
+      function noNetwork(path: string) {
+        post(path).error(new ProgressEvent('error'));
+        fixture.detectChanges();
+        vi.advanceTimersByTime(0);
+      }
+
+      it('TC-SCRUM-228-09 (AC1) "Clear" takes one off the list at once, the others stay, and it is not marked read', () => {
+        answer([newest, middle, oldest]);
+        openList();
+        press(clearOf('middle')!);
+        expect(ids()).toEqual(['newest', 'oldest']); // Before the API answers
+        expect(bell().getAttribute('aria-label')).toBe('Notifications, 1 unread');
+
+        clears('middle/clear', [newest, oldest]); // No other request: http().verify() after each test
+        expect(ids()).toEqual(['newest', 'oldest']);
+        expect(message()).toBe('Notification cleared.');
+      });
+
+      it('TC-SCRUM-228-09 the name of the button says which one, and a check that began before does not bring it back', () => {
+        answer([newest, middle]);
+        openList();
+        expect(clearOf('middle')!.getAttribute('aria-label')).toMatch(/^Clear .+, Just now$|^Clear .+, \d+ minutes? ago$/);
+
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        const before = http().expectOne('/api/v1/notifications');
+        press(clearOf('middle')!);
+        before.flush([newest, middle]);
+        fixture.detectChanges();
+        expect(ids()).toEqual(['newest']);
+
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        const late = http().expectOne('/api/v1/notifications');
+        post('middle/clear').flush({ clearedAt: CLEARED_AT });
+        expect(late.cancelled).toBe(true);
+        vi.advanceTimersByTime(0);
+        answer([newest]);
+        expect(ids()).toEqual(['newest']);
+      });
+
+      it('TC-SCRUM-228-10 (AC2) "Clear all" empties "Earlier", and the number on the bell is right', () => {
+        answer([newest, cover, middle, oldest]);
+        expect(bell().getAttribute('aria-label')).toBe('Notifications, 3 unread');
+        openList();
+        press(button('Clear all'));
+        expect(ids()).toEqual(['cover']);
+        expect(bell().getAttribute('aria-label')).toBe('Notifications, 1 unread');
+
+        clears('clear', [cover]);
+        expect(ids()).toEqual(['cover']);
+        expect(message()).toBe('Notifications cleared.');
+        expect(button('Clear all')).toBeUndefined();
+      });
+
+      it('TC-SCRUM-228-11 (AC3) one that needs an answer has no "Clear", and "Clear all" leaves it there', () => {
+        answer([cover, newest]);
+        openList();
+        expect(clearOf('cover')).toBeNull();
+        expect(clearOf('newest')).not.toBeNull();
+        expect(document.querySelector('.clear-all')!.parentElement!.textContent).toContain('Earlier');
+        press(button('Clear all'));
+        clears('clear', [cover]);
+        expect(ids()).toEqual(['cover']);
+      });
+
+      it('TC-SCRUM-228-11 (AC3) when the API says that it needs an answer after all, it stays, with the reason', () => {
+        answer([newest, oldest]);
+        openList();
+        press(clearOf('newest')!);
+        post('newest/clear').flush(
+          { code: 'needs_answer', message: 'This notification needs your answer first.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+        fixture.detectChanges();
+        expect(ids()).toEqual(['newest', 'oldest']);
+        expect(message()).toBe('This notification needs your answer first.');
+        vi.advanceTimersByTime(0);
+        answer([{ ...newest, needsAnswer: true }, oldest]);
+        expect(clearOf('newest')).toBeNull();
+        expect(button('Undo')).toBeUndefined();
+      });
+
+      it('TC-SCRUM-228-12 (AC4) "Clear all" is up to the newest one here, to the microsecond, and one that arrives stays', () => {
+        answer([newest, middle]);
+        openList();
+        press(button('Clear all'));
+        const request = post('clear');
+        expect(request.request.body).toEqual({ upTo: '2026-11-25T14:59:00.123457Z' });
+
+        // It arrives while the API clears the others
+        const arrived = told('arrived', 'published', { createdAt: '2026-11-25T14:59:00.123458Z' });
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        answer([arrived, newest, middle]);
+        expect(ids()).toEqual(['arrived']);
+        request.flush({ clearedAt: CLEARED_AT });
+        vi.advanceTimersByTime(0);
+        answer([arrived]);
+        expect(ids()).toEqual(['arrived']);
+      });
+
+      it('TC-SCRUM-228-13 (AC5) "Undo" sends the moment as it came, and they are back in the same order, unread as they were', () => {
+        answer([newest, middle, oldest]);
+        openList();
+        press(button('Clear all'));
+        expect(button('Undo')).toBeUndefined(); // Nothing to undo yet
+        clears('clear', []);
+
+        press(button('Undo'));
+        expect(isOff(button('Undo'))).toBe(true);
+        const undo = post('clear/undo');
+        expect(undo.request.body).toEqual({ clearedAt: CLEARED_AT });
+        undo.flush(null, { status: 204, statusText: 'No Content' });
+        answer([newest, middle, oldest]);
+        TestBed.tick();
+        expect(ids()).toEqual(['newest', 'middle', 'oldest']);
+        expect(rows().map((each) => each.classList.contains('row--unread'))).toEqual([true, true, false]);
+        expect(bell().getAttribute('aria-label')).toBe('Notifications, 2 unread');
+        expect(message()).toBe('Back on your list.');
+        expect(button('Undo')).toBeUndefined();
+        expect(focused().textContent).toBe('Notifications');
+      });
+
+      it('TC-SCRUM-228-13 (AC5) "Undo" without network says why and can be pressed again, and is of the last one cleared', () => {
+        answer([newest, middle, oldest]);
+        openList();
+        press(clearOf('newest')!);
+        press(clearOf('middle')!);
+        post('middle/clear').flush({ clearedAt: CLEARED_AT });
+        vi.advanceTimersByTime(0);
+        answer([newest, oldest]); // The first one is still on its way
+        expect(ids()).toEqual(['oldest']);
+        clears('newest/clear', [oldest]);
+
+        press(button('Undo'));
+        post('clear/undo').error(new ProgressEvent('error'));
+        fixture.detectChanges();
+        expect(message()).toBe(`Could not undo it. ${NO_NETWORK}`);
+        expect(ids()).toEqual(['oldest']);
+
+        press(button('Undo'));
+        post('clear/undo').flush(null, { status: 204, statusText: 'No Content' });
+        answer([middle, oldest]);
+        TestBed.tick();
+        expect(focused().dataset['notification']).toBe('middle');
+      });
+
+      it('TC-SCRUM-228-13 "Undo" stays while the list is open, and not for the next time', () => {
+        answer([newest, oldest]);
+        openList();
+        press(clearOf('newest')!);
+        clears('newest/clear', [oldest]);
+        for (let minutes = 0; minutes < 10; minutes++) {
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([oldest]);
+        }
+        expect(button('Undo')).toBeDefined();
+        openList();
+        openList();
+        expect(button('Undo')).toBeUndefined();
+        expect(message()).toBe('');
+      });
+
+      it.each([
+        ['one', () => clearOf('newest')!, 'newest/clear', 'Could not clear the notification.'],
+        ['all', () => button('Clear all'), 'clear', 'Could not clear the notifications.'],
+      ] as const)('TC-SCRUM-228-06 (AC6) without network, %s goes back to the list in its place, and the app says why', (_, target, path, text) => {
+        answer([newest, oldest]);
+        openList();
+        press(target());
+        expect(ids()).not.toContain('newest');
+        noNetwork(path);
+        http().expectOne('/api/v1/notifications').error(new ProgressEvent('error'));
+        fixture.detectChanges();
+        expect(ids()).toEqual(['newest', 'oldest']);
+        expect(message()).toBe(`${text} ${NO_NETWORK}`);
+        expect(bell().getAttribute('aria-label')).toBe('Notifications, 1 unread');
+        expect(button('Undo')).toBeUndefined();
+      });
+
+      it('TC-SCRUM-228-15 (AC8) with the last one cleared it says "You\'re all caught up", with "Undo" still there', () => {
+        answer([newest]);
+        openList();
+        press(clearOf('newest')!);
+        clears('newest/clear', []);
+        TestBed.tick();
+        expect(panel()!.textContent).toContain("You're all caught up");
+        expect(bell().getAttribute('aria-label')).toBe('Notifications');
+        expect(focused().textContent).toBe('Notifications');
+        expect(button('Undo')).toBeDefined();
+      });
+
+      it('TC-SCRUM-228-16 the focus goes to the next one, from the last to the one before, and after "Clear all" to the title', () => {
+        answer([newest, middle, oldest, cover]);
+        openList();
+        press(clearOf('newest')!);
+        TestBed.tick();
+        expect(focused().dataset['notification']).toBe('middle');
+        clears('newest/clear', [middle, oldest, cover]);
+
+        press(clearOf('oldest')!);
+        TestBed.tick();
+        expect(focused().dataset['notification']).toBe('middle');
+        clears('oldest/clear', [middle, cover]);
+
+        press(button('Clear all'));
+        TestBed.tick();
+        expect(focused().textContent).toBe('Notifications');
+        clears('clear', [cover]);
+        expect(focused().textContent).toBe('Notifications');
+      });
+
+      it('TC-SCRUM-228-17 a second press right after, or Enter held down, does nothing to the one that took its place', () => {
+        const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+        answer([newest, middle, oldest]);
+        openList();
+        press(clearOf('newest')!);
+        press(clearOf('middle')!, 200);
+        press(rows()[0], 200);
+        expect(ids()).toEqual(['middle', 'oldest']);
+        clears('newest/clear', [middle, oldest]);
+        expect(go).not.toHaveBeenCalled();
+
+        const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+        rows()[0].dispatchEvent(held);
+        expect(held.defaultPrevented).toBe(true);
+      });
+
+      it('TC-SCRUM-228-18 with an API that does not say it yet, nothing can be cleared and the rest is as before', () => {
+        answer([{ ...newest, needsAnswer: undefined }, { ...cover, needsAnswer: undefined }]);
+        openList();
+        expect(document.querySelector('.clear, .clear-all')).toBeNull();
+        expect(button('Yes, I can')).toBeDefined();
+      });
+
+      it('TC-SCRUM-228-19 a request to cover that ended is not asked again once "covered" was cleared, also after it is read', () => {
+        const ended = { ...cover, needsAnswer: false };
+        answer([ended]);
+        openList();
+        expect(button('Yes, I can')).toBeUndefined();
+        expect(panel()!.textContent).toContain('This cover is no longer open.');
+        expect(clearOf('cover')).not.toBeNull();
+
+        press(rows()[0]);
+        post('cover/read').flush(null);
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        answer([{ ...ended, read: true }]);
+        expect(button('Yes, I can')).toBeUndefined();
+      });
+
+      it.each([
+        ['covered', { type: 'COVER_FILLED' }],
+        ['rejected', { type: 'COVER_REJECTED', note: 'You were on the last three nights' }],
+      ] as const)('TC-SCRUM-228-19 clearing "%s" does not offer again the request it is about, read before that', (_, change) => {
+        const read = { ...cover, read: true, needsAnswer: false };
+        answer([notification({ id: 'told', needsAnswer: false, coverRequestId: 'c-1', ...change }), read]);
+        openList();
+        expect(button('Yes, I can')).toBeUndefined();
+        press(clearOf('told')!);
+        clears('told/clear', [read]);
+        expect(ids()).toEqual(['cover']);
+        expect(button('Yes, I can')).toBeUndefined();
+        expect(panel()!.textContent).toContain('This cover is no longer open.');
+      });
+
+      it('TC-SCRUM-228-19 a request to cover answered "Not this time" keeps "Yes, I can", and can be cleared when it is under "Earlier"', () => {
+        answer([cover]);
+        openList();
+        button('Not this time').click();
+        fixture.detectChanges();
+        post('cover/read').flush(null);
+        expect(clearOf('cover')).toBeNull(); // It stays where it was tapped
+        openList();
+        openList();
+        expect(button('Yes, I can')).toBeDefined();
+        expect(clearOf('cover')).not.toBeNull();
+      });
+    });
+
     describe('what needs an answer (SCRUM-184)', () => {
       const shift = { startsAt: '2026-12-05T20:00:00Z', endsAt: '2026-12-06T08:00:00Z', role: 'DRIVER' as const };
       const other = { previousStartsAt: '2026-12-01T08:00:00Z', previousEndsAt: '2026-12-01T20:00:00Z' };

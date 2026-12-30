@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { AuthService } from '../auth/auth.service';
-import { AppNotification, NotificationService } from '../notifications/notification.service';
+import { NotificationService } from '../notifications/notification.service';
 import { http, serviceType, signInAs, testProviders } from '../testing/test-support';
 import { ExtraHoursPage } from './extra-hours';
 import { FINAL_REJECTION, duration, failureText, period, weekLine } from './extra-hours-text';
@@ -358,8 +358,7 @@ describe('Extra hours', () => {
 
     it('loads again when a notification about extra hours arrives', () => {
       const fixture = mine(request());
-      const list = TestBed.inject(NotificationService).list as unknown as { set(value: AppNotification[]): void };
-      list.set([
+      TestBed.inject(NotificationService)['received'].set([
         {
           id: 'n-1',
           type: 'EXTRA_HOURS_APPROVED',
