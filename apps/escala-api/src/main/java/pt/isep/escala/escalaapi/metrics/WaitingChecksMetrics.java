@@ -21,7 +21,8 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  * <li>{@code ASSIGNMENT}: slots still {@code PENDING} and week assignments whose evaluation is {@code PENDING};</li>
- * <li>{@code CANDIDATE}: "who can come" checks still {@code PENDING} (SCRUM-171);</li>
+ * <li>{@code CANDIDATE}: "who can come" checks (SCRUM-171) and checks for a direct assignment (SCRUM-86) still
+ * {@code PENDING};</li>
  * <li>{@code EXTRACTION}: free-text messages still {@code PENDING} (SCRUM-75).</li>
  * </ul>
  *
@@ -41,7 +42,8 @@ public class WaitingChecksMetrics {
 	static final String COUNTS = """
 			select (select count(*) from slot where status = 'PENDING')
 			     + (select count(*) from assignment where evaluation_state = 'PENDING') as assignment,
-			       (select count(*) from candidate_check where evaluation_state = 'PENDING') as candidate,
+			       (select count(*) from candidate_check where evaluation_state = 'PENDING')
+			     + (select count(*) from direct_check where evaluation_state = 'PENDING') as candidate,
 			       (select count(*) from unavailability_message where status = 'PENDING') as extraction
 			""";
 

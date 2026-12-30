@@ -131,13 +131,7 @@ class CoverApprovalService {
 	 */
 	@Transactional
 	CoverView reject(UUID supervisorId, UUID id, String reason, UUID memberId) {
-		String text = reason == null ? "" : reason.strip();
-		if (text.isEmpty()) {
-			throw new InvalidRequestException(List.of(new InvalidField("reason", "required")));
-		}
-		if (text.length() > SwapRequestService.MAX_REASON) {
-			throw new InvalidRequestException(List.of(new InvalidField("reason", "too_long")));
-		}
+		String text = reason(reason);
 		CoverRequest request = requests.findById(id).orElseThrow(CoverAcceptService.NotAsked::new);
 		approver(supervisorId, request);
 		if (memberId != null && !memberId.equals(request.getAwaitingMemberId())) {
@@ -156,6 +150,18 @@ class CoverApprovalService {
 		covers.reoffer(request);
 		log.info("cover rejected coverRequestId={} supervisorId={}", request.getId(), supervisorId);
 		return view(request);
+	}
+
+	/** The supervisor's reason, without the spaces around it: required, at most 500 characters (400). */
+	static String reason(String reason) {
+		String text = reason == null ? "" : reason.strip();
+		if (text.isEmpty()) {
+			throw new InvalidRequestException(List.of(new InvalidField("reason", "required")));
+		}
+		if (text.length() > SwapRequestService.MAX_REASON) {
+			throw new InvalidRequestException(List.of(new InvalidField("reason", "too_long")));
+		}
+		return text;
 	}
 
 	// The member named is no longer the one waiting: their acceptance was already rejected (200, RNF05), or there is

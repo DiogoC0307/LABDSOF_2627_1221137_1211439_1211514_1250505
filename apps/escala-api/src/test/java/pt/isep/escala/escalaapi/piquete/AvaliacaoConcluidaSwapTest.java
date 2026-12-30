@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,12 +49,15 @@ class AvaliacaoConcluidaSwapTest {
 	@Mock
 	SwapChecks swapChecks;
 
+	@Mock
+	DirectCheckService directChecks;
+
 	private AvaliacaoConcluidaListener listener;
 
 	@BeforeEach
 	void setUp() {
 		listener = new AvaliacaoConcluidaListener(new ObjectMapper(), processed, slots, metrics, candidates, publications,
-				covers, swapChecks);
+				covers, swapChecks, directChecks);
 	}
 
 	@Test
@@ -78,14 +82,17 @@ class AvaliacaoConcluidaSwapTest {
 		when(swapChecks.onEvaluated(any(), any(), any(), any(), any(), any())).thenReturn(false);
 		when(slots.findByAssignmentId(assignmentId)).thenReturn(Optional.empty());
 		when(candidates.onEvaluated(any(), any(), any(), any())).thenReturn(false);
-		when(publications.onEvaluated(eq(assignmentId), eq("INELIGIBLE"), any(), eq("REGRAS_V1"), eq(OCCURRED), eq(eventId)))
+		when(publications.onEvaluated(eq(assignmentId), eq("INELIGIBLE"), any(), any(), eq("REGRAS_V1"), eq(OCCURRED),
+				eq(eventId)))
 				.thenReturn(false);
 		when(covers.onEvaluated(any(), any(), any(), any())).thenReturn(false);
 
 		listener.onConcluida(message(eventId, assignmentId, "INELIGIBLE"));
 
-		verify(publications).onEvaluated(eq(assignmentId), eq("INELIGIBLE"), any(), eq("REGRAS_V1"), eq(OCCURRED),
-				eq(eventId));
+		verify(publications).onEvaluated(eq(assignmentId), eq("INELIGIBLE"), eq(List.of("RN01")), eq(List.of()), eq("REGRAS_V1"),
+				eq(OCCURRED), eq(eventId));
+		// Nobody else asked for it: a member who may be assigned directly
+		verify(directChecks).onEvaluated(assignmentId, "INELIGIBLE", List.of("RN01"), List.of(), "REGRAS_V1");
 	}
 
 	private static Message message(UUID eventId, UUID assignmentId, String result) {

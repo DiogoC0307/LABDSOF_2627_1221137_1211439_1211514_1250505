@@ -25,7 +25,8 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
 
 /**
  * A professional registers the extra time they served (SCRUM-84): an extension of one of their shifts, or an off-hours
- * call-out, when it happens or after it. Published shifts stay as they are, and the eligibility rules never see it.
+ * call-out, when it happens or after it. Published shifts stay as they are, and no eligibility rule counts it: approved, it only
+ * leaves fewer hours for a direct assignment above the weekly limit (SCRUM-86, ADR 0023).
  */
 @Service
 class ExtraHoursService {

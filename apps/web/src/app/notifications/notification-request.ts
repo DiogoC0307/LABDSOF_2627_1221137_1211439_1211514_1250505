@@ -69,10 +69,11 @@ export function answeredNote(each: AppNotification, now: RequestNow): string {
   }
 }
 
-/** What the supervisor decided on a cover, for the member who accepted it; null for any other notification. */
+/** What the supervisor decided on a cover, for the member who accepted it or was assigned; null for any other notification. */
 export function coverDecisionNote(each: AppNotification): string | null {
   switch (each.type) {
     case 'COVER_APPROVED':
+    case 'COVER_ASSIGNED':
       return COVERING;
     case 'COVER_REJECTED':
       return `Rejected: ${each.note ?? 'no reason given'}`;

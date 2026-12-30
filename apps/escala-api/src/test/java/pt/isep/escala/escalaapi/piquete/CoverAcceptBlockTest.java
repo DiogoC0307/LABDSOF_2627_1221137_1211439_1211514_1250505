@@ -117,7 +117,7 @@ class CoverAcceptBlockTest {
 
 	@Test
 	void theConflictBodyCarriesTheSentence() {
-		var response = new CoverRequestController(service, null).blocked(new CheckBlocked("Check pending"),
+		var response = new CoverRequestController(service, null, null, null).blocked(new CheckBlocked("Check pending"),
 				new MockHttpServletRequest("POST", "/api/v1/cover-requests/x/accept"));
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 		assertThat(response.getBody()).containsEntry("message", "Check pending");

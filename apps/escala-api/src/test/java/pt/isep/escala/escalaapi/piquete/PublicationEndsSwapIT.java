@@ -252,7 +252,8 @@ class PublicationEndsSwapIT extends CoverITSupport {
 		UUID swap = accepted();
 		UUID publication = send(wednesdayAnHourLater());
 		List<UUID> checks = checksOfWeek(publication);
-		publications.onEvaluated(checks.getFirst(), "INELIGIBLE", List.of("RN06"), ENGINE, Instant.now(), UUID.randomUUID());
+		publications.onEvaluated(checks.getFirst(), "INELIGIBLE", List.of("RN06"), List.of(), ENGINE, Instant.now(),
+				UUID.randomUUID());
 		checks.subList(1, checks.size()).forEach(this::checked);
 		assertThat(publicationStatus(publication)).isEqualTo("BLOCKED");
 
@@ -513,7 +514,7 @@ class PublicationEndsSwapIT extends CoverITSupport {
 	}
 
 	private void checked(UUID assignment) {
-		assertThat(publications.onEvaluated(assignment, "ELIGIBLE", List.of(), ENGINE, Instant.now(), UUID.randomUUID()))
+		assertThat(publications.onEvaluated(assignment, "ELIGIBLE", List.of(), List.of(), ENGINE, Instant.now(), UUID.randomUUID()))
 				.isTrue();
 	}
 

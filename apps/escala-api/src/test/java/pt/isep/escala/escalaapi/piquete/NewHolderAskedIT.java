@@ -163,19 +163,16 @@ class NewHolderAskedIT extends CoverITSupport {
 	// ---- A week published again ----
 
 	@Test
-	@DisplayName("TC-SCRUM-222-05 a week published again gives two members of a shift the slot of each other: each keeps their own answer, and who said that they come keeps the shift after the deadline")
+	@DisplayName("TC-SCRUM-222-05 a week published again with the members of a shift in the other order: each stays on their slot and keeps their own answer, and who said that they come keeps the shift after the deadline")
 	void whoStaysOnTheShiftKeepsTheirAnswer() throws Exception {
 		published(shift(null, "20:00", crew(ana), crew(bruno)));
 		UUID anaBefore = slotOf(ana);
 		jobsAt(hoursBefore(24)).dispatchDuePrompts();
 		says(ana, anaBefore, COMING);
 
-		// The slots, by ID, go to the members in the order sent: here each one gets the slot of the other
-		boolean anaIsFirst = anaBefore.compareTo(slotOf(bruno)) < 0;
-		published(anaIsFirst ? shift(shiftId(), "21:00", crew(bruno), crew(ana))
-				: shift(shiftId(), "21:00", crew(ana), crew(bruno)));
+		published(shift(shiftId(), "21:00", crew(bruno), crew(ana)));
 
-		assertThat(slotOf(ana)).isNotEqualTo(anaBefore);
+		assertThat(slotOf(ana)).isEqualTo(anaBefore);
 		eachKeepsTheirOwnAnswer();
 	}
 

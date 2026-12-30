@@ -58,6 +58,10 @@ class CorpsSettings {
 	@Column(nullable = false)
 	private short certificationWarningDays;
 
+	// SCRUM-86: how long nobody has to be left to ask before the supervisor is alerted
+	@Column(nullable = false)
+	private short coverAlertWaitMinutes;
+
 	private UUID updatedBy;
 
 	private Instant updatedAt;
@@ -75,6 +79,7 @@ class CorpsSettings {
 		values.put(SettingChange.Setting.OVERLOAD_MULTIPLE, overloadMultiple.toPlainString());
 		values.put(SettingChange.Setting.OVERLOAD_MINIMUM, String.valueOf(overloadMinimum));
 		values.put(SettingChange.Setting.CERTIFICATION_WARNING_DAYS, String.valueOf(certificationWarningDays));
+		values.put(SettingChange.Setting.COVER_ALERT_WAIT_MINUTES, String.valueOf(coverAlertWaitMinutes));
 		return values;
 	}
 
@@ -118,6 +123,14 @@ class CorpsSettings {
 
 	void changeCertificationWarningDays(int days) {
 		this.certificationWarningDays = (short) days;
+	}
+
+	int getCoverAlertWaitMinutes() {
+		return coverAlertWaitMinutes;
+	}
+
+	void changeCoverAlertWaitMinutes(int minutes) {
+		this.coverAlertWaitMinutes = (short) minutes;
 	}
 
 	UUID getUpdatedBy() {

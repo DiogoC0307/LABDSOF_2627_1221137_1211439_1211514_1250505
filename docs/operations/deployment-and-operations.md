@@ -273,6 +273,24 @@ Versions before SCRUM-203 do not know the names of the minimum rests and of the 
 
 Not rehearsed: this comes from the code of both versions.
 
+### Rolling back to a version without direct assignments
+
+Versions before SCRUM-86 do not know the notification type `COVER_ASSIGNED`: Hibernate cannot map it, so the bell of a member who was assigned directly does not load. The V34 and V8 migrations need no undo.
+
+1. **Roll back** as above.
+2. **Give those notifications a type the previous version knows**, in the database of `escala-api`:
+
+   ```sql
+   UPDATE notification SET type = 'ADDED_TO_SHIFT' WHERE type = 'COVER_ASSIGNED';
+   ```
+
+   They then say "You were assigned to a shift", without the reason.
+3. **The members assigned directly stay on their shifts**, and the records stay in `exceptional_assignment`. The previous version does not read them, so publishing such a week again is blocked by RN06 or RN12 until the shift changes or the services are rolled forward.
+
+The two services can be rolled back one at a time: the new fields of both events are optional. With the previous worker, no rule can be overridden.
+
+Not rehearsed: this comes from the code of both versions.
+
 ## Backups outside the cluster and restore (SCRUM-91)
 
 Threat T-14: the databases and their nightly dumps were on the same VM disk, so losing the VM lost both. Each backup job now also keeps a copy in Azure Blob Storage.
@@ -324,7 +342,7 @@ Time taken: on 2026-12-29, download and steps 3 and 4 with a 130 KB dump took 1.
   Every metric carries `application`; tag values come from closed lists, so no ID nor free text reaches a label (threat model T-07).
 - **Error reporting:** [TODO: how errors reach the team, e.g. an error-rate panel and alerts, Diogo Costa]
 - **SLI 1:** eligibility evaluation p95 latency; target < 5 s (RNF01). Measured by `escala_evaluation_latency_seconds` and shown on the dashboard, with the share of evaluations within 5 s.
-- **SLI 2:** % of requests evaluated without manual intervention; target ≥ 95 % (07 · Technical Design). On the dashboard: 1 − (messages dead-lettered by either service + exceptional assignments) / evaluations requested. Exceptional assignment has no metric yet and counts as 0.
+- **SLI 2:** % of requests evaluated without manual intervention; target ≥ 95 % (07 · Technical Design). On the dashboard: 1 − (messages dead-lettered by either service + exceptional assignments) / evaluations requested. An exceptional assignment is a member that a supervisor assigned directly (`escala_assignments_exceptional_total`, SCRUM-86).
 
 | Alert | Condition | Notified | First action |
 |---|---|---|---|

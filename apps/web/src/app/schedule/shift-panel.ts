@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -21,6 +22,8 @@ import { MatIcon } from '@angular/material/icon';
 import { AuthService } from '../auth/auth.service';
 import { RegisterExtension } from '../extra-hours/register-extension';
 import { CandidateChecks, CandidateQuestion, candidateQuestion } from './candidate-checks';
+import { cantComeReason } from './cant-come-reason';
+import { DirectAssignDialog } from './direct-assign-dialog';
 import { keepFocus } from '../shared/focus';
 import { PRESENCE_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
 import { LoadError } from '../shared/load-error';
@@ -58,36 +61,6 @@ import { ShiftTimes, endLabel } from './shift-times';
 // Number of candidates to show before the "Show all" button appears
 const NUM_CANDIDATES = 3;
 
-/** Why a member the worker refused is listed under "Can't come during this shift", by rule (RF22, SCRUM-161). */
-function cantComeReason(rule: string, licence: LicenceClass | null): string {
-  switch (rule) {
-    case 'RN01':
-      return 'Not on the active roster.';
-    case 'RN02':
-      return 'No valid TAS on the day of this shift.';
-    case 'RN03':
-      return licence
-        ? `No valid class ${licence} driving licence on the day of this shift.`
-        : 'No valid driving licence of the class this vehicle needs on the day of this shift.';
-    case 'RN05':
-      return 'Already on another shift then.';
-    case 'RN06':
-      return "Said they can't come during this shift.";
-    case 'RN07':
-      return 'Not enough rest between this shift and another one.';
-    case 'RN08':
-      return 'Past the active-roster age limit.';
-    case 'RN12':
-      return 'Over the weekly hours limit with this shift.';
-    case 'RN13':
-      return 'On a night shift the night before or after.';
-    case 'RN14':
-      return 'Shift too long for a volunteer.';
-    default: // A rule the worker has and this page does not know yet
-      return `Can't be assigned (${rule}).`;
-  }
-}
-
 // Refused only by these, a member is not listed under "can't come": they are never asked for this place (RN01, not on the
 // active roster; RN02, no TAS for one that needs it), or the week shows it already (RN05, on another shift then)
 const NOT_LISTED = new Set(['RN01', 'RN02', 'RN05']);
@@ -97,6 +70,7 @@ interface PlaceRow extends ShiftPlace {
   name: string | null; // null: nobody yet
   me: boolean; // The person signed in: their row stands out (SCRUM-67)
   roleName: string; // "Driver" or "Driver with TAS"
+  exceptional: string | null; // Why a supervisor assigned them directly, when I may read it (SCRUM-86)
   answer: string | null; // "Coming", "Not answered"; null when the place is not published with this person
   coming: boolean;
   place: PlaceToAnswer | null; // To answer for, by the member or a supervisor
@@ -162,6 +136,7 @@ export class ShiftPanel {
   private readonly now = nowEveryMinute();
   protected readonly directory = inject(ScheduleDirectory);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly keepFocus = keepFocus();
 
   readonly monday = input.required<string>();
@@ -263,6 +238,7 @@ export class ShiftPanel {
         name,
         me: mine,
         roleName: groupName(place),
+        exceptional: slot?.exceptionalReason ?? null,
         answer: status ? inWords(PRESENCE_LABELS, status) : null,
         coming: status === 'COMING',
         place: slot ? { slotId: slot.id, shift: `${this.day()}, ${this.time()}`, member: mine ? null : name } : null,
@@ -276,6 +252,16 @@ export class ShiftPanel {
 
   // The place of the person signed in, answered for at the bottom
   protected readonly mine = computed(() => this.rows().find((row) => row.me) ?? null);
+
+  /** The places nobody took: the API gives them only to a supervisor, once they were alerted (SCRUM-86). */
+  protected readonly nobodyTook = computed(() =>
+    this.shift()
+      .slots.filter((slot) => slot.alertedCoverRequestId && !hasStarted(this.shift(), this.now()))
+      .map((slot) => ({
+        coverRequestId: slot.alertedCoverRequestId!,
+        roleName: groupName({ role: slot.role as SlotRole, requiresTas: slot.requiresTas ?? false }),
+      })),
+  );
 
   // The kinds of place with nobody yet
   private readonly openGroups = computed<Group[]>(() => {
@@ -430,6 +416,15 @@ export class ShiftPanel {
       const shift = `${row.roleName}, ${row.place.shift}`;
       this.dialog.open(SwapDialog, scheduleDialogConfig({ kind: 'ask', slotId: row.place.slotId, shift }, 'dialog'));
     }
+  }
+
+  protected assignDirectly(coverRequestId: string, roleName: string): void {
+    const place = `${roleName}, ${this.day()}, ${this.time()}`;
+    this.dialog
+      .open(DirectAssignDialog, scheduleDialogConfig({ coverRequestId, place }, 'dialog'))
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.keepFocus('h2')); // Once assigned, its button is gone
   }
 
   protected answer(row: PlaceRow, decision: PresenceDecision): void {

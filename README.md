@@ -61,7 +61,7 @@ The two backend services are deployed independently. The full design is in [docs
 
 ### Eligibility rules
 
-Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V6`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs an earlier version, `REGRAS_V1`.
+Whether a member can take a shift is decided by fixed rules, never by AI (ADR 0007). The engine on `main` is version `REGRAS_V7`, and every evaluation stores the version that decided it. Production (`v0.5.0`) still runs an earlier version, `REGRAS_V1`.
 
 | Rule | A member can take a shift only when they |
 |---|---|

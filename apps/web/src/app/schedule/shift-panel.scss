@@ -160,6 +160,28 @@ button.row {
   background: var(--app-warn-tint);
 }
 
+// Why a supervisor assigned this member directly (SCRUM-86), under their name
+.exceptional {
+  margin: 0;
+  padding: 0 12px 12px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--app-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.nobody-took {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  color: var(--app-ink-soft);
+  background: var(--app-warn-tint);
+  border-radius: 12px;
+}
+
 .candidate {
   display: flex;
   gap: 12px;

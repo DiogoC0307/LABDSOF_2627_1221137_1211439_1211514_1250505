@@ -31,13 +31,15 @@ export interface CorpsSettingsView {
   overloadMinimum?: number;
   /** SCRUM-81: the admin sees the certifications that expire within this many days. */
   certificationWarningDays?: number;
+  /** SCRUM-86: how many minutes nobody has to be left to ask for a cover before the supervisor is alerted. */
+  coverAlertWaitMinutes?: number;
 }
 
 /**
  * The admin's settings of the corps: whether swaps and covers need the supervisor's approval, off by default (the
  * supervisor is then only informed, D-01), and, as RN11 allows, who else may approve (SCRUM-74, SCRUM-203);
  * when the supervisor is warned that a member covers often (SCRUM-83); how
- * early the admin sees a certification to renew (SCRUM-81); and the hour limits and minimum rest (SCRUM-177, SCRUM-203).
+ * early the admin sees a certification to renew (SCRUM-81); how long the alert that nobody can cover waits (SCRUM-86); and the hour limits and minimum rest (SCRUM-177, SCRUM-203).
  * One button saves what changed.
  */
 @Component({
@@ -74,6 +76,9 @@ export class CorpsSettings implements OnInit {
   /** SCRUM-81: the days as typed, and what is wrong with them. */
   protected readonly warningDays = signal('30');
   protected readonly warningDaysError = signal<string | null>(null);
+  /** SCRUM-86: the minutes as typed, and what is wrong with them. */
+  protected readonly alertWait = signal('0');
+  protected readonly alertWaitError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.load();
@@ -101,6 +106,7 @@ export class CorpsSettings implements OnInit {
           allowed: String((settings.overloadMinimum ?? 3) - 1),
         });
         this.warningDays.set(String(settings.certificationWarningDays ?? 30));
+        this.alertWait.set(String(settings.coverAlertWaitMinutes ?? 0));
       },
       error: (error: unknown) => this.settingsError.set(`Could not load the settings. ${whyNot(error)}`),
     });
@@ -128,6 +134,12 @@ export class CorpsSettings implements OnInit {
     this.warningDaysError.set(null);
   }
 
+  protected setAlertWait(value: string): void {
+    this.saved.set(false);
+    this.alertWait.set(value);
+    this.alertWaitError.set(null);
+  }
+
   /** The hour limits first: when one is refused, nothing is saved. */
   protected async save(): Promise<void> {
     if (this.saving()) {
@@ -138,7 +150,8 @@ export class CorpsSettings implements OnInit {
     const limits = this.hourLimits();
     const overloadValid = this.checkOverload();
     const warningDaysValid = this.checkWarningDays();
-    if (!limits.isValid() || !overloadValid || !warningDaysValid) {
+    const alertWaitValid = this.checkAlertWait();
+    if (!limits.isValid() || !overloadValid || !warningDaysValid || !alertWaitValid) {
       focusFirstInvalid(this.page, this.injector);
       return;
     }
@@ -201,11 +214,20 @@ export class CorpsSettings implements OnInit {
     return valid;
   }
 
+  // SCRUM-86: a whole number of minutes from 0 to 120
+  private checkAlertWait(): boolean {
+    const minutes = this.alertWait().trim();
+    const valid = !this.settings() || (/^\d+$/.test(minutes) && Number(minutes) <= 120);
+    this.alertWaitError.set(valid ? null : 'Write a whole number of minutes from 0 to 120.');
+    return valid;
+  }
+
   private async saveApproval(): Promise<void> {
     const [current, stored] = [this.settings(), this.stored()];
     const overloadMultiple = Number(this.overload().multiple.trim().replace(',', '.'));
     const overloadMinimum = Number(this.overload().allowed.trim()) + 1;
     const certificationWarningDays = Number(this.warningDays().trim());
+    const coverAlertWaitMinutes = Number(this.alertWait().trim());
     const roles = this.roles();
     if (
       !current ||
@@ -213,7 +235,8 @@ export class CorpsSettings implements OnInit {
         String(roles) === String(rolesOf(stored)) &&
         overloadMultiple === (stored.overloadMultiple ?? 2) &&
         overloadMinimum === (stored.overloadMinimum ?? 3) &&
-        certificationWarningDays === (stored.certificationWarningDays ?? 30))
+        certificationWarningDays === (stored.certificationWarningDays ?? 30) &&
+        coverAlertWaitMinutes === (stored.coverAlertWaitMinutes ?? 0))
     ) {
       return;
     }
@@ -224,6 +247,7 @@ export class CorpsSettings implements OnInit {
       overloadMultiple,
       overloadMinimum,
       certificationWarningDays,
+      coverAlertWaitMinutes,
     };
     this.stored.set(
       await firstValueFrom(this.http.put<CorpsSettingsView>('/api/v1/corps-settings', body)),

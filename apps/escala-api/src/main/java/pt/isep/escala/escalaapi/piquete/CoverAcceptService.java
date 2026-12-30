@@ -36,7 +36,15 @@ class CoverAcceptService {
 		/** Another member's acceptance waits for the supervisor (SCRUM-74). */
 		AWAITING_APPROVAL("awaiting_approval"),
 		/** The supervisor decides on a request that is not waiting for them (SCRUM-74). */
-		NOT_AWAITING("not_awaiting");
+		NOT_AWAITING("not_awaiting"),
+		/** A direct assignment before the supervisor was alerted that nobody took the cover (SCRUM-86). */
+		NOT_ALERTED("not_alerted"),
+		/** The member's facts changed since the check of a direct assignment: they are being checked again (SCRUM-86). */
+		CHECK_OUTDATED("check_outdated"),
+		/** The check is not back yet, or could not be made (SCRUM-86). */
+		NOT_CHECKED("not_checked"),
+		/** The rules refuse the member, and not only with rules that can be overridden (SCRUM-86). */
+		NOT_ELIGIBLE("not_eligible");
 
 		private final String code;
 
@@ -256,7 +264,7 @@ class CoverAcceptService {
 		return assignments.findBySlotIdAndStatus(request.getSlotId(), Assignment.Status.CONFIRMED);
 	}
 
-	private static void refuseUnlessOpen(CoverRequest.Status status, Instant startsAt, Instant now) {
+	static void refuseUnlessOpen(CoverRequest.Status status, Instant startsAt, Instant now) {
 		if (status == CoverRequest.Status.FILLED) {
 			throw new Refused(Refusal.ALREADY_FILLED, null);
 		}

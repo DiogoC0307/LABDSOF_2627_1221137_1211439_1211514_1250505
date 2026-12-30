@@ -1,5 +1,6 @@
 ' Escala domain model: the entities that exist today, with the names they have in the code.
-' Compared with the @Entity classes and with the migrations up to V30 (escala-api) and V5 (elegibilidade-worker).
+' Compared with the @Entity classes and with the migrations up to V30 (escala-api) and V5 (elegibilidade-worker),
+' plus V32 to V32_3 and V6 and V7 (SCRUM-203) and what V34 and V8 add (SCRUM-86).
 ' One picture with every entity, then one per part with the fields:
 '   domain_model           every entity and how they relate
 '   domain_model_members   members, qualifications, extra hours and the settings of the corps
@@ -48,6 +49,8 @@ package "Unavailability, swaps and covers" {
   class SwapCheck
   class CoverRequest
   class CoverOffer
+  class DirectCheck
+  class ExceptionalAssignment
   class Notification
 }
 package "elegibilidade-worker" {
@@ -85,12 +88,15 @@ SwapRequest "0..*" .. "2" Assignment
 SwapRequest "1" -- "0..2" SwapCheck
 Slot "1" -- "0..*" CoverRequest
 CoverRequest "1" -- "0..*" CoverOffer
+CoverRequest "1" -- "0..*" DirectCheck
+CoverRequest "1" .. "0..1" ExceptionalAssignment
 CoverRequest "0..1" .. "0..1" Assignment
 
 Assignment .[#B26A00].> Evaluation
 CandidateCheck .[#B26A00].> Evaluation
 SwapCheck .[#B26A00].> Evaluation
 CoverOffer .[#B26A00].> Evaluation
+DirectCheck .[#B26A00].> Evaluation
 RiskObservation .[#B26A00].> DailyRisk
 
 skinparam legendBackgroundColor #FFFFFF
@@ -98,8 +104,8 @@ skinparam legendBorderColor #B0BEC5
 legend bottom right
   Blue: escala-api and escala-db. <color:#B26A00>Orange: elegibilidade-worker and elegibilidade-db.</color>
   Full line: foreign key. Dashed: the ID only. <color:#B26A00>Orange dashed: an event between the services.</color>
-  On the lines from Member, the number is how many each member has. CoverRequest, SwapCheck and
-  AssignmentConfirmation also point to Member; those lines are in the detailed pictures.
+  On the lines from Member, the number is how many each member has. CoverRequest, SwapCheck, DirectCheck,
+  ExceptionalAssignment and AssignmentConfirmation also point to Member; those lines are in the detailed pictures.
 endlegend
 @enduml
 
@@ -168,6 +174,7 @@ class CorpsSettings {
   approvingRanks: Set<Rank>
   overloadMultiple: BigDecimal
   overloadMinimum: short
+  coverAlertWaitMinutes: short
   updatedBy, updatedAt
   --
   One row
@@ -358,14 +365,17 @@ class Assignment {
   status: Status
   evaluationState: EvaluationState
   result, violatedRules: String
+  overridableRules: String
   engineVersion: String
   evaluationEventId: UUID
   proposedAt, changedAt: Instant
   evaluatedAt, confirmedAt: Instant
   --
   From a publication or a cover, never both
-  Never inside a declared unavailability
-  Confirmed only when ELIGIBLE and with an
+  Inside a declared unavailability only with
+  an exceptional assignment (ADR 0023)
+  Confirmed only when ELIGIBLE, or when each
+  rule violated was overridden, and with an
   evaluation newer than the last change
 }
 class AssignmentConfirmation {
@@ -541,6 +551,7 @@ class CoverRequest {
   status: Status
   escalation: Escalation
   openedAt, escalatedAt: Instant
+  nobodyLeftSince: Instant
   filledByMemberId, filledAt
   awaitingMemberId, awaitingSince
   decidedBy, decidedAt, rejectionReason
@@ -562,6 +573,30 @@ class CoverOffer {
   --
   One per member and request
   Asked only when ELIGIBLE
+}
+class DirectCheck {
+  id, coverRequestId: UUID
+  memberId: UUID
+  evaluationState: EvaluationState
+  result, violatedRules: String
+  overridableRules: String
+  engineVersion: String
+  createdAt, evaluatedAt: Instant
+  --
+  A member checked to be assigned directly,
+  once nobody took the cover
+}
+class ExceptionalAssignment {
+  id, coverRequestId: UUID
+  piqueteId, slotId, memberId: UUID
+  startsAt, endsAt: Instant
+  overriddenRules: String
+  reason: String
+  assignedBy, assignedAt
+  engineVersion: String
+  --
+  The record of a direct assignment
+  Only RN06 and RN12 are overridden
 }
 class Notification {
   id, memberId: UUID
@@ -589,6 +624,7 @@ enum NotificationType {
   COVER_FILLED, COVER_OVERLOAD
   COVER_APPROVAL_REQUESTED
   COVER_APPROVED, COVER_REJECTED
+  COVER_ASSIGNED
   SWAP_REQUESTED, SWAP_DECLINED
   SWAP_APPROVAL_REQUESTED
   SWAP_APPLIED, SWAP_REJECTED
@@ -643,6 +679,10 @@ SwapRequest "1" -- "0..2" SwapCheck : is checked by
 Member "1" -- "0..*" SwapCheck : is checked in
 CoverRequest "1" -- "0..*" CoverOffer : asks through
 CoverRequest "0..1" .. "0..1" Assignment : ends in
+CoverRequest "1" -- "0..*" DirectCheck : checks
+CoverRequest "1" .. "0..1" ExceptionalAssignment : is recorded in
+Member "1" -- "0..*" DirectCheck : is checked in
+Member "1" -- "0..*" ExceptionalAssignment : is given or gives
 
 SwapCheck -[hidden]right- SwStatus
 CoverRequest -[hidden]down- NotificationType
@@ -664,6 +704,7 @@ package "escala-api (escala-db)" {
   class Assignment <<elsewhere>>
   class CandidateCheck <<elsewhere>>
   class CoverOffer <<elsewhere>>
+  class DirectCheck <<elsewhere>>
   class SwapCheck <<elsewhere>>
   class DailyRisk <<elsewhere>>
 }
@@ -674,6 +715,8 @@ package "elegibilidade-worker (elegibilidade-db)" {
     assignmentId: UUID
     result: String
     violatedRules: String
+    overridableRules: String
+    approvedExtraMinutes: String
     engineVersion: String
     weeklyLimitProfessional: Integer
     weeklyLimitVolunteer: Integer
@@ -719,6 +762,7 @@ package "elegibilidade-worker (elegibilidade-db)" {
 Assignment .[#B26A00].> Evaluation : purpose ASSIGNMENT
 CandidateCheck .[#B26A00].> Evaluation : purpose CANDIDATE
 CoverOffer .[#B26A00].> Evaluation : purpose COVER
+DirectCheck .[#B26A00].> Evaluation : purpose CANDIDATE
 SwapCheck .[#B26A00].> Evaluation : purpose SWAP
 DailyRisk <.[#B26A00]. RiskObservation : RiscoAtualizado
 RiskObservation -[hidden]- RiskOutcome

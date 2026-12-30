@@ -786,7 +786,7 @@ class WeekPublicationIT {
 	}
 
 	@Test
-	@DisplayName("TC-SCRUM-218-06 a week published again: who stays on the shift, on another slot, is asked for that one until it is answered")
+	@DisplayName("TC-SCRUM-218-06 a week published again: who stays on the shift, in another role, is asked for that one until it is answered")
 	void whoStaysOnAnotherSlotIsAskedForThatOne() throws Exception {
 		Week week = nextWeek();
 		UUID leaves = member("Olga Sai");
@@ -798,11 +798,8 @@ class WeekPublicationIT {
 		String before = slotOf(stays);
 		assertThat(confirmationsOf(stays)).containsExactly(before + " asked");
 
-		// The slots, by ID, go to the members in the order sent: here who stays changes slot
-		String arrives = "CREW_MEMBER:" + member("Teresa Entra");
-		boolean onTheFirstSlot = UUID.fromString(before).compareTo(UUID.fromString(slotOf(leaves))) < 0;
-		publishedAfterChecks(week(week, shift("w", wednesday, week.wednesday(), "08:00", "20:00", crew(0, 0, 2),
-				onTheFirstSlot ? arrives : "CREW_MEMBER:" + stays, onTheFirstSlot ? "CREW_MEMBER:" + stays : arrives)));
+		publishedAfterChecks(week(week, shift("w", wednesday, week.wednesday(), "08:00", "20:00", crew(0, 1, 1),
+				"DRIVER:" + stays, "CREW_MEMBER:" + member("Teresa Entra"))));
 
 		assertThat(slotOf(stays)).isNotEqualTo(before);
 		assertThat(confirmationsOf(stays)).containsExactly(slotOf(stays) + " asked");

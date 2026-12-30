@@ -139,6 +139,11 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, SWAPS + APPROVE, SWAPS + REJECT,
 								COVER_REQUESTS + APPROVE, COVER_REQUESTS + REJECT).access(approver)
 						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*").access(approver)
+						// SCRUM-86: any supervisor assigns a member directly to a slot nobody covered, never themself (checked in
+						// DirectAssignmentService)
+						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*/direct-checks").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.POST, COVER_REQUESTS + "/*/direct-checks", COVER_REQUESTS + "/*/assign")
+								.hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, CORPS_SETTINGS).hasAnyRole(SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, CORPS_SETTINGS).hasRole(ADMIN)
 						.requestMatchers(HttpMethod.GET, CORPS_SETTINGS + "/history").hasRole(ADMIN)

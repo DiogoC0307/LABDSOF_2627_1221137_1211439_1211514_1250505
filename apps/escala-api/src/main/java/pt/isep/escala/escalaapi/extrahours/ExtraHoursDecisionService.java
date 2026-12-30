@@ -128,10 +128,9 @@ class ExtraHoursDecisionService {
 
 	private static List<WeekExtraHours> weeks(ExtraHoursRequest request, List<ExtraHoursRequest> approved,
 			int limitHours) {
-		Map<LocalDate, Long> alreadyApproved = approved.stream()
+		Map<LocalDate, Long> alreadyApproved = WeekHours.total(approved.stream()
 				.filter(other -> other.getMemberId().equals(request.getMemberId()) && !other.getId().equals(request.getId()))
-				.flatMap(other -> WeekHours.split(other.getStartsAt(), other.getEndsAt()).entrySet().stream())
-				.collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.summingLong(Map.Entry::getValue)));
+				.toList());
 		return WeekHours.split(request.getStartsAt(), request.getEndsAt()).entrySet().stream()
 				.map(week -> {
 					long others = alreadyApproved.getOrDefault(week.getKey(), 0L);

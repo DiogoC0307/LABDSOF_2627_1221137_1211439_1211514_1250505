@@ -92,6 +92,17 @@
               [error]="overloadErrors().allowed"
               (edited)="setOverload('allowed', $event)"
             />
+            <!-- SCRUM-86: how long nobody has to be left to ask before the supervisor is alerted -->
+            <app-number-field
+              class="mt-3"
+              fieldId="coverAlertWaitMinutes"
+              label="Wait minutes before alerting that nobody can cover"
+              note="0 alerts at once."
+              [alone]="true"
+              [value]="alertWait()"
+              [error]="alertWaitError()"
+              (edited)="setAlertWait($event)"
+            />
           </section>
 
           <!-- SCRUM-81: how early the admin sees, on the Members page, a certification to renew -->
