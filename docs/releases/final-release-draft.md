@@ -504,7 +504,7 @@ On 2026-12-30 the whole way was done on Docker Compose, with the broker and the 
 | Step | Result |
 |---|---|
 | 0.5.0 makes the database, then the new version starts on it | Flyway applied V17 to V34, and V4 to V8. Readiness `200` |
-| The new version writes what 0.5.0 does not know | A cover waiting for the supervisor, one that the supervisor rejected, a shift that nobody answered, swaps in four states, a member assigned directly, extra hours, changed limits, 2 cleared notifications, and 55 notifications of 13 types |
+| The new version writes what 0.5.0 does not know | A cover waiting for the supervisor, one that the supervisor rejected, a shift that nobody answered, swaps in four states, a member assigned directly, extra hours, changed limits, 2 cleared notifications, and 55 notifications of at least 13 types |
 | 0.5.0 on that database, with **no SQL** | It starts and **readiness is `200`**. These answer `500`: the notifications of 4 of 8 people, the week with the unanswered shift, accepting two of the covers, and publishing a week |
 | The SQL, twice | The first time it deletes the 55 notifications and corrects one row of each of the other four kinds. The second time it changes nothing |
 | 0.5.0 again, after the SQL | Every notification and every week answers `200`. The member who was waiting for the supervisor accepts again (`200`), the one who was rejected cannot (`409`), and the cover of the unanswered shift is accepted (`200`). A member is registered, a new week is checked by the worker of 0.5.0 and published, and a member who can't come is covered by a colleague |
@@ -512,7 +512,7 @@ On 2026-12-30 the whole way was done on Docker Compose, with the broker and the 
 
 An [earlier rehearsal](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md) of the same day, before #208 and #210, had the same result with 69 notifications of 12 types.
 
-**If a pull request enters after `3eec908`:** compare the two commits without `docs/`. If `apps/escala-api`, `apps/elegibilidade-worker` or `compose.yaml` changed, do the upgrade and the rollback again. #211 changes only the web, and #212 only the browser tests.
+**If a pull request enters after `3eec908`:** compare the two commits without `docs/`. If `apps/escala-api`, `apps/elegibilidade-worker` or `compose.yaml` changed, do the upgrade and the rollback again. #211 changes only the web, and #212 only the browser tests. After #211, do step 6.21 of the [test checklist](qa-checklist.md) again: it changes that window.
 
 On 2026-12-29 a test put one row of each of the 16 notification types that were new then in by SQL: the same SQL removes them all. The 17th came with #208.
 

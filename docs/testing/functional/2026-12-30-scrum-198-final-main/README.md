@@ -39,12 +39,14 @@ Steps 0.4 to 0.6, 1.1 to 4.8, 6.1 to 6.9 and 6.11 to 6.22 of the [checklist](../
 
 - **6.21, the 30 minutes:** nobody waited for them. The time at which the place opened was moved back 31 minutes in the database.
 - **6.20 and 6.21 failed at first because of the script**, and passed when they were repeated: it waited for a text that is on another page, it asked the database for a column that does not exist, and it opened an older notification.
+- **0.6 and 0.7:** the three members were registered through the API. One was opened in the app and saved again.
+- **0.8:** the default limits were read through the API, and not on the Settings page.
 - **6.9:** only what a browser can say. The manifest is read and the service worker is active.
 - **Not done:** 0.1 to 0.3 and 7.1 to 7.4, which are of dev, 5.1 to 5.5 (AI off), and 6.10, which needs a Mac or an iPad.
 
 ## 3. Go back to 0.5.0, and forward again
 
-The new version first wrote what 0.5.0 does not know: 55 notifications of 13 types, one shift that nobody answered, one cover waiting for the supervisor, one that was rejected, swaps in four states, a member assigned directly, extra hours and changed limits. The queues and the outbox were empty before each change of version.
+The new version first wrote what 0.5.0 does not know: 55 notifications of at least 13 types, one shift that nobody answered, one cover waiting for the supervisor, one that was rejected, swaps in four states, a member assigned directly, extra hours and changed limits. The queues and the outbox were empty before each change of version.
 
 | Step | Result |
 |---|---|
@@ -54,6 +56,8 @@ The new version first wrote what 0.5.0 does not know: 55 notifications of 13 typ
 | The new version, with no SQL | Up after 24 s. Everything opens, with the week that 0.5.0 published. The extra hours, the limits and their 13 changes are there, and a member can be assigned directly |
 
 - **The week of a member who was assigned directly while away:** 0.5.0 refuses to publish it again, because of the unavailability (RN06). The release notes say so.
+- **A cover that a publication had closed** could not be accepted on 0.5.0: one answered `409` and the other `404`, as in the first rehearsal.
+- **One scheduled job of 0.5.0 failed once** ("Unexpected error occurred in scheduled task"), also as in the first rehearsal. Its time was not kept. It is probably the job that reads every place when 0.5.0 starts, before the SQL, and does not know the state "nobody answered" (read in the code).
 - **Two swaps were still waiting.** For both, the first "Approve" answered that the members are being checked again, and the second one approved it.
 - **A week that 0.5.0 published during the rollback:** in 75 s, nobody was asked about its shift of the next 24 hours. The supervisor has to publish it again. Here the start of the shift was corrected with SQL instead, and the member was asked 33 s later.
 - **Logs:** no `ERROR` in the new version after going forward again.
