@@ -207,6 +207,7 @@ Open on 2026-12-30. None of this is in `main` at `36af26e`.
 |---|---|---|
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Draft. Migrations V32 and V6 |
 | SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
+| SCRUM-219 Tell the member who asked when their swap can't be done | #207 | Browser tests only. Without it, TC-SCRUM-219-14 and TC-SCRUM-184-06 can fail by chance and turn *Build* red: on 2026-12-30 it happened once with each of them on `main` |
 | SCRUM-197 Known limitations and technical-debt register | #198, #200 | Documents only: this page and the install steps |
 | No issue key | #138 (Dependabot, `css-what`) | In conflict with `main` |
 
