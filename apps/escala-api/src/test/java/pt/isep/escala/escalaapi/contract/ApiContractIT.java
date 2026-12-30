@@ -229,8 +229,12 @@ class ApiContractIT {
 		assertThat(call("POST", notifications + "/{id}/read", notifications + "/" + UUID.randomUUID() + "/read",
 				MockTokens.member(), null).statusCode()).isEqualTo(404);
 		assertThat(call("GET", notifications, notifications, null, null).statusCode()).isEqualTo(401);
+	}
 
-		// SCRUM-228: clearing one, all, and undoing it
+	@Test
+	@DisplayName("SCRUM-228 clearing one notification or all, and undoing it, answer as the spec says: 200, 204, 400, 401 and 404")
+	void clearedNotifications() throws Exception {
+		String notifications = "/api/v1/notifications";
 		assertThat(call("POST", notifications + "/{id}/clear", notifications + "/" + UUID.randomUUID() + "/clear",
 				MockTokens.member(), null).statusCode()).isEqualTo(404);
 		HttpResponse<String> cleared = call("POST", notifications + "/clear", notifications + "/clear", MockTokens.member(),
