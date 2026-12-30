@@ -83,5 +83,5 @@ By importance. Numbers 1 and 3 can put another button under the finger. They nee
 | What | Result |
 |---|---|
 | `npx ng test --watch=false` | 680 of 680, in 34 files |
-| `npx playwright test`, on the Compose stack | 173 of 173 |
+| `npx playwright test`, on the Compose stack | 173 of 173, in parts: the laptop ran out of memory after 158, with none failed, and the files that were missing ran after it |
 | The new tests on the version from before | The 15 browser tests fail, and 10 of the 13 unit tests. The other three keep what did not change: an open list never goes back to loading, dates that could not be removed stay, and "Unknown member" is still said when the members can not be loaded |
