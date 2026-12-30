@@ -362,6 +362,56 @@ class SupervisorApprovalIT extends CoverITSupport {
 				.andExpect(status().isOk());
 	}
 
+	@Test
+	@DisplayName("TC-SCRUM-228-03 a swap waiting for the supervisor stays on their list until it is decided, then it can be cleared")
+	void aSwapToApproveCanNotBeCleared() throws Exception {
+		approval(true);
+		Swap swap = aSwap("Clear");
+		acceptedAndChecked(swap);
+		String asked = supervisorTold("SWAP_APPROVAL_REQUESTED", "swapRequestId", swap.id()).get(0);
+		assertStaysForTheSupervisor(asked);
+
+		swapAction(swap.id(), "reject", MockTokens.supervisor(), "{\"reason\":\"Both are needed.\"}");
+
+		assertThat(clear(asked, MockTokens.supervisor()).getStatus()).isEqualTo(200);
+		assertThat(supervisorTold("SWAP_APPROVAL_REQUESTED", "swapRequestId", swap.id())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-228-03 a cover asked twice of the supervisor: the last request stays until it is decided, the one before can be cleared")
+	void aCoverToApproveCanNotBeCleared() throws Exception {
+		CoverAsked asked = twoDriversAskedWithApproval("Approval Clear", 49);
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.first(), "MEMBER"), null);
+		String before = supervisorTold("COVER_APPROVAL_REQUESTED", "coverRequestId", asked.coverId().toString()).get(0);
+		assertStaysForTheSupervisor(before);
+		coverAction(asked.coverId(), "reject", MockTokens.supervisor(), "{\"reason\":\"On leave that night.\"}");
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.second(), "MEMBER"), null);
+		List<String> both = supervisorTold("COVER_APPROVAL_REQUESTED", "coverRequestId", asked.coverId().toString());
+		assertThat(both).hasSize(2).last().isEqualTo(before);
+
+		assertStaysForTheSupervisor(both.get(0));
+		assertThat(clear(before, MockTokens.supervisor()).getStatus()).isEqualTo(200);
+
+		coverAction(asked.coverId(), "approve", MockTokens.supervisor(), null);
+		assertThat(clear(both.get(0), MockTokens.supervisor()).getStatus()).isEqualTo(200);
+	}
+
+	private void assertStaysForTheSupervisor(String id) throws Exception {
+		JsonNode shown = notificationsOf(MockTokens.SUPERVISOR_ID, "SUPERVISOR").stream()
+				.filter(each -> id.equals(each.path("id").asString())).findFirst().orElseThrow();
+		assertThat(shown.path("needsAnswer").asBoolean()).isTrue();
+		MockHttpServletResponse refused = clear(id, MockTokens.supervisor());
+		assertThat(refused.getStatus()).isEqualTo(409);
+		assertThat(json(refused).path("errors").path(0).path("code").asString()).isEqualTo("needs_answer");
+	}
+
+	// The supervisor's notifications of this type about this swap or cover, newest first
+	private List<String> supervisorTold(String type, String about, String id) throws Exception {
+		return notificationsOf(MockTokens.SUPERVISOR_ID, "SUPERVISOR").stream()
+				.filter(each -> type.equals(each.path("type").asString()) && id.equals(each.path(about).asString("")))
+				.map(each -> each.path("id").asString()).toList();
+	}
+
 	private record Swap(String id, UUID asker, UUID colleague, UUID askerSlot, UUID colleagueSlot) {
 	}
 

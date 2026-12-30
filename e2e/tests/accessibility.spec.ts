@@ -697,11 +697,19 @@ test.describe('Accessibility review (SCRUM-189)', () => {
       await shift(page, 'sat').click();
       await panel(page).getByRole('button', { name: /^Driver Nobody yet/ }).click();
       const title = panel(page).locator('#offer-title');
-      await press(page, button(page, /^Check again/));
-      await expect(title).toBeFocused();
-      await expect(button(page, /^Check again/)).toBeVisible();
-      await button(page, /^Check again/).tap();
-      await expect(title).toBeFocused();
+      const again = button(page, /^Check again/);
+      for (const how of ['key', 'finger'] as const) {
+        // The answer waits until the page has drawn the check: with one that comes before, the button never goes away
+        let answer!: () => void;
+        const drawn = new Promise<void>((done) => (answer = done));
+        await page.route('**/api/v1/candidate-checks', (route) => drawn.then(() => route.fallback()), { times: 1 });
+        await (how === 'key' ? press(page, again) : again.tap());
+        await expect(panel(page).getByText('Checking who can come…')).toBeVisible();
+        await expect(title).toBeFocused();
+        answer();
+        await expect(again).toBeVisible();
+        await expect(title).toBeFocused();
+      }
       await noMark(page);
     });
 

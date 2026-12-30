@@ -67,6 +67,9 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 | GET | `/api/v1/notifications` | ❌ | ✅ | ✅ | ✅ | Only one's own (`WeekPublicationIT`) |
 | POST | `/api/v1/notifications/read` | ❌ | ✅ | ✅ | ✅ | Only one's own (`WeekPublicationIT`) |
 | POST | `/api/v1/notifications/{id}/read` | ❌ | ✅ | ✅ | ✅ | Only one's own (`WeekPublicationIT`) |
+| POST | `/api/v1/notifications/{id}/clear` | ❌ | ✅ | ✅ | ✅ | Only one's own (`ClearNotificationsIT`) |
+| POST | `/api/v1/notifications/clear` | ❌ | ✅ | ✅ | ✅ | Only one's own (`ClearNotificationsIT`) |
+| POST | `/api/v1/notifications/clear/undo` | ❌ | ✅ | ✅ | ✅ | Only one's own (`ClearNotificationsIT`) |
 | GET | `/api/v1/swaps` | ❌ | ✅ | ✅ | ✅ | Only one's own (`SwapRequestServiceTest`) |
 | POST | `/api/v1/swaps` | ❌ | ✅ | ✅ | ✅ | Only for a published shift of one's own (`SwapRequestServiceTest`) |
 | GET | `/api/v1/swaps/options` | ❌ | ✅ | ✅ | ✅ | Only for a published shift of one's own (`SwapRequestServiceTest`) |

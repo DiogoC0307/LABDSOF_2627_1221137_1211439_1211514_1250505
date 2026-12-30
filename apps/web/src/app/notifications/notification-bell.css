@@ -116,6 +116,52 @@ mat-icon {
   font-size: 24px;
 }
 
+/* The X of one notification: 48 px, softer than the title beside it */
+.clear {
+  --mat-icon-button-state-layer-size: 48px;
+  --mat-icon-button-icon-color: var(--ink-muted);
+
+  width: 48px;
+  height: 48px;
+  padding: 12px;
+}
+
+.clear:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+/* What came of "Clear", under the list, with the colours of the messages over the page */
+.cleared {
+  flex: none;
+}
+
+.cleared--shown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  margin: auto 12px 12px; /* At the bottom of the phone, also when the list is empty */
+  padding: 4px 8px 4px 16px;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--mat-sys-inverse-on-surface);
+  background: var(--mat-sys-inverse-surface);
+  border-radius: 12px;
+}
+
+.cleared output {
+  margin: 0;
+}
+
+.undo {
+  --mat-button-text-label-text-color: var(--mat-sys-inverse-primary);
+
+  margin-left: auto;
+}
+
 .close-icon {
   width: 24px;
   height: 24px;
