@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The outbox relay. A row is marked published only once the broker has confirmed the message (publisher confirms,
  * SCRUM-155): a message the broker refuses, or does not confirm in time, stays in the outbox and is published again.
  * A message published again after it was confirmed reaches the consumer twice; its eventId makes the second delivery
- * change nothing (ADR 0009, RNF05).
+ * change nothing (ADR 0009, RNF05). One copy of the API sends at a time, so the rows keep their order (SCRUM-215).
  */
 @Component
 class OutboxPublisher {
@@ -59,6 +59,9 @@ class OutboxPublisher {
 	@Scheduled(fixedDelay = 500)
 	@Transactional
 	void publishPending() {
+		if (!outbox.tryLock("outbox-relay")) {
+			return;
+		}
 		for (OutboxEvent event : outbox.findByPublishedAtIsNullOrderByCreatedAtAsc()) {
 			if (!publish(event)) {
 				// The rows after it wait for the next run, so they keep their order. The rows confirmed so far are committed.
