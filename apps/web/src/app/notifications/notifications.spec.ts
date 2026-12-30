@@ -774,6 +774,77 @@ describe('Notifications', () => {
         openList();
       });
 
+      describe('opened before what they ask is known, as on a slow network (SCRUM-221)', () => {
+        const view = () => (panel()!.querySelector('[aria-busy="true"]') ? 'loading' : rows().map((each) => each.dataset['notification']));
+
+        it('TC-SCRUM-221-16 a swap already declined never asks again, and nothing takes the place of its "Accept"', () => {
+          answer([swap, { ...presence, read: false }]);
+          openList();
+          expect(view()).toBe('loading');
+          expect(button('Accept')).toBeUndefined();
+          expect(button("I'm coming")).toBeUndefined(); // It would move up, to where "Accept" was
+          expect(button('Mark all as read')).toBeUndefined();
+
+          swapNow('DECLINED');
+          expect(view()).toEqual(['presence', 'swap']);
+          expect(groupOf('Swap with Rui Costa?')).toBe('Earlier');
+          expect(noteOf('swap')).toBe('You declined this swap.');
+          expect(button('Mark all as read')).toBeDefined();
+        });
+
+        it('TC-SCRUM-221-16 waits for the week of a cover and for the approval too, and then all come at once', () => {
+          const approval = notification({ id: 'approval', type: 'COVER_APPROVAL_REQUESTED', coverRequestId: 'c-2', ...shift });
+          answer([{ ...cover, shiftId: 'shift-1' }, approval]);
+          openList();
+          expect(view()).toBe('loading');
+          http().match((req) => req.url === '/api/v1/piquetes').forEach((each) => each.flush([])); // Asked before it opened, and again
+          fixture.detectChanges();
+          expect(view()).toBe('loading');
+          http().expectOne('/api/v1/cover-requests/c-2').flush({ status: 'OPEN' });
+          fixture.detectChanges();
+          expect(view()).toEqual(['cover', 'approval']);
+          expect(answersOf('cover')).toEqual(['Yes, I can', 'Not this time']);
+          expect([answersOf('approval'), noteOf('approval')]).toEqual([[], 'Already decided.']);
+        });
+
+        it.each<[string, () => void]>([
+          ['can not be read', () => http().expectOne('/api/v1/swaps/swap-1').flush('', { status: 503, statusText: 'Service Unavailable' })],
+          [
+            'does not come in 10 seconds',
+            () => {
+              vi.advanceTimersByTime(9_999);
+              fixture.detectChanges();
+              expect(view()).toBe('loading');
+              vi.advanceTimersByTime(1);
+              expect(http().expectOne('/api/v1/swaps/swap-1').cancelled).toBe(true);
+            },
+          ],
+        ])('TC-SCRUM-221-16 when the swap %s, the list is there with both answers: the API says if it is too late', (_, fail) => {
+          answer([swap]);
+          openList();
+          expect(view()).toBe('loading');
+          fail();
+          fixture.detectChanges();
+          expect(answersOf('swap')).toEqual(['Accept', 'Decline']);
+        });
+
+        it('TC-SCRUM-221-16 a list that is open never goes away for a new one, and waits for nothing it knows', () => {
+          answer([swap]);
+          openList();
+          swapNow('PENDING');
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([{ ...swap, id: 'newer', swapRequestId: 'swap-2' }, swap]);
+          expect(view()).toEqual(['newer', 'swap']);
+          http().expectOne('/api/v1/swaps/swap-2').flush({ status: 'PENDING' });
+
+          openList();
+          openList(); // Read again, as it may have been answered on another device
+          expect(view()).toEqual(['newer', 'swap']);
+          swapNow('PENDING');
+          http().expectOne('/api/v1/swaps/swap-2').flush({ status: 'PENDING' });
+        });
+      });
+
       it.each([
         ['ACCEPTED', {}, 'Swap done.'],
         ['AWAITING_APPROVAL', {}, 'Waiting for the supervisor.'],
@@ -1156,6 +1227,7 @@ describe('Notifications', () => {
           read();
           openList();
           read();
+          fixture.detectChanges();
 
           expect(button('Yes, I can')).toBeDefined();
           expect(button('Not this time')).toBeDefined();

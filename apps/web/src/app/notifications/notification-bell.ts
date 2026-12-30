@@ -27,7 +27,7 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, tap, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { Piquete } from '../schedule/piquete';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
@@ -89,6 +89,9 @@ const BELOW_RIGHT: ConnectedPosition[] = [
   { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: GAP_BELOW_BELL },
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: GAP_BELOW_BELL },
 ];
+
+// The list waits this long for what it asks about; then it is shown, as when that can't be read
+const READ_WITHIN_MS = 10_000;
 
 // On a phone the list is the whole screen: the panel places itself, from the corner of the page
 const WHOLE_SCREEN: ConnectedPosition[] = [{ originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'top' }];
@@ -218,6 +221,32 @@ export class NotificationBell {
     }
   });
 
+  // What could not be read since the list opened, by its notification or its week: its answers are offered all the same, and
+  // the API says whether they are too late
+  private readonly notRead = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * Something asked is not known yet: whether a swap or an approval was answered on another device, or whether the member is on
+   * the shift already (SCRUM-221). On a slow network that takes seconds, and the list would ask for an answer it has, and
+   * then move: "I'm coming" to where "Accept" was.
+   */
+  private readonly finding = computed(() => {
+    const now = new Date();
+    const list = this.notifications.list();
+    const known = knownFrom(list, this.myShifts());
+    return list.some((each) => {
+      if (kindOf(each) === 'cover') {
+        return each.shiftId && tooLate(each, now) === null && !this.myShifts()[each.week] && !this.notRead().has(each.week);
+      }
+      const read = this.requests()[each.id] !== undefined || this.notRead().has(each.id);
+      return requestOf(each) !== null && !read && questionOf(each, null, undefined, known, now).open;
+    });
+  });
+
+  // Once the list is there it stays: what arrives later does not take it away
+  private readonly shown = signal(false);
+  private readonly showOnce = effect(() => this.shown.set(this.open() && this.view() === 'list'));
+
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
   /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
@@ -233,6 +262,9 @@ export class NotificationBell {
     }
     if (empty && status === 'error') {
       return 'error';
+    }
+    if (!this.shown() && this.finding()) {
+      return 'loading';
     }
     return empty ? 'empty' : 'list';
   });
@@ -324,6 +356,7 @@ export class NotificationBell {
       }
     }
     this.weeksRead.clear();
+    this.notRead.set(new Set());
     this.kept.set(new Set());
     this.kept.set(new Set(this.groups().toAnswer.map((each) => each.id)));
     this.open.set(true);
@@ -578,20 +611,23 @@ export class NotificationBell {
   // The swap or cover of a notification, as it is now. A read that fails is tried again when the list opens again
   private readRequest(each: AppNotification, afterDialog = false): void {
     const { kind, id } = requestOf(each)!;
-    this.http.get<RequestNow>(`/api/v1/${kind === 'swap' ? 'swaps' : 'cover-requests'}/${id}`).subscribe({
+    this.http.get<RequestNow>(`/api/v1/${kind === 'swap' ? 'swaps' : 'cover-requests'}/${id}`).pipe(timeout(READ_WITHIN_MS)).subscribe({
       next: (request) => {
         this.requests.update((all) => ({ ...all, [each.id]: request }));
         if (afterDialog && isAnswered(each, request)) {
           this.setCover(each.id, { accepting: false, answer: { note: answeredNote(each, request), done: true } });
         }
       },
-      error: () => this.asked.delete(each.id),
+      error: () => {
+        this.asked.delete(each.id);
+        this.notRead.update((all) => new Set([...all, each.id]));
+      },
     });
   }
 
   // When it can't be read, "Yes, I can" stays: the API says whether they can take the shift
   private readWeek(week: string): void {
-    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).subscribe({
+    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).pipe(timeout(READ_WITHIN_MS)).subscribe({
       next: (shifts) => {
         const me = this.auth.session()?.memberId;
         const mine = shifts.filter(({ slots }) => slots.some((slot) => slot.memberId && slot.memberId === me));
@@ -602,7 +638,10 @@ export class NotificationBell {
           this.keepFocus(focused.dataset['notification']!);
         }
       },
-      error: () => this.weeksRead.delete(week),
+      error: () => {
+        this.weeksRead.delete(week);
+        this.notRead.update((all) => new Set([...all, week]));
+      },
     });
   }
 

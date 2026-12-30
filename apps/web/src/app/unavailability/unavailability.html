@@ -78,8 +78,9 @@
         </span>
         <button
           type="button"
-          class="delete bg-transparent px-3 text-error"
+          class="delete bg-transparent px-3 text-error aria-disabled:cursor-default aria-disabled:text-ink-muted"
           [attr.aria-label]="'Remove ' + period.days + ', ' + period.time"
+          [attr.aria-disabled]="removing().has(period.id) || null"
           (click)="remove(period.id)"
         >
           Remove
