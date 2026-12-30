@@ -40,7 +40,7 @@ What is lost:
 
 1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. What makes up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
-   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30** with `main` at `3ae7055` and the pull requests #191, #193, #196, #199 and #201 to #206 together ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md)): Flyway applied V17 to V33 in `escala-api` and V4 to V6 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. **It has to be repeated on the final commit:** #199 was in that rehearsal as it was at `8b8eecd`, and it changed on 2026-12-30, after it. #208 and #210 were not in it.
+   - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30 with `main` at `3eec908`** ([record](../testing/functional/2026-12-30-scrum-198-final-main/README.md)): Flyway applied V17 to V34 in `escala-api` and V4 to V8 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. If a pull request that changes the code enters after `3eec908`, see [what to repeat](#what-was-tested-and-what-was-not).
 2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
@@ -500,25 +500,20 @@ What 0.5.0 does not know and only ignores is still there when the new version re
 
 ### What was tested, and what was not
 
-On 2026-12-30 the whole way was done on Docker Compose, with the broker and the worker running: `bc34682`, then the new version, then `bc34682` again with its own worker, then the new version. The new version was `main` at `3ae7055` with #191, #193, #196, #199 and #201 to #206 ([record](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md), with the commit of each). All the data was synthetic.
+On 2026-12-30 the whole way was done on Docker Compose, with the broker and the worker running: `bc34682`, then the new version, then `bc34682` again with its own worker, then the new version. The new version was **`main` at `3eec908`** ([record](../testing/functional/2026-12-30-scrum-198-final-main/README.md)). All the data was synthetic.
 
 | Step | Result |
 |---|---|
-| 0.5.0 makes the database, then the new version starts on it | Flyway applied V17 to V33, and V4 to V6. Readiness `200` |
-| The new version writes what 0.5.0 does not know | Covers waiting for the supervisor, covers that the supervisor rejected, a shift that nobody answered, swaps in four states, extra hours, five changed limits, 9 cleared notifications, and 69 notifications of 12 types |
+| 0.5.0 makes the database, then the new version starts on it | Flyway applied V17 to V34, and V4 to V8. Readiness `200` |
+| The new version writes what 0.5.0 does not know | A cover waiting for the supervisor, one that the supervisor rejected, a shift that nobody answered, swaps in four states, a member assigned directly, extra hours, changed limits, 2 cleared notifications, and 55 notifications of 13 types |
 | 0.5.0 on that database, with **no SQL** | It starts and **readiness is `200`**. These answer `500`: the notifications of 4 of 8 people, the week with the unanswered shift, accepting two of the covers, and publishing a week |
-| The SQL, twice | The first time it deletes the 69 notifications and corrects 1, 2, 2 and 2 rows of the other four kinds. The second time it changes nothing |
+| The SQL, twice | The first time it deletes the 55 notifications and corrects one row of each of the other four kinds. The second time it changes nothing |
 | 0.5.0 again, after the SQL | Every notification and every week answers `200`. The member who was waiting for the supervisor accepts again (`200`), the one who was rejected cannot (`409`), and the cover of the unanswered shift is accepted (`200`). A member is registered, a new week is checked by the worker of 0.5.0 and published, and a member who can't come is covered by a colleague |
-| The new version again, with no SQL | Everything opens, with the week that 0.5.0 published. The swap that nobody had answered is accepted. It and the one that was waiting are approved at the second "Approve": the first one checks the members again. The extra hours, the limits with their history and the cleared notifications are as they were |
+| The new version again, with no SQL | Everything opens, with the week that 0.5.0 published. The swap that nobody had answered is accepted. It and the one that was waiting are approved at the second "Approve": the first one checks the members again. The extra hours, the limits with their history and the cleared notifications are as they were, and a member can be assigned directly |
 
-**What is left for the final `main`.** Compare its code with the one that was rehearsed, `311f57b5`, which exists only on the laptop of the rehearsal. Its tree without `docs/` is what counts:
+An [earlier rehearsal](../testing/functional/2026-12-30-scrum-198-final-rehearsal/README.md) of the same day, before #208 and #210, had the same result with 69 notifications of 12 types.
 
-- the same: this rehearsal is valid for the release;
-- different: do the upgrade and the rollback again. That is the case if an open pull request is left out, if a conflict is solved in another way, or if another pull request enters. #194 changes only the backup jobs of the cluster, which Docker Compose does not run.
-
-**#208 and #210 were not in that rehearsal, so the two are different already.** The part of #208 was tried on 2026-12-30 on Docker Compose, with the same code as `main` at `209414b` and synthetic data: 0.5.0 made the database, the new version applied V17 to V34 and V4 to V8, and a member was assigned directly. After the SQL above, 0.5.0 opened every notification and week, and checked and published a new week. Then the new version started again, and a member could be assigned directly once more. The whole way is still to be repeated on the final `main`.
-
-[TODO: repeat the upgrade and the rollback on the final `main`, Diogo Pereira]
+**If a pull request enters after `3eec908`:** compare the two commits without `docs/`. If `apps/escala-api`, `apps/elegibilidade-worker` or `compose.yaml` changed, do the upgrade and the rollback again. #211 changes only the web, and #212 only the browser tests.
 
 On 2026-12-29 a test put one row of each of the 16 notification types that were new then in by SQL: the same SQL removes them all. The 17th came with #208.
 
@@ -542,6 +537,7 @@ On 2026-12-29 a test put one row of each of the 16 notification types that were 
 - **A member asked shortly before the deadline can lose the shift a minute later**, and an answer still counts when the hours of the shift change after it (SCRUM-223).
 - **A cover already offered is not checked again** when the member's functions, licence or certifications change, or when a limit changes. It is checked again only when the member's shifts change ([ADR 0021](../adr/0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md)).
 - **"Yes, I can" is back after a reload** while the cover waits for the supervisor. The app does not know that the member already answered.
+- **While the worker is stopped, a member who accepted a swap sees the question again** when the bell is opened again, as if there were no answer. The swap is applied when the worker returns, with no new answer ([record](../operations/rehearsals/2026-12-30-worker-down-swap.md)).
 - **The warning that the fire risk is old can show every afternoon**, also when IPMA answers. It was seen on one day (SCRUM-225).
 - **With two Settings pages open, the older one can bring back who may approve.** Saving sends every value of the page, also the ones that were changed in the other one since. No warning is shown, but "Changes" keeps a record. Reload the page before changing something.
 - **When a rank can no longer approve while a request waits**, its members read "You may not approve this one.", and the buttons are back after a reload. A rank added after the request can approve it, but is not told of it.

@@ -107,5 +107,7 @@ On an empty database, with the data of the command and AI on, with no token. Eve
 
 ## What is left for the final `main`
 
+**Done later on the same day, with `main` at `3eec908`:** [record](../2026-12-30-scrum-198-final-main/README.md). What was written here at the time:
+
 - Compare its code with the one rehearsed here. If it is the same without `docs/`, this rehearsal is valid. If not, do parts 1 and 4 again.
 - The cluster: #194, the volume of the broker, and the two versions answering at the same time during the Sync.
