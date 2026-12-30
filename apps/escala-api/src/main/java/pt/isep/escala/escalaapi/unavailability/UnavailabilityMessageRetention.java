@@ -38,6 +38,9 @@ public class UnavailabilityMessageRetention {
 	@Scheduled(cron = "${escala.unavailability-messages.expiry-cron:0 */10 * * * *}", zone = "UTC")
 	@Transactional
 	public void expire() {
+		if (!messages.tryLock("unavailability-messages-expiry")) {
+			return;
+		}
 		Instant now = clock.instant();
 		Instant cutoff = now.minus(textLifetime);
 		List<UnavailabilityMessage> expired = messages.findByFreeTextIsNotNullAndCreatedAtLessThanEqual(cutoff);

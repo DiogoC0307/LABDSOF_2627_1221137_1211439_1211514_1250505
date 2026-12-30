@@ -8,9 +8,12 @@ import java.time.temporal.IsoFields;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -224,11 +227,61 @@ class CoverRequestService {
 		withdrawOffers(memberId, from, to, why);
 	}
 
-	/** Members now on these shifts, from a published week (see {@link #nowOnDuty}). */
+	/**
+	 * Members now on these shifts, from a published week (see {@link #nowOnDuty}). First, the covers of the slots they
+	 * hold are closed: the supervisor is not alerted that nobody is left to cover a slot they have just filled.
+	 */
 	@EventListener
 	@Transactional
 	public void onDuty(Assignment.Confirmed confirmed) {
+		closeFilled(confirmed.assignments());
 		nowOnDuty(confirmed.assignments());
+	}
+
+	/**
+	 * A publication put these members on their slots (SCRUM-205). A cover of one of those slots still to be decided is
+	 * closed, so that nobody else can accept it nor be approved for it. When the shift still has an alike slot open, the
+	 * request goes on for that one: the publication gives the slots of a group in their order, whoever left which. The
+	 * publication holds these requests, so an acceptance is stored before it or waits for it.
+	 */
+	private void closeFilled(List<Assignment> given) {
+		Map<UUID, UUID> holders = given.stream()
+				.collect(Collectors.toMap(Assignment::getSlotId, Assignment::getMemberId));
+		requests.findBySlotIdInAndStatusIn(holders.keySet(), UNDECIDED).forEach(request -> {
+			UUID holder = holders.get(request.getSlotId());
+			openAlike(request).ifPresentOrElse(slot -> {
+				request.moveTo(slot.getId());
+				log.info("cover request goes on for an alike slot id={} slotId={}", request.getId(), slot.getId());
+			}, () -> close(request, holder));
+		});
+	}
+
+	// An open slot of the same shift that asks for the same, with no cover request of its own
+	private Optional<Slot> openAlike(CoverRequest request) {
+		Slot filled = slots.findById(request.getSlotId()).orElseThrow();
+		return filled.getPiquete().getSlots().stream()
+				.filter(slot -> slot.getStatus() == SlotStatus.OPEN && slot.group().equals(filled.group()))
+				.filter(slot -> requests.findBySlotIdInAndStatusIn(List.of(slot.getId()), UNDECIDED).isEmpty())
+				.findFirst();
+	}
+
+	/**
+	 * Told as when a colleague accepts first ({@link #tellFilled}), and whoever accepted and waited for the supervisor too.
+	 * Not the member now on the slot: they are told of their shift, and this would say that someone else has it.
+	 */
+	private void close(CoverRequest request, UUID holder) {
+		request.close();
+		Set<UUID> told = new LinkedHashSet<>();
+		if (request.getVacatedMemberId() != null) {
+			told.add(request.getVacatedMemberId());
+		}
+		offers.findByCoverRequestId(request.getId()).stream()
+				.filter(CoverOffer::isToldWhenClosed)
+				.forEach(offer -> told.add(offer.getMemberId()));
+		told.remove(holder);
+		tellCovered(request, told);
+		log.info("cover request closed, a publication filled the slot id={} slotId={}", request.getId(),
+				request.getSlotId());
 	}
 
 	/**
@@ -294,11 +347,15 @@ class CoverRequestService {
 		offers.findByCoverRequestId(request.getId()).stream()
 				.filter(CoverOffer::isOffered)
 				.forEach(offer -> told.add(offer.getMemberId()));
+		tellCovered(request, told);
+		overload.afterFilled(request);
+	}
+
+	private void tellCovered(CoverRequest request, Set<UUID> told) {
 		told.forEach(member -> notifications.cover(member, NotificationType.COVER_FILLED, week(request),
 				request.getPiqueteId(), request.getStartsAt(), request.getEndsAt(), request.getId(),
 				request.getRole().name(), null));
 		tellSupervisors(request, NotificationType.COVER_FILLED, null);
-		overload.afterFilled(request);
 	}
 
 	/**
@@ -321,6 +378,9 @@ class CoverRequestService {
 	@Scheduled(fixedDelayString = "${escala.cover.check-ms:60000}", initialDelayString = "${escala.cover.check-ms:60000}")
 	@Transactional
 	public void checkDeadlines() {
+		if (!requests.tryLock("cover-deadlines")) {
+			return;
+		}
 		Instant now = clock.instant();
 		for (CoverRequest request : requests.findByStatus(CoverRequest.Status.OPEN)) {
 			if (!now.isBefore(request.getStartsAt())) {

@@ -257,6 +257,48 @@ describe('Unavailability', () => {
     expect(page(fixture).querySelector(`[data-id="${period.id}"]`)).toBeNull();
   });
 
+  describe('TC-SCRUM-221-17 "Remove" pressed again before the answer, as on a slow network', () => {
+    const other = { ...period, id: '00000000-0000-4000-8000-0000000000aa' };
+    const removeButton = (fixture: ComponentFixture<App>, id: string) =>
+      page(fixture).querySelector<HTMLButtonElement>(`[data-id="${id}"] button.delete`);
+    const removed = (id: string) => http().expectOne({ method: 'DELETE', url: `/api/v1/unavailabilities/${id}` });
+
+    async function twoPeriods() {
+      const fixture = await start();
+      http().expectOne('/api/v1/unavailabilities').flush([period, other]);
+      fixture.detectChanges();
+      removeButton(fixture, period.id)!.click();
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('removes it once, and never says that it could not; the dates go as soon as the API says so', async () => {
+      const fixture = await twoPeriods();
+      expect(removeButton(fixture, period.id)!.getAttribute('aria-disabled')).toBe('true');
+      expect(removeButton(fixture, other.id)!.hasAttribute('aria-disabled')).toBe(false);
+      removeButton(fixture, period.id)!.click();
+      removed(period.id).flush(null, { status: 204, statusText: 'No Content' }); // One request
+      fixture.detectChanges();
+      expect(removeButton(fixture, period.id)).toBeNull(); // The list is still on its way
+      expect(removeButton(fixture, other.id)).not.toBeNull();
+      http().expectOne('/api/v1/unavailabilities').flush([other]);
+      fixture.detectChanges();
+      expect(page(fixture).querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('when it could not be removed, it stays, says so, and can be pressed again', async () => {
+      const fixture = await twoPeriods();
+      removed(period.id).flush('fail', { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+      expect(page(fixture).querySelector('[role="alert"]')!.textContent).toBe(
+        'Could not remove the dates. Escala is not answering. Try again in a moment.',
+      );
+      removeButton(fixture, period.id)!.click();
+      removed(period.id).flush(null, { status: 204, statusText: 'No Content' });
+      http().expectOne('/api/v1/unavailabilities').flush([other]);
+    });
+  });
+
   it('every role has "When I can\'t" in the menu', async () => {
     for (const role of ['MEMBER', 'SUPERVISOR', 'ADMIN']) {
       localStorage.clear();

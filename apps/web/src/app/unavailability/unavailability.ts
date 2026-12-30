@@ -77,6 +77,8 @@ export class Unavailability implements OnInit {
   );
   protected readonly loadError = signal<string | null>(null);
   protected readonly removeError = signal<string | null>(null);
+  /** The periods being removed: until the API answers, a second click sends nothing (SCRUM-221). */
+  protected readonly removing = signal<ReadonlySet<string>>(new Set());
   /** True while the period is being saved: the button is off but keeps the focus, and a second click sends nothing (SCRUM-158). */
   protected readonly saving = signal(false);
 
@@ -153,11 +155,21 @@ export class Unavailability implements OnInit {
   }
 
   protected remove(id: string): void {
+    if (this.removing().has(id)) {
+      return;
+    }
     this.removeError.set(null);
-    this.http.delete(`/api/v1/unavailabilities/${id}`).subscribe({
-      next: () => this.changed(),
-      error: (error: unknown) => this.removeError.set(`Could not remove the dates. ${whyNot(error)}`),
-    });
+    this.removing.update((all) => new Set([...all, id]));
+    this.http
+      .delete(`/api/v1/unavailabilities/${id}`)
+      .pipe(finalize(() => this.removing.update((all) => new Set([...all].filter((each) => each !== id)))))
+      .subscribe({
+        next: () => {
+          this.periods.update((all) => all.filter((each) => each.id !== id)); // The list can take seconds to come again
+          this.changed();
+        },
+        error: (error: unknown) => this.removeError.set(`Could not remove the dates. ${whyNot(error)}`),
+      });
   }
 
   /** The button that was pressed is gone with the period, or the proposal: the list is where to go on from. */

@@ -109,6 +109,80 @@ describe('SwapDialog', () => {
     expect(text(fixture)).toContain('Nobody with the right function');
   });
 
+  describe('when a published week changed one of the two shifts (SCRUM-206)', () => {
+    const ended = { ...swap('DECLINED'), status: 'REJECTED', shiftChanged: true, rejectionReason: 'One of the two shifts changed.' };
+    const SAID = "This swap can't be done. One of the two shifts changed.";
+    const place = (id: string, memberId: string | null) => ({ id, role: 'DRIVER', status: 'FILLED', memberId });
+    /** The shift that the member gave, as it is now: a day later than when they asked. */
+    const now = (slots: object[], change: object = {}) => [
+      { id: 'other', dutyDate: '2026-12-01', startsAt: '2026-12-01T08:00:00Z', endsAt: '2026-12-01T20:00:00Z', slots: [place('slot-theirs', 'm-2')] },
+      { id: 'mine', dutyDate: '2026-12-06', startsAt: '2026-12-06T20:00:00Z', endsAt: '2026-12-07T08:00:00Z', slots, ...change },
+    ];
+
+    async function opened(request: object = ended) {
+      const fixture = await open({ kind: 'request', requestId: 'swap-1' });
+      http().expectOne('/api/v1/swaps/swap-1').flush(request);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    const week = () => http().expectOne((req) => req.url === '/api/v1/piquetes' && req.params.get('week') === '2026-W49');
+    const someoneElse = (fixture: ComponentFixture<SwapDialog>) =>
+      fixture.nativeElement.querySelector('button.ask-someone-else') as HTMLButtonElement | null;
+
+    it('TC-SCRUM-206-12 says so to both members, and never that it was rejected; a rejection keeps its reason', async () => {
+      const asker = await opened();
+      expect(words(asker)).toContain(SAID);
+      expect(text(asker)).not.toContain('Rejected');
+      week().flush([]);
+
+      const colleague = await opened({ ...ended, requesterId: 'other', colleagueId: ME });
+      expect(words(colleague)).toContain(SAID);
+      http().expectNone((req) => req.url === '/api/v1/piquetes');
+      expect(someoneElse(colleague)).toBeNull();
+
+      const rejected = await opened({ ...ended, shiftChanged: undefined, rejectionReason: 'Both are needed.' });
+      expect(words(rejected)).toContain('Rejected: Both are needed.');
+      http().expectNone((req) => req.url === '/api/v1/piquetes');
+      expect(someoneElse(rejected)).toBeNull();
+    });
+
+    it.each([
+      ['in the same place', [place('slot-mine', ME)], 'slot-mine'],
+      ['in another place of that shift', [place('slot-mine', 'm-3'), place('slot-next', ME)], 'slot-next'],
+    ])('TC-SCRUM-206-13 who asked, still on the shift %s, asks someone else, for the shift as it is now', async (_, slots, slotId) => {
+      const fixture = await opened();
+      expect(someoneElse(fixture)).toBeNull(); // Not before it is known
+      week().flush(now(slots));
+      fixture.detectChanges();
+      someoneElse(fixture)!.click();
+      fixture.detectChanges();
+
+      http().expectOne((req) => req.url === '/api/v1/swaps/options' && req.params.get('slotId') === slotId).flush([option()]);
+      fixture.detectChanges();
+      expect(words(fixture)).toContain('You give: Driver, Sun 6 Dec, 20:00 – 08:00 (next day).');
+      expect(someoneElse(fixture)).toBeNull();
+      fixture.nativeElement.querySelector('button.ask-colleague').click();
+      const asked = http().expectOne({ method: 'POST', url: '/api/v1/swaps' });
+      expect(asked.request.body).toEqual({ requesterSlotId: slotId, colleagueSlotId: 'slot-theirs' });
+      asked.flush({ id: 'swap-2', status: 'PENDING' });
+    });
+
+    it.each([
+      ['they are no longer on it', now([place('slot-mine', 'm-3')])],
+      ['nobody is in their place', now([place('slot-mine', null)])],
+      ['it was deleted', now([]).slice(0, 1)],
+      ['it has started', now([place('slot-mine', ME)], { startsAt: '2026-11-25T10:00:00Z', endsAt: '2026-11-25T20:00:00Z' })],
+      ['the week does not load', null],
+    ])('TC-SCRUM-206-13 who asked has nothing to give when %s', async (_, shifts) => {
+      const fixture = await opened();
+      week().flush(shifts, shifts ? undefined : { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+      expect(words(fixture)).toContain(SAID);
+      expect(someoneElse(fixture)).toBeNull();
+    });
+  });
+
   it('shows that the asker is waiting, and lets the colleague decline', async () => {
     const waiting = await open({ kind: 'request', requestId: 'swap-1' });
     http().expectOne('/api/v1/swaps/swap-1').flush(swap('PENDING'));
@@ -290,6 +364,14 @@ describe('SwapDialog', () => {
       expect(text(fixture)).not.toContain('Checking');
       vi.advanceTimersByTime(5000);
       http().expectNone('/api/v1/swaps/swap-5');
+    });
+
+    it('TC-SCRUM-206-14 says that a shift changed when the swap ends during the check', async () => {
+      const fixture = await accepted();
+      read({ ...asked, status: 'REJECTED', shiftChanged: true });
+      fixture.detectChanges();
+      expect(words(fixture)).toContain("This swap can't be done. One of the two shifts changed.");
+      expect(acceptButton(fixture)).toBeNull();
     });
 
     it('TC-SCRUM-187-07 stops when the check failed, and the colleague can accept again', async () => {
