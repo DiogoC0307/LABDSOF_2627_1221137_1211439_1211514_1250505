@@ -4,15 +4,16 @@
 
 Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 
-> **Status (24 December 2026).** Sprint 1 (discovery, design and walking skeleton) and Sprint 2 (the first usable product) are delivered. Sprint 3 is running and ends on 2 January 2027. dev gets the latest `main` at the next manual **Sync** in Argo CD.
+> **Status (30 December 2026).** Sprint 1 (discovery, design and walking skeleton) and Sprint 2 (the first usable product) are delivered. Sprint 3 is running and ends on 2 January 2027. dev gets the latest `main` at the next manual **Sync** in Argo CD.
 >
 > **What works on `main`:**
 >
-> - The admin registers members with their functions, driving licences and certifications.
+> - The admin registers members with their functions, driving licences and certifications, sees which certifications expire soon, and sets the hour limits and the supervisor's approval in Settings.
 > - Members say when they cannot serve, in a form or in their own words. When Escala reads the dates from their text, nothing is saved until they confirm.
 > - The supervisor builds the week and publishes it. Each assignment is checked by the eligibility engine of `elegibilidade-worker` (see [Eligibility rules](#eligibility-rules)).
 > - Members see their shifts on the phone, confirm that they are coming, ask to swap a shift and accept a swap. When someone cannot come, Escala asks the colleagues who are free and qualified to cover, and the first one who accepts gets the place.
 > - A corps can require the supervisor's approval. An accepted swap or cover then waits until the supervisor approves it, or rejects it with a reason.
+> - Professionals register a shift extension or an off-hours call-out after it happened, and a supervisor approves or rejects it.
 > - Members and supervisors get notifications in the app, and the supervisor sees the fire risk of the day (IPMA).
 >
 > Production runs release [`v0.5.0`](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), which is behind `main`; it gets everything listed here with the final release of Sprint 3, planned for 2 January 2027.
@@ -90,12 +91,14 @@ One monorepo, one folder per deployable component.
 │   └── web/                    Angular 22 PWA, port 4200 (8000 in Compose)
 ├── contracts/                  openapi.yaml and events/ (JSON Schema of the envelope and the five events)
 ├── tools/
-│   └── ipma-sim/               simulator of the IPMA API, with its fixtures (Compose profile `evaluation`)
-├── e2e/                        Playwright test of the principal journey
+│   ├── demo-data/              one command that fills an empty Escala with a synthetic fire corps
+│   ├── ipma-sim/               simulator of the IPMA API, with its fixtures (Compose profile `evaluation`)
+│   └── load/                   load test (k6) and its results
+├── e2e/                        Playwright tests in a browser: the principal journey, the screens, accessibility
 ├── infra/
 │   ├── compose/                nginx.conf of the web container in Compose
 │   ├── rabbitmq/               setup.sh (users, permissions) and definitions.json (exchanges, queues, policies)
-│   ├── observability/          Tempo and Grafana settings for the Compose profile `observability`
+│   ├── observability/          Tempo, Prometheus and Grafana settings, and the dashboard, for the Compose profile `observability`
 │   ├── k8s/                    Kustomize manifests: dev, qa, prod and observability
 │   ├── argocd/                 Argo CD applications and ingress
 │   ├── cluster/                cluster-wide settings (certificate issuer)
@@ -116,7 +119,7 @@ cd LABDSOF_2627_1221137_1211439_1211514_1250505
 docker compose up --build
 ```
 
-The first build takes several minutes (Maven and npm downloads); later runs use the cache. The stack starts the web app, both backend services, one PostgreSQL per service and RabbitMQ:
+The first build takes several minutes (Maven and npm downloads); later runs use the cache. The time, memory and disk that it took on one computer are in [Prerequisites](docs/operations/deployment-and-operations.md#prerequisites) and [Run locally](docs/operations/deployment-and-operations.md#run-locally). The stack starts the web app, both backend services, one PostgreSQL per service and RabbitMQ:
 
 | What | Where | Credentials |
 |---|---|---|
@@ -130,7 +133,9 @@ The first build takes several minutes (Maven and npm downloads); later runs use 
 
 These are throwaway local values. To change them or the ports, copy `.env.example` to `.env` and edit it (`.env` is git-ignored). RabbitMQ creates its users, exchanges and queues right after it starts, from `infra/rabbitmq/setup.sh` and `infra/rabbitmq/definitions.json`; each backend service connects with its own RabbitMQ user (see [Security, backups and observability](#security-backups-and-observability)). The databases and RabbitMQ are published on `127.0.0.1` only, so they are not reachable from other machines.
 
-The stack starts empty. When http://localhost:8000 opens, `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`, in another terminal, fills it with a synthetic fire corps, and [tools/demo-data](tools/demo-data/README.md) shows the principal journey step by step.
+The web page opens some seconds before the API. If it says "Escala is not answering. Try again in a moment.", wait and reload it.
+
+The stack starts empty. When http://localhost:8000 shows the synthetic users, `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`, in another terminal, fills it with a synthetic fire corps, and [tools/demo-data](tools/demo-data/README.md) shows the principal journey step by step.
 
 Open http://localhost:8000 and pick one of the synthetic users; there is no password. The AI is off unless `AI_ENABLED=true` is set, and the fire risk comes from the real IPMA API. To use the IPMA simulator instead, so that the result does not depend on the network (in PowerShell, set `$env:IPMA_BASE_URL = "http://ipma-sim:8090"` first and run only the `docker compose` part):
 
@@ -139,6 +144,14 @@ IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --buil
 ```
 
 The simulator answers with the file saved from IPMA on 21 November 2026, so the app shows that risk with its age and the warning that it may be out of date.
+
+Once the images are built, the simulator's stack runs with no network at all. Run the demo data once while there is a network, because it downloads the image `node:24-alpine`. Then (in PowerShell, as above):
+
+```bash
+IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --no-build --pull never
+```
+
+What cannot run this way, and the evidence for it, is in [Known limitations in the evaluation environment](docs/operations/deployment-and-operations.md#known-limitations-in-the-evaluation-environment).
 
 Other useful commands:
 
@@ -150,6 +163,8 @@ docker compose up --build escala-api    # rebuild and restart one service after 
 docker compose down                     # stop, keep the data
 docker compose down -v                  # stop and delete the databases and the broker's data
 ```
+
+If you started it with a profile, name it when you stop it too, for example `docker compose --profile evaluation down`. Without it, the simulator keeps running.
 
 To work on a service from your IDE, start only the infrastructure with `docker compose up -d pg-escala-api pg-elegibilidade-worker rabbitmq`, then run `./mvnw spring-boot:run` in the service folder (or the Spring Boot run configuration of your IDE) with no extra flags, or `npm start` for the web app as described below. When no Spring profile is active, a service uses the profile `ide` (`src/main/resources/application-ide.properties`), which points at the throwaway values of that infrastructure on `localhost` (the same as `.env.example`) and sets `spring.rabbitmq.dynamic=false`, because the per-service RabbitMQ logins may not declare exchanges or queues. Environment variables override it. If you changed a host port in `.env` (for example `ESCALA_DB_PORT=5434` because port 5432 is already used), pass the same port to the service, e.g. `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5434/escala`; for RabbitMQ use `SPRING_RABBITMQ_PORT`.
 
@@ -311,7 +326,7 @@ Grafana (https://escala-grafana.duckdns.org) shows distributed traces, logs and 
 
 ```mermaid
 flowchart LR
-  API["escala-api (OpenTelemetry Java agent)"] -->|"traces, OTLP"| TEMPO["Tempo (7 days)"]
+  API["escala-api (OpenTelemetry Java agent)"] -->|"traces, OTLP"| TEMPO["Tempo (3 days)"]
   WORKER["elegibilidade-worker (OpenTelemetry Java agent)"] -->|"traces, OTLP"| TEMPO
   PODS["logs of the escala-* pods"] --> ALLOY["Alloy"] --> LOKI["Loki (90 days)"]
   TEMPO --> GRAFANA["Grafana"]
@@ -328,12 +343,12 @@ flowchart LR
   [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((kubectl -n observability get secret grafana-admin -o jsonpath="{.data.admin-password}")))
   ```
   Then Explore, Tempo, Search by service name (`escala-api` or `elegibilidade-worker`). Kubernetes health probes call `/actuator/health` every few seconds, so hide that noise with the TraceQL query `{ name !~ ".*actuator.*" }`. Environments are told apart by the resource attribute `deployment.environment`.
-- **Files:** `infra/k8s/observability/` (one folder per component: `tempo`, `loki`, `alloy`, `prometheus`, `grafana`), deployed by the Argo CD application `escala-observability`, which follows `main`. Traces are kept 7 days (`block_retention` in `tempo/configmap.yaml`).
+- **Files:** `infra/k8s/observability/` (one folder per component: `tempo`, `loki`, `alloy`, `prometheus`, `grafana`), deployed by the Argo CD application `escala-observability`, which follows `main`. Traces are kept 3 days (`block_retention` in `tempo/configmap.yaml`), and 7 days with Docker Compose.
 - **One-time setup:** create the DuckDNS name `escala-grafana` (same IP as the others), run `infra/scripts/seal-secrets observability`, merge, then `kubectl apply -f infra/argocd/apps.yaml`. That file still has automatic sync on for dev and qa, so applying it again turns it back on.
 - **Metrics:** one Prometheus for the three environments scrapes `/actuator/prometheus` of `escala-api` and `elegibilidade-worker` straight from their pods every 30 s (pod discovery in the `escala-*` namespaces, so the deployments need no annotation) and keeps 7 days, at most 2GB. The web proxy forwards only `/api/actuator/health`, so no other Actuator endpoint is reachable through the ingress (SCRUM-97).
 - **Cost:** the five components add about 1.75 Gi of memory limits to the VM (Prometheus: 384Mi, request 128Mi). Check `kubectl top nodes`; if the VM runs short, scale the dev or qa environment down first.
 
-To try tracing on your machine (no logs locally, only traces):
+To try it on your machine (traces, metrics and the dashboard; the logs stay in `docker compose logs`):
 
 ```powershell
 $env:JAVA_TOOL_OPTIONS = "-javaagent:/otel/opentelemetry-javaagent.jar"
@@ -341,7 +356,7 @@ $env:OTEL_JAVAAGENT_ENABLED = "true"
 docker compose --profile observability up --build -d
 ```
 
-Then open http://localhost:3000 (user `admin`, password `admin_local`), Explore, Tempo, and make a request to http://localhost:8000 or http://localhost:8080/actuator/health.
+Then open http://localhost:3000 (user `admin`, password `admin_local`), Explore, Tempo, and make a request to http://localhost:8000 or http://localhost:8080/actuator/health. The dashboard **Escala - operations** is in Dashboards, folder *Escala*.
 
 ## Documentation
 
