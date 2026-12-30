@@ -45,7 +45,8 @@ import pt.isep.escala.escalaapi.validation.InvalidRequestException.InvalidField;
  *
  * <p>When the corps requires the supervisor's approval (SCRUM-74, RN11), a swap that would be applied waits instead:
  * the supervisors who may approve are asked, and nothing changes until one approves it, and only if its check is still
- * valid (RNF04). A rejection keeps its reason, which both members see. With approval off, the swap is applied at once
+ * valid (RNF04): when an hour limit or a member's shifts changed since, both are checked again first (SCRUM-229). A
+ * rejection keeps its reason, which both members see. With approval off, the swap is applied at once
  * and the supervisor is only informed (D-01).
  */
 @Service
@@ -276,10 +277,13 @@ class SwapRequestService {
 	/**
 	 * The supervisor approves a swap waiting for them (SCRUM-74): it is applied only if both shifts are still held by
 	 * the same members, each still has the function of the shift they take, and the eligibility check is still valid
-	 * (RNF04). Approving again a swap already approved answers the same swap (RNF05).
+	 * (RNF04). A check asked with other facts, such as the hour limits of before, is asked again and the swap keeps
+	 * waiting: {@link SwapRefusals.CheckPending} answers 409, and approving again uses the new answers (SCRUM-229).
+	 * Approving again a swap already approved answers the same swap (RNF05).
 	 */
-	@Transactional
+	@Transactional(noRollbackFor = SwapRefusals.CheckPending.class)
 	SwapResponse approve(UUID supervisorId, UUID id) {
+		requests.lock(id);
 		SwapRequest request = requests.findById(id).orElseThrow(SwapRequestService::notFound);
 		Member supervisor = approver(supervisorId, request);
 		if (request.getStatus() == SwapRequest.Status.ACCEPTED && supervisorId.equals(request.getDecidedBy())) {
@@ -304,10 +308,7 @@ class SwapRequestService {
 		}
 		requireFunctions(active(request.getRequesterId()), requesterShift, active(request.getColleagueId()),
 				colleagueShift);
-		if (!stillEligible(request, requesterShift, colleagueShift)) {
-			throw new SwapRefusals.SwapRefusal("id", "not_eligible",
-					"This swap can't be approved: its eligibility check is no longer valid.");
-		}
+		requireCurrentChecks(request, requesterShift, colleagueShift);
 		request.approvedBy(supervisor.getId(), clock.instant());
 		exchange(request, requesterShift, colleagueShift);
 		log.info("swap approved id={} supervisorId={}", request.getId(), supervisorId);
@@ -360,14 +361,42 @@ class SwapRequestService {
 
 	// RNF04: both swap checks, one of each member for the shift they take, are eligible and newer than the request, and
 	// neither member declared an unavailability over that shift since. The evaluations the shifts already have are of
-	// the members who leave them, so they don't count here.
-	private boolean stillEligible(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
-		List<SwapCheck> both = swapChecks.findBySwapRequestId(request.getId());
-		return both.size() == 2 && both.stream().allMatch(check -> check.isFreshEligible(request.getCreatedAt()))
-				&& unavailabilities.overlapping(request.getRequesterId(), colleagueShift.getStartsAt(),
-						colleagueShift.getEndsAt()).isEmpty()
-				&& unavailabilities.overlapping(request.getColleagueId(), requesterShift.getStartsAt(),
-						requesterShift.getEndsAt()).isEmpty();
+	// the members who leave them, so they don't count here. A check asked with other facts is asked again, as when the
+	// colleague accepts, and so is one the worker failed to answer (SCRUM-229).
+	private void requireCurrentChecks(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
+		if (unavailable(request.getRequesterId(), colleagueShift) || unavailable(request.getColleagueId(), requesterShift)) {
+			throw checkNoLongerValid();
+		}
+		evaluations.request(request, requesterShift, colleagueShift);
+		List<SwapCheck> checks = swapChecks.findBySwapRequestId(request.getId());
+		if (checks.stream().anyMatch(SwapCheck::isRefused)) {
+			throw new SwapRefusals.SwapRefusal("id", "not_eligible", "This swap can't be approved. " + refusals(checks));
+		}
+		evaluations.retryFailed(request, requesterShift, colleagueShift);
+		if (checks.stream().anyMatch(SwapCheck::isPending)) {
+			throw new SwapRefusals.CheckPending();
+		}
+		if (!bothEligible(request)) {
+			throw checkNoLongerValid();
+		}
+	}
+
+	private boolean unavailable(UUID memberId, Assignment taking) {
+		return !unavailabilities.overlapping(memberId, taking.getStartsAt(), taking.getEndsAt()).isEmpty();
+	}
+
+	private static SwapRefusals.SwapRefusal checkNoLongerValid() {
+		return new SwapRefusals.SwapRefusal("id", "not_eligible",
+				"This swap can't be approved: its eligibility check is no longer valid.");
+	}
+
+	// Who can't take the other's shift, and why. For the supervisor, who reads the reason of a cover too; a member
+	// reads only their own (T-08)
+	private String refusals(List<SwapCheck> checks) {
+		Map<UUID, Member> roster = roster();
+		return checks.stream().filter(SwapCheck::isRefused)
+				.map(check -> name(roster, check.getMemberId()) + ": " + check.refusal())
+				.collect(Collectors.joining(" "));
 	}
 
 	// A supervisor who may approve (RN11), and not one of the two members. 403 otherwise.
@@ -393,7 +422,7 @@ class SwapRequestService {
 		if (refusal != null) {
 			throw new SwapRefusals.SwapRefusal("id", "not_eligible", refusal);
 		}
-		// Only here, when the colleague accepts: a worker that keeps failing would otherwise be asked without end
+		// Only when someone accepts or approves: a worker that keeps failing would otherwise be asked without end
 		evaluations.retryFailed(request, requesterShift, colleagueShift);
 		if (bothEligible(request)) {
 			applyOrAwait(request, requesterShift, colleagueShift);

@@ -1723,9 +1723,10 @@ paths:
       description: >
         Only a supervisor who may approve (RN11: of the approving rank or above, when the corps sets one) and who is not
         one of the two members; 403 otherwise. The swap is applied only if both shifts are still held by the same
-        members with the functions they take and the eligibility check is still valid (RNF04); both members and the
-        supervisors are told (SWAP_APPLIED). Approving again what this supervisor already approved answers 200 with the
-        same swap (RNF05).
+        members with the functions they take and the eligibility check is still valid (RNF04): when an hour limit, or a
+        member's other shifts or certifications, changed since the check, it is asked again first (409 with the message
+        "Check pending", SCRUM-229). Both members and the supervisors are told (SWAP_APPLIED). Approving again what this
+        supervisor already approved answers 200 with the same swap (RNF05).
       operationId: approveSwap
       parameters:
         - name: id
@@ -1753,7 +1754,34 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          $ref: "#/components/responses/SwapRefusal"
+          description: >
+            already_closed (the swap is not waiting for the supervisor, or its shifts changed or started), wrong_function,
+            no_driver, or not_eligible, with who can't take the shift and why in message. Without errors, message is
+            "Check pending": the members are being checked again, the swap still waits, and approving again later may work
+            (SCRUM-229)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: object
+                    required: [message]
+                    properties:
+                      message:
+                        type: string
+                        description: The sentence the app shows, or "Check pending"
+                      errors:
+                        type: array
+                        description: Left out with "Check pending"
+                        items:
+                          type: object
+                          required: [field, code]
+                          properties:
+                            field:
+                              type: string
+                            code:
+                              type: string
+                              enum: [already_closed, wrong_function, no_driver, not_eligible]
   /api/v1/swaps/{id}/reject:
     post:
       tags: [swaps]
