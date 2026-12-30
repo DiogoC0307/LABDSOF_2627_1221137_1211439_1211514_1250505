@@ -3,6 +3,7 @@ import { axeAtBothWidths } from './axe';
 import { cut, small } from './layout-checks';
 import { bell, item, list, openWithNotifications, type MadeUpNotification } from './made-up-notifications';
 import { openWeek, type MadeUpShift } from './made-up-week';
+import { signIn, signOut } from './sign-in';
 
 /**
  * What a slow network made false (SCRUM-221): the answers are held here until the test lets them go, so the moment that a fire
@@ -89,6 +90,20 @@ const places = (page: Page) =>
     .getByRole('button')
     .evaluateAll((all) => all.map((each) => `${each.textContent?.trim()} ${Math.round(each.getBoundingClientRect().top)}`));
 
+/** The member's own record, which says if they are a professional: only they have "Extra hours" in the bar. */
+const RECORD = '**/api/v1/members/*';
+const entries = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('link');
+const entry = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
+
+/** Each entry of the bar that can be pressed, from where to where it goes. */
+const spots = (page: Page) =>
+  entries(page).evaluateAll((all) =>
+    all.map((each) => {
+      const { left, right, top } = each.getBoundingClientRect();
+      return { name: each.textContent, left, right, top };
+    }),
+  );
+
 for (const size of SIZES) {
   test.describe(`On a slow network, at ${size.width} px`, () => {
     test.use({ viewport: size, actionTimeout: 15_000 });
@@ -154,6 +169,64 @@ for (const size of SIZES) {
       await week.go();
       await expect(status).toHaveText('Published');
       await expect(page.locator('.shift-card').first()).toBeVisible();
+    });
+
+    for (const professional of [true, false]) {
+      const who = professional ? 'professional' : 'volunteer';
+      test(`TC-SCRUM-221-24 opened again, the bar of a ${who} has its entries from the first moment, and they stay where they are`, async ({ page }) => {
+        await openWeek(page, 'Synthetic Member', { professional });
+        await expect(entries(page)).toHaveCount(professional ? 3 : 2);
+        const known = await spots(page);
+
+        const record = await hold(page, RECORD);
+        await page.reload();
+        await expect(entries(page)).toHaveCount(known.length);
+        expect(await spots(page)).toEqual(known);
+        await record.go();
+        await page.waitForTimeout(300);
+        expect(await spots(page)).toEqual(known);
+      });
+    }
+
+    test('TC-SCRUM-221-27 the first time, the place of "Extra hours" is empty until it is known, and "When I can\'t" stays under the finger', async ({ page }) => {
+      await openWeek(page, 'Synthetic Member', { professional: true });
+      await expect(entry(page, 'Extra hours')).toBeVisible();
+      await signOut(page);
+      expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]); // TC-SCRUM-221-25: nothing stays here
+      const record = await hold(page, RECORD);
+      await signIn(page, 'Synthetic Member');
+
+      await expect(entries(page)).toHaveCount(2);
+      const before = await spots(page);
+      const [, cant] = before;
+      const middle = cant.top + 20;
+      await page.mouse.click(cant.right + 20, middle); // The empty place
+      await expect(page).toHaveURL(/\/$/);
+      expect(await axeAtBothWidths(page, 'the bar with an empty place')).toEqual([]);
+      await page.setViewportSize(size);
+
+      await record.go();
+      await expect(entry(page, 'Extra hours')).toBeVisible();
+      expect((await spots(page)).slice(0, 2)).toEqual(before);
+      await page.mouse.click(cant.right - 4, middle);
+      await expect(page).toHaveURL(/\/unavailability$/);
+    });
+
+    test('TC-SCRUM-221-28 a past week says "Loading…" until it is here, and nothing moves when it comes', async ({ page }) => {
+      const past: MadeUpShift = { id: 'past', date: '2026-12-16', places: [{ role: 'CREW_MEMBER', name: 'me' }] };
+      await openWeek(page, 'Synthetic Supervisor', { later: { '2026-W51': [past] } });
+      const week = await hold(page, '**/api/v1/piquetes?week=2026-W51');
+      await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+      const status = page.locator('output.week-status');
+      await expect(status).toHaveText('Loading…');
+      await expect(page.getByText(/no shifts/i)).toHaveCount(0);
+      const top = await status.evaluate((each) => each.getBoundingClientRect().top);
+
+      await week.go();
+      await expect(status).toHaveText("Past week · can't be changed");
+      await expect(page.locator('.shift-card').first()).toBeVisible();
+      expect(await status.evaluate((each) => each.getBoundingClientRect().top)).toBe(top);
+      expect(await cut(page, '', '.week-status')).toEqual([]);
     });
 
     test('TC-SCRUM-221-20 "Remove" pressed twice removes once, and does not say that it could not', async ({ page }) => {
