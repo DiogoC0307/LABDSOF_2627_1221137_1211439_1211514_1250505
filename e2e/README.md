@@ -79,6 +79,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 |---|---|
 | TC-SCRUM-204-17 | The member, with the keyboard: while they are checked again, "Yes, I can" stays; once refused, the reason is said in the part that a screen reader already follows, the answers go, and the focus is on the notification. At 320, 360 and 1280 px, with the text at 200% and the widest letters, nothing is cut; axe |
 | TC-SCRUM-204-18 | The same for the supervisor, who can then only reject, and the rejection is sent |
+| TC-SCRUM-229-09 | The same for a swap that the supervisor approves: "Approve" keeps the focus while both members are checked again, and then the refusal says who and why |
 
 `tests/screen-review.spec.ts` keeps what the review of every screen corrected (SCRUM-182), on the same made-up week and notifications. TC-SCRUM-182-07 and 44 are in `tests/shell.spec.ts`, and TC-SCRUM-182-03 ("Loading…") in the unit tests:
 
