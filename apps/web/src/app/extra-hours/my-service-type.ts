@@ -36,7 +36,11 @@ export class MyServiceType {
     this.loadError.set(null);
     if (memberId) {
       this.request = this.members.get(memberId).subscribe({
-        next: (member) => this.isProfessional.set(member.serviceType === 'PROFESSIONAL'),
+        next: (member) => {
+          const professional = member.serviceType === 'PROFESSIONAL';
+          this.isProfessional.set(professional);
+          this.auth.keepProfessional(memberId, professional);
+        },
         error: (error: unknown) =>
           this.loadError.set(`Could not check if you register extra hours. ${whyNot(error)}`),
       });

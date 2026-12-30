@@ -160,6 +160,61 @@ describe('CandidateChecks', () => {
       expect(checks.checks()[question.key]).toEqual({ state: 'done', answers: [] });
     });
 
+    describe('on a slow network (SCRUM-230)', () => {
+      const read = '/api/v1/candidate-checks/c-5';
+      const checking = { id: 'c-5', status: 'CHECKING', candidates: [] };
+      const answers = [{ memberId: 'm-ana', result: 'ELIGIBLE', rules: [] }];
+      const done = { id: 'c-5', status: 'DONE', candidates: answers };
+
+      beforeEach(() => {
+        checks.ask(question);
+        http().expectOne('/api/v1/candidate-checks').flush(checking);
+      });
+
+      it('TC-SCRUM-230-01 waits for an answer that takes 3 seconds, and shows who can come', () => {
+        vi.advanceTimersByTime(500);
+        const slow = http().expectOne(read);
+        vi.advanceTimersByTime(3000);
+        http().expectNone(read); // One question at a time
+        expect(slow.cancelled).toBe(false);
+
+        slow.flush(done);
+        expect(checks.checks()[question.key]).toEqual({ state: 'done', answers });
+      });
+
+      it('TC-SCRUM-230-03 asks as often as before when the answers are fast', () => {
+        for (let tick = 0; tick < 10; tick++) {
+          vi.advanceTimersByTime(499);
+          http().expectNone(read);
+          vi.advanceTimersByTime(1);
+          http().expectOne(read).flush(checking);
+        }
+        vi.advanceTimersByTime(500);
+        http().expectOne(read).flush(done);
+      });
+
+      it('TC-SCRUM-230-04 still gives up after 20 seconds, with an answer that never comes', () => {
+        vi.advanceTimersByTime(500);
+        const never = http().expectOne(read);
+        vi.advanceTimersByTime(19_499);
+        expect(checks.checks()[question.key]).toEqual({ state: 'checking' });
+
+        vi.advanceTimersByTime(1);
+        expect(checks.checks()[question.key]).toEqual({ state: 'failed' });
+        expect(never.cancelled).toBe(true);
+      });
+
+      it('TC-SCRUM-230-05 asks again after an answer that failed', () => {
+        vi.advanceTimersByTime(500);
+        http().expectOne(read).error(new ProgressEvent('error'));
+        expect(checks.checks()[question.key]).toEqual({ state: 'checking' });
+
+        vi.advanceTimersByTime(500);
+        http().expectOne(read).flush(done);
+        expect(checks.checks()[question.key]).toEqual({ state: 'done', answers });
+      });
+    });
+
     it('never shows the answers to someone else who signs in on this device', () => {
       checks.ask(question);
       http()

@@ -244,6 +244,11 @@ class CoverOffer {
 		return status == Status.ACCEPTED;
 	}
 
+	/** Whether the member hears that a publication filled the slot (SCRUM-205): was asked, and not refused by the supervisor. */
+	boolean isToldWhenClosed() {
+		return offeredAt != null && withdrawnReason != Withdrawal.REJECTED;
+	}
+
 	/**
 	 * The member's facts changed after they were checked (ADR 0021): the answer the check gave no longer holds, so the
 	 * member is not asked, or no longer. False when the offer was not waiting nor asked (refused, or already accepted).

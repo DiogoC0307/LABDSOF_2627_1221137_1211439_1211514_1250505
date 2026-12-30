@@ -11,8 +11,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A request to cover one slot whose member can't come (SCRUM-72; opened by SCRUM-71). OPEN until it is filled or its
- * shift starts. When the corps requires the supervisor's approval (SCRUM-74), a member's acceptance makes it AWAITING
+ * A request to cover one slot whose member can't come (SCRUM-72; opened by SCRUM-71). OPEN until it is filled, a
+ * publication puts a member on the slot (SCRUM-205) or its shift starts.
+ * When the corps requires the supervisor's approval (SCRUM-74), a member's acceptance makes it AWAITING
  * until the supervisor fills it or sends it back to the other members asked (OPEN, UC05 3a). The supervisor is alerted at most once: when nobody is free and qualified, or when nobody accepts in
  * time.
  */
@@ -228,7 +229,15 @@ class CoverRequest {
 		return true;
 	}
 
-	/** The shift has started with nobody covering, or before the supervisor decided: the request is over. */
+	/** The request goes on for another slot of the shift, alike, as a publication filled this one (SCRUM-205). */
+	void moveTo(UUID openSlotId) {
+		this.slotId = openSlotId;
+	}
+
+	/**
+	 * The request is over: the shift has started with nobody covering, or before the supervisor decided; or a publication
+	 * put a member on the slot (SCRUM-205).
+	 */
 	void close() {
 		this.status = Status.CLOSED;
 		this.awaitingMemberId = null;

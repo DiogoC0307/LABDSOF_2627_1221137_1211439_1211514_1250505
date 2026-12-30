@@ -387,13 +387,14 @@ export class ShiftPanel {
   protected readonly licenceClasses = LICENCE_CLASSES;
 
   /**
-   * Returns the name of a member, either from the directory or from the shift's slots
+   * Returns the name of a member, either from the directory or from the shift's slots; "" until the members are here, as
+   * on the shift's card
    */
   private nameOf(shift: DraftShift, id: string): string {
     return (
       this.directory.members().find((member) => member.id === id)?.name ??
       shift.slots.find((slot) => slot.memberId === id)?.memberName ??
-      this.directory.name(id)
+      (this.directory.loaded() || this.directory.error() ? this.directory.name(id) : '')
     );
   }
 
