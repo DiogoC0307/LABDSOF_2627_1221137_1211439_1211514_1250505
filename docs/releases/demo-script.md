@@ -14,7 +14,7 @@ The script of the Sprint 3 technical demonstration (SCRUM-198, AC4). It shows th
 
 The times are a proposal, for 12 minutes. [TODO: correct them after the rehearsal]
 
-On 2026-12-29 an AI followed parts 1 and 2 in a browser, on Docker Compose, with the code of `main` at `85b9370` and pull request #190. Every step works. Without anyone talking, part 1 took 7 seconds with a reload before each bell, and 80 seconds waiting for it; part 2 took 12 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** Parts 3 and 4, and part 1 on prod, were not tried.
+On 2026-12-29 an AI followed parts 1 and 2 in a browser, on Docker Compose, with the code of `main` at `85b9370` and #190. Every step works. What entered `main` after that, up to `3ae7055`, changes no step: only what "Discard changes" does, and what an old request says in the bell. Without anyone talking, part 1 took 7 seconds with a reload before each bell, and 80 seconds waiting for it; part 2 took 12 seconds, and 10 of them are the wait of step 2.2. **It does not count as the rehearsal of the team.** Parts 3 and 4, and part 1 on prod, were not tried.
 
 | Part | What it shows | Time | Who shows it | Plan B |
 |---|---|---|---|---|
@@ -42,6 +42,7 @@ On 2026-12-29 an AI followed parts 1 and 2 in a browser, on Docker Compose, with
 
   On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On dev and prod they are made by hand. [TODO: decide if the command may be used on dev, Diogo Pereira and Diogo Costa]
 - [ ] "Supervisor approves swaps and covers" is off in Settings
+- [ ] Settings shows 11, 24, 48 and 72 under "Minimum rest", and 12 in "Shift shorter than" **not on main yet (#199)**
 - [ ] The whole script was rehearsed with a clock, and every part was recorded
 - [ ] The images of Docker Compose are built on the laptop: `docker compose build`
 - [ ] The browsers are in English (UK). In English (US) the form shows 9 January as 01/09/2027, and in Portuguese the free text is underlined in red
@@ -78,7 +79,7 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 | Step | Time | Who | Do | Say |
 |---|---|---|---|---|
 | 1.1 | 1:00 | Supervisor | Open the shift of Sunday. Wait for "can come" ("3 can come" with the data of the command), and press "Assign" beside *Alfa Demo*. Just below, "5 can't come" shows the reasons | The worker checks every member against the rules: hours, rest, licence, unavailability |
-| 1.2 | 0:30 | Supervisor | "Publish schedule", then "Publish". Wait for "Published". Not "Discard changes", beside it: it deletes the prepared week without asking | The week is checked again before anyone sees it |
+| 1.2 | 0:30 | Supervisor | "Publish schedule", then "Publish". Wait for "Published". Not "Discard changes", beside it. If you press it, the page asks first: "Keep editing" | The week is checked again before anyone sees it |
 | 1.3 | 0:45 | Alfa, phone | Reload, open the bell and press "Schedule published": the week opens in "My Shifts" | The member has the week in the pocket, and no list to look through |
 | 1.4 | 1:00 | Alfa and Bravo | Alfa opens the shift of Tuesday, "Ask to swap", and scrolls to the end of the list: "Ask Bravo Demo", with the Friday of this week. Bravo reloads, opens the bell, "Swap with Alfa Demo?", and presses "Accept". Wait for "Swap done." | Both members are checked for the shift they take. Nobody calls the supervisor |
 | 1.5 | 1:00 | Alfa and Charlie | Alfa closes the shift, opens the one of Sunday, and presses "I can't come", twice: the page asks first. Charlie reloads, opens the bell, and in "Can you cover a shift?", with the date of this Sunday, presses "Yes, I can". Wait for "You are covering this shift." | Only members who are free and qualified are asked. The first answer wins |
@@ -88,7 +89,7 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 
 - AI is off on prod, so step 1.6 shows the form. The free text is shown in part 2.
 - The worker answers in seconds. If "Checking who can come…" stays for 20 seconds, the page says "Couldn't check who can come." and has a "Check again" button.
-- If you record part 1 again, old requests still show "Yes, I can" in the bell of Charlie. Check the date before you press.
+- If you record part 1 again, the bell of Charlie still has the old requests. The ones that Charlie accepted say "You are covering this shift." Any other still shows "Yes, I can", so check the date before you press.
 
 ## 2. Degraded mode: AI down
 
@@ -121,7 +122,7 @@ On Docker Compose, with the data of the command. Almost every mistake is repaire
 |---|---|
 | Any mistake after the week is published | Run the command again (1 to 2 seconds). It prepares the next free week: the supervisor goes one week ahead, and part 1 starts again |
 | The wrong person at step 1.1 | Open their row, "Remove", and assign *Alfa Demo* |
-| "Discard changes" | Run the command again. It prepares the same week again |
+| "Discard changes" | "Keep editing", and nothing is lost. After "Discard", run the command again: it prepares the same week again |
 | "Publish" with nobody on Sunday | The app refuses: "The schedule has conflicts". Press "Show shift" and assign *Alfa Demo* |
 | The week was published with the wrong person | Change the person and publish again. *Alfa Demo* gets "You were assigned to a shift" |
 | Bravo presses "Decline" | Alfa asks again, and Bravo accepts |

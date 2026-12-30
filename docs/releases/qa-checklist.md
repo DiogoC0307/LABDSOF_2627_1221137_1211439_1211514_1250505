@@ -13,7 +13,11 @@ The hand tests of the final release, done **on dev** before it goes to prod (SCR
 | Tester | |
 | Phone and browser | |
 
-> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `85b9370` (2026-12-29), checked in the code. On the same day an AI followed steps 0.4 to 5.5 in a browser, on Docker Compose, with #166 to #188 together: they passed. Three commits of #188 are newer than that, and the steps were not repeated with them; the automated tests were. Steps 5.2 and 5.3 were not done, because AI was off there. The list has not been run on dev yet, and the [other checks](#other-checks) were not followed step by step. If a pull request that changes a screen is merged after that commit, read its steps again. [TODO: check before the tests, Diogo Pereira]
+> **ℹ️ Where the texts come from.** The words in quotes are the ones on the screen in `main` at `3ae7055` (2026-12-30), checked in the code. **An AI did the list on dev on 2026-12-30**, in a browser, with `main` at `85b9370`: of 51 steps, 47 passed, none failed, and 0.3, 6.9, 7.1 and 7.2 were not done ([record](../testing/functional/2026-12-30-scrum-198-checklist-on-dev/README.md)). It does not count for the release, which is tested on its own commit. #190, #192, #195 and #197 entered after it. They change steps 1.6, 2.3, 4.4, 5.2, 5.3, 6.1 and 6.9, and steps 6.10 and 6.11 are new. On the same day journeys 1 to 4 and the other checks, with these changes and with 0.8 and 6.11 to 6.14, were done on Docker Compose with `main` at `3ae7055` and #191, #196 and #199 joined: they passed. 5.1 to 5.5 were not repeated there, 6.9 needs a phone, and 6.10 needs a Mac or an iPad. If a pull request that changes a screen is merged after that commit, read its steps again. [TODO: check before the tests, Diogo Pereira]
+
+<!-- marks -->
+> **⏳ A step with the mark *not on main yet* is of a pull request that still waits.** Skip it while the mark is there. The [release notes](final-release-draft.md) say how to take the marks away.
+<!-- /marks -->
 
 ## Before you start
 
@@ -37,10 +41,11 @@ You need a computer, for the supervisor and the admin, and a phone, for the memb
 | 0.5 | "Settings": look at "Supervisor approves swaps and covers" | It is off. If it is on, turn it off and "Save changes" | |
 | 0.6 | "Members", "Register". Name *Test Member A*, "Professional", "Crew member", "Active roster", and tick "Within the age limit". "Save member" | The member is in the list | |
 | 0.7 | The same for *Test Member B* and *Test Member C* | The three are in the list | |
+| 0.8 **not on main yet (#199)** | "Settings": look at "Minimum rest", and at "Shift shorter than" under "Hour limits" | 11, 24, 48 and 72, and 12. Steps 6.1 and 6.2 need the 24 and the 12: if they are others, write them down, change them, and put them back at the end | |
 
 Why three new members: the seeded *Synthetic Member* is a volunteer, so the rules refuse them on a 12 h shift.
 
-> **ℹ️ On Docker Compose, a command does steps 0.6 and 0.7.** #183 adds `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. It registers *Alfa Demo*, *Bravo Demo* and *Charlie Demo*, with the same data as the three members above, and nine more. It also publishes this week, from today on, and next week, and prepares the week after them, so do journey 1 in the week after those three. **On dev, the members and the shifts are made by hand.** [TODO: decide if the command may be used on dev, Diogo Pereira and Diogo Costa]
+> **ℹ️ On Docker Compose, a command does steps 0.6 and 0.7:** `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. It registers *Alfa Demo*, *Bravo Demo* and *Charlie Demo*, with the same data as the three members above, and nine more. It also publishes this week, from today on, and next week, and prepares the week after them, so do journey 1 in the week after those three. **On dev, the members and the shifts are made by hand.** [TODO: decide if the command may be used on dev, Diogo Pereira and Diogo Costa]
 
 ## Principal journeys
 
@@ -55,7 +60,7 @@ Do them in this order, on the same week, and publish that week only once. If it 
 | 1.3 | Synthetic Supervisor | Add a shift on Tuesday, from 08:00 to 20:00, with one "Crew member". "Create shift" | "Shift details" opens. After "Checking who can come…", the page says how many "can come" and shows the first three; the button below shows the rest. *Test Member A*, *B* and *C* are there. *Synthetic Member* is further down, in the list that says how many "can't come" | |
 | 1.4 | Synthetic Supervisor | "Assign" on *Test Member A* | The member is on the shift, and the shift says "1 of 1 firefighter" and "Full" | |
 | 1.5 | Synthetic Supervisor | The same on Friday with *Test Member B*, and on Sunday with *Test Member A* | Three full shifts | |
-| 1.6 | Synthetic Supervisor | "Publish schedule", then "Publish" | "Publishing · checking members", then "Published" | |
+| 1.6 | Synthetic Supervisor | "Publish schedule", then "Publish" | The button says "Publishing…" and the week "Publishing · checking members", then "Published" | |
 
 ### 2. See the week on the phone
 
@@ -63,7 +68,7 @@ Do them in this order, on the same week, and publish that week only once. If it 
 |---|---|---|---|---|
 | 2.1 | Test Member A, phone | Open `https://escala-dev.duckdns.org` and sign in | The Schedule opens on "My Shifts", with the menu at the bottom of the screen | |
 | 2.2 | Test Member A | Open the bell | "Schedule published", and "You are on 2 shifts." | |
-| 2.3 | Test Member A | Go to the week | The shifts of Tuesday and Sunday, each with "You · Crew member", and no other | |
+| 2.3 | Test Member A | Press "Schedule published" | The week opens, with the shifts of Tuesday and Sunday, each with "You · Crew member", and no other | |
 | 2.4 | Test Member A | "Weekly Schedule" | The three shifts of the week | |
 | 2.5 | Test Member A | Open the shift of Tuesday | The day, 08:00 to 20:00, "Crew member", their name, and the buttons "I'm coming", "I can't come" and "Ask to swap" | |
 | 2.6 | Test Member A | Read every screen of this journey again | Nothing is cut, and nothing scrolls sideways | |
@@ -86,7 +91,7 @@ Do them in this order, on the same week, and publish that week only once. If it 
 | 4.1 | Test Member A, phone | "Weekly Schedule". Open the shift of Sunday, "I can't come". The page asks "Tell them you can't come?": press "I can't come" again | "Nobody yet", and the shift shows "0 of 1 firefighter" | |
 | 4.2 | Synthetic Supervisor, computer | Open the bell | "A place is open", with the function and the shift | |
 | 4.3 | Test Member C, phone | Sign in and open the bell. The question can take up to a minute | "Can you cover a shift?", with "Crew member" and the Sunday | |
-| 4.4 | Test Member C | "Yes, I can". Beside it there is "Not this time" | "You are covering this shift." | |
+| 4.4 | Test Member C | "Yes, I can". Beside it there is "Not this time". Then load the page again and open the bell | "You are covering this shift.", also after the reload, and no "Yes, I can" | |
 | 4.5 | Test Member C | "My Shifts", in the week | The shift of Sunday | |
 | 4.6 | Test Member C | Open the shift, "I'm coming" | "Coming" beside their name, and the button "I'm coming" goes away | |
 | 4.7 | Test Member B, phone | Open the bell | The same question, now with "Already covered." | |
@@ -106,7 +111,7 @@ Do them in this order, on the same week, and publish that week only once. If it 
 
 | # | What is new | Do | Expect | Result |
 |---|---|---|---|---|
-| 6.1 | Minimum rest (SCRUM-160) | Synthetic Supervisor: in a week with no shifts, add a shift on Tuesday 08:00 to 20:00 and assign *Test Member A*. Add another on Wednesday 08:00 to 20:00 | *Test Member A* is not offered on Wednesday: 12 h of rest, and 24 h are needed. Delete both shifts | |
+| 6.1 | Minimum rest (SCRUM-160) | Synthetic Supervisor: in a week with no shifts, add a shift on Tuesday 08:00 to 20:00 and assign *Test Member A*. Add another on Wednesday 08:00 to 20:00. Then "Discard changes", and "Discard" | *Test Member A* is not offered on Wednesday: 12 h of rest, and 24 h are needed. "Discard changes" asks first, "Discard 2 changes?", and the week is empty again (SCRUM-221) | |
 | 6.2 | Volunteers under 12 h (SCRUM-179) | The same, with a shift from 08:00 to 16:00 | *Synthetic Member* is offered. Delete the shift | |
 | 6.3 | Supervisor approval (SCRUM-74) | *Synthetic Admin*: "Settings", turn on "Supervisor approves swaps and covers", "Save changes". *Test Member A* can't come on Friday, and *Test Member C* accepts | *Test Member C* reads "Waiting for the supervisor." *Synthetic Supervisor* gets "Approve cover?" | |
 | 6.4 | Supervisor approval | *Synthetic Supervisor*: "Approve". *Synthetic Admin*: turn the setting off again | "Approved.", and *Test Member C* gets "Cover approved" | |
@@ -114,7 +119,12 @@ Do them in this order, on the same week, and publish that week only once. If it 
 | 6.6 | Extra hours (SCRUM-84) | *Test Member B*: "Extra hours", "Register call-out", from three hours ago to two hours ago, with a reason, "Register" | "Waiting for approval" | |
 | 6.7 | Extra hours | *Synthetic Supervisor*: open the bell and the notification, then "Approve" | "Extra hours to approve" opens the page. The member then reads "Approved" | |
 | 6.8 | Cover balance (SCRUM-82) | *Test Member C*: "My Shifts", below the week | "Covers given", with one for each cover that they took in this test | |
-| 6.9 | Installed app | On the phone, open the account menu and "Install Escala", if it is there. Open the app from the home screen | It opens without the bar of the browser | |
+| 6.9 | Installed app | On the phone, open the account menu and "Install Escala", if it is there. On an iPhone, "Share" and "Add to Home Screen" in Safari. Open the app from the home screen | The icon is the one of Escala, and the app opens without the bar of the browser | |
+| 6.10 | A wide screen in Safari (SCRUM-182, #197) | On a Mac or an iPad, if there is one: *Test Member A* signs in for the first time on that device, and opens the test week | The shifts are there, and open. No automated test sees this error, because they run in Chromium | |
+| 6.11 | Someone who was asked is put on the shift (SCRUM-221) | *Test Member B*, in the shift of Tuesday: "I can't come", twice. *Synthetic Supervisor*: open that shift, "Assign" on *Test Member A*, and publish the week | *Test Member A* opens the bell: "Can you cover a shift?" now says "You are on this shift.", with no button | |
+| 6.12 **not on main yet (#191)** | The others who were asked (SCRUM-205) | After 6.11, *Test Member C* opens the bell | "Shift covered", and the question about the Tuesday says "Already covered.", with no button | |
+| 6.13 **not on main yet (#196)** | A swap whose shift changed (SCRUM-206) | *Test Member C*, in the shift of Sunday: "Ask to swap", and ask whoever is on the Tuesday. *Synthetic Supervisor*, in the shift of Sunday: "Edit times and places", end at 19:00, and publish the week | Both members get "Swap can't be done", with "One of the two shifts changed, so the swap did not go ahead." *Test Member C* opens it, and has the button "Ask someone else" | |
+| 6.14 **not on main yet (#199)** | Minimum rest in Settings (SCRUM-203) | *Synthetic Admin*: "Settings", in "Minimum rest" change "After a day shift of 12 h or more" from 24 to 11, "Save changes". *Synthetic Supervisor*: do 6.1 again. *Synthetic Admin*: put the 24 back, "Save changes", then "History" | *Test Member A* is offered on Wednesday. "Changes to the limits and the rest" shows both changes, with who made them | |
 
 ## At the end
 
