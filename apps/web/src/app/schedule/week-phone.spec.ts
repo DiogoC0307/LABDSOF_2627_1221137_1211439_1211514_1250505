@@ -611,11 +611,11 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     }
 
     for (const role of ['SUPERVISOR', 'MEMBER']) {
-      it(`${role}: a week that has passed keeps its status, and its days say "No shifts yet." once it is here`, () => {
+      it(`TC-SCRUM-221-28 ${role}: a week that has passed says so, and "No shifts yet." on its days, once it is here`, () => {
         const fixture = open(role, [], false);
         page(fixture).querySelector<HTMLButtonElement>('button[aria-label="Previous week"]')!.click();
         fixture.detectChanges();
-        expect(status(fixture)).toBe("Past week · can't be changed");
+        expect(status(fixture)).toBe('Loading…');
         expect(words(page(fixture))).not.toMatch(/no shifts/i);
 
         weekRequest().flush([shift('p-old', '2026-11-18', [rita])]);

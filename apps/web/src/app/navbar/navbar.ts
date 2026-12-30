@@ -48,17 +48,25 @@ export class Navbar {
   readonly install = output<void>();
   readonly signOut = output<void>();
 
-  // When their own record did not load, the page says so and can try again
-  private readonly registersExtraHours = computed(
-    () => this.serviceType.professional() ?? this.serviceType.error() !== null,
+  // What their own record says, or said the last time on this device. When it did not load, the page says so and can try
+  // again. Null while nobody knows
+  private readonly extraHours = computed(
+    () =>
+      this.auth.isSupervisor() ||
+      (this.serviceType.professional() ??
+        this.auth.session()?.professional ??
+        (this.serviceType.error() === null ? null : true)),
   );
+
+  /** The place of "Extra hours" is kept with nothing in it, so that no entry goes to where another one was (SCRUM-221). */
+  protected readonly notKnown = computed(() => this.extraHours() === null);
 
   protected readonly links = computed(() => {
     const role = this.auth.session()?.role;
     return LINKS.filter(
       (link) =>
         (!link.roles || (role !== undefined && link.roles.includes(role))) &&
-        (!link.extraHours || this.auth.isSupervisor() || this.registersExtraHours()),
+        (!link.extraHours || this.extraHours() !== false),
     );
   });
 }

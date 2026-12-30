@@ -50,12 +50,12 @@ describe('Names on a shift', () => {
   }
 
   // Opens the week, answered by the server or with no network, and then the shift
-  function openShift(role: 'MEMBER' | 'SUPERVISOR', online = true): ComponentFixture<WeekSchedule> {
+  function openShift(role: 'MEMBER' | 'SUPERVISOR', online = true, piquete: object = published): ComponentFixture<WeekSchedule> {
     signInAs(role);
     const fixture = TestBed.createComponent(WeekSchedule);
     fixture.detectChanges();
     if (online) {
-      weekRequest().flush([published]);
+      weekRequest().flush([piquete]);
     } else {
       weekRequest().flush(null, { status: 0, statusText: 'Unknown Error' });
     }
@@ -100,6 +100,32 @@ describe('Names on a shift', () => {
     fixture.detectChanges();
 
     expect(names(fixture)).toEqual(['Synthetic Member', 'Synthetic Colleague']);
+  });
+
+  // As in a week being prepared: the draft has only who is on the shift, and the names come with the members
+  describe('TC-SCRUM-221-18 a name that comes only with the members, on a slow network', () => {
+    const nameless = { ...published, slots: published.slots.map((slot) => ({ ...slot, memberName: null })) };
+    const letters = (fixture: ComponentFixture<WeekSchedule>) =>
+      Array.from(panel(fixture).querySelectorAll('.person:not(.person--open) app-person-circle'), (each) => each.getAttribute('data-initials'));
+
+    it('says "Loading…" until they are here, never that the member is unknown', () => {
+      const fixture = openShift('SUPERVISOR', true, nameless);
+      expect(names(fixture)).toEqual(['Loading…', 'Loading…']);
+      expect(letters(fixture)).toEqual(['', '']); // As on the card of the shift
+      http()
+        .expectOne('/api/v1/members')
+        .flush([{ id: ME, fullName: 'Synthetic Member', functions: ['DRIVER'], active: true, rosterStatus: 'ACTIVE_ROSTER' }]);
+      fixture.detectChanges();
+      expect(names(fixture)).toEqual(['Synthetic Member', 'Unknown member']); // Who is not among them is
+    });
+
+    it('does not say it for ever when they can not be loaded: the shift says so, with "Try again"', () => {
+      const fixture = openShift('SUPERVISOR', true, nameless);
+      http().expectOne('/api/v1/members').flush('', { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+      expect(panel(fixture).querySelector('[role="alert"]')?.textContent).toContain('Could not load the members.');
+      expect(names(fixture)).toEqual(['Unknown member', 'Unknown member']);
+    });
   });
 
   it('TC-SCRUM-175-03 shows a slot with nobody assigned as open, not as "Unknown member" (boundary)', () => {
