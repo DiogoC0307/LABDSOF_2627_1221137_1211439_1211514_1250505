@@ -9,7 +9,7 @@
         [monday]="monday()"
         [currentMonday]="currentMonday"
         [today]="today"
-        (weekChange)="goTo($event)"
+        (weekChange)="choose($event)"
       >
         @if (!wide() && auth.isSupervisor() && !notLoaded()) {
           <app-day-strip [days]="strip()" [known]="!!drafts.week(monday())" (chosen)="goToDay($event)" />
@@ -36,7 +36,7 @@
     <output class="notice mx-4! mb-2! lg:mx-6!">Loading…</output>
   } @else if (keptNote(); as note) {
     <div class="mx-4 mb-2 flex items-center gap-3 lg:mx-6">
-      <p class="notice m-0!" role="status">{{ note }}</p>
+      <p class="notice m-0!"><output class="m-0!">{{ note }}</output></p>
       <button mat-stroked-button type="button" class="shrink-0" (click)="tryAgain()">Try again</button>
     </div>
   }
@@ -61,8 +61,13 @@
   <!-- Page content (week grid and shift side panel; on a phone, the days as a list and the side panel as a drawer) -->
   <div class="flex flex-col gap-4 px-4 lg:pb-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:px-6">
     <div #grid tabindex="-1" class="week-grid min-w-0 flex-1 lg:flex lg:flex-col lg:min-h-0">
-      <!-- Desktop: week grid -->
-      @if (wide() && !notLoaded()) {
+      @if (wide() && noneMine()) {
+        <!-- In the place of an empty grid, which looks the same as one that did not load (PO, 29 December 2026) -->
+        <ng-container *ngTemplateOutlet="noShifts" />
+      } @else if (noGrid()) {
+        <ng-container *ngTemplateOutlet="emptyWeek" />
+      } @else if (wide()) {
+        <!-- Desktop: week grid -->
         <div
           class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface"
         >
@@ -146,7 +151,7 @@
             }
           </ul>
         </div>
-      } @else if (!wide()) {
+      } @else {
         <!-- Phone. A supervisor's status is in the bar at the bottom -->
         @if (!auth.isSupervisor()) {
           <!-- Over a card, and not beside a title, it needs its own space under it -->
@@ -156,21 +161,9 @@
         }
 
         @if (noneMine()) {
-          <div class="none-mine card clear-both">
-            <p class="m-0 text-[1.0625rem] font-semibold text-ink">You have no shifts this week.</p>
-            <button mat-stroked-button type="button" class="mt-3!" (click)="showWeek.emit()">
-              See the weekly schedule
-            </button>
-          </div>
+          <ng-container *ngTemplateOutlet="noShifts" />
         }
-        @if (emptyNote(); as note) {
-          <div class="empty-week card clear-both">
-            <p class="m-0 text-[1.0625rem] font-semibold text-ink">{{ note }}</p>
-            @if (canAddFirst()) {
-              <button mat-flat-button type="button" class="add-first mt-3!" (click)="addFirst()">Add shift</button>
-            }
-          </div>
-        }
+        <ng-container *ngTemplateOutlet="emptyWeek" />
 
         <!-- My Shifts: what needs an answer, today, and the other days -->
         @if (needAnswer().length > 0) {
@@ -280,10 +273,34 @@
   </output>
 </ng-template>
 
+<!-- My Shifts, a week with none of the member's shifts -->
+<ng-template #noShifts>
+  <div class="none-mine card clear-both">
+    <p class="m-0 text-[1.0625rem] font-semibold text-ink">You have no shifts this week.</p>
+    <!-- The next shift can be in a week that nothing here points to: the link opens the same week -->
+    <p class="mt-1 mb-0 text-[16px] text-ink-muted">The arrows above show other weeks.</p>
+    <button mat-stroked-button type="button" class="mt-3!" (click)="showWeek.emit(); keepFocus('.week-grid')">
+      See the weekly schedule
+    </button>
+  </div>
+</ng-template>
+
+<!-- A week with no shifts at all. There is no note when it did not load: the error says it -->
+<ng-template #emptyWeek>
+  @if (emptyNote(); as note) {
+    <div class="empty-week card clear-both">
+      <p class="m-0 text-[1.0625rem] font-semibold text-ink">{{ note }}</p>
+      @if (canAddFirst()) {
+        <button mat-flat-button type="button" class="add-first mt-3!" (click)="addFirst()">Add shift</button>
+      }
+    </div>
+  }
+</ng-template>
+
 <!-- Edit schedule / Stop editing / Discard changes, and Publish schedule. Shorter on a phone, and only what can be done -->
 <ng-template #weekActions>
   @if (auth.isSupervisor()) {
-    <div class="flex shrink-0 flex-wrap justify-end gap-2 lg:gap-3">
+    <div class="week-actions flex shrink-0 flex-wrap justify-end gap-2 lg:gap-3">
       @switch (editAction()) {
         @case ('edit') {
           <button mat-stroked-button type="button" (click)="startEditing()">
@@ -307,7 +324,14 @@
       }
 
       @if (wide() || canPublish() || publishing()) {
-        <button mat-flat-button type="button" class="btn-publish" [disabled]="!canPublish()" (click)="confirmPublish()">
+        <button
+          mat-flat-button
+          type="button"
+          class="btn-publish"
+          disabledInteractive
+          [disabled]="!canPublish()"
+          (click)="confirmPublish()"
+        >
           {{ publishing() ? 'Publishing…' : wide() ? 'Publish schedule' : 'Publish' }}
         </button>
       }

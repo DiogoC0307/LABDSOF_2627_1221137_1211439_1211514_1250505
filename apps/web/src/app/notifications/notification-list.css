@@ -246,6 +246,8 @@
 /* The list failed to load, or there are no notifications at all */
 .failed,
 .empty {
+  min-height: 0;
+  overflow-y: auto; /* On a very short screen, as a page zoomed to 400% */
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -264,6 +266,7 @@
 
 .empty-icon {
   display: grid;
+  flex: none;
   place-items: center;
   width: 64px;
   height: 64px;

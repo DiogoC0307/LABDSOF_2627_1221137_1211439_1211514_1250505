@@ -13,6 +13,7 @@ import {
 import { filter, map } from 'rxjs';
 import { AuthService } from './auth/auth.service';
 import { Navbar } from './navbar/navbar';
+import { keepFocus } from './shared/focus';
 import { SignIn } from './sign-in/sign-in';
 import { AppUpdate } from './update/app-update';
 
@@ -38,6 +39,7 @@ export class App implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   protected readonly update = inject(AppUpdate);
   private readonly router = inject(Router);
+  private readonly keepFocus = keepFocus();
   protected readonly pageLoading = toSignal(
     this.router.events.pipe(
       filter((event) => PAGE_EVENTS.some((type) => event instanceof type)),
@@ -60,12 +62,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected onSignedIn(): void {
-    void this.router.navigateByUrl('/');
+    void this.router.navigateByUrl('/').then(() => this.keepFocus('main h1'));
   }
 
   protected signOut(): void {
     this.auth.signOut();
-    void this.router.navigateByUrl('/');
+    void this.router.navigateByUrl('/').then(() => this.keepFocus('.sign-in h2')); // "Who are you?"
   }
 
   protected async install(): Promise<void> {

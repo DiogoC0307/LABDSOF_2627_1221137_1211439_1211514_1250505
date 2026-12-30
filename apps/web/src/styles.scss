@@ -189,6 +189,22 @@ app-root {
  */
 :root {
   --app-tab-bar-height: 4rem; /* 64px, more with a larger text size */
+
+  /*
+   * What takes the focus stops before the bars and is not hidden by them (WCAG 2.4.7, SCRUM-189): the top one of 56 or
+   * 64px, the tabs on a phone, and over them the supervisor's "Publish" bar.
+   */
+  scroll-padding-top: calc(5rem + env(safe-area-inset-top));
+}
+
+@media (width < 48rem) and (height >= 20rem) {
+  :root {
+    scroll-padding-bottom: calc(1rem + var(--app-tab-bar-height) + env(safe-area-inset-bottom));
+  }
+
+  :root:has(.publish-bar) {
+    scroll-padding-bottom: calc(6rem + var(--app-tab-bar-height) + env(safe-area-inset-bottom));
+  }
 }
 
 /* Not on a very short screen, as a page zoomed to 400%: there the bars are not fixed (navbar.css) */
@@ -452,6 +468,25 @@ app-root {
   --mat-dialog-supporting-text-line-height: 1.5;
   --mat-dialog-supporting-text-color: var(--app-ink-soft);
 
+  // On a low screen, as a page zoomed to 400% or a phone on its side, all of it scrolls, and not only the part between
+  // the title and the buttons, which would have no room (WCAG 1.4.10)
+  @media (height < 30rem) {
+    .mat-mdc-dialog-surface {
+      max-height: calc(100dvh - 1rem);
+    }
+
+    .mat-mdc-dialog-content {
+      flex-shrink: 0;
+      max-height: none;
+      overflow: visible;
+    }
+  }
+
+  // What takes the focus stops before the title and the buttons, with its ring (WCAG 2.4.7, SCRUM-189)
+  .mat-mdc-dialog-content {
+    scroll-padding-block: 1rem;
+  }
+
   .mat-mdc-dialog-actions {
     gap: 12px;
   }
@@ -587,7 +622,8 @@ label {
     border-radius: var(--app-button-shape);
     cursor: pointer;
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled='true'] {
       color: var(--mat-sys-on-surface-variant);
       background: var(--mat-sys-outline-variant);
       cursor: default;

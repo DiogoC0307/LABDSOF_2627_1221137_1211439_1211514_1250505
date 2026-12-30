@@ -31,6 +31,9 @@ const SHORT_DAY_WITH_YEAR = new Intl.DateTimeFormat('en-GB', {
 });
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' });
 
+// Also read days later, when the place may be covered
+const LOOKING = 'Escala started looking for someone to cover it.';
+
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
@@ -98,9 +101,10 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'COVER_REQUESTED':
       return { title: 'Can you cover a shift?', detail: slotWords(notification) };
     case 'SLOT_OPENED':
+      // Never that others were asked: when nobody has the function, or the rules refuse everyone, nobody is (SCRUM-221)
       return {
-        title: 'A slot is open',
-        detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}; others are being asked.`,
+        title: 'A place is open',
+        detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}. ${LOOKING}`,
       };
     case 'COVER_FILLED':
       return { title: 'Shift covered', detail: `${slotWords(notification)}. Someone accepted it.` };
@@ -112,7 +116,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'SHIFT_CONFIRMATION_EXPIRED':
       return {
         title: 'You did not confirm your shift',
-        detail: `${shiftWords(notification)}. The slot was opened for others to cover.`,
+        detail: `${shiftWords(notification)}. Your place was opened for others to cover.`,
       };
     case 'COVER_ESCALATED':
       return notification.reason === 'NO_ACCEPTANCE'
@@ -161,12 +165,12 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'EXTRA_HOURS_REJECTED':
       return {
         title: 'Extra hours rejected',
-        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. Open to contest it.`,
+        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} Open to contest it.`,
       };
     case 'EXTRA_HOURS_REJECTED_AGAIN':
       return {
         title: 'Extra hours rejected again',
-        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. This is final in Escala.`,
+        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} This is final in Escala.`,
       };
     // SCRUM-83: to the supervisor only; the API writes the sentence, which names only that member
     case 'COVER_OVERLOAD':
@@ -175,6 +179,12 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         detail: notification.note ?? 'A member has covered much more than the corps\' average this month.',
       };
   }
+}
+
+/** What someone wrote, before another sentence: with a full stop only when it has no end of its own (SCRUM-182). */
+function sentence(note?: string | null): string {
+  const text = (note ?? 'no reason given').trim();
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
 
 /** What the member sees under a shift confirmation after answering it (SCRUM-70). */
@@ -188,7 +198,7 @@ export function answeredPresenceNote(status: string | null | undefined): string 
     return "Thanks, you're coming.";
   }
   if (status === 'CANNOT_COME') {
-    return "Thanks, you can't come. Others are being asked to cover.";
+    return `Thanks, you can't come. The supervisor was told, and ${LOOKING}`;
   }
   if (status === 'NO_ANSWER') {
     return 'You did not confirm in time.';
@@ -388,7 +398,7 @@ function shiftWords(notification: AppNotification): string {
 // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": the open slot's function and its shift
 function slotWords(notification: AppNotification): string {
   if (!notification.role) {
-    return `A slot, ${shiftWords(notification)}`;
+    return `A place, ${shiftWords(notification)}`;
   }
   return formatShift(notification.role, notification.startsAt, notification.endsAt);
 }

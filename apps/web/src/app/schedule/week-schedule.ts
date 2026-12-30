@@ -19,7 +19,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, Subscription, forkJoin, map, of } from 'rxjs';
+import { Observable, Subscription, finalize, forkJoin, map, of } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES } from './piquete';
@@ -62,6 +62,7 @@ import {
   timeLabel,
 } from './schedule-rules';
 import { NewShift, NewShiftData, NewShiftDialog } from './new-shift-dialog';
+import { keepFocus } from '../shared/focus';
 import { LoadError, noNetwork, whyNot } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
 import { DraftNotChecked } from './draft-not-checked';
@@ -135,7 +136,8 @@ interface CachedWeek {
   templateUrl: './week-schedule.html',
   styleUrl: './week-schedule.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'schedule-theme flex flex-col lg:flex-1 lg:min-h-0' }, // Takes the height left under the menu
+  // Takes the height left under the menu, for the grid
+  host: { class: 'schedule-theme flex flex-col lg:min-h-0', '[class.lg:flex-1]': '!noGrid()' },
 })
 export class WeekSchedule implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
@@ -147,6 +149,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private readonly directory = inject(ScheduleDirectory);
   private readonly publisher = inject(SchedulePublisher);
   protected readonly presence = inject(PresenceAnswers);
+  protected readonly keepFocus = keepFocus();
   private request?: Subscription;
 
   // A cover or a swap accepted outside this page (SCRUM-176)
@@ -157,6 +160,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   readonly mine = input(false); // Shows the shifts of the signed in member only
   readonly showWeek = output<void>(); // Shows the weekly schedule
+  /** The Monday of the week to show; another one while the page is open shows that week (SCRUM-221). */
+  readonly startOn = input<string>();
+  readonly weekChange = output<string>(); // Another week, chosen here
 
   protected readonly today = todayInLisbon();
   private readonly now = nowEveryMinute();
@@ -184,6 +190,13 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly selectedId = signal<string | null>(null);
   protected readonly publishing = signal(false); // While the members on the week are checked (SCRUM-66)
   protected readonly publishNote = signal<string | null>(null);
+
+  private readonly showStartOn = effect(() => {
+    const monday = this.startOn();
+    if (monday) {
+      untracked(() => this.goTo(monday));
+    }
+  });
 
   // The members, loaded for the supervisor when a shift is opened; who can take a role is the worker's (SCRUM-171)
   private readonly loadDirectory = effect(() => {
@@ -332,7 +345,8 @@ export class WeekSchedule implements OnInit, OnDestroy {
     return days.length === 1 ? `Show ${days[0].title}` : `Show ${days.length} earlier days`;
   });
 
-  // Phone, a week with no shifts, and what to do next. My Shifts has its own (noneMine)
+  // A week with no shifts, and what to do next. My Shifts has its own (noneMine), and so has the supervisor on a computer:
+  // the empty grid, where they add the shifts
   protected readonly emptyNote = computed(() => {
     if (this.mineOnly() || this.loadedWeek() !== this.monday() || this.error() !== null || this.shifts().length > 0) {
       return null;
@@ -345,6 +359,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
     return 'No shifts yet. Add the first one.';
   });
+
+  // On a computer, what is said in the place of the grid is short, and the page goes on right under it (SCRUM-221)
+  protected readonly noGrid = computed(
+    () => this.wide() && (this.noneMine() || this.notLoaded() || (this.emptyNote() !== null && !this.auth.isSupervisor())),
+  );
 
   protected readonly canAddFirst = computed(() => this.emptyNote() !== null && this.auth.isSupervisor() && this.weekKind() !== 'past');
 
@@ -498,6 +517,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.media.addEventListener('change', this.onMediaChange);
     }
 
+    this.monday.set(this.startOn() ?? this.currentMonday);
     this.load();
   }
 
@@ -508,8 +528,13 @@ export class WeekSchedule implements OnInit, OnDestroy {
     this.rosterChanged.unsubscribe();
   }
 
-  // Shows another week, chosen in the week selector
-  protected goTo(monday: string): void {
+  // Another week chosen in the week selector
+  protected choose(monday: string): void {
+    this.goTo(monday);
+    this.weekChange.emit(monday);
+  }
+
+  private goTo(monday: string): void {
     if (monday !== this.monday()) {
       this.selectedId.set(null);
       this.showEarlier.set(false);
@@ -538,19 +563,27 @@ export class WeekSchedule implements OnInit, OnDestroy {
   // Edit schedule and Stop editing, for this week
   protected startEditing(): void {
     this.editing.set(true);
+    this.keepFocusOnTheWeek();
   }
 
   protected stopEditing(): void {
     this.editing.set(false);
+    this.keepFocusOnTheWeek();
   }
 
   // Back to the week as published, with no dialog; editing ends
   protected discard(): void {
     this.drafts.discard(this.monday());
     this.editing.set(false);
+    this.keepFocusOnTheWeek();
     if (this.draftNotChecked.has(this.monday())) {
       this.load(); // Nothing is in the place of the draft on the server any more
     }
+  }
+
+  // The button pressed is gone: on to the one in its place, or to the week when there is none
+  private keepFocusOnTheWeek(): void {
+    this.keepFocus('.week-actions button:not(.btn-publish)', '.week-grid');
   }
 
   // Opens a shift in the side panel
@@ -668,6 +701,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // Publish schedule dialog, then publishes the week's draft
   protected confirmPublish(): void {
+    // Off, it can still be pressed: it keeps the focus while the week is published (SCRUM-216). And a second press comes
+    // before the dialog has the focus
+    if (!this.canPublish() || this.dialog.openDialogs.length > 0) {
+      return;
+    }
     const monday = this.monday();
     const data: PublishData = { range: weekRange(monday), changes: this.changes() };
 
@@ -702,12 +740,12 @@ export class WeekSchedule implements OnInit, OnDestroy {
         if (outcome.kind === 'published') {
           // The draft on the server goes first. A new save cannot overwrite it
           this.drafts.published(monday).subscribe(() => {
-            this.publishing.set(false);
             if (this.monday() === monday) {
               this.editing.set(false);
               this.selectedId.set(null);
-              this.load('published');
+              this.load('published'); // Still "Publishing…" until it is read: the page has the draft until then
             } else {
+              this.publishing.set(false);
               this.drafts.forget(monday); // Loaded again, as published, when the supervisor comes back to it
             }
           });
@@ -751,6 +789,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
       .subscribe((shiftKey) => {
         if (shiftKey && this.monday() === monday) {
           this.selectedId.set(shiftKey);
+        } else {
+          // "Publish" has it, unless it went away from a phone while the message was open
+          this.keepFocus('.btn-publish', '.week-actions button', '.week-grid');
         }
       });
   }
@@ -879,9 +920,17 @@ export class WeekSchedule implements OnInit, OnDestroy {
     // A newer week replaces a request still on its way, so a slow answer never fills the wrong week.
     this.request?.unsubscribe();
     this.request = forkJoin([piquetes, saved])
-      .pipe(map(([list, draft]) => ({ list, draft })))
+      .pipe(
+        map(([list, draft]) => ({ list, draft })),
+        finalize(() => {
+          if (mode === 'published') {
+            this.publishing.set(false);
+          }
+        }),
+      )
       .subscribe({
         next: ({ list, draft }) => {
+          const toPublish = this.changes() > 0;
           this.error.set(null);
           this.keptNote.set(null);
           this.tryingAgain.set(false);
@@ -897,6 +946,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
           } else {
             this.drafts.load(monday, toDraft(list), draft);
             this.draftNotChecked.set(monday, false);
+          }
+          if (toPublish && this.changes() === 0) {
+            this.keepFocusOnTheWeek(); // "Publish" is gone from a phone
           }
           writeCache({ week, piquetes: list, savedAt: new Date().toISOString() });
         },

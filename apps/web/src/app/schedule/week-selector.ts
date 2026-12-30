@@ -73,17 +73,21 @@ export class WeekSelector {
 
     const month = this.pickerMonth().slice(0, 7);
 
-    return monthMondays(this.pickerMonth()).map((monday) => ({
-      monday,
-      label: `Week of ${weekRange(monday)}`,
-      selected: monday === this.monday(),
-      days: weekDays(monday).map((date) => ({
+    return monthMondays(this.pickerMonth()).map((monday) => {
+      const days = weekDays(monday).map((date) => ({
         date,
         day: Number(date.slice(8)),
         outside: date.slice(0, 7) !== month,
         today: date === this.today(),
-      })),
-    }));
+      }));
+      return {
+        monday,
+        // With the numbers written on the button, for who says what they see (WCAG 2.5.3)
+        label: `Week of ${weekRange(monday)}: ${days.map(({ day }) => day).join(' ')}`,
+        selected: monday === this.monday(),
+        days,
+      };
+    });
   });
 
   // Week arrows

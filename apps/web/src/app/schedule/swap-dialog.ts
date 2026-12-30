@@ -20,13 +20,14 @@ import {
   swapRefusedText,
 } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
+import { keepFocus } from '../shared/focus';
 import { LoadError, whyNot } from '../shared/load-error';
 import { PersonCircle } from '../shared/person-circle';
 import { SlotRole } from './piquete';
 import { RosterChanges } from './roster-changes';
 
 /** Ask to swap one of my published slots, or open a request to see it and decline. */
-export type SwapDialogData = { kind: 'ask'; slotId: string } | { kind: 'request'; requestId: string };
+export type SwapDialogData = { kind: 'ask'; slotId: string; shift: string } | { kind: 'request'; requestId: string };
 
 export interface SwapView {
   id: string;
@@ -106,6 +107,7 @@ export class SwapDialog {
   private readonly data = inject<SwapDialogData>(MAT_DIALOG_DATA);
   private readonly auth = inject(AuthService);
   private readonly roster = inject(RosterChanges);
+  private readonly keepFocus = keepFocus();
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -113,10 +115,11 @@ export class SwapDialog {
   protected readonly options = signal<SwapOption[]>([]);
   protected readonly request = signal<SwapView | null>(null);
   protected readonly asking = signal(false);
-  protected readonly asked = signal(false);
+  protected readonly asked = signal<string | null>(null); // Who was asked
   // What the colleague who accepted reads while the swap is checked
   private readonly checkNote = signal<string | null>(null);
   private slotId: string | null = this.data.kind === 'ask' ? this.data.slotId : null;
+  protected readonly giving = signal(this.data.kind === 'ask' ? this.data.shift : null); // That shift, in words
 
   constructor() {
     this.load();
@@ -206,8 +209,9 @@ export class SwapDialog {
       .subscribe({
         next: () => {
           this.asking.set(false);
-          this.asked.set(true);
+          this.asked.set(option.memberName);
           this.options.set([]);
+          this.keepFocus('h2');
         },
         error: (error: HttpErrorResponse) => {
           this.asking.set(false);
@@ -230,6 +234,7 @@ export class SwapDialog {
         this.checkNote.set(isBeingChecked(updated) ? SWAP_CHECK_PENDING : null);
         this.request.set(updated);
         this.roster.changed.next();
+        this.keepFocus('h2');
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
@@ -250,6 +255,7 @@ export class SwapDialog {
       next: (updated) => {
         this.asking.set(false);
         this.request.set(updated);
+        this.keepFocus('h2');
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
@@ -263,10 +269,12 @@ export class SwapDialog {
     if (!request) {
       return;
     }
+    this.giving.set(this.yours());
     this.request.set(null);
-    this.asked.set(false);
+    this.asked.set(null);
     this.slotId = request.requesterSlotId;
     this.loadOptions(request.requesterSlotId);
+    this.keepFocus('h2');
   }
 
   protected close(): void {

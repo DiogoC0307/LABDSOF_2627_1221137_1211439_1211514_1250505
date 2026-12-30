@@ -82,7 +82,7 @@ h2 {
   cursor: pointer;
 }
 
-.ask-colleague:hover:not(:disabled) {
+.ask-colleague:hover:not([aria-disabled='true']) {
   background: var(--mat-sys-background);
 }
 
@@ -91,7 +91,7 @@ h2 {
   outline-offset: 2px;
 }
 
-.ask-colleague:disabled {
+.ask-colleague[aria-disabled='true'] {
   cursor: default;
   opacity: 0.6;
 }

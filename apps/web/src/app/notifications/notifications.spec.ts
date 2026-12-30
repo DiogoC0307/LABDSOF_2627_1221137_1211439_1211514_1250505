@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
+import { RosterChanges } from '../schedule/roster-changes';
 import { http, signInAs, testProviders } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
 import { coverAnswer, decisionAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
@@ -73,6 +74,19 @@ describe('Notifications', () => {
       expect(words('EXTRA_HOURS_REJECTED_AGAIN', 'No').detail).toBe(`${when}. Rejected: No. This is final in Escala.`);
     });
 
+    it.each(['EXTRA_HOURS_REJECTED', 'EXTRA_HOURS_REJECTED_AGAIN'] as const)(
+      'TC-SCRUM-182-31 a reason that ends a sentence gets no second full stop (%s)',
+      (type) => {
+        const detail = (note: string) =>
+          notificationCopy(
+            notification({ type, note, extraHoursId: 'x-1', startsAt: '2026-12-08T21:00:00Z', endsAt: '2026-12-08T23:00:00Z' }),
+          ).detail;
+        expect(detail('Already counted. ')).toMatch(/Rejected: Already counted\. (Open|This)/);
+        expect(detail('Which shift?')).toMatch(/Rejected: Which shift\? (Open|This)/);
+        expect(detail('Already counted')).toMatch(/Rejected: Already counted\. (Open|This)/);
+      },
+    );
+
     it('TC-SCRUM-83-01 warns the supervisor with the sentence the API wrote, which names only that member', () => {
       const sentence =
         "Ana Silva has covered 5 shifts in December, more than twice the corps' average (2). Consider asking other members.";
@@ -97,15 +111,15 @@ describe('Notifications', () => {
       ).toEqual({ title: 'Can you cover a shift?', detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day)' });
     });
 
-    it('TC-SCRUM-72-06 tells the supervisor a slot opened, and why nobody covers it yet', () => {
+    it('TC-SCRUM-72-06 TC-SCRUM-182-32 tells the supervisor a place opened, and why nobody covers it yet', () => {
       const slot = { role: 'CREW_CHIEF' as const, startsAt: '2026-12-05T20:00:00Z', endsAt: '2026-12-06T08:00:00Z' };
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'CANNOT_COME', ...slot }))).toEqual({
-        title: 'A slot is open',
-        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member can't come; others are being asked.",
+        title: 'A place is open',
+        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member can't come. Escala started looking for someone to cover it.",
       });
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'NO_ANSWER', ...slot }))).toEqual({
-        title: 'A slot is open',
-        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member didn't confirm; others are being asked.",
+        title: 'A place is open',
+        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member didn't confirm. Escala started looking for someone to cover it.",
       });
       expect(notificationCopy(notification({ type: 'COVER_ESCALATED', reason: 'NO_CANDIDATES', ...slot }))).toEqual({
         title: 'Nobody can cover',
@@ -304,6 +318,11 @@ describe('Notifications', () => {
       )!;
     }
 
+    // While its answer comes, a button can't be used but keeps the focus (SCRUM-189): aria-disabled, not disabled
+    function isOff(each: HTMLButtonElement): boolean {
+      return each.getAttribute('aria-disabled') === 'true';
+    }
+
     it('asks for the notifications at once and every 30 seconds, and shows how many are unread', () => {
       answer([notification({ id: 'n-1' }), notification({ id: 'n-2', read: true })]);
       expect(bell().getAttribute('aria-label')).toBe('Notifications, 1 unread');
@@ -325,6 +344,16 @@ describe('Notifications', () => {
       vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
       answer(Array.from({ length: 10 }, (_, index) => notification({ id: `n-${index}` })));
       expect(bell().querySelector('.badge')?.textContent).toBe('9+');
+    });
+
+    it('TC-SCRUM-189-15 has in its name the number that is seen: "9" with nine unread, "9+" with ten (WCAG 2.5.3)', () => {
+      const unread = (count: number) => Array.from({ length: count }, (_, index) => notification({ id: `n-${index}` }));
+      answer(unread(9));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9 unread');
+
+      vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+      answer(unread(10));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9+ unread');
     });
 
     it('opens the list without marking anything read, all under "Earlier" when none needs an answer', () => {
@@ -377,6 +406,45 @@ describe('Notifications', () => {
       expect(panel()).toBeNull();
     });
 
+    describe('the week it is about (SCRUM-221)', () => {
+      function openFrom(address: string, each: Partial<AppNotification>) {
+        const router = TestBed.inject(Router);
+        vi.spyOn(router, 'url', 'get').mockReturnValue(address);
+        const go = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+        const changed = vi.fn();
+        TestBed.inject(RosterChanges).changed.subscribe(changed);
+        answer([notification({ id: 'n-1', ...each })]);
+        openList();
+        rows()[0].click();
+        fixture.detectChanges();
+        return { go, changed };
+      }
+
+      it.each(['WEEKLY_SCHEDULE_PUBLISHED', 'ADDED_TO_SHIFT', 'REMOVED_FROM_SHIFT', 'SHIFT_TIMES_CHANGED', 'SHIFT_CANCELLED'] as const)(
+        'TC-SCRUM-221-01 %s opens its week in My Shifts, with the list closed, and is marked read',
+        (type) => {
+          const { go, changed } = openFrom('/?view=week', { type, week: '2027-W01' });
+          http().expectOne({ method: 'POST', url: '/api/v1/notifications/n-1/read' }).flush(null);
+          expect(go).toHaveBeenCalledExactlyOnceWith('/?week=2027-W01', { replaceUrl: false });
+          expect(panel()).toBeNull();
+          expect(changed).not.toHaveBeenCalled(); // Another week is loaded as it opens
+        },
+      );
+
+      it('TC-SCRUM-221-03 of the week on the screen, that week is loaded again: it may be from before the notification', () => {
+        const { go, changed } = openFrom('/', { week: '2026-W48', read: true });
+        expect(go).toHaveBeenCalledExactlyOnceWith('/', { replaceUrl: false });
+        expect(changed).toHaveBeenCalledOnce();
+      });
+
+      it.each(['', '2026-W54', 'next'])('TC-SCRUM-221-02 with "%s" for a week, it is only marked read', (week) => {
+        const { go } = openFrom('/', { type: 'ADDED_TO_SHIFT', week });
+        http().expectOne({ method: 'POST', url: '/api/v1/notifications/n-1/read' }).flush(null);
+        expect(go).not.toHaveBeenCalled();
+        expect(panel()).not.toBeNull();
+      });
+    });
+
     it('leaves out "Mark all as read" when nothing is unread', () => {
       answer([notification({ read: true })]);
       openList();
@@ -384,8 +452,9 @@ describe('Notifications', () => {
       expect(button('Mark all as read')).toBeUndefined();
     });
 
-    it('marks one read when it is opened, and keeps the list open', () => {
-      answer([notification({ id: 'n-1' }), notification({ id: 'n-2', createdAt: '2026-11-25T14:00:00Z' })]);
+    it('marks one read when it is opened, and keeps the list open when it opens no page', () => {
+      const covered = { type: 'COVER_FILLED', coverRequestId: 'c-1' } as const;
+      answer([notification({ id: 'n-1', ...covered }), notification({ id: 'n-2', createdAt: '2026-11-25T14:00:00Z' })]);
       openList();
 
       rows()[0].click();
@@ -545,6 +614,19 @@ describe('Notifications', () => {
         fixture.detectChanges();
         expect(panel()).toBeNull();
         expect(go).toHaveBeenCalledExactlyOnceWith('/extra-hours', { replaceUrl: true });
+        expect(history.go).not.toHaveBeenCalled();
+      });
+
+      it('TC-SCRUM-221-01: a week opens in the place of the list, and Back then leaves the week', () => {
+        const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        answer([notification({ week: '2027-W01', read: true })]);
+        openList();
+        rows()[0].click();
+        vi.advanceTimersByTime(10);
+        fixture.detectChanges();
+        expect(panel()).toBeNull();
+        expect(go).toHaveBeenCalledExactlyOnceWith('/?week=2027-W01', { replaceUrl: true });
         expect(history.go).not.toHaveBeenCalled();
       });
 
@@ -901,7 +983,8 @@ describe('Notifications', () => {
         openList();
 
         accept();
-        expect(button('Yes, I can').disabled).toBe(true);
+        expect(isOff(button('Yes, I can'))).toBe(true);
+        accept(); // Sends nothing: one POST is expected below
         accepted({ coverRequestId: 'c-1', slotId: 's-1', assignmentId: 'a-1' });
 
         expect(button('Yes, I can')).toBeUndefined();
@@ -948,7 +1031,7 @@ describe('Notifications', () => {
         accept();
         accepted({}, 503, 'Service Unavailable');
 
-        expect(button('Yes, I can').disabled).toBe(false);
+        expect(isOff(button('Yes, I can'))).toBe(false);
         expect(note()).toBe('Could not accept. Try again.');
       });
 
@@ -959,7 +1042,7 @@ describe('Notifications', () => {
         accepted({ status: 409, message: 'Check pending' }, 409, 'Conflict');
 
         expect(note()).toBe('Escala is checking your shifts again. Try again in a moment.');
-        expect(button('Yes, I can').disabled).toBe(false);
+        expect(isOff(button('Yes, I can'))).toBe(false);
 
         // The check is back: the slot is theirs
         accept();
@@ -1062,12 +1145,12 @@ describe('Notifications', () => {
         expect(button("I'm coming")).toBeUndefined();
       });
 
-      it("sends I can't come and says others are being asked", () => {
+      it("TC-SCRUM-221-06 sends I can't come and says who was told, and never that others were asked", () => {
         answer([asked]);
         openList();
 
         press("I can't come", 'CANNOT_COME');
-        expect(note()).toBe("Thanks, you can't come. Others are being asked to cover.");
+        expect(note()).toBe("Thanks, you can't come. The supervisor was told, and Escala started looking for someone to cover it.");
       });
 
       it('keeps the buttons when the answer could not be sent', () => {
@@ -1076,7 +1159,7 @@ describe('Notifications', () => {
 
         press("I'm coming", 'COMING', 500);
         expect(note()).toBe('Could not send your answer. Try again.');
-        expect(button("I'm coming").disabled).toBe(false);
+        expect(isOff(button("I'm coming"))).toBe(false);
       });
 
       it('TC-SCRUM-172-01 says the shift is no longer theirs when the API refuses (403)', () => {
@@ -1097,7 +1180,7 @@ describe('Notifications', () => {
     });
 
     describe('a shift not confirmed in time (SCRUM-71)', () => {
-      it('TC-SCRUM-71-02 tells the member the slot was opened', () => {
+      it('TC-SCRUM-71-02 TC-SCRUM-182-32 tells the member their place was opened', () => {
         answer([]);
         const copy = notificationCopy(
           notification({
@@ -1109,7 +1192,7 @@ describe('Notifications', () => {
           }),
         );
         expect(copy.title).toBe('You did not confirm your shift');
-        expect(copy.detail).toContain('The slot was opened for others to cover.');
+        expect(copy.detail).toContain('Your place was opened for others to cover.');
       });
 
       it("TC-SCRUM-71-01 tells the supervisor the member can't come, or didn't confirm", () => {
@@ -1149,7 +1232,8 @@ describe('Notifications', () => {
         expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Swap with Rui Costa?');
 
         accept();
-        expect(button('Accept').disabled).toBe(true);
+        expect(isOff(button('Accept'))).toBe(true);
+        accept(); // Sends nothing: one POST is expected below
         http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-30/read').flush(null);
         http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept').flush({});
         fixture.detectChanges();
@@ -1198,7 +1282,7 @@ describe('Notifications', () => {
         it('TC-SCRUM-187-02 says the swap is done only once it is applied, also after a read that failed', () => {
           acceptedAndChecking();
           expect(note()).toBe('Checking both shifts…');
-          expect(button('Accept').disabled).toBe(true);
+          expect(isOff(button('Accept'))).toBe(true);
 
           read(null, 503);
           read(pending);
@@ -1234,7 +1318,7 @@ describe('Notifications', () => {
           read({ ...pending, checkFailed: true });
 
           expect(note()).toBe("We couldn't check this swap. Try again.");
-          expect(button('Accept').disabled).toBe(false);
+          expect(isOff(button('Accept'))).toBe(false);
           vi.advanceTimersByTime(5000);
           http().expectNone('/api/v1/swaps/swap-1');
 
@@ -1257,7 +1341,7 @@ describe('Notifications', () => {
           fixture.detectChanges();
 
           expect(note()).toBe('Check pending. Your shift will update when the check completes.');
-          expect(button('Accept').disabled).toBe(false);
+          expect(isOff(button('Accept'))).toBe(false);
         });
       });
 
@@ -1408,7 +1492,7 @@ describe('Notifications', () => {
           approve({ status: 409, message: 'Check pending' });
 
           expect(note()).toBe("Escala is checking this member's shifts again. Try again in a moment.");
-          expect(button('Reject').disabled).toBe(false);
+          expect(isOff(button('Reject'))).toBe(false);
           approve({}, 200);
           expect(note()).toBe('Approved.');
         });
@@ -1439,8 +1523,8 @@ describe('Notifications', () => {
           approve(body);
 
           expect(note()).toBe('Could not send. Try again.');
-          expect(button('Approve').disabled).toBe(false);
-          expect(button('Reject').disabled).toBe(false);
+          expect(isOff(button('Approve'))).toBe(false);
+          expect(isOff(button('Reject'))).toBe(false);
         });
 
         it.each(['not_awaiting', 'closed'])('TC-SCRUM-204-15 has no answers left once the cover is %s', (code) => {

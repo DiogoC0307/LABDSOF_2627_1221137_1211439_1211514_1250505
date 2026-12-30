@@ -1,4 +1,4 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { CdkTrapFocus, FocusMonitor } from '@angular/cdk/a11y';
 import {
   CdkConnectedOverlay,
   CdkOverlayOrigin,
@@ -33,7 +33,9 @@ import { RosterChanges } from '../schedule/roster-changes';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
 import { SwapDialog } from '../schedule/swap-dialog';
+import { mondayOfParam, mondayOfWeek, scheduleOn } from '../schedule/week-address';
 import { BackSteps } from '../shared/back-steps';
+import { pressedByKeyboard } from '../shared/focus';
 import {
   AskedRequest,
   RequestNow,
@@ -59,9 +61,18 @@ import {
   presenceAnswer,
   shiftInFull,
 } from './notification-text';
-import { AppNotification, NotificationService } from './notification.service';
+import { AppNotification, NotificationService, NotificationType } from './notification.service';
 
 const EXTRA_HOURS_PAGE = '/extra-hours';
+
+// What happened to the member's own shifts: they open the week it is about (SCRUM-221)
+const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
+  'WEEKLY_SCHEDULE_PUBLISHED',
+  'ADDED_TO_SHIFT',
+  'REMOVED_FROM_SHIFT',
+  'SHIFT_TIMES_CHANGED',
+  'SHIFT_CANCELLED',
+]);
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
@@ -135,7 +146,10 @@ export class NotificationBell {
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly roster = inject(RosterChanges);
-  private readonly window = inject(DOCUMENT).defaultView!;
+  private readonly document = inject(DOCUMENT);
+  private readonly window = this.document.defaultView!;
+  private readonly focusMonitor = inject(FocusMonitor);
+  private readonly byKeyboard = pressedByKeyboard();
   protected readonly skeletons = [0, 1, 2];
   protected readonly open = signal(false);
   // The whole screen or a dropdown, decided when it opens: a phone turned on its side keeps what it had
@@ -181,10 +195,10 @@ export class NotificationBell {
 
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
-  protected readonly label = computed(() => {
-    const unread = this.notifications.unread();
-    return unread === 0 ? 'Notifications' : `Notifications, ${unread} unread`;
-  });
+  /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
+  protected readonly label = computed(() =>
+    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+  );
 
   protected readonly view = computed(() => {
     const empty = this.notifications.list().length === 0;
@@ -335,8 +349,8 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read. A swap opens the request, and extra hours open their page
-  // (SCRUM-84); the others have nowhere to go yet.
+  // Opening a notification marks it read. A swap opens the request, extra hours open their page (SCRUM-84) and what
+  // happened to the member's shifts opens the week (SCRUM-221); the others have nowhere to go yet.
   protected openItem(item: Row): void {
     this.markRead(item);
     const found = this.find(item);
@@ -355,11 +369,38 @@ export class NotificationBell {
       });
     }
     if (found?.extraHoursId) {
-      // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
-      const replaceUrl = this.router.url !== EXTRA_HOURS_PAGE && this.steps.handOver();
-      this.close();
-      void this.router.navigateByUrl(EXTRA_HOURS_PAGE, { replaceUrl });
+      void this.openPage(EXTRA_HOURS_PAGE);
     }
+    const monday = found && OPENS_ITS_WEEK.has(found.type) ? mondayOfWeek(found.week) : null;
+    if (monday) {
+      this.openWeek(monday);
+    }
+  }
+
+  // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
+  private openPage(address: string): Promise<boolean> {
+    const replaceUrl = this.router.url !== address && this.steps.handOver();
+    this.close();
+    return this.router.navigateByUrl(address, { replaceUrl });
+  }
+
+  private openWeek(monday: string): void {
+    const onScreen = mondayOfParam(this.router.parseUrl(this.router.url).queryParamMap.get('week'));
+    if (onScreen === monday) {
+      this.roster.changed.next(); // It may have been loaded before what the notification tells
+    }
+    // The focus went back to the bell with the list: on to the name of the week, which a screen reader then says
+    void this.openPage(scheduleOn(monday)).then(() =>
+      afterNextRender(
+        () => {
+          const week = this.document.querySelector<HTMLElement>('.week-heading');
+          if (week) {
+            this.focusMonitor.focusVia(week, this.byKeyboard() ? 'keyboard' : 'mouse');
+          }
+        },
+        { injector: this.injector },
+      ),
+    );
   }
 
   // One tap takes the slot (SCRUM-73): the answer says whether it is theirs, and why not
@@ -379,6 +420,9 @@ export class NotificationBell {
 
   /** "Not this time" only marks the request read: the API has no "no", and the member can still say yes. */
   protected notThisTime(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
     this.markRead(item);
     this.setCover(item.id, { accepting: false, answer: { note: NOT_THIS_TIME, done: false } });
   }
@@ -454,10 +498,15 @@ export class NotificationBell {
 
   /** SCRUM-74: Reject opens a required reason before anything is sent. */
   protected startReject(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
     this.rejecting.update((all) => new Set([...all, item.id]));
+    this.keepFocus(item.id, 'textarea');
   }
 
   protected cancelReject(item: Row): void {
+    this.keepFocus(item.id, '.reject');
     this.rejecting.update((all) => new Set([...all].filter((id) => id !== item.id)));
     this.emptyReasons.update((all) => new Set([...all].filter((id) => id !== item.id)));
   }
@@ -537,17 +586,31 @@ export class NotificationBell {
     }
   }
 
-  // The button pressed is gone or can't be used now: the focus goes to its notification, not out of the list
-  private keepFocus(id: string): void {
+  // The button pressed is gone: the focus goes to what took its place, or to its notification, and not out of the list
+  private keepFocus(id: string, next?: string): void {
     afterNextRender(
       () => {
         const panel = this.panel()?.nativeElement;
         if (panel && this.dialog.openDialogs.length === 0 && !panel.contains(panel.ownerDocument.activeElement)) {
-          panel.querySelector<HTMLElement>(`[data-notification="${id}"]`)?.focus();
+          const row = panel.querySelector<HTMLElement>(`[data-notification="${id}"]`);
+          const keyboard = this.byKeyboard();
+          const control = next ? row?.parentElement?.querySelector<HTMLElement>(next) : null;
+          // With a finger, the box of the reason would open the keyboard of the phone
+          const target = control && (keyboard || !control.matches('textarea')) ? control : row;
+          if (target) {
+            const preventScroll = !keyboard && next !== undefined; // What was pressed is on the screen already
+            this.focusMonitor.focusVia(target, keyboard ? 'keyboard' : 'mouse', { preventScroll }); // No ring with a finger
+          }
         }
       },
       { injector: this.injector },
     );
+  }
+
+  // "Try again" goes away while the notifications load
+  protected retry(): void {
+    this.title()?.nativeElement.focus();
+    this.notifications.retry();
   }
 
   // The requests to cover move to "Earlier"; focus goes to the title, as the button it was on goes away

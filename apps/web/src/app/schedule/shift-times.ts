@@ -44,7 +44,7 @@ function endHours(start: number): string[] {
       <app-time-field label="End" example="20:30" [value]="endShown()" [options]="endOptions()" [accept]="takeEnd()" />
     } @placeholder {
       <!-- As tall as the boxes, so nothing moves when they come -->
-      <p class="col-span-2 m-0 flex h-[52px] items-center text-ink-muted">Loading…</p>
+      <output class="col-span-2 m-0! flex! h-[52px] items-center text-ink-muted">Loading…</output>
     } @error {
       <p class="error col-span-2 m-0" role="alert">
         Could not load the times. Check your network, then reload the page.

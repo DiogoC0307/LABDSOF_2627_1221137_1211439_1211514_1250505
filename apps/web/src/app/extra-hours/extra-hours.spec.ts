@@ -492,7 +492,7 @@ describe('Extra hours', () => {
       return fixture;
     }
     const says = (fixture: ComponentFixture<unknown>) =>
-      Array.from(element(fixture).querySelectorAll('h1, h2, p, li'), (each) => each.textContent!.trim()).join(' | ');
+      Array.from(element(fixture).querySelectorAll('h1, h2, p, output, li'), (each) => each.textContent!.trim()).join(' | ');
 
     afterEach(() => document.querySelectorAll('body > div').forEach((each) => each.remove()));
 
