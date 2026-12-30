@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { animationsDone, axeAtBothWidths } from './axe';
+import { animationsDone, axeAtBothWidths, dialogReady } from './axe';
 import { PEOPLE, signInAsAdmin } from './made-up-admin';
 import { SUPERVISOR_TOLD, bell, item, list, openWithNotifications } from './made-up-notifications';
 import { WEEK, openWeek } from './made-up-week';
@@ -113,6 +113,8 @@ async function givesTheFocusBack(page: Page, opener: Locator, opened: Locator): 
   await opener.click();
   await expect(opened).toBeVisible();
   await animationsDone(page);
+  // What opened has the focus: before that, Escape also closes the shift behind it (SCRUM-219)
+  await expect(page.locator('.cdk-overlay-container :focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(opened).toBeHidden();
   await expect(opener).toBeFocused();
@@ -154,14 +156,6 @@ async function pressTwice(page: Page, control: Locator, address: string | RegExp
 async function press(page: Page, control: Locator): Promise<void> {
   await control.focus();
   await page.keyboard.press('Enter');
-}
-
-/**
- * The dialog has opened, and has the focus. It takes it a moment after it is seen, which is long on a busy machine: a button
- * in it that was given the focus before that loses it, and the key goes to the first button (SCRUM-216).
- */
-async function dialogReady(page: Page): Promise<void> {
-  await expect(page.locator('mat-dialog-container:focus-within')).toHaveCount(1);
 }
 
 /** The words are in one live region, and what has the focus now does not say them again (4.1.3). */
