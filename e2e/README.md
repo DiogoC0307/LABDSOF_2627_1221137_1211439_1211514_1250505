@@ -78,6 +78,7 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | Test case | What it checks |
 |---|---|
 | TC-SCRUM-219-10 | At 320, 360 and 1280 px, the notification and the swap say that it can't be done, not that the colleague declined, and with the keyboard they ask someone else from there. The shift that was refused is not offered again. Nothing is cut or under 44 px; axe |
+| TC-SCRUM-219-14 | At the same sizes, the old notification of that swap, once the shift is someone else's: "Ask someone else" says "You are no longer on this shift.", with no "Try again" |
 
 `tests/cover-refused.spec.ts` checks what the app says when the rules no longer let someone take a cover (SCRUM-204), with the API's answers made up. The longest text is every sentence that the API has for a rule:
 

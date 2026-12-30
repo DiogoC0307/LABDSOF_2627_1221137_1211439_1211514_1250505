@@ -93,4 +93,24 @@ for (const size of [
       'POST swaps {"requesterSlotId":"sat-3","colleagueSlotId":"thu-night-2"}',
     ]);
   });
+
+  test(`TC-SCRUM-219-14 the old notification of that swap, once the shift is someone else's, says so and not "Try again", at ${size.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await openWithNotifications(page, 'Synthetic Member', [TOLD]);
+    await refusedSwap(page);
+    await page.route('**/api/v1/swaps/options?*', (route) => route.fulfill({ status: 404 }));
+
+    await bell(page).press('Enter');
+    await item(page, "Swap can't be done").getByRole('button').press('Enter');
+    await dialog(page).getByRole('button', { name: 'Ask someone else' }).press('Enter');
+    await expect(dialog(page).getByRole('alert')).toHaveText('You are no longer on this shift.');
+    await expect(dialog(page).getByRole('heading', { name: 'Swap a shift' })).toBeFocused();
+    await expect(dialog(page).getByRole('button')).toHaveText(['Close']); // Trying again does not help
+    await animationsDone(page);
+    expect(await cut(page, '', 'mat-dialog-container')).toEqual([]);
+    expect(await small(page, 'mat-dialog-container')).toEqual([]);
+    expect(await axe(page, 'no longer on this shift')).toEqual([]);
+  });
 }
