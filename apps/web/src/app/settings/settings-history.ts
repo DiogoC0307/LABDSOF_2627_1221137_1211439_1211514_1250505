@@ -6,13 +6,16 @@ import {
   Injector,
   OnInit,
   afterNextRender,
+  computed,
   inject,
   input,
   signal,
 } from '@angular/core';
 import { forkJoin } from 'rxjs';
-import { RANK_LABELS } from '../shared/labels';
+import { dateFormat } from '../shared/dates';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
+import { HISTORY, decimal, roleLabel } from './texts';
 
 interface Made {
   changedBy: string;
@@ -21,14 +24,14 @@ interface Made {
 
 /** One limit that changed, as GET /api/v1/hour-limits/history lists it. */
 interface HourLimitChange extends Made {
-  limit: string;
+  limit: keyof ReturnType<typeof HISTORY>['limits'];
   oldValue: number;
   newValue: number;
 }
 
 /** One setting of the three cards at the top that changed, as GET /api/v1/corps-settings/history lists it. */
 interface SettingChange extends Made {
-  setting: string;
+  setting: keyof ReturnType<typeof HISTORY>['settings'];
   oldValue: string;
   newValue: string;
 }
@@ -45,43 +48,7 @@ interface Save {
   changes: Change[];
 }
 
-const LIMIT_LABELS: Readonly<Record<string, string>> = {
-  WEEKLY_VOLUNTEER: 'Volunteers, maximum weekly hours',
-  EXTRA_VOLUNTEER: 'Volunteers, maximum weekly extra hours',
-  VOLUNTEER_SHIFT_LIMIT: 'Volunteers, maximum shift hours',
-  WEEKLY_PROFESSIONAL: 'Professionals, maximum weekly hours',
-  EXTRA_PROFESSIONAL: 'Professionals, maximum weekly extra hours',
-  REST_AFTER_VOLUNTEER_SHIFT: 'Volunteers, rest before next shift',
-  REST_AFTER_SHORT_SHIFT: 'Professionals, rest after less than 12\u00a0h',
-  REST_AFTER_DAY_SHIFT: 'Professionals, rest after a day shift of 12\u00a0h or more',
-  REST_AFTER_NIGHT_SHIFT: 'Professionals, rest after a night shift of 12\u00a0h or more',
-  REST_AFTER_FULL_DAY_SHIFT: 'Professionals, rest after 24\u00a0h or more',
-};
-
-const onOff = (value: string) => (value === 'true' ? 'On' : 'Off');
-const SETTINGS: Readonly<Record<string, { name: string; values: (old: string, now: string) => string }>> = {
-  APPROVAL_REQUIRED: { name: 'Supervisor approval', values: (old, now) => `${onOff(old)} to ${onOff(now)}` },
-  APPROVING_ROLES: { name: 'Who can approve', values: rolesChanged },
-  OVERLOAD_MULTIPLE: {
-    name: 'Cover warnings, times the average',
-    values: (old, now) => `${Number(old)} to ${Number(now)}`,
-  },
-  // The API keeps the number that warns; the page shows how many are allowed before it
-  OVERLOAD_MINIMUM: {
-    name: 'Cover warnings, times allowed without warnings',
-    values: (old, now) => `${Number(old) - 1} to ${Number(now) - 1}`,
-  },
-  CERTIFICATION_WARNING_DAYS: {
-    name: 'Certification warning, days before expiration',
-    values: (old, now) => `${old} to ${now}`,
-  },
-  COVER_ALERT_WAIT_MINUTES: {
-    name: 'Alert that nobody can cover, minutes to wait',
-    values: (old, now) => `${old} to ${now}`,
-  },
-};
-
-const WHEN = new Intl.DateTimeFormat('en-GB', {
+const WHEN = dateFormat({
   timeZone: 'Europe/Lisbon',
   day: 'numeric',
   month: 'long',
@@ -108,15 +75,15 @@ const WHEN = new Intl.DateTimeFormat('en-GB', {
       [inert]="closed()"
     >
       <div class="flex items-center justify-between gap-2">
-        <h2 id="settings-history-title" class="m-0 text-[18px] font-bold text-ink">Changes</h2>
-        <button type="button" class="hide" aria-label="Hide changes" (click)="toggle('.show')">
+        <h2 id="settings-history-title" class="m-0 text-[18px] font-bold text-ink">{{ t().title }}</h2>
+        <button type="button" class="hide" [attr.aria-label]="t().hide" (click)="toggle('.show')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
         </button>
       </div>
       @if (error(); as text) {
         <app-load-error class="mt-2" [text]="text" [title]="title()" (retry)="load()" />
       } @else if (saves()?.length === 0) {
-        <p class="m-0 mt-2 text-[15px] text-ink-muted">No changes yet</p>
+        <p class="m-0 mt-2 text-[15px] text-ink-muted">{{ t().none }}</p>
       } @else {
         <ol id="settings-history-list" class="m-0 mt-2 list-none p-0">
           @for (save of saves(); track $index) {
@@ -137,13 +104,14 @@ const WHEN = new Intl.DateTimeFormat('en-GB', {
     </section>
     <button type="button" class="show" (click)="toggle('.hide')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-      <span class="sr-only">Show </span><span>Changes</span>
+      <span class="sr-only">{{ t().show }}&ngsp;</span><span>{{ t().title }}</span>
     </button>
   `,
   styleUrl: './settings-history.css',
   host: { '[class.closed]': 'closed()' },
 })
 export class SettingsHistory implements OnInit {
+  protected readonly t = HISTORY;
   private readonly http = inject(HttpClient);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -151,8 +119,13 @@ export class SettingsHistory implements OnInit {
   /** Where the focus goes when "Try again" goes away. */
   readonly title = input.required<{ focus(): void }>();
   protected readonly closed = signal(false);
-  protected readonly saves = signal<Save[] | null>(null); // null until they are read
-  protected readonly error = signal<string | null>(null);
+  private readonly read = signal<{ limits: HourLimitChange[]; settings: SettingChange[] } | null>(null);
+  // null until they are read
+  protected readonly saves = computed<Save[] | null>(() => {
+    const read = this.read();
+    return read && savesOf([...read.settings.map(settingChanged), ...read.limits.map(limitChanged)]);
+  });
+  protected readonly error = signal<Text | null>(null);
 
   ngOnInit(): void {
     this.load();
@@ -164,9 +137,8 @@ export class SettingsHistory implements OnInit {
       this.http.get<HourLimitChange[]>('/api/v1/hour-limits/history'),
       this.http.get<SettingChange[]>('/api/v1/corps-settings/history'),
     ]).subscribe({
-      next: ([limits, settings]) =>
-        this.saves.set(savesOf([...settings.map(settingChanged), ...limits.map(limitChanged)])),
-      error: (error: unknown) => this.error.set(`Could not load the changes. ${whyNot(error)}`),
+      next: ([limits, settings]) => this.read.set({ limits, settings }),
+      error: (error: unknown) => this.error.set(() => `${HISTORY().notLoaded} ${whyNot(error)}`),
     });
   }
 
@@ -178,20 +150,36 @@ export class SettingsHistory implements OnInit {
 }
 
 function limitChanged({ limit, oldValue, newValue, changedBy, changedAt }: HourLimitChange): Change {
-  return { name: LIMIT_LABELS[limit], values: `${oldValue}\u00a0h to ${newValue}\u00a0h`, changedBy, changedAt };
+  const { limits, fromTo } = HISTORY();
+  return { name: limits[limit], values: fromTo(`${oldValue}\u00a0h`, `${newValue}\u00a0h`), changedBy, changedAt };
 }
 
 function settingChanged({ setting, oldValue, newValue, changedBy, changedAt }: SettingChange): Change {
-  const { name, values } = SETTINGS[setting];
-  return { name, values: values(oldValue, newValue), changedBy, changedAt };
+  return { name: HISTORY().settings[setting], values: valuesOf(setting, oldValue, newValue), changedBy, changedAt };
+}
+
+function valuesOf(setting: SettingChange['setting'], old: string, now: string): string {
+  const { fromTo, on, off } = HISTORY();
+  switch (setting) {
+    case 'APPROVAL_REQUIRED':
+      return fromTo(old === 'true' ? on : off, now === 'true' ? on : off);
+    case 'APPROVING_ROLES':
+      return rolesChanged(old, now);
+    case 'OVERLOAD_MULTIPLE':
+      return fromTo(decimal(Number(old)), decimal(Number(now)));
+    case 'OVERLOAD_MINIMUM': // The API keeps the number that warns; the page shows how many are allowed before it
+      return fromTo(String(Number(old) - 1), String(Number(now) - 1));
+    default:
+      return fromTo(old, now);
+  }
 }
 
 function rolesChanged(old: string, now: string): string {
+  const { added, removed } = HISTORY();
   const [before, after] = [old, now].map((roles) => roles.split(',').filter(Boolean));
-  const label = (role: string) => (role === 'ADMIN' ? 'Admin' : RANK_LABELS[role]);
   return [
-    ...after.filter((role) => !before.includes(role)).map((role) => `${label(role)} added`),
-    ...before.filter((role) => !after.includes(role)).map((role) => `${label(role)} removed`),
+    ...after.filter((role) => !before.includes(role)).map((role) => added(roleLabel(role))),
+    ...before.filter((role) => !after.includes(role)).map((role) => removed(roleLabel(role))),
   ].join(', ');
 }
 
@@ -199,7 +187,7 @@ function rolesChanged(old: string, now: string): string {
 function savesOf(changes: Change[]): Save[] {
   const saves: Save[] = [];
   for (const change of changes.sort((a, b) => Date.parse(b.changedAt) - Date.parse(a.changedAt))) {
-    const [when, by] = [WHEN.format(new Date(change.changedAt)), change.changedBy];
+    const [when, by] = [WHEN(new Date(change.changedAt)), change.changedBy];
     const last = saves.at(-1);
     if (last?.when === when && last.by === by) {
       last.changes.push(change);

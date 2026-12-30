@@ -12,19 +12,22 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
 import { ReasonField } from '../extra-hours/reason-field';
 import { focusFirstInvalid } from '../shared/field-error';
+import { memberName } from '../shared/labels';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
+import { COMMON } from '../shared/texts';
 import { cantComeReason } from './cant-come-reason';
 import { DirectCandidate, DirectChecks, placeGone } from './direct-checks';
 import { RosterChanges } from './roster-changes';
+import { DIRECT } from './shift-texts';
 
 export interface DirectAssignData {
   coverRequestId: string;
-  place: string; // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)"
+  place: Text; // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)"
 }
 
 interface Option extends DirectCandidate {
   allowed: boolean;
-  why: string; // The rules they break, in words
 }
 
 // Those who can be chosen come first
@@ -43,6 +46,9 @@ const ORDER: DirectCandidate['result'][] = ['ELIGIBLE', 'OVERRIDABLE'];
   styleUrl: './direct-assign-dialog.css',
 })
 export class DirectAssignDialog {
+  protected readonly t = DIRECT;
+  protected readonly memberName = memberName;
+  protected readonly common = COMMON;
   private readonly checks = inject(DirectChecks);
   private readonly roster = inject(RosterChanges);
   private readonly injector = inject(Injector);
@@ -50,25 +56,25 @@ export class DirectAssignDialog {
   protected readonly data = inject<DirectAssignData>(MAT_DIALOG_DATA);
 
   protected readonly options = signal<Option[] | null>(null); // null while they are checked
-  protected readonly loadError = signal<string | null>(null);
+  protected readonly loadError = signal<Text | null>(null);
   protected readonly chosenId = signal<string | null>(null);
   protected readonly confirmed = signal(false);
   protected readonly reason = signal('');
   protected readonly sending = signal(false);
-  protected readonly failure = signal<string | null>(null);
+  protected readonly failure = signal<Text | null>(null);
   private readonly pressed = signal(false); // What is missing is said once "Assign" was pressed
 
   /** What came of it, once there is nothing left to do here; also for whoever opened the dialog. */
-  readonly outcome = signal<string | null>(null);
+  readonly outcome = signal<Text | null>(null);
 
   protected readonly chosen = computed(() => this.options()?.find((each) => each.memberId === this.chosenId()) ?? null);
   protected readonly canChoose = computed(() => this.options()?.some((each) => each.allowed) ?? false);
   protected readonly notChecked = computed(() => this.options()?.some((each) => each.result === 'NOT_CHECKED') ?? false);
   protected readonly errors = computed(() => ({
-    member: this.pressed() && !this.chosen() ? 'Choose a member.' : undefined,
+    member: this.pressed() && !this.chosen() ? DIRECT().chooseMember : undefined,
     confirm:
-      this.pressed() && this.chosen()?.result === 'OVERRIDABLE' && !this.confirmed() ? 'Confirm the override.' : undefined,
-    reason: this.pressed() && !this.reason().trim() ? 'Write a reason.' : undefined,
+      this.pressed() && this.chosen()?.result === 'OVERRIDABLE' && !this.confirmed() ? DIRECT().confirmOverride : undefined,
+    reason: this.pressed() && !this.reason().trim() ? DIRECT().writeReason : undefined,
   }));
 
   constructor() {
@@ -85,7 +91,7 @@ export class DirectAssignDialog {
         if (gone) {
           this.finish(gone);
         } else {
-          this.loadError.set(`Could not check who can be assigned. ${whyNot(error)}`);
+          this.loadError.set(() => `${DIRECT().notChecked} ${whyNot(error)}`);
         }
       },
     });
@@ -124,10 +130,15 @@ export class DirectAssignDialog {
       .subscribe({
         next: () => {
           title.focus();
-          this.finish(`${member.memberName} was assigned, and was told with your reason.`);
+          this.finish(() => DIRECT().assigned(memberName(member.memberName)));
         },
         error: (failure: HttpErrorResponse) => this.refused(failure, title),
       });
+  }
+
+  /** The rules they break, in words. */
+  protected why({ result, rules }: Option): string {
+    return result === 'NOT_CHECKED' ? DIRECT().couldNotCheck : rules.map((rule) => cantComeReason(rule)).join(' ');
   }
 
   private refused(failure: HttpErrorResponse, title: HTMLElement): void {
@@ -138,31 +149,24 @@ export class DirectAssignDialog {
       this.finish(gone);
     } else if (failure.status === 409) {
       // Their shifts, dates or hours changed since they were checked: what was written stays
-      this.failure.set('Something changed since the check, so nobody was assigned. Check the list and assign again.');
+      this.failure.set(() => DIRECT().changed);
       this.chosenId.set(null);
       this.confirmed.set(false);
       this.pressed.set(false);
       this.checkAgain(title);
     } else {
-      this.failure.set(`Could not assign. ${whyNot(failure)}`);
+      this.failure.set(() => `${DIRECT().notAssigned} ${whyNot(failure)}`);
     }
   }
 
-  private finish(outcome: string): void {
+  private finish(outcome: Text): void {
     this.outcome.set(outcome);
     this.roster.changed.next();
   }
 }
 
 function optionOf(candidate: DirectCandidate): Option {
-  return {
-    ...candidate,
-    allowed: ORDER.includes(candidate.result),
-    why:
-      candidate.result === 'NOT_CHECKED'
-        ? "Couldn't be checked."
-        : candidate.rules.map((rule) => cantComeReason(rule)).join(' '),
-  };
+  return { ...candidate, allowed: ORDER.includes(candidate.result) };
 }
 
 function rank(option: Option): number {

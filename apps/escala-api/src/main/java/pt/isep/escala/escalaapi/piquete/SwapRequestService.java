@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -59,7 +60,8 @@ class SwapRequestService {
 
 	private static final String REQUESTER_SLOT = "requesterSlotId";
 	private static final String COLLEAGUE_SLOT = "colleagueSlotId";
-	private static final String COLLEAGUE_REFUSED = "Your colleague can't take this shift.";
+	private static final Refused COLLEAGUE_REFUSED = new Refused("Your colleague can't take this shift.",
+			RefusalDetail.of("colleague_refused"));
 	// The same whoever the rules refuse: the colleague's reason can be private (T-08)
 	private static final String REFUSED_NOTE = "This swap can't be done: one of you can't take the other's shift.";
 
@@ -68,6 +70,9 @@ class SwapRequestService {
 
 	// What both members read when a published week ends their swap (SCRUM-206)
 	private static final String SHIFT_CHANGED = "One of the two shifts changed, so the swap did not go ahead.";
+	/** Why the rules refuse a swap, in words and as a code. */
+	private record Refused(String message, RefusalDetail detail) {
+	}
 
 	private final SwapRequestRepository requests;
 	private final AssignmentRepository assignments;
@@ -194,7 +199,7 @@ class SwapRequestService {
 			throw notFound();
 		}
 		if (!request.decline(clock.instant())) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This request is already declined.");
+			throw SwapRefusals.SwapRefusal.closed("already_declined", "This request is already declined.");
 		}
 		notifications.swapDeclined(request.getRequesterId(), request.getWeek(), request.getRequesterPiqueteId(),
 				request.getRequesterStartsAt(), request.getRequesterEndsAt(), request.getColleagueStartsAt(),
@@ -219,7 +224,7 @@ class SwapRequestService {
 			throw notFound();
 		}
 		if (!request.isPending()) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This request is already closed.");
+			throw SwapRefusals.SwapRefusal.closed("already_closed", "This request is already closed.");
 		}
 		Assignment requesterShift = assignments.findById(request.getRequesterAssignmentId())
 				.orElseThrow(SwapRequestService::notFound);
@@ -229,10 +234,10 @@ class SwapRequestService {
 				|| colleagueShift.getStatus() != Assignment.Status.CONFIRMED
 				|| !request.getRequesterId().equals(requesterShift.getMemberId())
 				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
+			throw SwapRefusals.SwapRefusal.shiftsChanged();
 		}
 		if (started(requesterShift, colleagueShift)) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed",
+			throw SwapRefusals.SwapRefusal.closed("shift_started",
 					"This swap can't be done: one of the shifts has already started.");
 		}
 		Member requester = active(request.getRequesterId());
@@ -310,7 +315,7 @@ class SwapRequestService {
 			return view(request, supervisorId, roster());
 		}
 		if (!request.isAwaitingApproval()) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap is no longer waiting for approval.");
+			throw SwapRefusals.SwapRefusal.notWaiting();
 		}
 		Assignment requesterShift = assignments.findById(request.getRequesterAssignmentId())
 				.orElseThrow(SwapRequestService::notFound);
@@ -320,10 +325,10 @@ class SwapRequestService {
 				|| colleagueShift.getStatus() != Assignment.Status.CONFIRMED
 				|| !request.getRequesterId().equals(requesterShift.getMemberId())
 				|| !request.getColleagueId().equals(colleagueShift.getMemberId())) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap can't be done: the shifts have changed.");
+			throw SwapRefusals.SwapRefusal.shiftsChanged();
 		}
 		if (started(requesterShift, colleagueShift)) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed",
+			throw SwapRefusals.SwapRefusal.closed("shift_started_before_approval",
 					"This swap can't be approved: one of the shifts has already started.");
 		}
 		requireFunctions(active(request.getRequesterId()), requesterShift, active(request.getColleagueId()),
@@ -354,7 +359,7 @@ class SwapRequestService {
 			return view(request, supervisorId, roster());
 		}
 		if (!request.reject(supervisorId, text, clock.instant())) {
-			throw new SwapRefusals.SwapRefusal("id", "already_closed", "This swap is no longer waiting for approval.");
+			throw SwapRefusals.SwapRefusal.notWaiting();
 		}
 		tellMembersRejected(request);
 		log.info("swap rejected id={} supervisorId={}", request.getId(), supervisorId);
@@ -415,7 +420,8 @@ class SwapRequestService {
 		evaluations.request(request, requesterShift, colleagueShift);
 		List<SwapCheck> checks = swapChecks.findBySwapRequestId(request.getId());
 		if (checks.stream().anyMatch(SwapCheck::isRefused)) {
-			throw new SwapRefusals.SwapRefusal("id", "not_eligible", "This swap can't be approved. " + refusals(checks));
+			throw new SwapRefusals.SwapRefusal("id", "not_eligible", "This swap can't be approved. " + refusals(checks),
+					RefusalDetail.members(refusedMembers(checks)));
 		}
 		evaluations.retryFailed(request, requesterShift, colleagueShift);
 		if (checks.stream().anyMatch(SwapCheck::isPending)) {
@@ -432,7 +438,8 @@ class SwapRequestService {
 
 	private static SwapRefusals.SwapRefusal checkNoLongerValid() {
 		return new SwapRefusals.SwapRefusal("id", "not_eligible",
-				"This swap can't be approved: its eligibility check is no longer valid.");
+				"This swap can't be approved: its eligibility check is no longer valid.",
+				RefusalDetail.of("check_no_longer_valid"));
 	}
 
 	// Who can't take the other's shift, and why. For the supervisor, who reads the reason of a cover too; a member
@@ -442,6 +449,12 @@ class SwapRequestService {
 		return checks.stream().filter(SwapCheck::isRefused)
 				.map(check -> name(roster, check.getMemberId()) + ": " + check.refusal())
 				.collect(Collectors.joining(" "));
+	}
+
+	private List<RefusalDetail.MemberRefusal> refusedMembers(List<SwapCheck> checks) {
+		Map<UUID, Member> roster = roster();
+		return checks.stream().filter(SwapCheck::isRefused)
+				.map(check -> new RefusalDetail.MemberRefusal(name(roster, check.getMemberId()), check.rules())).toList();
 	}
 
 	// Someone who may approve (RN11), and not one of the two members. 403 otherwise.
@@ -463,9 +476,9 @@ class SwapRequestService {
 
 	private SwapResponse waitOrRefuse(SwapRequest request, Assignment requesterShift, Assignment colleagueShift) {
 		evaluations.request(request, requesterShift, colleagueShift);
-		String refusal = refusal(swapChecks.findBySwapRequestId(request.getId()), request.getColleagueId());
-		if (refusal != null) {
-			throw new SwapRefusals.SwapRefusal("id", "not_eligible", refusal);
+		Refused refused = refusal(swapChecks.findBySwapRequestId(request.getId()), request.getColleagueId());
+		if (refused != null) {
+			throw new SwapRefusals.SwapRefusal("id", "not_eligible", refused.message(), refused.detail());
 		}
 		// Only when someone accepts or approves: a worker that keeps failing would otherwise be asked without end
 		evaluations.retryFailed(request, requesterShift, colleagueShift);
@@ -484,12 +497,13 @@ class SwapRequestService {
 
 	// Why one of the two can't take the other's shift, or null. A member reads the reason of their own check only: the
 	// colleague's says when they are away or which certification they lack (T-08).
-	private static String refusal(List<SwapCheck> checks, UUID reader) {
+	private static Refused refusal(List<SwapCheck> checks, UUID reader) {
 		List<SwapCheck> refused = checks.stream().filter(SwapCheck::isRefused).toList();
 		if (refused.isEmpty()) {
 			return null;
 		}
-		return refused.stream().filter(check -> reader.equals(check.getMemberId())).map(SwapCheck::refusal).findFirst()
+		return refused.stream().filter(check -> reader.equals(check.getMemberId()))
+				.map(check -> new Refused(check.refusal(), RefusalDetail.rules(check.rules()))).findFirst()
 				.orElse(COLLEAGUE_REFUSED);
 	}
 
@@ -527,10 +541,11 @@ class SwapRequestService {
 		// canSwap is false when the colleague is missing. Do not read them then: that is the same refusal.
 		if (colleague != null && requesterShift.getRole() == SlotRole.DRIVER
 				&& !colleague.getFunctions().contains(ServiceFunction.DRIVER)) {
-			String day = requesterShift.getStartsAt().atZone(PiqueteService.LISBON).getDayOfWeek()
-					.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+			DayOfWeek day = requesterShift.getStartsAt().atZone(PiqueteService.LISBON).getDayOfWeek();
 			throw new SwapRefusals.SwapRefusal("id", "no_driver",
-					"This swap can't be done: the " + day + " piquete would have no driver.");
+					"This swap can't be done: the " + day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+							+ " piquete would have no driver.",
+					RefusalDetail.noDriver(day));
 		}
 		throw new SwapRefusals.SwapRefusal("id", "wrong_function",
 				"This swap can't be asked: you both need the function of the shift you would take.");
@@ -577,7 +592,8 @@ class SwapRequestService {
 
 	private void tooSoon(Assignment mine) {
 		if (notice.tooSoon(mine.getStartsAt(), clock.instant())) {
-			throw new SwapRefusals.SwapRefusal(REQUESTER_SLOT, "too_soon", notice.tooSoonMessage());
+			throw new SwapRefusals.SwapRefusal(REQUESTER_SLOT, "too_soon", notice.tooSoonMessage(),
+					notice.tooSoonDetail());
 		}
 	}
 
@@ -610,13 +626,14 @@ class SwapRequestService {
 		List<SwapCheck> checks = request.isPending() && request.getAcceptedAt() != null
 				? swapChecks.findBySwapRequestId(request.getId())
 				: List.of();
-		String refusal = refusal(checks, reader);
+		Refused refused = refusal(checks, reader);
 		return new SwapResponse(request.getId(), request.getStatus(), request.getRequesterId(), request.getColleagueId(),
 				name(roster, request.getRequesterId()), name(roster, request.getColleagueId()),
 				request.getRequesterRole(), request.getRequesterStartsAt(), request.getRequesterEndsAt(),
 				request.getColleagueRole(), request.getColleagueStartsAt(), request.getColleagueEndsAt(),
 				request.getRequesterSlotId(), request.getColleagueSlotId(), request.getWeek(),
-				refusal, refusal == null && checks.stream().anyMatch(SwapCheck::isFailed), request.getRejectionReason(),
+				refused == null ? null : refused.message(), refused == null ? null : refused.detail(),
+				refused == null && checks.stream().anyMatch(SwapCheck::isFailed), request.getRejectionReason(),
 				request.isEndedByShiftChange() ? Boolean.TRUE : null);
 	}
 

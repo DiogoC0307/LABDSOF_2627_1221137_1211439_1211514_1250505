@@ -80,6 +80,13 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-219-10 | At 320, 360 and 1280 px, the notification and the swap say that it can't be done, not that the colleague declined, and with the keyboard they ask someone else from there. The shift that was refused is not offered again. Nothing is cut or under 44 px; axe |
 | TC-SCRUM-219-14 | At the same sizes, the old notification of that swap, once the shift is someone else's: "Ask someone else" says "You are no longer on this shift.", with no "Try again" |
 
+`tests/portuguese.spec.ts` checks the app in Portuguese (SCRUM-199); every other test reads it in English:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-199-01 | In a browser in `pt-PT`, the sign-in screen, the menu and a page are in Portuguese at first open |
+| TC-SCRUM-199-03, 04 | Chosen in the account menu, the page changes at once and keeps a date already written. At 320, 360 and 1280 px, with the widest letters, nothing of the week and the notifications is cut |
+
 `tests/cover-refused.spec.ts` checks what the app says when the rules no longer let someone take a cover (SCRUM-204), with the API's answers made up. The longest text is every sentence that the API has for a rule:
 
 | Test | What it checks |
@@ -204,7 +211,7 @@ npx playwright show-report                   # the HTML report; the trace of a f
 
 ## Rules the test keeps
 
-- **Lisbon time:** the browser uses `timezoneId: 'Europe/Lisbon'` and `locale: 'pt-PT'`, and the CI job sets `TZ=Europe/Lisbon`. "Next week", Saturday and night shifts must not change with the zone of the machine, and the CI runner is in UTC.
+- **Lisbon time:** the browser uses `timezoneId: 'Europe/Lisbon'` and `locale: 'en-GB'`, and the CI job sets `TZ=Europe/Lisbon`. "Next week", Saturday and night shifts must not change with the zone of the machine, and the CI runner is in UTC. The app follows the language of the browser (SCRUM-199): the tests read it in English, and `portuguese.spec.ts` in Portuguese.
 - **No fixed waits:** the worker's answers are awaited with `expect.poll` or `toPass` and an explicit timeout (60 s, as long as the PWA itself follows a publication). `waitForTimeout` is not used.
 - **Two files at a time (SCRUM-224):** `workers: 2`, and the tests of one file keep their order (`fullyParallel: false`). So nothing that a file saves on the server may change the result of another file. Only two files save there: `principal-journey.spec.ts` (its own two members, their week and its draft) and `settings.spec.ts` (the weekly limit of the volunteers; the members of the journey are professionals). The others answer in the browser what they would save, and pass with the next week empty, in draft or published, and with any limits. A new test does the same, or saves only data of its own.
 - **Isolated data:** each run registers its own member and colleague, `E2E Member <GITHUB_RUN_ID>` and `E2E Colleague <GITHUB_RUN_ID>` (`local-<time>` outside CI), and publishes the first week from next week that has no shifts and no draft saved on the server (SCRUM-170). On a new database this is next week. A run stopped halfway, or a second run on the same database, therefore does not reuse the first run's data. The colleague is new, so the only request to cover they get is this run's.

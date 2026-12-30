@@ -1,9 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { Text } from '../shared/language';
 import { whyNot } from '../shared/load-error';
+import { COMMON } from '../shared/texts';
 import { SLOT_ROLES, SlotRole } from './piquete';
 import { ScheduleMember } from './schedule-model';
+import { SCHEDULE } from './texts';
 
 /**
  * The members of the corps, with their names and functions, for the supervisor's Schedule page (GET /api/v1/members).
@@ -31,7 +34,7 @@ export class ScheduleDirectory {
   private readonly current = computed(() => this.loadedFor() === this.owner());
 
   private readonly loadedMembers = signal<ScheduleMember[] | null>(null); // Null until they are here
-  private readonly membersError = signal<string | null>(null);
+  private readonly membersError = signal<Text | null>(null);
   private membersAsked = false;
 
   readonly loaded = computed(() => this.current() && this.loadedMembers() !== null);
@@ -60,14 +63,14 @@ export class ScheduleDirectory {
         if (this.loadedFor() === owner) {
           // Tried again with "Try again", or the next time a shift is opened
           this.membersAsked = false;
-          this.membersError.set(`Could not load the members. ${whyNot(error)}`);
+          this.membersError.set(() => `${SCHEDULE().membersNotLoaded} ${whyNot(error)}`);
         }
       },
     });
   }
 
   name(id: string): string {
-    return this.members().find((member) => member.id === id)?.name ?? 'Unknown member';
+    return this.members().find((member) => member.id === id)?.name ?? COMMON().unknownMember;
   }
 
   // Drops what was loaded for the person signed in before

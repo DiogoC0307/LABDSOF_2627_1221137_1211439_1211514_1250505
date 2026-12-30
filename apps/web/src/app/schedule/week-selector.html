@@ -6,7 +6,7 @@
     #bar="cdkOverlayOrigin"
   >
     <!-- Previous week arrow -->
-    <button type="button" class="week-arrow" aria-label="Previous week" (click)="previousWeek()">
+    <button type="button" class="week-arrow" [attr.aria-label]="t().previousWeek" (click)="previousWeek()">
       <svg class="size-[26px]" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M15 5l-7 7 7 7" />
       </svg>
@@ -35,12 +35,12 @@
           class="text-[18px] font-bold leading-tight text-ink max-[389px]:text-[17px] max-[359px]:text-[16px] lg:whitespace-nowrap"
           >{{ range() }}</span
         >&ngsp;
-        <span class="sr-only">Choose week</span>
+        <span class="sr-only">{{ t().chooseWeek }}</span>
       </button>
     </h2>
 
     <!-- Next week arrow -->
-    <button type="button" class="week-arrow" aria-label="Next week" (click)="nextWeek()">
+    <button type="button" class="week-arrow" [attr.aria-label]="t().nextWeek" (click)="nextWeek()">
       <svg class="size-[26px]" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 5l7 7-7 7" />
       </svg>
@@ -71,7 +71,7 @@
     #calendar
     id="week-calendar"
     class="calendar static m-0 flex flex-col w-[18.5rem] max-w-[calc(100vw-2rem)] box-border p-3 bg-surface border border-line rounded-[18px] shadow-[0_8px_24px_var(--app-shadow)]"
-    aria-label="Choose a week"
+    [attr.aria-label]="t().calendar"
     cdkTrapFocus
   >
     <!-- Month and its arrows -->
@@ -79,7 +79,7 @@
       <button
         type="button"
         class="calendar-arrow"
-        aria-label="Previous month"
+        [attr.aria-label]="t().previousMonth"
         (click)="previousMonth()"
       >
         <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -90,7 +90,7 @@
       >
         {{ pickerTitle() }}
       </p>
-      <button type="button" class="calendar-arrow" aria-label="Next month" (click)="nextMonth()">
+      <button type="button" class="calendar-arrow" [attr.aria-label]="t().nextMonth" (click)="nextMonth()">
         <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
       </button>
     </div>
@@ -100,8 +100,9 @@
       class="grid grid-cols-7 items-center mb-1 text-center text-[13px] text-ink-muted"
       aria-hidden="true"
     >
-      <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span
-      ><span>Sat</span><span>Sun</span>
+      @for (weekday of weekdays(); track $index) {
+        <span>{{ weekday }}</span>
+      }
     </div>
 
     <!-- Weeks of the month, each row is one button that chooses its week -->
@@ -132,7 +133,7 @@
       class="calendar-this-week w-full mt-2"
       (click)="chooseWeek(currentMonday())"
     >
-      Go to this week
+      {{ t().goToThisWeek }}
     </button>
   </dialog>
 </ng-template>

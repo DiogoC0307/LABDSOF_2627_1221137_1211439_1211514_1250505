@@ -17,7 +17,9 @@ import { finalize } from 'rxjs';
 import { FieldError, focusFirstInvalid } from '../shared/field-error';
 import { keepFocus } from '../shared/focus';
 import { LoadError, whyNot } from '../shared/load-error';
-import { FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, inWords } from '../shared/labels';
+import { COMMON } from '../shared/texts';
+import { FUNCTION_LABELS, RANK_LABELS, ROSTER_LABELS, SERVICE_TYPE_LABELS, inWords } from '../shared/labels';
+import { Text } from '../shared/language';
 import {
   CertificationType,
   InvalidField,
@@ -31,6 +33,7 @@ import {
   SERVICE_TYPES,
 } from './member.service';
 import type { MemberSaved } from './members-list';
+import { MEMBER_FORM, MESSAGES, REQUIRED } from './texts';
 
 interface LicenceRow {
   licenceClass: string;
@@ -46,25 +49,6 @@ interface CertificationRow {
 /** The fields with a place of their own for what is wrong with them, as the API names them. */
 const OWN_FIELD =
   /^(fullName|rank|serviceType|rosterStatus|contact|licences|licences\[\d+\]\.(licenceClass|expiresOn)|certifications\[\d+\]\.(type|issuedOn|expiresOn))$/;
-
-const REQUIRED: Record<string, string> = {
-  fullName: 'Enter the name.',
-  rank: 'Choose the rank.',
-  serviceType: 'Choose professional or volunteer.',
-  rosterStatus: 'Choose the roster.',
-  licenceClass: 'Choose the licence class.',
-  type: 'Choose the certification.',
-  issuedOn: 'Enter the issue date.',
-  expiresOn: 'Enter the expiry date.',
-};
-
-const MESSAGES: Record<string, string> = {
-  too_long: 'This is too long: at most 120 characters.',
-  duplicate: 'This one is in the list twice.',
-  unknown_certification_type: 'Escala does not know this certification. Choose another.',
-  expires_before_issued: 'The certification expires before it was issued.',
-  driver_without_licence: 'A driver needs a driving licence.',
-};
 
 /**
  * Register a member, or edit one, as the admin (SCRUM-77): details, whether they are a professional or a volunteer
@@ -86,6 +70,8 @@ export class MemberForm implements OnInit {
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly memberId = inject(ActivatedRoute).snapshot.paramMap.get('id');
 
+  protected readonly t = MEMBER_FORM;
+  protected readonly common = COMMON;
   protected readonly ranks = RANKS;
   protected readonly serviceTypes = SERVICE_TYPES;
   protected readonly rosterStatuses = ROSTER_STATUSES;
@@ -95,17 +81,18 @@ export class MemberForm implements OnInit {
   protected readonly rankLabels = RANK_LABELS;
   protected readonly rosterLabels = ROSTER_LABELS;
   protected readonly functionLabels = FUNCTION_LABELS;
+  protected readonly serviceTypeLabels = SERVICE_TYPE_LABELS;
   protected readonly editing = this.memberId !== null;
 
   protected readonly types = signal<CertificationType[]>([]);
   protected readonly errors = signal<InvalidField[]>([]);
   /** A problem that is of no field of the form: not saved. */
   protected readonly formError = computed(() =>
-    this.errors().some(({ field }) => !OWN_FIELD.test(field)) ? 'The member was not saved. Try again.' : null,
+    this.errors().some(({ field }) => !OWN_FIELD.test(field)) ? MEMBER_FORM().notSaved : null,
   );
   /** What did not load: the member, and the types a certification can have. Without the member there is no form. */
-  private readonly memberError = signal<string | null>(null);
-  private readonly typesError = signal<string | null>(null);
+  private readonly memberError = signal<Text | null>(null);
+  private readonly typesError = signal<Text | null>(null);
   protected readonly loadError = computed(() => this.memberError() ?? this.typesError());
   /** True while the save is in flight: the button is disabled, so a second click sends nothing (SCRUM-158). */
   protected readonly saving = signal(false);
@@ -137,7 +124,7 @@ export class MemberForm implements OnInit {
       this.typesError.set(null);
       this.members.certificationTypes().subscribe({
         next: (types) => this.types.set(types),
-        error: (error: unknown) => this.typesError.set(`Could not load the certification types. ${whyNot(error)}`),
+        error: (error: unknown) => this.typesError.set(() => `${MEMBER_FORM().typesNotLoaded} ${whyNot(error)}`),
       });
     }
     if (this.memberId && !this.ready()) {
@@ -155,7 +142,7 @@ export class MemberForm implements OnInit {
           this.certifications = member.certifications.map(({ type, issuedOn, expiresOn }) => ({ type, issuedOn, expiresOn }));
           this.ready.set(true);
         },
-        error: (error: unknown) => this.memberError.set(`Could not load the member. ${whyNot(error)}`),
+        error: (error: unknown) => this.memberError.set(() => `${MEMBER_FORM().memberNotLoaded} ${whyNot(error)}`),
       });
     }
   }
@@ -191,7 +178,8 @@ export class MemberForm implements OnInit {
       return null;
     }
     const name = field.slice(field.lastIndexOf('.') + 1);
-    return (error.code === 'required' ? REQUIRED[name] : MESSAGES[error.code]) ?? 'Check this field.';
+    const [required, messages]: Partial<Record<string, string>>[] = [REQUIRED(), MESSAGES()];
+    return (error.code === 'required' ? required[name] : messages[error.code]) ?? MEMBER_FORM().checkField;
   }
 
   protected save(): void {
@@ -222,7 +210,7 @@ export class MemberForm implements OnInit {
     this.saving.set(true);
     request.pipe(finalize(() => this.saving.set(false))).subscribe({
       next: () => {
-        const saved = this.memberId ? `The changes to ${details.fullName} were saved.` : `${details.fullName} was added.`;
+        const saved = () => MEMBER_FORM()[this.memberId ? 'changed' : 'added'](details.fullName);
         void this.router.navigateByUrl('/members', { info: { saved } satisfies MemberSaved });
       },
       error: (error: unknown) => this.showErrors(this.apiErrors(error)),

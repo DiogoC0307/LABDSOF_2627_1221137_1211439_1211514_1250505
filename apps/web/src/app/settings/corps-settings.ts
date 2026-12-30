@@ -13,11 +13,14 @@ import { MatButton } from '@angular/material/button';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { firstValueFrom } from 'rxjs';
 import { focusFirstInvalid } from '../shared/field-error';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
+import { COMMON, PAGES } from '../shared/texts';
 import { ApprovingRole, ApprovingRoles, ROLES } from './approving-roles';
 import { HourLimits } from './hour-limits';
 import { NumberField } from './number-field';
 import { SettingsHistory } from './settings-history';
+import { SETTINGS } from './texts';
 
 /** The corps' settings as GET and PUT /api/v1/corps-settings carry them (SCRUM-74). */
 export interface CorpsSettingsView {
@@ -56,15 +59,18 @@ export class CorpsSettings implements OnInit {
   private readonly hourLimits = viewChild.required(HourLimits);
   private readonly history = viewChild.required(SettingsHistory);
 
+  protected readonly t = SETTINGS;
+  protected readonly common = COMMON;
+  protected readonly pages = PAGES;
   /** With "reduce motion", Material's switch still changes the size of its handle for 75 ms (SCRUM-189). */
   protected readonly noMotion =
     'motion-reduce:**:transition-none! motion-reduce:**:before:transition-none! motion-reduce:**:after:transition-none!';
-  protected readonly settingsError = signal<string | null>(null);
+  protected readonly settingsError = signal<Text | null>(null);
   protected readonly settings = signal<CorpsSettingsView | null>(null);
   /** The settings as the API has them, to send them only when they changed. */
   private readonly stored = signal<CorpsSettingsView | null>(null);
   protected readonly roles = signal<ApprovingRole[]>([]);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = signal<Text | null>(null);
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
   /**
@@ -72,13 +78,13 @@ export class CorpsSettings implements OnInit {
    * keeps the first number that warns: one more than those allowed.
    */
   protected readonly overload = signal({ multiple: '2', allowed: '2' });
-  protected readonly overloadErrors = signal<{ multiple?: string; allowed?: string }>({});
+  protected readonly overloadErrors = signal<{ multiple?: Text; allowed?: Text }>({});
   /** SCRUM-81: the days as typed, and what is wrong with them. */
   protected readonly warningDays = signal('30');
-  protected readonly warningDaysError = signal<string | null>(null);
+  protected readonly warningDaysError = signal<Text | null>(null);
   /** SCRUM-86: the minutes as typed, and what is wrong with them. */
   protected readonly alertWait = signal('0');
-  protected readonly alertWaitError = signal<string | null>(null);
+  protected readonly alertWaitError = signal<Text | null>(null);
 
   ngOnInit(): void {
     this.load();
@@ -108,7 +114,7 @@ export class CorpsSettings implements OnInit {
         this.warningDays.set(String(settings.certificationWarningDays ?? 30));
         this.alertWait.set(String(settings.coverAlertWaitMinutes ?? 0));
       },
-      error: (error: unknown) => this.settingsError.set(`Could not load the settings. ${whyNot(error)}`),
+      error: (error: unknown) => this.settingsError.set(() => `${SETTINGS().notLoaded} ${whyNot(error)}`),
     });
   }
 
@@ -174,9 +180,7 @@ export class CorpsSettings implements OnInit {
         error_.status === 400;
       if (!underItsField) {
         this.error.set(
-          limitsSaved
-            ? 'The hour limits and the minimum rest were saved, but the approval setting was not. Try again.'
-            : 'Could not save the settings. Try again.',
+          limitsSaved ? () => SETTINGS().onlyLimitsSaved : () => SETTINGS().notSaved,
         );
       }
     } finally {
@@ -193,13 +197,13 @@ export class CorpsSettings implements OnInit {
       return true;
     }
     const { multiple, allowed } = this.overload();
-    const errors: { multiple?: string; allowed?: string } = {};
+    const errors: { multiple?: Text; allowed?: Text } = {};
     const times = Number(multiple.trim().replace(',', '.'));
     if (!/^\d+([.,]\d)?$/.test(multiple.trim()) || times < 1 || times > 10) {
-      errors.multiple = 'Write a number from 1 to 10, with one decimal at most.';
+      errors.multiple = () => SETTINGS().multipleError;
     }
     if (!/^\d+$/.test(allowed.trim()) || Number(allowed) > 30) {
-      errors.allowed = 'Write a whole number from 0 to 30.';
+      errors.allowed = () => SETTINGS().allowedError;
     }
     this.overloadErrors.set(errors);
     return !errors.multiple && !errors.allowed;
@@ -210,7 +214,7 @@ export class CorpsSettings implements OnInit {
     const days = this.warningDays().trim();
     const valid =
       !this.settings() || (/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 365);
-    this.warningDaysError.set(valid ? null : 'Write a whole number of days from 1 to 365.');
+    this.warningDaysError.set(valid ? null : () => SETTINGS().warningDaysError);
     return valid;
   }
 
@@ -218,7 +222,7 @@ export class CorpsSettings implements OnInit {
   private checkAlertWait(): boolean {
     const minutes = this.alertWait().trim();
     const valid = !this.settings() || (/^\d+$/.test(minutes) && Number(minutes) <= 120);
-    this.alertWaitError.set(valid ? null : 'Write a whole number of minutes from 0 to 120.');
+    this.alertWaitError.set(valid ? null : () => SETTINGS().alertWaitError);
     return valid;
   }
 

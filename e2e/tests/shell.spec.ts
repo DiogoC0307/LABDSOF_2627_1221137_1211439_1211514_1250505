@@ -299,12 +299,14 @@ test.describe('App shell (SCRUM-183)', () => {
     await page.keyboard.press('Enter');
     await expect(menu).toContainText('Synthetic Member');
     await expect(menu.locator('.account-role')).toHaveText('Member');
-    await expect(menu.getByRole('button', { name: 'Sign out' })).toBeFocused();
+    await expect(menu.getByRole('radio', { name: 'English' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(account(page)).toBeFocused();
 
     await page.keyboard.press('Enter');
+    await expect(menu.getByRole('radio', { name: 'English' })).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(menu.getByRole('button', { name: 'Sign out' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();

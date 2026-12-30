@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
+import { COMMON } from '../shared/texts';
 import { ExtraHoursReviews, ExtraHoursService } from './extra-hours.service';
 import { reloadOnNotice } from './reload-on-notice';
 import { ExtraHoursDetails } from './request-details';
 import { ReviewCard, ReviewOutcome } from './review-card';
+import { EXTRA_HOURS } from './texts';
 
 /** The supervisor's side: the requests to decide, and the last ones decided (SCRUM-84). Never their own. */
 @Component({
@@ -12,10 +15,10 @@ import { ReviewCard, ReviewOutcome } from './review-card';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-labelledby="to-decide">
-      <h2 id="to-decide" class="m-0 mb-2 text-lg! outline-none" tabindex="-1" #heading>To decide</h2>
-      <output class="m-0! font-semibold" [class.mb-3!]="done()">{{ done() }}</output>
+      <h2 id="to-decide" class="m-0 mb-2 text-lg! outline-none" tabindex="-1" #heading>{{ t().toDecide }}</h2>
+      <output class="m-0! font-semibold" [class.mb-3!]="done()">{{ done()?.() }}</output>
       @if (refused(); as text) {
-        <p class="error" role="alert">{{ text }}</p>
+        <p class="error" role="alert">{{ text() }}</p>
       }
       @if (error(); as text) {
         <app-load-error class="mb-4" [text]="text" [title]="heading" (retry)="load()" />
@@ -27,9 +30,9 @@ import { ReviewCard, ReviewOutcome } from './review-card';
           </li>
         } @empty {
           @if (reviews()) {
-            <li class="text-ink-muted">Nothing waiting for you.</li>
+            <li class="text-ink-muted">{{ t().nothingToDecide }}</li>
           } @else if (!error()) {
-            <li class="text-ink-muted"><output class="m-0!">Loading…</output></li>
+            <li class="text-ink-muted"><output class="m-0!">{{ common().loading }}</output></li>
           }
         }
       </ul>
@@ -38,7 +41,7 @@ import { ReviewCard, ReviewOutcome } from './review-card';
     @if (reviews()?.decided; as decided) {
       @if (decided.length > 0) {
         <section class="mt-6" aria-labelledby="decided">
-          <h2 id="decided" class="m-0 mb-2 text-lg!">Recently decided</h2>
+          <h2 id="decided" class="m-0 mb-2 text-lg!">{{ t().recentlyDecided }}</h2>
           <ul class="decided m-0 flex list-none flex-col gap-3 p-0">
             @for (review of decided; track review.request.id) {
               <li class="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-4" [attr.data-request-id]="review.request.id">
@@ -53,13 +56,15 @@ import { ReviewCard, ReviewOutcome } from './review-card';
   `,
 })
 export class ExtraHoursReviewList {
+  protected readonly t = EXTRA_HOURS;
+  protected readonly common = COMMON;
   private readonly extraHours = inject(ExtraHoursService);
 
   protected readonly reviews = signal<ExtraHoursReviews | null>(null);
-  protected readonly done = signal('');
+  protected readonly done = signal<Text | null>(null);
   /** Why the last decision was not taken, and why the list did not load. */
-  protected readonly refused = signal<string | null>(null);
-  protected readonly error = signal<string | null>(null);
+  protected readonly refused = signal<Text | null>(null);
+  protected readonly error = signal<Text | null>(null);
   private readonly title = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   constructor() {
@@ -68,7 +73,7 @@ export class ExtraHoursReviewList {
 
   // The card goes away with the button that was pressed, so the focus goes to the title
   protected after(outcome: ReviewOutcome): void {
-    this.done.set('done' in outcome ? outcome.done : '');
+    this.done.set('done' in outcome ? outcome.done : null);
     this.refused.set('refused' in outcome ? outcome.refused : null);
     this.title().nativeElement.focus();
     this.load();
@@ -78,7 +83,7 @@ export class ExtraHoursReviewList {
     this.error.set(null);
     this.extraHours.reviews().subscribe({
       next: (reviews) => this.reviews.set(reviews),
-      error: (error: unknown) => this.error.set(`Could not load the extra hours to decide. ${whyNot(error)}`),
+      error: (error: unknown) => this.error.set(() => `${EXTRA_HOURS().reviewsNotLoaded} ${whyNot(error)}`),
     });
   }
 }

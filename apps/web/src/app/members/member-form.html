@@ -1,20 +1,20 @@
 <header class="mb-3 flex items-center gap-1">
-  <a mat-icon-button class="back" routerLink="/members" aria-label="Back to members">
+  <a mat-icon-button class="back" routerLink="/members" [attr.aria-label]="t().back">
     <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
   </a>
-  <h1 #title class="m-0! text-[1.625rem]! outline-none" tabindex="-1">{{ editing ? 'Edit member' : 'Register member' }}</h1>
+  <h1 #title class="m-0! text-[1.625rem]! outline-none" tabindex="-1">{{ editing ? t().edit : t().register }}</h1>
 </header>
 
 @if (loadError(); as text) {
   <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="load()" />
 } @else if (!ready()) {
-  <output class="my-4! text-ink-muted">Loading…</output>
+  <output class="my-4! text-ink-muted">{{ common().loading }}</output>
 }
 
-<form (ngSubmit)="save()" aria-label="Member" novalidate [class.hidden!]="!ready()">
+<form (ngSubmit)="save()" [attr.aria-label]="t().form" novalidate [class.hidden!]="!ready()">
   <div class="field">
     <label>
-      Name
+      {{ t().name }}
       <input
         name="fullName"
         [(ngModel)]="fullName"
@@ -28,7 +28,7 @@
   </div>
   <div class="field">
     <label>
-      Rank
+      {{ t().rank }}
       <select
         name="rank"
         [(ngModel)]="rank"
@@ -36,7 +36,7 @@
         [attr.aria-invalid]="text('rank') ? true : null"
       >
         @for (value of ranks; track value) {
-          <option [value]="value">{{ words(rankLabels, value) }}</option>
+          <option [value]="value">{{ words(rankLabels(), value) }}</option>
         }
       </select>
     </label>
@@ -44,7 +44,7 @@
   </div>
   <div class="field">
     <label>
-      Professional or volunteer
+      {{ t().serviceType }}
       <select
         name="serviceType"
         [(ngModel)]="serviceType"
@@ -52,9 +52,9 @@
         aria-describedby="error-serviceType"
         [attr.aria-invalid]="text('serviceType') ? true : null"
       >
-        <option value="" disabled>Choose…</option>
-        @for (type of serviceTypes; track type.value) {
-          <option [value]="type.value">{{ type.label }}</option>
+        <option value="" disabled>{{ t().choose }}</option>
+        @for (type of serviceTypes; track type) {
+          <option [value]="type">{{ words(serviceTypeLabels(), type) }}</option>
         }
       </select>
     </label>
@@ -62,18 +62,18 @@
   </div>
 
   <fieldset class="functions">
-    <legend>What they can do on a shift</legend>
+    <legend>{{ t().functions }}</legend>
     @for (fn of serviceFunctions; track fn) {
       <label class="role-choice">
         <input type="checkbox" [name]="'function-' + fn" [attr.name]="'function-' + fn" [(ngModel)]="functions[fn]" />
-        {{ words(functionLabels, fn) }}
+        {{ words(functionLabels(), fn) }}
       </label>
     }
   </fieldset>
 
   <div class="field">
     <label>
-      Roster
+      {{ t().roster }}
       <select
         name="rosterStatus"
         [(ngModel)]="rosterStatus"
@@ -81,7 +81,7 @@
         [attr.aria-invalid]="text('rosterStatus') ? true : null"
       >
         @for (value of rosterStatuses; track value) {
-          <option [value]="value">{{ words(rosterLabels, value) }}</option>
+          <option [value]="value">{{ words(rosterLabels(), value) }}</option>
         }
       </select>
     </label>
@@ -89,7 +89,7 @@
   </div>
   <div class="field">
     <label>
-      Contact
+      {{ t().contact }}
       <input
         name="contact"
         [(ngModel)]="contact"
@@ -98,20 +98,20 @@
         [attr.aria-invalid]="text('contact') ? true : null"
       />
     </label>
-    <p id="contact-help" class="field-help">Seen only by the admin and the member.</p>
+    <p id="contact-help" class="field-help">{{ t().contactHelp }}</p>
     <app-field-error field="contact" [text]="text('contact')" />
   </div>
   <label>
     <input type="checkbox" name="withinAgeLimit" [(ngModel)]="withinAgeLimit" />
-    Within the age limit
+    {{ t().ageLimit }}
   </label>
 
   <fieldset class="qualifications">
-    <legend>Driving licences</legend>
+    <legend>{{ t().licences }}</legend>
     @for (licence of licences; track $index; let i = $index) {
       <div class="card">
         <div class="field">
-          <label [attr.for]="'licence-class-' + i">Licence class {{ i + 1 }}</label>
+          <label [attr.for]="'licence-class-' + i">{{ t().licenceClass(i + 1) }}</label>
           <select
             [id]="'licence-class-' + i"
             [name]="'licenceClass-' + i"
@@ -120,7 +120,7 @@
             [attr.aria-describedby]="'error-licences[' + i + '].licenceClass'"
             [attr.aria-invalid]="text('licences[' + i + '].licenceClass') ? true : null"
           >
-            <option value="" disabled>Choose…</option>
+            <option value="" disabled>{{ t().choose }}</option>
             @for (value of licenceClasses; track value) {
               <option [value]="value">{{ value }}</option>
             }
@@ -131,7 +131,7 @@
           />
         </div>
         <div class="field">
-          <label [attr.for]="'licence-expires-' + i">Licence {{ i + 1 }} expires on</label>
+          <label [attr.for]="'licence-expires-' + i">{{ t().licenceExpires(i + 1) }}</label>
           <input
             type="date"
             [id]="'licence-expires-' + i"
@@ -146,10 +146,10 @@
         <button
           type="button"
           class="remove"
-          [attr.aria-label]="'Remove licence ' + (i + 1)"
+          [attr.aria-label]="t().removeLicence(i + 1)"
           (click)="removeLicence(i)"
         >
-          Remove
+          {{ t().remove }}
         </button>
       </div>
     }
@@ -161,16 +161,16 @@
       [attr.data-invalid]="text('licences') ? '' : null"
       (click)="addLicence()"
     >
-      Add licence
+      {{ t().addLicence }}
     </button>
   </fieldset>
 
   <fieldset class="qualifications">
-    <legend>Certifications</legend>
+    <legend>{{ t().certifications }}</legend>
     @for (certification of certifications; track $index; let i = $index) {
       <div class="card">
         <div class="field">
-          <label [attr.for]="'cert-type-' + i">Certification type {{ i + 1 }}</label>
+          <label [attr.for]="'cert-type-' + i">{{ t().certificationType(i + 1) }}</label>
           <select
             [id]="'cert-type-' + i"
             [name]="'certType-' + i"
@@ -188,7 +188,7 @@
           <app-field-error [field]="'certifications[' + i + '].type'" [text]="text('certifications[' + i + '].type')" />
         </div>
         <div class="field">
-          <label [attr.for]="'cert-issued-' + i">Certification {{ i + 1 }} issued on</label>
+          <label [attr.for]="'cert-issued-' + i">{{ t().certificationIssued(i + 1) }}</label>
           <input
             type="date"
             [id]="'cert-issued-' + i"
@@ -204,7 +204,7 @@
           />
         </div>
         <div class="field">
-          <label [attr.for]="'cert-expires-' + i">Certification {{ i + 1 }} expires on</label>
+          <label [attr.for]="'cert-expires-' + i">{{ t().certificationExpires(i + 1) }}</label>
           <input
             type="date"
             [id]="'cert-expires-' + i"
@@ -222,14 +222,14 @@
         <button
           type="button"
           class="remove"
-          [attr.aria-label]="'Remove certification ' + (i + 1)"
+          [attr.aria-label]="t().removeCertification(i + 1)"
           (click)="removeCertification(i)"
         >
-          Remove
+          {{ t().remove }}
         </button>
       </div>
     }
-    <button type="button" class="secondary add-certification" (click)="addCertification()">Add certification</button>
+    <button type="button" class="secondary add-certification" (click)="addCertification()">{{ t().addCertification }}</button>
   </fieldset>
 
   @if (formError()) {
@@ -237,5 +237,5 @@
   }
 
   <!-- While it saves it is off, but still with the focus -->
-  <button type="submit" [disabled]="!ready()" [attr.aria-disabled]="saving() ? true : null">Save member</button>
+  <button type="submit" [disabled]="!ready()" [attr.aria-disabled]="saving() ? true : null">{{ t().save }}</button>
 </form>
