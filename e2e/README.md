@@ -113,6 +113,15 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 | TC-SCRUM-182-39 | The same at 1280 px for a member with no shifts in the week: "You have no shifts this week." only once the week is here, in the place of the empty grid; with the keyboard, "See the weekly schedule" shows the seven days and has the focus there |
 | TC-SCRUM-182-27 | After a week kept on the device, "Try again" brings the draft that the supervisor has on the server. If they changed something meanwhile, that stays, the draft on the server too, and the status says "1 change · draft not checked", which fits beside its buttons at the five widths. "Discard" then brings the draft on the server |
 
+`tests/slow-network.spec.ts` checks what was false while an answer was on its way (SCRUM-221), at 320, 360 and 1280 px. It holds the answers until the test lets them go, on the made-up week and notifications:
+
+| Test | What it checks |
+|---|---|
+| TC-SCRUM-221-19 | With a swap already declined on another device, the notifications show that they load, and then come once, with no "Accept" and nothing moving after; axe. One that still waits has "Accept" from the first moment, and at once the next time that the list opens |
+| TC-SCRUM-221-20 | "Remove" pressed twice sends one request, and the dates go with no error, before the list is read again; the focus goes to its title |
+| TC-SCRUM-221-21 | A shift opened before the members are here says "Loading…" in the place of the name, never "Unknown member" |
+| TC-SCRUM-221-23 | A week seen with no shifts, and published since then, says "Loading…" until it is read again, never "No shifts yet"; axe |
+
 `tests/notification-week.spec.ts`, and two tests of `tests/screen-states.spec.ts`, check the way from a notification to its week, and what is said when there is nothing (SCRUM-221), on the made-up week and notifications:
 
 | Test | What it checks |

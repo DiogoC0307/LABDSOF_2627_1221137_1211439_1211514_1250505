@@ -77,6 +77,9 @@ const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
   'SHIFT_CANCELLED',
 ]);
 
+// The list waits this long for what it asks about; then it is shown, as when that can't be read
+const READ_WITHIN_MS = 10_000;
+
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
 
@@ -89,9 +92,6 @@ const BELOW_RIGHT: ConnectedPosition[] = [
   { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: GAP_BELOW_BELL },
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: GAP_BELOW_BELL },
 ];
-
-// The list waits this long for what it asks about; then it is shown, as when that can't be read
-const READ_WITHIN_MS = 10_000;
 
 // On a phone the list is the whole screen: the panel places itself, from the corner of the page
 const WHOLE_SCREEN: ConnectedPosition[] = [{ originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'top' }];
