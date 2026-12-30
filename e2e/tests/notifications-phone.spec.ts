@@ -214,7 +214,7 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
         'Extra hours contested',
       ]);
       await expect(page.getByRole('list', { name: 'Earlier' }).locator('.cover')).toHaveCount(0);
-      await item(page, 'Extra hours to approve').getByRole('button').click();
+      await item(page, 'Extra hours to approve').getByRole('button').first().click();
       await expect(list(page)).toBeHidden();
       await expect(title).toBeVisible();
       // On a phone the list has a step of its own in the history: the page stays, and the step is not left behind
@@ -225,7 +225,7 @@ test.describe('Notifications on a phone (SCRUM-184)', () => {
 
       // From that page itself the list only closes
       await bell(page).click();
-      await item(page, 'Extra hours contested').getByRole('button').click();
+      await item(page, 'Extra hours contested').getByRole('button').first().click();
       await expect(list(page)).toBeHidden();
       await page.waitForTimeout(500);
       await expect(title).toBeVisible();

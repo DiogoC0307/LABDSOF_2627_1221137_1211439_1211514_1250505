@@ -106,7 +106,12 @@
             </ul>
           }
           @if (groups().earlier.length > 0) {
-            <h3 class="group-label" id="notifications-earlier">Earlier</h3>
+            <div class="group-head">
+              <h3 class="group-label" id="notifications-earlier">Earlier</h3>
+              @if (canClearAll()) {
+                <button matButton type="button" class="text-action clear-all" (click)="clearAll()">Clear all</button>
+              }
+            </div>
             <ul class="rows" aria-labelledby="notifications-earlier">
               @for (item of groups().earlier; track item.id) {
                 <ng-container *ngTemplateOutlet="row; context: { $implicit: item }" />
@@ -116,12 +121,19 @@
         </div>
       }
     }
+    <!-- Out of the list, which may be empty now. Always there, so that a screen reader says what changes in it -->
+    <div class="cleared" [class.cleared--shown]="cleared()">
+      <output>{{ cleared()?.text }}</output>
+      @if (cleared()?.undo) {
+        <button matButton type="button" class="text-action undo" disabledInteractive [disabled]="undoing()" (click)="undo()">Undo</button>
+      }
+    </div>
   </section>
 </ng-template>
 
 <ng-template #row let-item>
-  <li [class.unread]="!item.read">
-    <button type="button" class="row" [class.row--unread]="!item.read" [attr.data-notification]="item.id" (click)="openItem(item)">
+  <li [class.unread]="!item.read" [class.clearable]="item.canClear">
+    <button type="button" class="row" [class.row--unread]="!item.read" [attr.data-notification]="item.id" (click)="openItem(item, $event)">
       <span class="row-icon" [attr.data-kind]="item.kind" aria-hidden="true">
         <mat-icon fontSet="material-symbols-outlined">{{ item.icon }}</mat-icon>
       </span>
@@ -134,6 +146,11 @@
         <svg class="dot" role="img" aria-label="Unread"></svg>
       }
     </button>
+    @if (item.canClear) {
+      <button matIconButton type="button" class="clear" [attr.aria-label]="'Clear ' + item.title + ', ' + item.age" (click)="clear(item, $event)">
+        <svg class="close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    }
     @if (item.who) {
       <p class="approval-who">{{ item.who }}</p>
     }

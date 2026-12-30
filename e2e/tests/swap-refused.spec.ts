@@ -76,7 +76,7 @@ for (const size of [
     await expect(told).not.toContainText(/declined/i);
     await fits('the list', '.panel');
 
-    await told.getByRole('button').press('Enter');
+    await told.getByRole('button').first().press('Enter');
     await expect(dialog(page).getByRole('status')).toHaveText("This swap can't be done. Your colleague can't take this shift.");
     await fits('the swap', 'mat-dialog-container');
 
@@ -104,7 +104,7 @@ for (const size of [
     await page.route('**/api/v1/swaps/options?*', (route) => route.fulfill({ status: 404 }));
 
     await bell(page).press('Enter');
-    await item(page, "Swap can't be done").getByRole('button').press('Enter');
+    await item(page, "Swap can't be done").getByRole('button').first().press('Enter');
     await dialogReady(page);
     await dialog(page).getByRole('button', { name: 'Ask someone else' }).press('Enter');
     await expect(dialog(page).getByRole('alert')).toHaveText('You are no longer on this shift.');
