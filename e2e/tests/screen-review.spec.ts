@@ -92,11 +92,11 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
     await page.setViewportSize({ width: 320, height: 640 });
     await openWeek(page, 'Synthetic Member');
     await page.getByRole('button', { name: 'Weekly Schedule' }).click();
+    const shifts = page.locator('.day-list app-shift-card');
+    await expect(shifts).toHaveCount(4); // The click ends before the page draws the week
     for (const width of [320, 360, 768]) {
       await page.setViewportSize({ width, height: 740 });
-      const cards = await page
-        .locator('.day-list app-shift-card')
-        .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().width));
+      const cards = await shifts.evaluateAll((all) => all.map((each) => each.getBoundingClientRect().width));
       expect(cards.length).toBe(4);
       expect(new Set(cards), `at ${width} px`).toEqual(new Set([width - 32]));
       // The status is still beside the first title, and not over it
