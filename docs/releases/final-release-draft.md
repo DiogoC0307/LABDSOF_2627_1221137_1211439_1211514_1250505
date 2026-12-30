@@ -81,7 +81,7 @@ None of this is in v0.5.0.
   - a member who does not answer in time frees the slot, and the free and qualified colleagues are asked;
   - each member sees their own cover balance, and the supervisor is warned when someone covers too often.
 - **Supervisor approval** of swaps and covers, when the corps turns it on in Settings.
-- **A swap is checked again when the supervisor approves it**, if a limit or a shift changed after it was checked. **not on main yet (#203)**
+- **A swap is checked again when the supervisor approves it**, if a limit or a shift changed after it was checked.
 - **What members agree on is not lost.** When the supervisor publishes a week, the covers and swaps accepted while they were editing it stay. If one of them clashes with the new week, nothing is published and the supervisor reads who is on the shift.
 - **Two covers that break the rules together.** A member who gets a shift is checked again for the other covers they were asked, so they can't take two that together break the rest or the weekly hours.
 - **New eligibility rules**, checked before an assignment, a swap or a cover:
@@ -99,7 +99,7 @@ None of this is in v0.5.0.
 - **Clear the notifications.** A member clears one, or all of those that need no answer, and can undo it. **not on main yet (#201)**
 - **Faster to open.** The first visit downloads the Schedule and not the other pages, and the app comes compressed: 221 kB in place of 959 kB. On a slow mobile network, simulated on a laptop, a member who opens the app for the first time sees the week after 3.1 seconds in place of 7.2 ([record](../testing/performance/2026-12-29-web-compression/README.md)).
 - **On a slow network, a page says "Loading…"** until it knows the answer, and not that there is nothing.
-- **On a slow network, the supervisor sees who can come,** and a week that was published says "Published". **not on main yet (#206)**
+- **On a slow network, the supervisor sees who can come,** and a week that was published says "Published".
 - **Accessibility.** The review corrected what a machine can find on every screen, and the keyboard focus stays in its place when a button goes away ([record](../testing/functional/2026-12-30-scrum-189-accessibility/README.md)). The part that a person does, with a screen reader and a real phone, is not done yet.
 - **AI.** Prompt v2 reads more ways of saying when a member can't serve. The model has 7 s to answer, then the member gets the form.
 - **Operations.** The broker keeps its messages across a restart, one trace follows a request through the outbox, and IPMA down and AI down were rehearsed.
@@ -154,8 +154,8 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 | SCRUM-187 Accepting a swap does not check the members who take the shifts | #150 |
 | SCRUM-202 Publishing a week undoes a cover or a swap accepted while the supervisor was editing it | #168 |
 | SCRUM-204 A member can accept two covers that together break the minimum rest or the weekly hours | #172, #175 (web part) |
-| SCRUM-205 A cover request stays open after the supervisor fills the slot by publishing, so two members can end up on it (in review) **not on main yet (#191)** | #191 |
-| SCRUM-206 A swap waiting for its checks or for approval is lost without a word when the supervisor changes one of the shifts (in review) **not on main yet (#196)** | #196 |
+| SCRUM-205 A cover request stays open after the supervisor fills the slot by publishing, so two members can end up on it (in review) | #191 |
+| SCRUM-206 A swap waiting for its checks or for approval is lost without a word when the supervisor changes one of the shifts (in review) | #196 |
 | SCRUM-208 An unexpected error is logged with its message, which may hold what a member wrote (in review) | #182 |
 | SCRUM-215 With two replicas of the API, a member can get the same shift reminder twice (in review) | #205 |
 | SCRUM-216 Publishing a week can leave the keyboard focus on nothing (in review) | #190 |
@@ -164,8 +164,8 @@ Issues and pull requests come from the merges in `git log bc34682..3ae7055`; tit
 | SCRUM-222 After a swap or a new publication, the member who takes the place can lose the shift without ever being asked to confirm (in review) | #187 |
 | SCRUM-224 The browser tests are close to their 5-minute limit, so a slow CI machine can fail a good pull request (in review) | #189 |
 | SCRUM-226 A discarded message can get its text back if the AI answers at the same moment (in review) | #192 |
-| SCRUM-229 A swap waiting for the supervisor is approved with the hour limits of before, when the admin changed them in between (in review) **not on main yet (#203)** | #203 |
-| SCRUM-230 On a slow network the supervisor can't see who can come, and a published week looks not published (in review) **not on main yet (#206)** | #206 |
+| SCRUM-229 A swap waiting for the supervisor is approved with the hour limits of before, when the admin changed them in between (in review) | #203 |
+| SCRUM-230 On a slow network the supervisor can't see who can come, and a published week looks not published (in review) | #206 |
 
 ### Tasks and decisions
 
@@ -203,11 +203,7 @@ Open on 2026-12-30. None of this is in `main` at `3ae7055`.
 
 | Issue | Pull request | Note |
 |---|---|---|
-| SCRUM-205 A cover request stays open after the supervisor fills the slot by publishing **until #191 is in** | #191 | Waits for approval. The bug is in `main`: see [Known problems](#known-problems). `escala-api` only, no migration |
-| SCRUM-206 A swap is lost without a word when the supervisor changes one of the shifts **until #196 is in** | #196 | Waits for approval. The bug is in `main`: see [Known problems](#known-problems). `escala-api` and web, no migration |
 | SCRUM-219 The member who asked for a swap is never told that the rules refused it **until #193 is in** | #193 | Waits for approval. `escala-api` and web, no migration. In conflict with #196: the second one to enter receives `main` |
-| SCRUM-229 A swap waiting for the supervisor is approved with the hour limits of before **until #203 is in** | #203 | Waits for approval. `escala-api`, and one sentence in the web. No migration |
-| SCRUM-230 On a slow network the supervisor can't see who can come, and a published week looks not published **until #206 is in** | #206 | Waits for approval. Web only |
 | SCRUM-203 Let the admin change the minimum rest between shifts in the app **until #199 is in** | #199 | Draft. Migrations V32 and V6 |
 | SCRUM-228 Clear one notification, or all of them **until #201 is in** | #201 | Draft, until #199 is on `main`. `escala-api` and web. Migration V33 |
 | SCRUM-91 Copy the database backups outside the cluster and test a restore | #194 | Approved, and in conflict with `main`. It changes the backup jobs of the three environments, and adds a Sealed Secret to each. [TODO: does it enter, and what to check on prod after the Sync, Diogo Costa] |
@@ -497,12 +493,8 @@ On 2026-12-29 a test put one row of each of the 16 new notification types in by 
 
 **In the app:**
 
-- **A cover request can stay open** after the supervisor fills the slot by publishing, so two members can end up on it (SCRUM-205). **until #191 is in**
-- **A swap that is waiting is lost without a message** when the supervisor changes one of its shifts (SCRUM-206). **until #196 is in**
 - **A swap can wait for nothing** when one of its shifts changes without a publication: a member says "I can't come", or another swap of that shift is done first. Accepting it is refused, but nobody is told before that.
 - **The member who asked for a swap is not told that the rules refused it.** The colleague who accepted is told, and the other one keeps waiting (SCRUM-219). **until #193 is in**
-- **A swap waiting for the supervisor is approved with the limits of before**, when the admin changed them after it was checked (SCRUM-229). **until #203 is in**
-- **On a slow network the supervisor can't see who can come**, when each answer takes more than half a second. Above one second, a week that was published says "nobody has been told yet" until the page is loaded again. After one read that fails, it can also say "Nothing was published" of a week that was (SCRUM-230). **until #206 is in**
 - **"Yes, I can" is back after a reload** on a request already read, when the member cleared its "Shift covered". Who presses it reads "Someone else covered it first." **not on main yet (#201)**
 - **A member asked shortly before the deadline can lose the shift a minute later**, and an answer still counts when the hours of the shift change after it (SCRUM-223).
 - **A cover already offered is not checked again** when the member's functions, licence or certifications change, or when a limit changes. It is checked again only when the member's shifts change ([ADR 0021](../adr/0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md)).

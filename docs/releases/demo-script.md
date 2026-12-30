@@ -90,8 +90,7 @@ The bell looks for news every 30 seconds. Reload the page rather than wait.
 
 - AI is off on prod, so step 1.6 shows the form. The free text is shown in part 2.
 - The worker answers in seconds. If "Checking who can come…" stays for 20 seconds, the page says "Couldn't check who can come." and has a "Check again" button.
-- **If "Check again" says the same and the worker is running, the network of the computer is too slow** (SCRUM-230): with more than half a second for each answer, step 1.1 does not work. Change the network. On Docker Compose on the laptop this does not happen. **until #206 is in**
-- **On a slow network, wait:** with every answer 3 seconds late, "can come" shows after 7 seconds in step 1.1, and "Published" after 13 seconds in step 1.2 ([record](../testing/functional/2026-12-30-scrum-230-slow-answers/README.md)). **not on main yet (#206)**
+- **On a slow network, wait:** with every answer 3 seconds late, "can come" shows after 7 seconds in step 1.1, and "Published" after 13 seconds in step 1.2 ([record](../testing/functional/2026-12-30-scrum-230-slow-answers/README.md)).
 - **With little signal on a phone, every step works,** but step 1.5 takes about 40 seconds. With no network, the page says "You are offline. Showing the last loaded roster", and the bell says "Couldn't load notifications." When the network is back, reload.
 - **Before you record part 1 again,** press "Mark all as read" in every bell. Then press only what has the dates of this week: an old "Schedule published" opens the old week. In the bell of Charlie, an old request says "You are covering this shift." or "Already covered."; one that nobody accepted still shows "Yes, I can".
 
@@ -132,9 +131,7 @@ On Docker Compose, with the data of the command. Almost every mistake is repaire
 | Bravo presses "Decline" | Alfa asks again, and Bravo accepts |
 | Charlie presses "Not this time" | "Yes, I can" is still there, and works |
 | Alfa presses "I can't come" on the wrong shift | The supervisor assigns *Alfa Demo* again and publishes |
-| After that, someone who was asked presses "Yes, I can" for that shift **until #191 is in** | It takes the shift from *Alfa Demo*, so nobody presses it. The button is still there after the supervisor publishes |
 | The week was published again while a swap waited for Bravo | If one of the two shifts changed, the swap can't be done any more. Alfa asks again |
-| The same, and Bravo still sees "Accept" **until #196 is in** | "Accept" answers "This swap can't be done: the shifts have changed." |
 | Part 2 | "Remove" beside the saved date, pause the worker, and start part 2 again. Without "Remove" the date shows twice |
 | The worker was not paused before 2.2 | "Escala could not read your message this time. Your text is still here. Pick the dates below." Pause it and send again |
 
