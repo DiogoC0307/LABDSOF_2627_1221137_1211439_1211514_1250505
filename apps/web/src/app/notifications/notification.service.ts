@@ -63,7 +63,10 @@ export interface AppNotification {
   counterpartRole?: SlotRole | null;
   /** The extra hours this notification is about (SCRUM-84); left out on every other type. */
   extraHoursId?: string | null;
-  /** The supervisor's reason on a rejection: a swap or a cover (SCRUM-74), or extra hours (SCRUM-84). */
+  /**
+   * The supervisor's reason on a rejection: a swap or a cover (SCRUM-74), or extra hours (SCRUM-84). On SWAP_DECLINED, that
+   * the rules refused the swap (SCRUM-219); left out when the colleague declined.
+   */
   note?: string | null;
   createdAt: string;
   read: boolean;

@@ -96,6 +96,12 @@ public class Notifications {
 				colleagueStartsAt, colleagueEndsAt, swapRequestId, requesterRole, colleagueRole));
 	}
 
+	/** Whether the member who asked was already told that the rules refused the swap (SCRUM-219). */
+	public boolean swapRefusalTold(UUID requesterId, UUID swapRequestId) {
+		return repository.existsByMemberIdAndSwapRequestIdAndTypeAndNoteIsNotNull(requesterId, swapRequestId,
+				NotificationType.SWAP_DECLINED);
+	}
+
 	/** The swap was applied (SCRUM-69): both shifts, for a member or the supervisor. */
 	@SuppressWarnings("java:S107")
 	public void swapApplied(UUID memberId, String week, UUID piqueteId, Instant requesterStartsAt,
@@ -106,8 +112,8 @@ public class Notifications {
 	}
 
 	/**
-	 * A swap waiting for the supervisor, or rejected by them (SCRUM-74): both shifts as on the other swap notifications,
-	 * and the rejection's reason in {@code note}.
+	 * A swap waiting for the supervisor, or rejected by them (SCRUM-74), or that the rules refused (SCRUM-219): both
+	 * shifts as on the other swap notifications, and in {@code note} the rejection's reason, or that it can't be done.
 	 */
 	@SuppressWarnings("java:S107")
 	public void swapDecision(UUID memberId, NotificationType type, String week, UUID piqueteId,

@@ -20,7 +20,7 @@ public enum NotificationType {
 	SHIFT_CONFIRMATION_EXPIRED,
 	/** To the colleague: both shifts of a swap the member asked for (SCRUM-68 AC1). */
 	SWAP_REQUESTED,
-	/** To the member who asked: the colleague declined (SCRUM-68 AC2). */
+	/** To the member who asked: the colleague declined (SCRUM-68 AC2) or, with a note, the rules refused it (SCRUM-219). */
 	SWAP_DECLINED,
 	/** To both members and the supervisor: the published shifts have exchanged holders (SCRUM-69). */
 	SWAP_APPLIED,

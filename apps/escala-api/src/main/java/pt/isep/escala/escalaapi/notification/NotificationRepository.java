@@ -42,6 +42,9 @@ interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
 	boolean existsByIdAndMemberId(UUID id, UUID memberId);
 
+	boolean existsByMemberIdAndSwapRequestIdAndTypeAndNoteIsNotNull(UUID memberId, UUID swapRequestId,
+			NotificationType type);
+
 	@Modifying
 	@Query("UPDATE Notification n SET n.readAt = :readAt WHERE n.id = :id AND n.memberId = :memberId AND n.readAt IS NULL")
 	int markRead(UUID id, UUID memberId, Instant readAt);

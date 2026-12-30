@@ -52,7 +52,13 @@
       }
     </ul>
   } @else if (!error()) {
-    <p class="m-0">Nobody with the right function has another shift you can swap.</p>
+    <p class="m-0">
+      @if (refusedSlotIds().size > 0) {
+        Nobody else with the right function has a shift you can swap.
+      } @else {
+        Nobody with the right function has another shift you can swap.
+      }
+    </p>
   }
 
   @if (error(); as message) {

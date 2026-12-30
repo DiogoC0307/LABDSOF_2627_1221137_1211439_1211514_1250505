@@ -127,11 +127,13 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         title: 'Can you swap shifts?',
         detail: `You give: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. You take: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}.`,
       };
-    case 'SWAP_DECLINED':
-      return {
-        title: 'Swap declined',
-        detail: `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
-      };
+    case 'SWAP_DECLINED': {
+      const shifts = `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`;
+      // With a note, the colleague accepted and the rules refused it (SCRUM-219): nobody declined
+      return notification.note
+        ? { title: "Swap can't be done", detail: `${shifts} ${notification.note}` }
+        : { title: 'Swap declined', detail: shifts };
+    }
     case 'SWAP_APPLIED':
       return {
         title: 'Swap done',

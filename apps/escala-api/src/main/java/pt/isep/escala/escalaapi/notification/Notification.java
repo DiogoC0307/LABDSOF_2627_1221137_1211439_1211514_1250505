@@ -62,7 +62,8 @@ class Notification {
 	// The extra hours it is about (SCRUM-84)
 	private UUID extraHoursId;
 
-	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2), or extra hours (SCRUM-84)
+	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2), or extra hours (SCRUM-84), or that the rules refused a
+	// swap (SCRUM-219)
 	@Column(length = 500)
 	private String note;
 

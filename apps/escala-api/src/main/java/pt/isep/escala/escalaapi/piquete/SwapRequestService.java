@@ -60,6 +60,8 @@ class SwapRequestService {
 	private static final String REQUESTER_SLOT = "requesterSlotId";
 	private static final String COLLEAGUE_SLOT = "colleagueSlotId";
 	private static final String COLLEAGUE_REFUSED = "Your colleague can't take this shift.";
+	// The same whoever the rules refuse: the colleague's reason can be private (T-08)
+	private static final String REFUSED_NOTE = "This swap can't be done: one of you can't take the other's shift.";
 
 	// The longest reason a supervisor may give for a rejection (SCRUM-74)
 	static final int MAX_REASON = 500;
@@ -240,9 +242,9 @@ class SwapRequestService {
 	}
 
 	/**
-	 * A swap check was answered. When both are eligible, apply the exchange the colleague already agreed to. Nothing
-	 * happens while an answer is missing or refused, or once one of the shifts has started. A member who changed since
-	 * they were checked is checked again.
+	 * A swap check was answered. When both are eligible, apply the exchange the colleague already agreed to. When one is
+	 * refused, the member who asked is told once (SCRUM-219). Nothing happens while an answer is missing or failed, or
+	 * once one of the shifts has started. A member who changed since they were checked is checked again.
 	 */
 	@Transactional
 	void applyWhenEligible(UUID swapId) {
@@ -268,6 +270,18 @@ class SwapRequestService {
 		evaluations.request(request, requesterShift, colleagueShift);
 		if (bothEligible(request)) {
 			applyOrAwait(request, requesterShift, colleagueShift);
+		}
+		else if (swapChecks.findBySwapRequestId(swapId).stream().anyMatch(SwapCheck::isRefused)) {
+			tellRefused(request);
+		}
+	}
+
+	// The request stays pending: the colleague may accept again if they become free. The worker answers for each member,
+	// and again each time, so the member who asked is told only the first time.
+	private void tellRefused(SwapRequest request) {
+		if (!notifications.swapRefusalTold(request.getRequesterId(), request.getId())) {
+			tell(request.getRequesterId(), NotificationType.SWAP_DECLINED, request, REFUSED_NOTE);
+			log.info("swap refused by the rules id={}", request.getId());
 		}
 	}
 
