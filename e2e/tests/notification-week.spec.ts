@@ -60,7 +60,7 @@ test.describe('The week of a notification (SCRUM-221)', () => {
     await page.getByRole('button', { name: 'Weekly Schedule' }).click();
     await card(page, 'sun').scrollIntoViewIfNeeded();
     await bell(page).click();
-    await item(page, '4 – 10 January 2027').getByRole('button').click();
+    await item(page, '4 – 10 January 2027').getByRole('button').first().click();
     await isOpen(page, 'In 2 weeks 4 – 10 January 2027', 'in-two-weeks');
     expect(sent).toEqual(['POST notifications/two-weeks/read']);
     expect(await entries()).toBe(before + 1); // The step of the list is the week's now
@@ -78,7 +78,7 @@ test.describe('The week of a notification (SCRUM-221)', () => {
     await page.getByRole('link', { name: "When I can't" }).click();
     await expect(page.getByRole('heading', { name: "When I can't" })).toBeVisible();
     await bell(page).click();
-    await item(page, 'You were assigned to a shift').getByRole('button').click();
+    await item(page, 'You were assigned to a shift').getByRole('button').first().click();
     await isOpen(page, 'In 2 weeks', 'in-two-weeks');
     await page.reload();
     await expect(card(page, 'in-two-weeks')).toBeVisible();
@@ -94,7 +94,7 @@ test.describe('The week of a notification (SCRUM-221)', () => {
     await openWithNotifications(page, 'Synthetic Member', TOLD, undefined, { later });
     const tap = async () => {
       await bell(page).click();
-      await item(page, '28 Dec 2026 – 3 Jan 2027').getByRole('button').click();
+      await item(page, '28 Dec 2026 – 3 Jan 2027').getByRole('button').first().click();
     };
 
     // On next week, still with nothing; it is published while the page is open
@@ -120,7 +120,7 @@ test.describe('The week of a notification (SCRUM-221)', () => {
     await bell(page).focus();
     await page.keyboard.press('Enter');
     await expect(list(page).getByRole('heading', { name: 'Notifications' })).toBeFocused();
-    const row = item(page, '4 – 10 January 2027').getByRole('button');
+    const row = item(page, '4 – 10 January 2027').getByRole('button').first();
     for (let presses = 0; presses < 10 && !(await row.evaluate((each) => each === document.activeElement)); presses++) {
       await page.keyboard.press('Tab');
     }

@@ -98,7 +98,7 @@ for (const size of [
     await isTold(page);
     await fits(page, 'the list', '.panel');
 
-    await item(page, TITLE).getByRole('button').press('Enter');
+    await item(page, TITLE).getByRole('button').first().press('Enter');
     await expect(dialog(page).getByRole('status')).toHaveText(CHANGED);
     const someoneElse = dialog(page).getByRole('button', { name: 'Ask someone else' });
     await expect(someoneElse).toBeVisible();
@@ -129,7 +129,7 @@ for (const size of [
     await expect(request.getByRole('button')).toHaveCount(1); // The notification itself
     await fits(page, 'the list', '.panel');
 
-    await request.getByRole('button').press('Enter');
+    await request.getByRole('button').first().press('Enter');
     await expect(dialog(page).getByRole('status')).toHaveText(CHANGED);
     await expect(dialog(page).getByRole('button')).toHaveText(['Close']);
     await fits(page, 'the swap', 'mat-dialog-container');

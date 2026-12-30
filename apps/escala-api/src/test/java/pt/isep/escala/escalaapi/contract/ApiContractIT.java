@@ -232,6 +232,23 @@ class ApiContractIT {
 	}
 
 	@Test
+	@DisplayName("SCRUM-228 clearing one notification or all, and undoing it, answer as the spec says: 200, 204, 400, 401 and 404")
+	void clearedNotifications() throws Exception {
+		String notifications = "/api/v1/notifications";
+		assertThat(call("POST", notifications + "/{id}/clear", notifications + "/" + UUID.randomUUID() + "/clear",
+				MockTokens.member(), null).statusCode()).isEqualTo(404);
+		HttpResponse<String> cleared = call("POST", notifications + "/clear", notifications + "/clear", MockTokens.member(),
+				"{\"upTo\":\"2026-12-30T10:15:30.123456Z\"}");
+		assertThat(cleared.statusCode()).isEqualTo(200);
+		assertThat(call("POST", notifications + "/clear/undo", notifications + "/clear/undo", MockTokens.member(),
+				cleared.body()).statusCode()).isEqualTo(204);
+		assertThat(call("POST", notifications + "/clear", notifications + "/clear", MockTokens.member(), "{}", false)
+				.statusCode()).isEqualTo(400);
+		assertThat(call("POST", notifications + "/clear", notifications + "/clear", null, cleared.body(), false)
+				.statusCode()).isEqualTo(401);
+	}
+
+	@Test
 	@DisplayName("SCRUM-170 the supervisor's draft of a week answers as the spec says: 200, 204, 400, 401, 403 and 404")
 	void scheduleDrafts() throws Exception {
 		String template = "/api/v1/schedule-drafts/{week}";

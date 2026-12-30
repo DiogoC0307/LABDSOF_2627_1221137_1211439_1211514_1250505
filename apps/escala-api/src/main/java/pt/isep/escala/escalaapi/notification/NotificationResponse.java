@@ -27,5 +27,6 @@ record NotificationResponse(
 		@JsonInclude(JsonInclude.Include.NON_NULL) UUID extraHoursId,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String note,
 		Instant createdAt,
-		boolean read) {
+		boolean read,
+		boolean needsAnswer) {
 }
