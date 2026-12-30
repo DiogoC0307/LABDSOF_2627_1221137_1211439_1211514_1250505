@@ -1,5 +1,6 @@
 # Backup of the DATABASE of escala-api only (a pg_dump of that one database): not the service, its code,
-# its settings or any other component. Nightly, kept 7 days.
+# its settings or any other component. Nightly, kept 7 days on the volume below and, since SCRUM-91 (T-14), copied
+# outside the cluster to Azure Blob Storage, where copies are also kept 7 days (infra/backup/offsite-copy.sh).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata: { name: backups-pg-escala-api, namespace: escala-dev }
@@ -24,7 +25,8 @@ spec:
           labels: { app: backup-escala-api }
         spec:
           restartPolicy: Never
-          containers:
+          # 1. pg_dump to the volume (as before); 2. copy the new dump off the cluster, only if step 1 succeeded.
+          initContainers:
             - name: pg-dump
               image: postgres:17-alpine
               env:
@@ -53,6 +55,34 @@ spec:
                 limits: { memory: 128Mi }
               volumeMounts:
                 - { name: backups, mountPath: /backups }
+          containers:
+            - name: offsite-copy
+              image: curlimages/curl:8.11.1
+              command: ["sh", "/scripts/offsite-copy.sh"]
+              env:
+                - { name: PREFIX, value: escala }
+                # Sealed by infra/backup/provision-azure.sh. Optional, so that without it the job fails with a clear
+                # message instead of waiting for ever for the Secret.
+                - name: CONTAINER_URL
+                  valueFrom: { secretKeyRef: { name: backup-offsite, key: container-url, optional: true } }
+                - name: SAS
+                  valueFrom: { secretKeyRef: { name: backup-offsite, key: sas, optional: true } }
+              resources:
+                requests: { cpu: 10m, memory: 16Mi }
+                limits: { memory: 64Mi }
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 100         # curl_user in the image (kubelet needs a number to check runAsNonRoot)
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - { name: backups, mountPath: /backups, readOnly: true }
+                - { name: offsite-script, mountPath: /scripts, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
           volumes:
+            - name: offsite-script
+              configMap: { name: backup-offsite-script }
+            - name: tmp
+              emptyDir: { sizeLimit: 1Mi }
             - name: backups
               persistentVolumeClaim: { claimName: backups-pg-escala-api }
