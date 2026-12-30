@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -178,10 +179,38 @@ class PublicationEndsSwapIT extends CoverITSupport {
 		JsonNode seen = read(swap, MockTokens.supervisor());
 		assertThat(seen.path("status").asString()).isEqualTo("REJECTED");
 		assertThat(seen.path("rejectionReason").asString()).isEqualTo(REASON);
+		assertThat(seen.path("shiftChanged").asBoolean(false)).isTrue();
+		assertThat(about(swap, notificationsOf(MockTokens.SUPERVISOR_ID, "SUPERVISOR"))).extracting(
+				each -> each.path("type").asString(), each -> each.path("reason").asString(null)).containsExactly(
+						tuple("SWAP_REJECTED", "SHIFT_CHANGED"), tuple("SWAP_APPROVAL_REQUESTED", null));
 		refused(approve(swap));
 		refused(reject(swap));
 		assertThat(holders()).containsExactly(ana, bruno, diana);
 		assertThat(read(swap, MockTokens.supervisor()).path("rejectionReason").asString()).isEqualTo(REASON);
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-206-06 the supervisor rejects another swap of the same two members: it does not say that a shift changed, and the one that ended for that still does")
+	void aRejectionBySomeoneIsNotAChangedShift() throws Exception {
+		UUID ended = accepted();
+		publishedAs("PUBLISHED", wednesdayAnHourLater());
+		approval(true);
+		UUID rejected = accepted();
+		checksOf(rejected).forEach(this::eligible);
+
+		assertThat(reject(rejected).getStatus()).isEqualTo(200);
+
+		for (UUID member : List.of(ana, bruno)) {
+			JsonNode seen = read(rejected, bearer(member));
+			assertThat(seen.path("status").asString()).isEqualTo("REJECTED");
+			assertThat(seen.path("rejectionReason").asString()).isEqualTo("Not this week");
+			assertThat(seen.has("shiftChanged")).isFalse();
+			JsonNode told = about(rejected, notificationsOf(member, "MEMBER")).getFirst();
+			assertThat(told.path("type").asString()).isEqualTo("SWAP_REJECTED");
+			assertThat(told.path("reason").isNull()).isTrue();
+			assertThat(told.path("note").asString()).isEqualTo("Not this week");
+		}
+		ended(ended);
 	}
 
 	// ---- AC3 ----
@@ -194,10 +223,12 @@ class PublicationEndsSwapIT extends CoverITSupport {
 		publishedAs("PUBLISHED", fridayAnHourLater());
 
 		assertThat(statusOf(swap)).isEqualTo("PENDING");
+		assertThat(read(swap, bearer(ana)).has("shiftChanged")).isFalse();
 		assertThat(told(ana, swap)).isEmpty();
 		assertThat(told(bruno, swap)).containsExactly("SWAP_REQUESTED");
 		checksOf(swap).forEach(this::eligible);
 		assertThat(statusOf(swap)).isEqualTo("ACCEPTED");
+		assertThat(read(swap, bearer(ana)).has("shiftChanged")).isFalse();
 		assertThat(holders()).containsExactly(bruno, ana, diana);
 	}
 
@@ -341,16 +372,18 @@ class PublicationEndsSwapIT extends CoverITSupport {
 		return outcomes;
 	}
 
-	/** The swap ended because a shift changed: both members can read it, and were told once, with the reason. */
+	/** The swap ended because a shift changed: both members can read it, and were told once, with the reason (TC-SCRUM-206-06). */
 	private void ended(UUID swap) throws Exception {
 		for (UUID member : List.of(ana, bruno)) {
 			JsonNode seen = read(swap, bearer(member));
 			assertThat(seen.path("status").asString()).isEqualTo("REJECTED");
 			assertThat(seen.path("rejectionReason").asString()).isEqualTo(REASON);
+			assertThat(seen.path("shiftChanged").asBoolean(false)).isTrue();
 			List<JsonNode> rejected = about(swap, notificationsOf(member, "MEMBER")).stream()
 					.filter(each -> "SWAP_REJECTED".equals(each.path("type").asString())).toList();
 			assertThat(rejected).hasSize(1);
 			assertThat(rejected.getFirst().path("note").asString()).isEqualTo(REASON);
+			assertThat(rejected.getFirst().path("reason").asString("")).isEqualTo("SHIFT_CHANGED");
 		}
 		assertThat(told(ana, swap)).doesNotContain("SWAP_APPLIED");
 	}

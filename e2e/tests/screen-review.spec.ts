@@ -3,7 +3,7 @@ import { animationsDone, axeAtBothWidths } from './axe';
 import { cut, small, widestLetters } from './layout-checks';
 import { signInAsAdmin } from './made-up-admin';
 import { bell, item, openWithNotifications } from './made-up-notifications';
-import { openWeek } from './made-up-week';
+import { openWeek, type Place } from './made-up-week';
 
 /**
  * What the review of every screen found and corrected (SCRUM-182), so that it does not come back: see
@@ -330,6 +330,36 @@ test.describe('What the review of every screen corrected (SCRUM-182)', () => {
       expect(new Set(places).size, `where the arrow is: ${places}`).toBe(1);
     });
   }
+
+  test('TC-SCRUM-182-43 on a computer, a week that a member opens for the first time shows its shifts, and they open', async ({ page }) => {
+    // In WebKit, the engine of Safari, the grid took the place of a note with days of no height: "Published", and an empty
+    // week. Only the boxes are read, because a picture puts it right. Chromium never had it, and CI runs only Chromium
+    const places: Place[] = [{ role: 'CREW_MEMBER', name: 'me' }];
+    const later = {
+      '2026-W53': [{ id: 'second', date: '2026-12-30', places }],
+      '2027-W01': [{ id: 'third', date: '2027-01-07', places }],
+      '2027-W02': [{ id: 'fourth', date: '2027-01-13', places }],
+    };
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openWeek(page, 'Synthetic Member', { later });
+    const flat: string[] = [];
+    for (const [{ id }] of Object.values(later)) {
+      await page.getByRole('button', { name: 'Next week', exact: true }).click();
+      const day = page.locator(`.day-column:has([data-shift-id="${id}"])`);
+      await day.waitFor({ state: 'attached' });
+      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+      const [column, card] = await day.evaluate((each) =>
+        [each, each.querySelector('.shift-card')!].map((part) => Math.round(part.getBoundingClientRect().height)),
+      );
+      // The shift takes 12 of the 24 hours of its day
+      if (column < 300 || card < column / 3) {
+        flat.push(`${id}: day ${column} px, shift ${card} px`);
+      }
+    }
+    expect(flat).toEqual([]);
+    await page.locator('[data-shift-id="fourth"]').click();
+    await expect(page.getByRole('region', { name: 'Shift details' })).toBeVisible();
+  });
 
   for (const width of [320, 360]) {
     test(`TC-SCRUM-182-35 at ${width} px an open place says what a tap on it shows, and its words are not cut`, async ({ page }) => {
