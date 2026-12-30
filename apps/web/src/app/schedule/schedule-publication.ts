@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, switchMap, takeWhile, timer, last, timeout, catchError, of } from 'rxjs';
+import { EMPTY, Observable, map, exhaustMap, switchMap, takeWhile, timer, last, timeout, catchError, of } from 'rxjs';
 import { addDays, isoWeek, longDay } from './iso-week';
 import { CrewNeed, LicenceClass, ROLE_LABELS, SLOT_ROLES, ShiftPeriod, SlotRole } from './piquete';
 import { ConflictLine } from './schedule-dialogs';
@@ -154,7 +154,10 @@ export class SchedulePublisher {
 
   private follow(id: string): Observable<Publication> {
     return timer(POLL_EVERY_MS, POLL_EVERY_MS).pipe(
-      switchMap(() => this.http.get<Publication>(`/api/v1/schedule-publications/${id}`)),
+      // A slow answer is waited for, and a read that fails is tried again at the next one (SCRUM-230)
+      exhaustMap(() =>
+        this.http.get<Publication>(`/api/v1/schedule-publications/${id}`).pipe(catchError(() => EMPTY)),
+      ),
       takeWhile((publication) => publication.status === 'CHECKING', true),
       last(),
       timeout({ first: GIVE_UP_AFTER_MS }),
