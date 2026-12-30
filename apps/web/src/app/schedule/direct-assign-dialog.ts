@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -61,7 +62,8 @@ export class DirectAssignDialog {
   protected readonly confirmed = signal(false);
   protected readonly reason = signal('');
   protected readonly sending = signal(false);
-  protected readonly failure = signal<Text | null>(null);
+  protected readonly failure = signal<Text | null>(null); // Next to "Assign", where it was pressed
+  protected readonly changed = signal(false); // At the top, as everyone is checked again
   private readonly pressed = signal(false); // What is missing is said once "Assign" was pressed
 
   /** What came of it, once there is nothing left to do here; also for whoever opened the dialog. */
@@ -110,10 +112,12 @@ export class DirectAssignDialog {
   protected assign(title: HTMLElement): void {
     this.pressed.set(true);
     this.failure.set(null);
+    this.changed.set(false);
     const member = this.chosen();
     const { confirm, reason } = this.errors();
     if (!member || confirm || reason) {
       focusFirstInvalid(this.host, this.injector);
+      this.showFirstError();
       return;
     }
     if (this.sending()) {
@@ -149,14 +153,23 @@ export class DirectAssignDialog {
       this.finish(gone);
     } else if (failure.status === 409) {
       // Their shifts, dates or hours changed since they were checked: what was written stays
-      this.failure.set(() => DIRECT().changed);
+      this.changed.set(true);
       this.chosenId.set(null);
       this.confirmed.set(false);
       this.pressed.set(false);
       this.checkAgain(title);
+      this.showFirstError();
     } else {
       this.failure.set(() => `${DIRECT().notAssigned} ${whyNot(failure)}`);
+      this.showFirstError();
     }
+  }
+
+  /** The list can be longer than the screen: what went wrong comes into view, once it is on the page (SCRUM-230). */
+  private showFirstError(): void {
+    afterNextRender(() => this.host.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' }), {
+      injector: this.injector,
+    });
   }
 
   private finish(outcome: Text): void {
