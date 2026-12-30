@@ -1,5 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
+
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 /** Waits until what is opening is open: a dialog still opening is smaller, and has half its contrast. */
 export async function animationsDone(page: Page): Promise<void> {
@@ -13,12 +15,44 @@ export async function animationsDone(page: Page): Promise<void> {
   );
 }
 
-/** What axe finds against WCAG 2.1 A and AA that is serious or critical, one line for each element. */
+/**
+ * What axe finds against WCAG 2.1 A and AA that is serious or critical, one line for each element. "The name has the words
+ * that are seen" (2.5.3) is one of axe's experimental rules, turned on here.
+ *
+ * The rest does not fail a test: what is moderate or minor, and axe's best practices, which are not WCAG. It is written in the
+ * report of the run, as annotations of the test (SCRUM-189).
+ */
 export async function axe(page: Page, where: string): Promise<string[]> {
   await animationsDone(page);
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  return violations
-    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
-    .flatMap((violation) => violation.nodes.map((node) => ({ rule: violation.id, html: node.html })))
-    .map(({ rule, html }) => `${where}: ${rule} ${html.slice(0, 160)}`);
+  const { violations } = await new AxeBuilder({ page })
+    .setLegacyMode() // In half the time: the other mode opens one more page for each, for the frames, and Escala has none
+    .options({
+      runOnly: { type: 'tag', values: [...WCAG, 'best-practice'] },
+      rules: { 'label-content-name-mismatch': { enabled: true } },
+    })
+    .analyze();
+  const found: string[] = [];
+  for (const { id, impact, tags, nodes } of violations) {
+    const fails = !tags.includes('best-practice') && (impact === 'serious' || impact === 'critical');
+    for (const { html } of nodes) {
+      if (fails) {
+        found.push(`${where}: ${id} ${html.slice(0, 160)}`);
+      } else {
+        test.info().annotations.push({ type: `axe, ${impact}`, description: `${where}: ${id} ${html.slice(0, 160)}` });
+      }
+    }
+  }
+  return found;
+}
+
+/** The same on a phone and on a computer, without opening the page twice: 360 and 1280 px. The size goes back to what it was. */
+export async function axeAtBothWidths(page: Page, where: string): Promise<string[]> {
+  const before = page.viewportSize()!;
+  const found: string[] = [];
+  for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 900 }]) {
+    await page.setViewportSize(size);
+    found.push(...(await axe(page, `${where}, ${size.width} px`)));
+  }
+  await page.setViewportSize(before);
+  return found;
 }

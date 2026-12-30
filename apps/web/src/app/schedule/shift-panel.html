@@ -28,15 +28,25 @@
     </button>
   </header>
 
-  <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+  <!-- With nothing in it to press, it takes the focus itself, so that the keyboard can scroll it (WCAG 2.1.1) -->
+  @let onlyRead =
+    !editing() &&
+    !onlyCandidates() &&
+    !rows().some((row) => row.hasActions || (editable() && row.memberId === null));
+  <div
+    class="between-bars flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 focus-visible:-outline-offset-2"
+    [attr.tabindex]="onlyRead ? 0 : null"
+    [attr.role]="onlyRead ? 'group' : null"
+    [attr.aria-label]="onlyRead ? 'Who is on this shift' : null"
+  >
     <!-- Why the shift can't be changed -->
     @if (!editable() && note()) {
       <p class="m-0 rounded-xl bg-divider px-4 py-3 text-[1rem] text-ink-soft">{{ note() }}</p>
     }
 
-    <!-- The members could not be loaded -->
-    @if (directoryError(); as error) {
-      <p class="error m-0" role="alert">{{ error }}</p>
+    <!-- The members could not be loaded: nobody can say who is free -->
+    @if (directory.error(); as error) {
+      <app-load-error [text]="error" (retry)="loadMembers()" />
     }
 
     @if (editing()) {
@@ -45,9 +55,7 @@
       <ng-container *ngTemplateOutlet="peopleForPlace" />
     } @else {
       <ng-container *ngTemplateOutlet="crew" />
-      @if (offer()) {
-        <ng-container *ngTemplateOutlet="peopleForPlace" />
-      }
+      <ng-container *ngTemplateOutlet="peopleForPlace" />
     }
   </div>
 
@@ -61,7 +69,7 @@
     </footer>
   } @else if (editable()) {
     <footer class="actions">
-      <button mat-stroked-button type="button" class="btn-edit btn-outline-primary wide" (click)="edit()">
+      <button mat-stroked-button type="button" class="btn-edit wide" (click)="edit()">
         Edit times and places
       </button>
       <ng-container *ngTemplateOutlet="extension" />
@@ -76,6 +84,7 @@
           mat-flat-button
           type="button"
           class="confirm-coming wide"
+          disabledInteractive
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'COMING')"
         >
@@ -83,7 +92,7 @@
         </button>
       }
       @if (row.canAskSwap) {
-        <button mat-stroked-button type="button" class="ask-swap btn-outline-primary" (click)="askSwap(row)">
+        <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(row)">
           Ask to swap
         </button>
       }
@@ -91,7 +100,8 @@
         <button
           mat-stroked-button
           type="button"
-          class="confirm-cannot-come btn-outline-primary"
+          class="confirm-cannot-come"
+          disabledInteractive
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'CANNOT_COME')"
         >
@@ -106,7 +116,7 @@
 <!-- One's own shift: the component shows its button only to a professional, once the shift has ended (SCRUM-84) -->
 <ng-template #extension>
   @if (mine()?.place?.slotId; as slotId) {
-    <app-register-extension class="extension btn-outline-primary wide" [shift]="shift()" [slotId]="slotId" />
+    <app-register-extension class="extension wide" [shift]="shift()" [slotId]="slotId" />
   }
 </ng-template>
 
@@ -141,7 +151,8 @@
                   <button
                     mat-stroked-button
                     type="button"
-                    class="confirm-coming btn-outline-primary"
+                    class="confirm-coming"
+                    disabledInteractive
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'COMING')"
                   >
@@ -152,7 +163,8 @@
                   <button
                     mat-stroked-button
                     type="button"
-                    class="confirm-cannot-come btn-outline-primary"
+                    class="confirm-cannot-come"
+                    disabledInteractive
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'CANNOT_COME')"
                   >
@@ -188,29 +200,34 @@
 
 <ng-template #rowBody let-row>
   <app-person-circle [name]="row.name" [you]="row.me" [past]="isPast()" />
-  <span class="flex min-w-0 flex-1 basis-24 flex-col">
-    <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name }}</strong>&ngsp;
-    <span class="text-[0.9375rem] text-ink-muted"
-      >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{ row.memberId === null ? 'Nobody yet' : row.roleName }}</span
-    >
-  </span>&ngsp;
-  @if (row.memberId === null) {
-    @if (!isPast()) {
-      <span class="tag tag--short">Needed</span>
-    }
-  } @else if (row.answer) {
-    <span class="answer" [class.answer--coming]="row.coming" [class.answer--mine]="row.me && !row.coming">
-      @if (row.coming) {
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
+  <!-- With no room for both, the answer goes under the name, and the arrow stays at the end of the row -->
+  <span class="flex min-w-0 flex-1 basis-20 flex-wrap items-center gap-x-3 gap-y-1">
+    <span class="flex min-w-0 flex-1 basis-24 flex-col">
+      <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name || 'Loading…' }}</strong>&ngsp;
+      <span class="text-[0.9375rem] text-ink-muted"
+        >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{
+          row.memberId !== null ? row.roleName : editable() && !wide() ? 'Nobody yet. Add someone' : 'Nobody yet'
+        }}</span
+      >
+    </span>&ngsp;
+    @if (row.memberId === null) {
+      @if (!isPast()) {
+        <span class="tag tag--short">Needed</span>
       }
-      {{ row.answer }}
-    </span>
-  }
+    } @else if (row.answer) {
+      <span class="answer" [class.answer--coming]="row.coming" [class.answer--mine]="row.me && !row.coming">
+        @if (row.coming) {
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
+        }
+        {{ row.answer }}
+      </span>
+    }
+  </span>
 </ng-template>
 
 <!-- The members the eligibility worker found can take the open place (SCRUM-171, SCRUM-168), and who can't come -->
 <ng-template #peopleForPlace>
-  @if (offer(); as offer) {
+  @if (!directory.error() && offer(); as offer) {
     <section class="offer flex flex-col gap-2" aria-labelledby="offer-title">
       <h3 #offerTitle id="offer-title" tabindex="-1" class="m-0 text-[1.125rem] font-bold text-ink outline-none">
         @if (wide()) {
@@ -260,15 +277,32 @@
               </button>
             </li>
           } @empty {
-            <li class="text-[1rem] text-ink-muted">
-              {{
-                offer.requiresTas
-                  ? 'Nobody else with this role and a valid TAS is free.'
-                  : 'Nobody else with this role is free.'
-              }}
-            </li>
+            @if (offer.notChecked.length === 0) {
+              <li class="text-[1rem] text-ink-muted">
+                {{
+                  offer.requiresTas
+                    ? 'Nobody else with this role and a valid TAS is free.'
+                    : 'Nobody else with this role is free.'
+                }}
+              </li>
+            }
           }
         </ul>
+        @if (offer.notChecked.length > 0) {
+          <!-- With "!", as the global output rule is in no layer -->
+          <output class="not-checked m-0! flex! flex-wrap items-center gap-2">
+            <span class="error">Couldn't check {{ offer.notChecked.join(', ') }}.</span>&ngsp;
+            <button
+              mat-button
+              type="button"
+              class="btn-more"
+              [attr.aria-label]="'Check again who can be ' + offer.name"
+              (click)="checkAgain(offer)"
+            >
+              Check again
+            </button>
+          </output>
+        }
         @if (offer.hidden > 0) {
           <button
             mat-button
@@ -289,10 +323,8 @@
         <ul class="m-0 flex list-none flex-col p-0">
           @for (person of cantCome(); track person.id) {
             <li class="flex min-h-10 flex-col justify-center py-1 text-[1rem] text-ink">
-              {{ person.name }}
-              @if (person.reason) {
-                <span class="text-[0.9375rem] text-ink-muted">{{ person.reason }}</span>
-              }
+              {{ person.name }}&ngsp;
+              <span class="text-[0.9375rem] text-ink-muted">{{ person.reason }}</span>
             </li>
           }
         </ul>
@@ -406,7 +438,7 @@
         }
       </div>
       <!-- Always in the page, so a new error is announced; linked to the boxes only while there is one -->
-      <p [id]="'tas-error-' + section.role" class="error m-0 text-[15px]" aria-live="polite">{{ section.error }}</p>
+      <p [id]="'tas-error-' + section.role" class="error mb-0! text-[15px] empty:-mt-3!" aria-live="polite">{{ section.error }}</p>
     </section>
   } @empty {
     <p class="m-0 text-[1rem] text-ink-muted">Choose the roles this shift needs.</p>

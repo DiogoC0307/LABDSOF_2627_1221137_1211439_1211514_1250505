@@ -3,6 +3,7 @@ import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MyServiceType } from '../extra-hours/my-service-type';
 import { flushDraftRequests, http, serviceType, signInAs, testProviders, weekRequest } from '../testing/test-support';
 import { RosterChanges } from './roster-changes';
+import { ScheduleDraftService } from './schedule-draft.service';
 import { WeekSchedule } from './week-schedule';
 
 const ME = '00000000-0000-4000-8000-000000000001';
@@ -332,7 +333,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       expect(page(fixture).querySelectorAll('.answers button').length).toBe(2);
     });
 
-    it('sends it once confirmed; the shift leaves My Shifts and the page says what was answered', async () => {
+    it('TC-SCRUM-182-29 sends it once confirmed; the shift leaves My Shifts and the page says who was told', async () => {
       const fixture = open('MEMBER', [friday]);
       await ask(fixture);
       await choose(fixture, "I can't come");
@@ -344,9 +345,27 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
 
       expect(ids(page(fixture))).toEqual([]);
       expect(words(page(fixture).querySelector('output.notice'))).toBe(
-        "You said you can't come. Friday 27 November, 08:00 – 20:00.",
+        "You said you can't come. Friday 27 November, 08:00 – 20:00. " +
+          'The supervisor was told. Escala is now looking for someone to cover it.',
       );
       expect(document.activeElement).toBe(page(fixture).querySelector('.week-grid'));
+    });
+
+    it('TC-SCRUM-182-29 the supervisor who marks a colleague reads that someone is being looked for', async () => {
+      const fixture = open('SUPERVISOR', [friday]);
+      openShift(fixture);
+      press(fixture, 'Synthetic Member');
+      press(fixture, "Mark as can't come");
+      await fixture.whenStable();
+      await choose(fixture, "Mark as can't come");
+      http()
+        .expectOne({ method: 'POST', url: '/api/v1/slots/p-fri-1/presence' })
+        .flush({ slotId: 'p-fri-1', presenceStatus: 'CANNOT_COME', slotStatus: 'OPEN', slotFreed: true });
+      weekRequest().flush([shift('p-fri', '2026-11-27', [rita, nobody('CREW_MEMBER')])]);
+      fixture.detectChanges();
+      expect(words(page(fixture).querySelector('output.notice'))).toBe(
+        "Synthetic Member is marked as can't come. Friday 27 November, 08:00 – 20:00. Escala is now looking for someone to cover it.",
+      );
     });
 
     it('says when it could not be sent, and keeps the two answers', async () => {
@@ -358,9 +377,51 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
         .flush('', { status: 503, statusText: 'Service Unavailable' });
       fixture.detectChanges();
 
-      expect(words(page(fixture).querySelector('[role="alert"]'))).toBe('Could not update shift confirmation.');
+      expect(words(page(fixture).querySelector('[role="alert"]'))).toBe(
+        'Could not send your answer. Escala is not answering. Try again in a moment.',
+      );
       const buttons = page(fixture).querySelectorAll<HTMLButtonElement>('.answers button');
       expect(Array.from(buttons).map((button) => button.disabled)).toEqual([false, false]);
+    });
+
+    it('TC-SCRUM-221-05 that there is no network goes away when it is back, and nothing is sent by itself', async () => {
+      const fixture = open('MEMBER', [friday]);
+      const alert = () => words(page(fixture).querySelector('[role="alert"]'));
+      const fails = (status: number) => {
+        press(fixture, "I'm coming on Friday 27 November", page(fixture).querySelector('.answers')!);
+        const request = http().expectOne({ method: 'POST', url: '/api/v1/slots/p-fri-1/presence' });
+        if (status === 0) {
+          request.error(new ProgressEvent('error'));
+        } else {
+          request.flush('', { status, statusText: 'Service Unavailable' });
+        }
+        fixture.detectChanges();
+      };
+      const networkBack = () => {
+        window.dispatchEvent(new Event('online'));
+        fixture.detectChanges();
+      };
+
+      fails(0);
+      expect(alert()).toBe('Could not send your answer. There is no network. Check it, then try again.');
+      networkBack();
+      expect(alert()).toBe('');
+      expect(page(fixture).querySelectorAll('.answers button').length).toBe(2);
+
+      // Another reason is still true
+      fails(503);
+      networkBack();
+      expect(alert()).toBe('Could not send your answer. Escala is not answering. Try again in a moment.');
+
+      // And it goes when the answer is sent
+      press(fixture, "I'm coming on Friday 27 November", page(fixture).querySelector('.answers')!);
+      expect(alert()).toBe('');
+      http()
+        .expectOne({ method: 'POST', url: '/api/v1/slots/p-fri-1/presence' })
+        .flush({ slotId: 'p-fri-1', presenceStatus: 'COMING', slotStatus: 'FILLED', slotFreed: false });
+      weekRequest().flush([friday]);
+      fixture.detectChanges();
+      expect(alert()).toBe('');
     });
 
     it('closes the shift when it was given up from there, in My Shifts', async () => {
@@ -550,11 +611,11 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     }
 
     for (const role of ['SUPERVISOR', 'MEMBER']) {
-      it(`${role}: a week that has passed keeps its status, and its days say "No shifts yet." once it is here`, () => {
+      it(`TC-SCRUM-221-28 ${role}: a week that has passed says so, and "No shifts yet." on its days, once it is here`, () => {
         const fixture = open(role, [], false);
         page(fixture).querySelector<HTMLButtonElement>('button[aria-label="Previous week"]')!.click();
         fixture.detectChanges();
-        expect(status(fixture)).toBe("Past week · can't be changed");
+        expect(status(fixture)).toBe('Loading…');
         expect(words(page(fixture))).not.toMatch(/no shifts/i);
 
         weekRequest().flush([shift('p-old', '2026-11-18', [rita])]);
@@ -580,10 +641,324 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     });
   });
 
+  describe('a week that does not load', () => {
+    const fail = (status: number) => {
+      const body = status === 0 ? new ProgressEvent('error') : null;
+      weekRequest().flush(body, { status, statusText: 'Failed' });
+      flushDraftRequests();
+    };
+    const alert = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('[role="alert"]'));
+    const note = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('p.notice'));
+
+    // 504 with no body is the service worker's answer when there is no network
+    for (const [what, status, why] of [
+      ['no network', 0, 'There is no network. Check it, then try again.'],
+      ['no network, in the installed app', 504, 'There is no network. Check it, then try again.'],
+      ['the server failed', 503, 'Escala is not answering. Try again in a moment.'],
+    ] as const) {
+      it(`TC-SCRUM-182-11 ${what}: says which, and "Try again" loads the week`, () => {
+        const fixture = opening('MEMBER');
+        fail(status);
+        fixture.detectChanges();
+        expect(alert(fixture)).toBe(`Could not load the week's schedule. ${why}`);
+
+        press(fixture, 'Try again');
+        expect(alert(fixture)).toBe('');
+        expect(words(page(fixture).querySelector('output.week-status'))).toBe('Loading…');
+        weekRequest().flush([shift('p-fri', '2026-11-27', [me('COMING')])]);
+        fixture.detectChanges();
+        expect(ids(page(fixture))).toEqual(['p-fri']);
+        expect(alert(fixture)).toBe('');
+      });
+    }
+
+    for (const [what, status, start] of [
+      ['no network', 0, 'You are offline.'],
+      ['no network, in the installed app', 504, 'You are offline.'],
+      ['the server failed', 503, 'Escala is not answering.'],
+    ] as const) {
+      it(`TC-SCRUM-182-11 ${what}, with the week kept on the device: "${start}" over it, and "Try again"`, () => {
+        const friday = shift('p-fri', '2026-11-27', [me('COMING')]);
+        open('MEMBER', [friday]).destroy();
+        const fixture = opening('MEMBER');
+        // The page kept it in memory too: only the note says that it is not from now
+        fail(status);
+        fixture.detectChanges();
+        expect(note(fixture)).toBe(`${start} Showing the last loaded roster, last updated at 10:00.`);
+        expect(words(page(fixture).querySelector('p.notice > output'))).toBe(note(fixture)); // An output is a status
+        expect(ids(page(fixture))).toEqual(['p-fri']);
+
+        press(fixture, 'Try again');
+        expect(words(page(fixture).querySelector('output.notice'))).toBe('Loading…');
+        fail(status);
+        fixture.detectChanges();
+        expect(note(fixture)).toContain(start);
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        fixture.detectChanges();
+        expect(page(fixture).querySelector('.notice')).toBeNull();
+      });
+    }
+
+    describe('the draft that a supervisor left on the server, with the week kept on the device', () => {
+      const DRAFT = '/api/v1/schedule-drafts/2026-W48';
+      const friday = shift('p-fri', '2026-11-27', [rita]);
+      const crew = [{ role: 'CREW_CHIEF', count: 1 }];
+      const added = {
+        key: 'new-1',
+        id: null,
+        dutyDate: '2026-11-28',
+        period: 'DAY',
+        startsAt: '2026-11-28T08:00:00Z',
+        endsAt: '2026-11-28T20:00:00Z',
+        crew,
+        assigned: [],
+      };
+      const kept = {
+        ...added,
+        key: 'p-fri',
+        id: 'p-fri',
+        dutyDate: '2026-11-27',
+        startsAt: '2026-11-27T08:00:00Z',
+        endsAt: '2026-11-27T20:00:00Z',
+        assigned: [{ role: 'CREW_CHIEF', memberId: 'm-rita' }],
+      };
+      const draftRequest = () => http().expectOne({ method: 'GET', url: DRAFT });
+      const status = (fixture: ComponentFixture<WeekSchedule>) => words(page(fixture).querySelector('output.week-status'));
+      const failed = () => {
+        const fixture = opening('SUPERVISOR');
+        fail(0);
+        fixture.detectChanges();
+        expect(note(fixture)).toContain('You are offline.');
+        expect(status(fixture)).toBe('Published · draft not checked');
+        return fixture;
+      };
+      // The server answers with the published week, and with a draft that has one more shift
+      const answerWithDraft = (fixture: ComponentFixture<WeekSchedule>) => {
+        weekRequest().flush([friday]);
+        draftRequest().flush({ week: '2026-W48', updatedAt: '2026-11-25T09:00:00Z', shifts: [kept, added] });
+        fixture.detectChanges();
+      };
+      const changeOnDevice = (fixture: ComponentFixture<WeekSchedule>) => {
+        TestBed.inject(ScheduleDraftService).remove('2026-11-23', 'p-fri');
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('1 change · draft not checked');
+        expect(ids(page(fixture))).toEqual([]);
+      };
+      beforeEach(() =>
+        localStorage.setItem(
+          'escala.lastPiquetes',
+          JSON.stringify({ week: '2026-W48', piquetes: [friday], savedAt: '2026-11-25T09:30:00Z' }),
+        ),
+      );
+
+      it('TC-SCRUM-182-11 comes with "Try again" when they changed nothing on the device', () => {
+        const fixture = failed();
+        press(fixture, 'Try again');
+        answerWithDraft(fixture);
+        expect(page(fixture).querySelector('p.notice')).toBeNull();
+        expect(status(fixture)).toBe('1 change not published');
+        expect(ids(page(fixture))).toHaveLength(2);
+      });
+
+      it('TC-SCRUM-182-11 is known not to be there after "Try again", and then the week is "Published"', () => {
+        const fixture = failed();
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        draftRequest().flush(null, { status: 404, statusText: 'Not Found' });
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('Published');
+        fixture.destroy();
+        opening('SUPERVISOR');
+        weekRequest().flush([friday]);
+        http().expectNone({ method: 'GET', url: DRAFT }); // Known now, so it is not asked for again
+      });
+
+      it('TC-SCRUM-182-11 does not take the place of what they changed on the device, and is said not to be checked', () => {
+        const fixture = failed();
+        changeOnDevice(fixture);
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        http().expectNone(() => true); // Not asked for, not saved over and not deleted
+        fixture.detectChanges();
+        expect(page(fixture).querySelector('p.notice')).toBeNull();
+        expect(status(fixture)).toBe('1 change · draft not checked');
+        expect(ids(page(fixture))).toEqual([]);
+      });
+
+      it('TC-SCRUM-182-11 does not take the place of a change made while it was coming', () => {
+        const fixture = failed();
+        press(fixture, 'Try again');
+        changeOnDevice(fixture);
+        answerWithDraft(fixture);
+        http().expectNone(() => true);
+        expect(status(fixture)).toBe('1 change · draft not checked');
+        expect(ids(page(fixture))).toEqual([]);
+      });
+
+      it('TC-SCRUM-182-11 is still said not to be checked when the server gives the week and not the draft', () => {
+        const fixture = failed();
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        draftRequest().flush(null, { status: 503, statusText: 'Service Unavailable' });
+        fixture.detectChanges();
+        expect(note(fixture)).toContain('Escala is not answering.');
+        expect(status(fixture)).toBe('Published · draft not checked');
+      });
+
+      it('TC-SCRUM-182-11 comes also when they went to another page and back', () => {
+        failed().destroy();
+        const again = opening('SUPERVISOR');
+        answerWithDraft(again);
+        expect(status(again)).toBe('1 change not published');
+      });
+
+      it('TC-SCRUM-182-11 comes also when they went to another week and back', () => {
+        const fixture = failed();
+        const go = (label: string) => {
+          page(fixture).querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+          fixture.detectChanges();
+        };
+        go('Next week');
+        weekRequest().flush([]);
+        flushDraftRequests();
+        fixture.detectChanges();
+        expect(status(fixture)).toBe('No shifts yet');
+        go('Previous week');
+        answerWithDraft(fixture);
+        expect(status(fixture)).toBe('1 change not published');
+      });
+
+      it('TC-SCRUM-182-11 comes also with "Discard", when what they changed was in its place', () => {
+        const fixture = failed();
+        changeOnDevice(fixture);
+        press(fixture, 'Try again');
+        weekRequest().flush([friday]);
+        fixture.detectChanges();
+        press(fixture, 'Discard');
+        answerWithDraft(fixture);
+        expect(status(fixture)).toBe('1 change not published');
+        expect(ids(page(fixture))).toHaveLength(2);
+      });
+    });
+
+    it('TC-SCRUM-182-11 the error of one week is not said of the next', () => {
+      const fixture = opening('MEMBER');
+      fail(503);
+      fixture.detectChanges();
+      page(fixture).querySelector<HTMLButtonElement>('button[aria-label="Next week"]')!.click();
+      fixture.detectChanges();
+      expect(alert(fixture)).toBe('');
+      expect(words(page(fixture).querySelector('output.week-status'))).toBe('Loading…');
+      weekRequest().flush([]);
+    });
+
+    for (const phone of [true, false]) {
+      it(`TC-SCRUM-182-12 ${phone ? 'on a phone' : 'on a computer'} the supervisor sees no empty days and nothing to edit`, () => {
+        wide = !phone;
+        const fixture = opening('SUPERVISOR');
+        expect(page(fixture).querySelectorAll('.day-title, .day-column').length).toBeGreaterThan(0);
+        fail(503);
+        fixture.detectChanges();
+        expect(page(fixture).querySelectorAll('.day-title, .day-column, .strip-day, .earlier')).toHaveLength(0);
+        expect(words(page(fixture))).not.toContain('Edit schedule');
+        press(fixture, 'Try again');
+        weekRequest().flush([shift('p-fri', '2026-11-27', [rita])]);
+        flushDraftRequests();
+        fixture.detectChanges();
+        expect(ids(page(fixture))).toEqual(['p-fri']);
+      });
+    }
+  });
+
+  describe('the people for an open place', () => {
+    const open1 = shift('p-fri', '2026-11-27', [rita, nobody('DRIVER')]);
+    const check = () => http().expectOne('/api/v1/candidate-checks');
+    const refused = (...rules: string[]) => ({
+      id: 'check',
+      status: 'DONE',
+      candidates: [{ memberId: 'm-rui', result: 'INELIGIBLE', rules }],
+    });
+
+    // The supervisor adds a driver: the members and the check are not answered yet
+    function adding() {
+      wide = true;
+      const fixture = open('SUPERVISOR', [open1]);
+      press(fixture, 'Edit schedule');
+      page(fixture).querySelector<HTMLButtonElement>('.shift-card')!.click();
+      fixture.detectChanges();
+      return fixture;
+    }
+    const panelOf = (fixture: ComponentFixture<WeekSchedule>) => page(fixture).querySelector('app-shift-panel')!;
+
+    it.each([
+      ['RN03', 'No valid driving licence of the class this vehicle needs on the day of this shift.'],
+      ['RN06', "Said they can't come during this shift."],
+      ['RN07', 'Not enough rest between this shift and another one.'],
+      ['RN08', 'Past the active-roster age limit.'],
+      ['RN12', 'Over the weekly hours limit with this shift.'],
+      ['RN13', 'On a night shift the night before or after.'],
+      ['RN14', 'Shift too long for a volunteer.'],
+      ['RN99', "Can't be assigned (RN99)."],
+    ])('TC-SCRUM-182-15 says why someone is not offered: %s', (rule, sentence) => {
+      const fixture = adding();
+      http().expectOne('/api/v1/members').flush(MEMBERS);
+      check().flush(refused(rule));
+      fixture.detectChanges();
+      expect(words(panelOf(fixture).querySelector('.cant-come li'))).toBe(`Rui Almeida ${sentence}`);
+    });
+
+    it('TC-SCRUM-182-15 gives every reason, also one that alone does not list them', () => {
+      const fixture = adding();
+      http().expectOne('/api/v1/members').flush(MEMBERS);
+      check().flush(refused('RN02', 'RN05', 'RN06'));
+      fixture.detectChanges();
+      expect(words(panelOf(fixture).querySelector('.cant-come li'))).toBe(
+        "Rui Almeida No valid TAS on the day of this shift. Already on another shift then. Said they can't come during this shift.",
+      );
+    });
+
+    it('TC-SCRUM-182-16 until the members are here nobody is told that nobody is free, and "Try again" loads them', () => {
+      const fixture = adding();
+      check().flush({ id: 'check', status: 'DONE', candidates: [{ memberId: 'm-rui', result: 'ELIGIBLE', rules: [] }] });
+      fixture.detectChanges();
+      expect(words(panelOf(fixture))).toContain('Checking who can come…');
+      expect(words(panelOf(fixture))).not.toMatch(/nobody else|0 can come/i);
+
+      http().expectOne('/api/v1/members').flush('fail', { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+      expect(words(panelOf(fixture).querySelector('[role="alert"]'))).toBe(
+        'Could not load the members. Escala is not answering. Try again in a moment.',
+      );
+      expect(words(panelOf(fixture))).not.toMatch(/nobody else|can come|Checking/i);
+
+      press(fixture, 'Try again', panelOf(fixture));
+      http().expectOne('/api/v1/members').flush(MEMBERS);
+      fixture.detectChanges();
+      expect(words(panelOf(fixture).querySelector('.offer'))).toContain('1 can come');
+      expect(words(panelOf(fixture).querySelector('.candidate'))).toContain('Rui Almeida');
+    });
+
+    it('TC-SCRUM-182-16 says who the worker could not check, and not that nobody is free', () => {
+      const fixture = adding();
+      http().expectOne('/api/v1/members').flush(MEMBERS);
+      check().flush({ id: 'check', status: 'DONE', candidates: [{ memberId: 'm-rui', result: 'NOT_CHECKED', rules: [] }] });
+      fixture.detectChanges();
+      expect(words(panelOf(fixture).querySelector('.not-checked'))).toBe("Couldn't check Rui Almeida. Check again");
+      expect(words(panelOf(fixture))).not.toMatch(/nobody else/i);
+
+      press(fixture, 'Check again', panelOf(fixture));
+      check().flush({ id: 'check', status: 'DONE', candidates: [{ memberId: 'm-rui', result: 'ELIGIBLE', rules: [] }] });
+      fixture.detectChanges();
+      expect(words(panelOf(fixture).querySelector('.offer'))).toContain('1 can come');
+    });
+  });
+
   describe('TC-SCRUM-184-05 a week with no shifts says what to do next', () => {
-    it('to a member in My Shifts', () => {
+    it('to a member in My Shifts, and where the other weeks are (TC-SCRUM-182-36)', () => {
       const fixture = open('MEMBER', [shift('p-fri', '2026-11-27', [rita])]);
-      expect(words(page(fixture).querySelector('.none-mine'))).toBe('You have no shifts this week. See the weekly schedule');
+      const said = [...page(fixture).querySelectorAll('.none-mine :is(p, button)')].map(words);
+      expect(said).toEqual(['You have no shifts this week.', 'The arrows above show other weeks.', 'See the weekly schedule']);
     });
 
     it('to a member in the weekly schedule, without seven empty days', () => {

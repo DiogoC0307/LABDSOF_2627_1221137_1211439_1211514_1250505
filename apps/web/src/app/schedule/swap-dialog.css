@@ -1,5 +1,22 @@
 /* The swap dialog (SCRUM-68), in the look of the shift's sheet: colours from styles.scss (SCRUM-184). */
 
+:host {
+  position: relative; /* For the X, at the top on the right, as on a shift */
+  display: block;
+
+  --mat-dialog-content-padding: 0 28px 28px; /* With no answers under it */
+}
+
+h2 {
+  padding-right: 72px;
+}
+
+.btn-close {
+  position: absolute;
+  top: 20px;
+  right: 16px;
+}
+
 /* The two shifts, in one card */
 .swap-shifts {
   margin: 0;
@@ -65,7 +82,7 @@
   cursor: pointer;
 }
 
-.ask-colleague:hover:not(:disabled) {
+.ask-colleague:hover:not([aria-disabled='true']) {
   background: var(--mat-sys-background);
 }
 
@@ -74,7 +91,7 @@
   outline-offset: 2px;
 }
 
-.ask-colleague:disabled {
+.ask-colleague[aria-disabled='true'] {
   cursor: default;
   opacity: 0.6;
 }

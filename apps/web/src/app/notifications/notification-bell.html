@@ -42,17 +42,23 @@
     cdkTrapFocus
     [cdkTrapFocusAutoCapture]="true"
   >
-    <header class="panel-header">
+    <div class="panel-header">
       @if (wholeScreen()) {
         <button matIconButton type="button" class="back" aria-label="Close notifications" (click)="close()">
           <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
         </button>
       }
       <h2 class="panel-title" tabindex="-1" cdkFocusInitial #title>Notifications</h2>
-      @if (notifications.unread() > 0) {
+      @if (notifications.unread() > 0 && view() !== 'loading') {
         <button matButton type="button" class="text-action" (click)="markAllRead()">Mark all as read</button>
       }
-    </header>
+      <!-- On a phone it is the arrow before the title. With no notifications it is all there is to press (SCRUM-189) -->
+      @if (!wholeScreen()) {
+        <button matIconButton type="button" class="back" aria-label="Close notifications" (click)="close()">
+          <svg class="close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      }
+    </div>
 
     @switch (view()) {
       @case ('loading') {
@@ -75,7 +81,7 @@
       @case ('error') {
         <div class="failed" role="alert">
           <p>Couldn't load notifications.</p>
-          <button matButton type="button" class="text-action" (click)="notifications.retry()">Try again</button>
+          <button matButton type="button" class="text-action" (click)="retry()">Try again</button>
         </div>
       }
       @case ('empty') {
@@ -136,38 +142,38 @@
     @if (item.canAccept || item.canAcceptSwap || item.canConfirm || (item.canDecide && !item.rejecting)) {
       <div class="cover answer-pair">
         @if (item.canAccept) {
-          <button matButton="filled" type="button" class="accept" [disabled]="item.accepting" (click)="accept(item)">
+          <button matButton="filled" type="button" class="accept" disabledInteractive [disabled]="item.accepting" (click)="accept(item)">
             Yes, I can
           </button>
           @if (item.canSayNotNow) {
-            <button matButton="outlined" type="button" class="not-now" [disabled]="item.accepting" (click)="notThisTime(item)">
+            <button matButton="outlined" type="button" class="not-now" disabledInteractive [disabled]="item.accepting" (click)="notThisTime(item)">
               Not this time
             </button>
           }
         }
         @if (item.canAcceptSwap) {
-          <button matButton="filled" type="button" class="accept-swap" [disabled]="item.accepting" (click)="acceptSwap(item)">
+          <button matButton="filled" type="button" class="accept-swap" disabledInteractive [disabled]="item.accepting" (click)="acceptSwap(item)">
             Accept
           </button>
-          <button matButton="outlined" type="button" class="decline-swap" [disabled]="item.accepting" (click)="declineSwap(item)">
+          <button matButton="outlined" type="button" class="decline-swap" disabledInteractive [disabled]="item.accepting" (click)="declineSwap(item)">
             Decline
           </button>
         }
         @if (item.canConfirm) {
-          <button matButton="filled" type="button" class="confirm-coming" [disabled]="item.accepting" (click)="confirm(item, 'COMING')">
+          <button matButton="filled" type="button" class="confirm-coming" disabledInteractive [disabled]="item.accepting" (click)="confirm(item, 'COMING')">
             I'm coming
           </button>
-          <button matButton="outlined" type="button" class="confirm-cannot-come" [disabled]="item.accepting" (click)="confirm(item, 'CANNOT_COME')">
+          <button matButton="outlined" type="button" class="confirm-cannot-come" disabledInteractive [disabled]="item.accepting" (click)="confirm(item, 'CANNOT_COME')">
             I can't come
           </button>
         }
         @if (item.canDecide) {
           @if (item.canApprove) {
-            <button matButton="filled" type="button" class="approve" [disabled]="item.accepting" (click)="decide(item, 'approve')">
+            <button matButton="filled" type="button" class="approve" disabledInteractive [disabled]="item.accepting" (click)="decide(item, 'approve')">
               Approve
             </button>
           }
-          <button matButton="outlined" type="button" class="reject" [disabled]="item.accepting" (click)="startReject(item)">
+          <button matButton="outlined" type="button" class="reject" disabledInteractive [disabled]="item.accepting" (click)="startReject(item)">
             Reject
           </button>
         }
@@ -192,7 +198,7 @@
           <p class="reject-error" role="alert" [id]="'reason-error-' + item.id">Write a reason.</p>
         }
         <div class="cover answer-pair">
-          <button matButton="filled" type="submit" class="send-reject" [disabled]="item.accepting">Reject</button>
+          <button matButton="filled" type="submit" class="send-reject" disabledInteractive [disabled]="item.accepting">Reject</button>
           <button matButton="outlined" type="button" class="cancel-reject" (click)="cancelReject(item)">Cancel</button>
         </div>
       </form>

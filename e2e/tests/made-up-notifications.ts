@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { openWeek } from './made-up-week';
+import { type Answers, openWeek } from './made-up-week';
 
 /**
  * Made-up notifications for the bell (SCRUM-184), over the made-up week of 24 December 2026, 10:00. What the page asks
@@ -169,6 +169,7 @@ export async function openWithNotifications(
   who: 'Synthetic Member' | 'Synthetic Supervisor',
   notifications: MadeUpNotification[] = who === 'Synthetic Member' ? MEMBER_LIST : SUPERVISOR_LIST,
   swapWith = SWAP.requesterName, // Who asks for the swap, in the dialog
+  answers: Answers = {},
 ): Promise<string[]> {
   const all = structuredClone(notifications);
   const swap: Record<string, unknown> = { ...SWAP, requesterName: swapWith };
@@ -216,10 +217,13 @@ export async function openWithNotifications(
     });
   });
   await page.route('**/api/v1/swaps', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: [] }); // No swap asked for before
+    }
     note('POST', 'swaps', route.request().postDataJSON());
     return route.fulfill({ status: 201, json: swap });
   });
-  sent = await openWeek(page, who);
+  sent = await openWeek(page, who, answers);
   // The member of the made-up swap is whoever signed in
   swap['colleagueId'] = await page.evaluate(() => JSON.parse(localStorage.getItem('escala.session')!).memberId);
   await expect(bell(page)).toHaveAccessibleName(/unread/);

@@ -50,6 +50,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import pt.isep.escala.escalaapi.auth.MockTokens;
+import pt.isep.escala.escalaapi.scheduling.TwoCopies;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -278,6 +279,22 @@ class UnavailabilityMessageIT {
 		assertThat(tablesContaining("MARKER-75-07")).isEmpty();
 		assertThat(output.getAll()).contains("unavailability messages expired count=2").doesNotContain("MARKER-75-07");
 		confirm(MockTokens.member(), oldProposed, SATURDAY_MORNING).andExpect(status().isConflict());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-215-07 two copies of the API delete the old texts at the same moment: neither fails, and the count is logged once")
+	void oldTextsWithTwoCopies(CapturedOutput output) throws Exception {
+		UUID old = sendText(MockTokens.member(), "MARKER-215-07 old");
+		CLOCK.move(Duration.ofHours(24).plusSeconds(1));
+
+		try (TwoCopies copies = TwoCopies.stoppedBy(jdbc, "LOCK TABLE unavailability_message IN SHARE MODE")) {
+			copies.run(retention::expire);
+		}
+
+		assertThat(jdbc.queryForObject("SELECT status FROM unavailability_message WHERE id = ?", String.class, old))
+				.isEqualTo("EXPIRED");
+		assertThat(tablesContaining("MARKER-215-07")).isEmpty();
+		assertThat(output.getAll()).containsOnlyOnce("unavailability messages expired count=1");
 	}
 
 	@Test

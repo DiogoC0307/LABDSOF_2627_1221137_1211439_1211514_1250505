@@ -9,6 +9,7 @@ const GIVE_UP_AFTER_MS = 20_000;
 export const CHECKING_SWAP = 'Checking both shifts…';
 export const SWAP_CHECK_PENDING = 'Check pending. Your shift will update when the check completes.';
 export const SWAP_STARTED = 'One of these shifts has started.';
+export const SWAP_SHIFT_CHANGED = "This swap can't be done. One of the two shifts changed.";
 
 /**
  * Accepts a swap and follows it while the worker checks each member for the shift they would take (SCRUM-187). Emits
@@ -41,6 +42,11 @@ export function swapRefusedText(swap: SwapView): string | null {
   return swap.refusal ? `This swap can't be done. ${swap.refusal}` : null;
 }
 
+/** The sentence for a rejected swap: the supervisor's reason, or that a shift changed, and then nobody rejected it (SCRUM-206). */
+export function swapRejectedText({ shiftChanged, rejectionReason }: Pick<SwapView, 'shiftChanged' | 'rejectionReason'>): string {
+  return shiftChanged ? SWAP_SHIFT_CHANGED : `Rejected: ${rejectionReason || 'no reason given'}`;
+}
+
 /** The sentence for a swap the worker could not check; null when it could. Only the colleague can accept again. */
 export function swapCheckFailedText(swap: SwapView, asker = false): string | null {
   if (!swap.checkFailed) {
@@ -57,6 +63,10 @@ export function swapAnswer(swap: SwapView): CoverAnswer {
   const failed = swapCheckFailedText(swap);
   if (failed) {
     return { note: failed, done: false };
+  }
+  // It ended while it was being checked
+  if (swap.status === 'REJECTED') {
+    return { note: swapRejectedText(swap), done: true };
   }
   // SCRUM-74: the corps requires the supervisor's approval
   const accepted = swap.status === 'AWAITING_APPROVAL' ? WAITING_FOR_SUPERVISOR : 'Swap done.';

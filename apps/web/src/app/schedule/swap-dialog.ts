@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
   MatDialogActions,
@@ -9,6 +9,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { catchError, forkJoin, of } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import {
   CHECKING_SWAP,
@@ -18,14 +19,17 @@ import {
   isBeingChecked,
   swapCheckFailedText,
   swapRefusedText,
+  swapRejectedText,
 } from './swap-accept';
 import { formatShift } from '../notifications/notification-text';
+import { keepFocus } from '../shared/focus';
+import { LoadError, whyNot } from '../shared/load-error';
 import { PersonCircle } from '../shared/person-circle';
-import { SlotRole } from './piquete';
+import { Piquete, SlotRole } from './piquete';
 import { RosterChanges } from './roster-changes';
 
 /** Ask to swap one of my published slots, or open a request to see it and decline. */
-export type SwapDialogData = { kind: 'ask'; slotId: string } | { kind: 'request'; requestId: string };
+export type SwapDialogData = { kind: 'ask'; slotId: string; shift: string } | { kind: 'request'; requestId: string };
 
 export interface SwapView {
   id: string;
@@ -49,6 +53,8 @@ export interface SwapView {
   checkFailed?: boolean;
   /** Why the supervisor rejected it (SCRUM-74 AC2); null unless REJECTED. */
   rejectionReason?: string | null;
+  /** REJECTED by nobody: a published week changed one of the two shifts (SCRUM-206). */
+  shiftChanged?: boolean;
 }
 
 export interface SwapOption {
@@ -65,8 +71,8 @@ interface SwapErrorBody {
   errors?: { code?: string }[];
 }
 
-/** The sentence for a refusal, from the API when it sends one. */
-export function swapRefusal(error: HttpErrorResponse): string {
+/** The sentence for a refusal, from the API when it sends one; without one it was not refused, it did not work. */
+export function swapRefusal(error: HttpErrorResponse, otherwise = 'Could not ask for this swap.'): string {
   const body = error.error as SwapErrorBody | null;
   if (body && typeof body.message === 'string' && body.message.length > 0) {
     return body.message;
@@ -83,7 +89,7 @@ export function swapRefusal(error: HttpErrorResponse): string {
     case 'not_a_colleague':
       return 'Choose a colleague\'s shift.';
     default:
-      return 'Could not ask for this swap.';
+      return otherwise;
   }
 }
 
@@ -94,7 +100,7 @@ export function swapRefusal(error: HttpErrorResponse): string {
  */
 @Component({
   selector: 'app-swap-dialog',
-  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, PersonCircle],
+  imports: [LoadError, MatButton, MatIconButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, PersonCircle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './swap-dialog.html',
   styleUrl: './swap-dialog.css',
@@ -105,21 +111,33 @@ export class SwapDialog {
   private readonly data = inject<SwapDialogData>(MAT_DIALOG_DATA);
   private readonly auth = inject(AuthService);
   private readonly roster = inject(RosterChanges);
+  private readonly keepFocus = keepFocus();
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  protected readonly loadError = signal<string | null>(null); // It did not load: "Try again"
   protected readonly options = signal<SwapOption[]>([]);
   protected readonly request = signal<SwapView | null>(null);
   protected readonly asking = signal(false);
-  protected readonly asked = signal(false);
+  protected readonly asked = signal<string | null>(null); // Who was asked
   // What the colleague who accepted reads while the swap is checked
   private readonly checkNote = signal<string | null>(null);
+  // Colleagues' shifts that the rules refused for mine: those swaps are still pending, so the API does not let them be asked again
+  protected readonly refusedSlotIds = signal<ReadonlySet<string>>(new Set());
+  // After a published week ended the swap: the shift of who asked as it is now, while they are still on it (SCRUM-206)
+  private readonly stillOn = signal<{ slotId: string; shift: string } | null>(null);
   private slotId: string | null = this.data.kind === 'ask' ? this.data.slotId : null;
+  protected readonly giving = signal(this.data.kind === 'ask' ? this.data.shift : null); // That shift, in words
 
   constructor() {
-    if (this.data.kind === 'ask') {
-      this.loadOptions(this.data.slotId);
-    } else {
+    this.load();
+  }
+
+  /** The colleagues to ask, once it is known for which shift; before that, the request that was opened. */
+  protected load(): void {
+    if (this.slotId) {
+      this.loadOptions(this.slotId);
+    } else if (this.data.kind === 'request') {
       this.loadRequest(this.data.requestId);
     }
   }
@@ -156,7 +174,7 @@ export class SwapDialog {
       return 'Waiting for the supervisor';
     }
     if (request.status === 'REJECTED') {
-      return `Rejected: ${request.rejectionReason ?? 'no reason given'}`;
+      return swapRejectedText(request);
     }
     return (
       this.checkNote() ??
@@ -183,9 +201,19 @@ export class SwapDialog {
     return Math.min(Date.parse(requesterStartsAt), Date.parse(colleagueStartsAt)) <= Date.now();
   }
 
+  // The colleague declined, or accepted and the rules refused it: that swap stays pending (SCRUM-219). Or a published
+  // week ended it, and who asked is still on their shift (SCRUM-206)
   protected canAskSomeoneElse(): boolean {
     const request = this.request();
-    return request?.status === 'DECLINED' && request.requesterId === this.auth.session()?.memberId;
+    return (
+      request !== null &&
+      this.mine() &&
+      (request.status === 'DECLINED' || this.refused(request) || this.stillOn() !== null)
+    );
+  }
+
+  private refused({ status, refusal }: SwapView): boolean {
+    return status === 'PENDING' && Boolean(refusal);
   }
 
   protected ask(option: SwapOption): void {
@@ -199,12 +227,13 @@ export class SwapDialog {
       .subscribe({
         next: () => {
           this.asking.set(false);
-          this.asked.set(true);
+          this.asked.set(option.memberName);
           this.options.set([]);
+          this.keepFocus('h2');
         },
         error: (error: HttpErrorResponse) => {
           this.asking.set(false);
-          this.error.set(swapRefusal(error));
+          this.error.set(swapRefusal(error, `Could not ask for this swap. ${whyNot(error)}`));
         },
       });
   }
@@ -223,11 +252,12 @@ export class SwapDialog {
         this.checkNote.set(isBeingChecked(updated) ? SWAP_CHECK_PENDING : null);
         this.request.set(updated);
         this.roster.changed.next();
+        this.keepFocus('h2');
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
         this.checkNote.set(null);
-        this.error.set(swapRefusal(error));
+        this.error.set(swapRefusal(error, `Could not accept this swap. ${whyNot(error)}`));
       },
     });
   }
@@ -243,10 +273,11 @@ export class SwapDialog {
       next: (updated) => {
         this.asking.set(false);
         this.request.set(updated);
+        this.keepFocus('h2');
       },
       error: (error: HttpErrorResponse) => {
         this.asking.set(false);
-        this.error.set(swapRefusal(error));
+        this.error.set(swapRefusal(error, `Could not decline this swap. ${whyNot(error)}`));
       },
     });
   }
@@ -256,10 +287,14 @@ export class SwapDialog {
     if (!request) {
       return;
     }
+    const { slotId, shift } = this.stillOn() ?? { slotId: request.requesterSlotId, shift: this.yours() };
+    this.giving.set(shift);
+    this.refusedSlotIds.set(new Set(this.refused(request) ? [request.colleagueSlotId] : []));
     this.request.set(null);
-    this.asked.set(false);
-    this.slotId = request.requesterSlotId;
-    this.loadOptions(request.requesterSlotId);
+    this.asked.set(null);
+    this.slotId = slotId;
+    this.loadOptions(slotId);
+    this.keepFocus('h2');
   }
 
   protected close(): void {
@@ -290,32 +325,63 @@ export class SwapDialog {
   private loadOptions(slotId: string): void {
     this.loading.set(true);
     this.error.set(null);
-    this.http.get<SwapOption[]>('/api/v1/swaps/options', { params: { slotId } }).subscribe({
-      next: (options) => {
+    this.loadError.set(null);
+    forkJoin({
+      options: this.http.get<SwapOption[]>('/api/v1/swaps/options', { params: { slotId } }),
+      // Only to leave out what was refused before: if it fails, the list still shows
+      swaps: this.http.get<SwapView[]>('/api/v1/swaps').pipe(catchError(() => of<SwapView[]>([]))),
+    }).subscribe({
+      next: ({ options, swaps }) => {
         this.loading.set(false);
-        this.options.set(options);
+        const refused = swaps.filter((swap) => swap.requesterSlotId === slotId && this.refused(swap));
+        this.refusedSlotIds.update((known) => new Set([...known, ...refused.map((swap) => swap.colleagueSlotId)]));
+        this.options.set(options.filter((option) => !this.refusedSlotIds().has(option.slotId)));
       },
       error: (error: HttpErrorResponse) => {
         this.loading.set(false);
         this.options.set([]);
-        this.error.set(swapRefusal(error));
+        // The shift went to someone else since: an old notification still offers to ask (SCRUM-219)
+        const refusal = error.status === 404 ? 'You are no longer on this shift.' : swapRefusal(error, '');
+        if (refusal) {
+          this.error.set(refusal);
+        } else {
+          this.loadError.set(`Could not load your colleagues' shifts. ${whyNot(error)}`);
+        }
       },
     });
   }
 
   private loadRequest(id: string): void {
     this.loading.set(true);
-    this.error.set(null);
+    this.loadError.set(null);
     this.http.get<SwapView>(`/api/v1/swaps/${id}`).subscribe({
       next: (request) => {
         this.loading.set(false);
         this.request.set(request);
         this.slotId = request.requesterSlotId;
+        if (request.shiftChanged && this.mine()) {
+          this.loadShiftNow(request);
+        }
       },
-      error: () => {
+      error: (error: unknown) => {
         this.loading.set(false);
-        this.error.set('Could not open this swap.');
+        this.loadError.set(`Could not open this swap. ${whyNot(error)}`);
       },
+    });
+  }
+
+  // The swap keeps the shifts as they were when it was asked. In the week as it is now, who asked may have other times,
+  // another place of the same shift, or no place: then, or when this does not load, there is nothing to offer
+  private loadShiftNow({ week, requesterId, requesterSlotId }: SwapView): void {
+    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).subscribe({
+      next: (shifts) => {
+        const shift = shifts.find(({ slots }) => slots.some((slot) => slot.id === requesterSlotId));
+        const slot = shift?.slots.find(({ memberId }) => memberId === requesterId);
+        if (slot && shift?.startsAt && Date.parse(shift.startsAt) > Date.now()) {
+          this.stillOn.set({ slotId: slot.id, shift: formatShift(slot.role, shift.startsAt, shift.endsAt) });
+        }
+      },
+      error: () => this.stillOn.set(null),
     });
   }
 }

@@ -19,7 +19,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, Subscription, forkJoin, map, of } from 'rxjs';
+import { Observable, Subscription, finalize, forkJoin, map, of } from 'rxjs';
 import { AuthService, LAST_PIQUETES_KEY } from '../auth/auth.service';
 import { addDays, isoWeek, longDay, mondayOf, shortDay, todayInLisbon, weekDays } from './iso-week';
 import { Piquete, ROLE_LABELS, SLOT_ROLES } from './piquete';
@@ -31,6 +31,8 @@ import {
   ConflictsDialog,
   DeleteShiftData,
   DeleteShiftDialog,
+  DiscardData,
+  DiscardDialog,
   PublishData,
   PublishDialog,
   conflictsDialogConfig,
@@ -62,7 +64,10 @@ import {
   timeLabel,
 } from './schedule-rules';
 import { NewShift, NewShiftData, NewShiftDialog } from './new-shift-dialog';
+import { keepFocus } from '../shared/focus';
+import { LoadError, noNetwork, whyNot } from '../shared/load-error';
 import { nowEveryMinute } from '../shared/now';
+import { DraftNotChecked } from './draft-not-checked';
 import { Sheet } from '../shared/sheet';
 import { DayStrip, StripDay } from './day-strip';
 import { ShiftCard, ShiftCardView } from './shift-card';
@@ -128,12 +133,13 @@ interface CachedWeek {
  */
 @Component({
   selector: 'app-week-schedule',
-  imports: [WeekSelector, DayStrip, Sheet, ShiftCard, ShiftPanel, MatButton, NgTemplateOutlet],
+  imports: [WeekSelector, DayStrip, LoadError, Sheet, ShiftCard, ShiftPanel, MatButton, NgTemplateOutlet],
   providers: [PresenceAnswers],
   templateUrl: './week-schedule.html',
   styleUrl: './week-schedule.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'schedule-theme flex flex-col lg:flex-1 lg:min-h-0' }, // Takes the height left under the menu
+  // Takes the height left under the menu, for the grid
+  host: { class: 'schedule-theme flex flex-col lg:min-h-0', '[class.lg:flex-1]': '!noGrid()' },
 })
 export class WeekSchedule implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
@@ -145,6 +151,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
   private readonly directory = inject(ScheduleDirectory);
   private readonly publisher = inject(SchedulePublisher);
   protected readonly presence = inject(PresenceAnswers);
+  protected readonly keepFocus = keepFocus();
   private request?: Subscription;
 
   // A cover or a swap accepted outside this page (SCRUM-176)
@@ -155,6 +162,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   readonly mine = input(false); // Shows the shifts of the signed in member only
   readonly showWeek = output<void>(); // Shows the weekly schedule
+  /** The Monday of the week to show; another one while the page is open shows that week (SCRUM-221). */
+  readonly startOn = input<string>();
+  readonly weekChange = output<string>(); // Another week, chosen here
 
   protected readonly today = todayInLisbon();
   private readonly now = nowEveryMinute();
@@ -162,9 +172,13 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   protected readonly monday = signal(this.currentMonday); // The Monday of the week shown
   protected readonly error = signal<string | null>(null);
-  protected readonly offline = signal(false);
-  protected readonly offlineSince = signal<string | null>(null); // Last time the rooster was loaded
+  protected readonly keptNote = signal<string | null>(null); // The week shown is one loaded before, and why
+  protected readonly tryingAgain = signal(false); // For a week that is shown meanwhile
+  private loadMode: 'open' | 'published' = 'open'; // Of the last load, for "Try again"
+  private readonly draftNotChecked = inject(DraftNotChecked);
   private readonly loadedWeek = signal<string | null>(null); // Last time the Monday of the week was loaded
+  // With nothing on the page, and it may have shifts now: until it is read, not said that there are none (SCRUM-221)
+  protected readonly readingAgain = signal(false);
 
   /**
    * Desktop (64rem and wider): the week's grid with the side panel beside it.
@@ -180,6 +194,13 @@ export class WeekSchedule implements OnInit, OnDestroy {
   protected readonly selectedId = signal<string | null>(null);
   protected readonly publishing = signal(false); // While the members on the week are checked (SCRUM-66)
   protected readonly publishNote = signal<string | null>(null);
+
+  private readonly showStartOn = effect(() => {
+    const monday = this.startOn();
+    if (monday) {
+      untracked(() => this.goTo(monday));
+    }
+  });
 
   // The members, loaded for the supervisor when a shift is opened; who can take a role is the worker's (SCRUM-171)
   private readonly loadDirectory = effect(() => {
@@ -294,8 +315,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
     if (this.mineOnly()) {
       return days.filter((day) => day.starting.length > 0);
     }
-    return this.nothingToAdd() ? [] : days;
+    return this.nothingToAdd() || this.notLoaded() ? [] : days;
   });
+
+  // The week did not come and none is kept: no days, as empty ones look like days with no shifts
+  protected readonly notLoaded = computed(() => this.error() !== null && this.drafts.week(this.monday()) === undefined);
 
   // In this week the days before today are behind a button, but not last night's shift while it is still on
   private readonly hidden = computed(() =>
@@ -325,10 +349,14 @@ export class WeekSchedule implements OnInit, OnDestroy {
     return days.length === 1 ? `Show ${days[0].title}` : `Show ${days.length} earlier days`;
   });
 
-  // Phone, a week with no shifts, and what to do next. My Shifts has its own (noneMine)
+  // A week with no shifts, and what to do next. My Shifts has its own (noneMine), and so has the supervisor on a computer:
+  // the empty grid, where they add the shifts
   protected readonly emptyNote = computed(() => {
     if (this.mineOnly() || this.loadedWeek() !== this.monday() || this.error() !== null || this.shifts().length > 0) {
       return null;
+    }
+    if (this.readingAgain()) {
+      return 'Loading…';
     }
     if (this.weekKind() === 'past') {
       return 'There were no shifts in this week.';
@@ -338,6 +366,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }
     return 'No shifts yet. Add the first one.';
   });
+
+  // On a computer, what is said in the place of the grid is short, and the page goes on right under it (SCRUM-221)
+  protected readonly noGrid = computed(
+    () => this.wide() && (this.noneMine() || this.notLoaded() || (this.emptyNote() !== null && !this.auth.isSupervisor())),
+  );
 
   protected readonly canAddFirst = computed(() => this.emptyNote() !== null && this.auth.isSupervisor() && this.weekKind() !== 'past');
 
@@ -363,51 +396,56 @@ export class WeekSchedule implements OnInit, OnDestroy {
     }),
   );
 
-  // "Showing the last loaded roster, last updated at 14:05" (on another day, "on Monday 30 November at 14:05")
-  protected readonly offlineNote = computed(() => {
-    const since = this.offlineSince();
-    if (!since) {
-      return 'You are offline. Showing the last loaded roster.';
-    }
-    const day = formatLisbon(since).slice(0, 10);
-    const when = day === this.today ? '' : ` on ${longDay(day)}`;
-    return `You are offline. Showing the last loaded roster, last updated${when} at ${formatLisbonClock(since)}.`;
-  });
   protected readonly changes = computed(() => this.drafts.changes(this.monday()));
+
+  // Until the week is here nobody knows whether it has shifts, nor what changed since it was last seen (SCRUM-221)
+  private readonly waiting = computed(() => {
+    if (this.loadedWeek() === this.monday() && !this.readingAgain()) {
+      return null;
+    }
+    return this.error() ? 'Not loaded' : 'Loading…';
+  });
 
   // Status label above the Edit and Publish buttons
   protected readonly status = computed<{ text: string; tone: StatusTone }>(() => {
     const changes = this.changes();
+    const waiting = this.waiting();
 
     if (this.weekKind() === 'past') {
-      return { text: "Past week · can't be changed", tone: 'grey' };
+      return { text: waiting ?? "Past week · can't be changed", tone: 'grey' };
     }
 
     if (this.publishing()) {
       return { text: 'Publishing · checking members', tone: 'amber' };
     }
 
+    const notChecked = this.draftNotChecked.has(this.monday()) ? ' · draft not checked' : '';
     if (changes > 0) {
+      // Short, as on a phone it is beside "Discard" and "Publish"
       return {
-        text: `${changes} ${changes === 1 ? 'change' : 'changes'} not published`,
+        text: `${changes} ${changes === 1 ? 'change' : 'changes'}${notChecked || ' not published'}`,
         tone: 'amber',
       };
+    }
+
+    if (waiting) {
+      return { text: waiting, tone: 'grey' };
     }
 
     if (this.weekKind() === 'current' && this.editing()) {
       return { text: 'Editing · no changes yet', tone: 'grey' };
     }
 
-    if (this.weekShifts().length === 0) {
-      return { text: 'No shifts yet', tone: 'grey' };
-    }
-
-    return { text: 'Published', tone: 'green' };
+    const published = this.weekShifts().length === 0 ? 'No shifts yet' : 'Published';
+    return {
+      text: `${published}${notChecked}`,
+      tone: published === 'Published' && !notChecked ? 'green' : 'grey',
+    };
   });
 
   // Edit schedule, Stop editing or Discard changes
   protected readonly editAction = computed<EditAction>(() => {
-    if (!this.auth.isSupervisor() || this.weekKind() === 'past') {
+    if (!this.auth.isSupervisor() || this.weekKind() === 'past' || this.notLoaded()) {
       return null;
     }
 
@@ -499,6 +537,7 @@ export class WeekSchedule implements OnInit, OnDestroy {
       this.media.addEventListener('change', this.onMediaChange);
     }
 
+    this.monday.set(this.startOn() ?? this.currentMonday);
     this.load();
   }
 
@@ -509,35 +548,85 @@ export class WeekSchedule implements OnInit, OnDestroy {
     this.rosterChanged.unsubscribe();
   }
 
-  // Shows another week, chosen in the week selector
-  protected goTo(monday: string): void {
+  // Another week chosen in the week selector
+  protected choose(monday: string): void {
+    this.goTo(monday);
+    this.weekChange.emit(monday);
+  }
+
+  private goTo(monday: string): void {
     if (monday !== this.monday()) {
       this.selectedId.set(null);
       this.showEarlier.set(false);
       this.presence.clear();
       this.monday.set(monday);
+      // What was said of the other week
+      this.error.set(null);
+      this.keptNote.set(null);
+      this.tryingAgain.set(false);
+      this.readingAgain.set(false);
       this.load();
     }
   }
 
+  protected tryAgain(): void {
+    this.tryingAgain.set(this.keptNote() !== null);
+    this.error.set(null);
+    this.grid()?.nativeElement.focus(); // The button goes away
+    this.load(this.loadMode);
+  }
+
   // Refresh the week from the server after changes occur (Ex: a presence was confirmed)
   protected reloadFromServer(): void {
+    this.readingAgain.set(this.shifts().length === 0);
     this.load();
   }
 
   // Edit schedule and Stop editing, for this week
   protected startEditing(): void {
     this.editing.set(true);
+    this.keepFocusOnTheWeek();
   }
 
   protected stopEditing(): void {
     this.editing.set(false);
+    this.keepFocusOnTheWeek();
   }
 
-  // Back to the week as published, with no dialog; editing ends
+  // Back to the week as published. With more than one change it asks first: a week being prepared was lost with one tap
+  // (SCRUM-221)
   protected discard(): void {
+    if (this.changes() < 2) {
+      this.discardNow();
+      return;
+    }
+    if (this.dialog.openDialogs.length > 0) {
+      return; // A second press, before the dialog has the focus
+    }
+    const data: DiscardData = { range: weekRange(this.monday()), changes: this.changes() };
+    this.dialog
+      .open(DiscardDialog, scheduleDialogConfig(data, 'alertdialog'))
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          this.discardNow();
+        }
+      });
+  }
+
+  // Editing ends
+  private discardNow(): void {
     this.drafts.discard(this.monday());
     this.editing.set(false);
+    this.keepFocusOnTheWeek();
+    if (this.draftNotChecked.has(this.monday())) {
+      this.load(); // Nothing is in the place of the draft on the server any more
+    }
+  }
+
+  // The button pressed is gone: on to the one in its place, or to the week when there is none
+  private keepFocusOnTheWeek(): void {
+    this.keepFocus('.week-actions button:not(.btn-publish)', '.week-grid');
   }
 
   // Opens a shift in the side panel
@@ -655,6 +744,11 @@ export class WeekSchedule implements OnInit, OnDestroy {
 
   // Publish schedule dialog, then publishes the week's draft
   protected confirmPublish(): void {
+    // Off, it can still be pressed: it keeps the focus while the week is published (SCRUM-216). And a second press comes
+    // before the dialog has the focus
+    if (!this.canPublish() || this.dialog.openDialogs.length > 0) {
+      return;
+    }
     const monday = this.monday();
     const data: PublishData = { range: weekRange(monday), changes: this.changes() };
 
@@ -689,12 +783,12 @@ export class WeekSchedule implements OnInit, OnDestroy {
         if (outcome.kind === 'published') {
           // The draft on the server goes first. A new save cannot overwrite it
           this.drafts.published(monday).subscribe(() => {
-            this.publishing.set(false);
             if (this.monday() === monday) {
               this.editing.set(false);
               this.selectedId.set(null);
-              this.load('published');
+              this.load('published'); // Still "Publishing…" until it is read: the page has the draft until then
             } else {
+              this.publishing.set(false);
               this.drafts.forget(monday); // Loaded again, as published, when the supervisor comes back to it
             }
           });
@@ -738,6 +832,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
       .subscribe((shiftKey) => {
         if (shiftKey && this.monday() === monday) {
           this.selectedId.set(shiftKey);
+        } else {
+          // "Publish" has it, unless it went away from a phone while the message was open
+          this.keepFocus('.btn-publish', '.week-actions button', '.week-grid');
         }
       });
   }
@@ -835,14 +932,20 @@ export class WeekSchedule implements OnInit, OnDestroy {
     );
   }
 
+  // The week came from the device, and the supervisor changed nothing in it: their draft can still take its place
+  private canCheckDraft(monday: string): boolean {
+    return this.draftNotChecked.has(monday) && this.drafts.changes(monday) === 0;
+  }
+
   /**
    * Loads the API from the server
    *
-   * Open: with the supervisor's draft saved on the server over it, the first time the week is shown; after that, the
-   * published week again, keeping the supervisor's edits
+   * Open: with the supervisor's draft saved on the server over it, the first time the week is shown, and while the draft
+   * is not checked; after that, or once they changed something, the published week again, keeping the supervisor's edits
    * Published: the week as members now see it, with no draft left
    */
   private load(mode: 'open' | 'published' = 'open'): void {
+    this.loadMode = mode;
     const monday = this.monday();
     const week = isoWeek(monday);
     const piquetes = this.http.get<Piquete[]>('/api/v1/piquetes', {
@@ -850,7 +953,9 @@ export class WeekSchedule implements OnInit, OnDestroy {
     });
     // Only the supervisor has a draft
     const withDraft =
-      mode === 'open' && this.auth.isSupervisor() && this.drafts.week(monday) === undefined;
+      mode === 'open' &&
+      this.auth.isSupervisor() &&
+      (this.drafts.week(monday) === undefined || this.canCheckDraft(monday));
     const saved: Observable<SavedDraft | null | undefined> = withDraft
       ? this.savedDrafts.get(week)
       : of(undefined);
@@ -858,38 +963,59 @@ export class WeekSchedule implements OnInit, OnDestroy {
     // A newer week replaces a request still on its way, so a slow answer never fills the wrong week.
     this.request?.unsubscribe();
     this.request = forkJoin([piquetes, saved])
-      .pipe(map(([list, draft]) => ({ list, draft })))
+      .pipe(
+        map(([list, draft]) => ({ list, draft })),
+        finalize(() => {
+          if (mode === 'published') {
+            this.publishing.set(false);
+          }
+        }),
+      )
       .subscribe({
         next: ({ list, draft }) => {
+          const toPublish = this.changes() > 0;
           this.error.set(null);
-          this.offline.set(false);
-          this.offlineSince.set(null);
+          this.keptNote.set(null);
+          this.tryingAgain.set(false);
+          this.readingAgain.set(false);
           this.loadedWeek.set(monday);
+          if (draft !== undefined && this.canCheckDraft(monday)) {
+            this.drafts.forget(monday); // Still nothing changed: the draft is loaded below
+          }
           if (mode === 'published') {
             this.drafts.replace(monday, toDraft(list));
+            this.draftNotChecked.set(monday, false);
           } else if (this.drafts.week(monday)) {
             this.drafts.refresh(monday, toDraft(list));
           } else {
             this.drafts.load(monday, toDraft(list), draft);
+            this.draftNotChecked.set(monday, false);
+          }
+          if (toPublish && this.changes() === 0) {
+            this.keepFocusOnTheWeek(); // "Publish" is gone from a phone
           }
           writeCache({ week, piquetes: list, savedAt: new Date().toISOString() });
         },
-        error: () => {
+        error: (error: unknown) => {
           if (!this.auth.session()) {
             // 401: the interceptor signed out; the shell shows the sign-in screen, with no roster.
             return;
           }
+          this.tryingAgain.set(false);
           const cached = readCache();
           if (cached?.week === week) {
+            this.readingAgain.set(false);
             this.error.set(null);
-            this.offline.set(true);
-            this.offlineSince.set(cached.savedAt ?? null);
+            this.keptNote.set(keptNote(error, cached.savedAt, this.today));
             this.loadedWeek.set(monday);
+            if (this.auth.isSupervisor() && !this.drafts.week(monday)) {
+              this.draftNotChecked.set(monday, true);
+            }
             this.drafts.load(monday, toDraft(cached.piquetes)); // Without the saved draft: edits stay on this device
             return;
           }
-          this.offline.set(false);
-          this.error.set("Could not load the week's schedule.");
+          this.keptNote.set(null);
+          this.error.set(`Could not load the week's schedule. ${whyNot(error)}`);
         },
       });
   }
@@ -902,6 +1028,17 @@ const CHANGE_LABELS: Record<DraftShift['change'], string | null> = {
   edited: 'Edited',
   published: null,
 };
+
+// "You are offline. Showing the last loaded roster, last updated at 14:05." (on another day, "on Monday 30 November at 14:05")
+function keptNote(error: unknown, since: string | undefined, today: string): string {
+  const why = noNetwork(error) ? 'You are offline.' : 'Escala is not answering.';
+  if (!since) {
+    return `${why} Showing the last loaded roster.`;
+  }
+  const day = formatLisbon(since).slice(0, 10);
+  const when = day === today ? '' : ` on ${longDay(day)}`;
+  return `${why} Showing the last loaded roster, last updated${when} at ${formatLisbonClock(since)}.`;
+}
 
 // Whether the member holds a place on the shift
 function isOn(shift: DraftShift, memberId: string): boolean {

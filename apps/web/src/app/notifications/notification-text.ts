@@ -31,6 +31,9 @@ const SHORT_DAY_WITH_YEAR = new Intl.DateTimeFormat('en-GB', {
 });
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' });
 
+// Also read days later, when the place may be covered
+const LOOKING = 'Escala started looking for someone to cover it.';
+
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
@@ -98,9 +101,10 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'COVER_REQUESTED':
       return { title: 'Can you cover a shift?', detail: slotWords(notification) };
     case 'SLOT_OPENED':
+      // Never that others were asked: when nobody has the function, or the rules refuse everyone, nobody is (SCRUM-221)
       return {
-        title: 'A slot is open',
-        detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}; others are being asked.`,
+        title: 'A place is open',
+        detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}. ${LOOKING}`,
       };
     case 'COVER_FILLED':
       return { title: 'Shift covered', detail: `${slotWords(notification)}. Someone accepted it.` };
@@ -112,7 +116,7 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'SHIFT_CONFIRMATION_EXPIRED':
       return {
         title: 'You did not confirm your shift',
-        detail: `${shiftWords(notification)}. The slot was opened for others to cover.`,
+        detail: `${shiftWords(notification)}. Your place was opened for others to cover.`,
       };
     case 'COVER_ESCALATED':
       return notification.reason === 'NO_ACCEPTANCE'
@@ -123,11 +127,13 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         title: 'Can you swap shifts?',
         detail: `You give: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. You take: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}.`,
       };
-    case 'SWAP_DECLINED':
-      return {
-        title: 'Swap declined',
-        detail: `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
-      };
+    case 'SWAP_DECLINED': {
+      const shifts = `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`;
+      // With a note, the colleague accepted and the rules refused it (SCRUM-219): nobody declined
+      return notification.note
+        ? { title: "Swap can't be done", detail: `${shifts} ${notification.note}` }
+        : { title: 'Swap declined', detail: shifts };
+    }
     case 'SWAP_APPLIED':
       return {
         title: 'Swap done',
@@ -136,15 +142,17 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'SWAP_APPROVAL_REQUESTED':
       return {
         title: 'Approve swap?',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Check: eligible.`,
+        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Both passed the rules check when it was accepted.`,
       };
-    case 'SWAP_REJECTED':
-      return {
-        title: 'Swap rejected',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Rejected: ${notification.note ?? 'no reason given'}`,
-      };
+    case 'SWAP_REJECTED': {
+      const shifts = `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`;
+      // A published week changed one of them (SCRUM-206): nobody rejected it
+      return notification.reason === 'SHIFT_CHANGED'
+        ? { title: "Swap can't be done", detail: `${shifts} One of the two shifts changed, so the swap did not go ahead.` }
+        : { title: 'Swap rejected', detail: `${shifts} Rejected: ${notification.note ?? 'no reason given'}` };
+    }
     case 'COVER_APPROVAL_REQUESTED':
-      return { title: 'Approve cover?', detail: `${slotWords(notification)}. Check: eligible.` };
+      return { title: 'Approve cover?', detail: `${slotWords(notification)}. The member passed the rules check when asked.` };
     case 'COVER_APPROVED':
       return { title: 'Cover approved', detail: `${slotWords(notification)}. You are covering this shift.` };
     case 'COVER_REJECTED':
@@ -161,12 +169,12 @@ export function notificationCopy(notification: AppNotification): NotificationCop
     case 'EXTRA_HOURS_REJECTED':
       return {
         title: 'Extra hours rejected',
-        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. Open to contest it.`,
+        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} Open to contest it.`,
       };
     case 'EXTRA_HOURS_REJECTED_AGAIN':
       return {
         title: 'Extra hours rejected again',
-        detail: `${shiftWords(notification)}. Rejected: ${notification.note}. This is final in Escala.`,
+        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} This is final in Escala.`,
       };
     // SCRUM-83: to the supervisor only; the API writes the sentence, which names only that member
     case 'COVER_OVERLOAD':
@@ -175,6 +183,12 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         detail: notification.note ?? 'A member has covered much more than the corps\' average this month.',
       };
   }
+}
+
+/** What someone wrote, before another sentence: with a full stop only when it has no end of its own (SCRUM-182). */
+function sentence(note?: string | null): string {
+  const text = (note ?? 'no reason given').trim();
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
 
 /** What the member sees under a shift confirmation after answering it (SCRUM-70). */
@@ -188,7 +202,7 @@ export function answeredPresenceNote(status: string | null | undefined): string 
     return "Thanks, you're coming.";
   }
   if (status === 'CANNOT_COME') {
-    return "Thanks, you can't come. Others are being asked to cover.";
+    return `Thanks, you can't come. The supervisor was told, and ${LOOKING}`;
   }
   if (status === 'NO_ANSWER') {
     return 'You did not confirm in time.';
@@ -196,18 +210,62 @@ export function answeredPresenceNote(status: string | null | undefined): string 
   return null;
 }
 
+/** What a member sees under a request to cover once the shift is theirs (SCRUM-73). */
+export const COVERING = 'You are covering this shift.';
+
 /** What a member sees while their swap or cover waits for the supervisor (SCRUM-74). */
 export const WAITING_FOR_SUPERVISOR = 'Waiting for the supervisor.';
+
+// The body of a refused answer (409). Of a cover (CoverConflict), a code, or only a message when the rules do not let the
+// member have it; of a swap, a message and the code in errors
+interface Refusal {
+  code?: string;
+  reason?: string | null;
+  message?: string;
+  errors?: { code?: string }[];
+}
+
+/**
+ * When the rules do not let the member have a cover (SCRUM-204): they are being checked again with the shifts they have
+ * now, or the API's sentence says why, after `cannot`. Null when the answer says something else. `who` is what is checked:
+ * of a swap, both members (SCRUM-229).
+ */
+function rulesAnswer(
+  status: number,
+  { code, message, errors }: Refusal,
+  who: string,
+  cannot: string,
+  refused: Omit<CoverAnswer, 'note'>,
+): CoverAnswer | null {
+  if (status !== 409 || code || errors || typeof message !== 'string' || !message) {
+    return null;
+  }
+  if (message === 'Check pending') {
+    return { note: `Escala is checking ${who} again. Try again in a moment.`, done: false };
+  }
+  // The API sends the code of a rule that it has no sentence for
+  return { note: `${cannot} ${message.replace(/\bRN\d+\b/g, 'A rule refuses it ($&).')}`, ...refused };
+}
 
 /**
  * The answer to the supervisor's Approve or Reject (SCRUM-74): 200 decided; 409 already decided or no longer valid,
  * with the API's sentence when it gives one; anything else can be tried again.
  */
-export function decisionAnswer(decision: 'approve' | 'reject', status: number, body: unknown): CoverAnswer {
+export function decisionAnswer(
+  decision: 'approve' | 'reject',
+  status: number,
+  body: unknown,
+  kind: 'swap' | 'cover' = 'cover',
+): CoverAnswer {
   if (status === 200) {
     return { note: decision === 'approve' ? 'Approved.' : 'Rejected.', done: true };
   }
-  const refusal = (body ?? {}) as { code?: string; message?: string; errors?: { code?: string }[] };
+  const refusal = (body ?? {}) as Refusal;
+  const who = kind === 'swap' ? 'both members' : "this member's shifts";
+  const rules = rulesAnswer(status, refusal, who, "Can't be approved.", { done: false, rejectOnly: true });
+  if (rules) {
+    return rules;
+  }
   // Still waiting, but it can't be approved: the supervisor can still reject it
   if (status === 409 && refusal.code === 'no_longer_eligible') {
     return { note: "Can't be approved: the member is no longer free then.", done: false, rejectOnly: true };
@@ -215,7 +273,7 @@ export function decisionAnswer(decision: 'approve' | 'reject', status: number, b
   if (status === 409 && refusal.errors?.[0]?.code === 'not_eligible') {
     return { note: refusal.message ?? "Can't be approved: the check is no longer valid.", done: false, rejectOnly: true };
   }
-  if (status === 409) {
+  if (status === 409 && (refusal.errors || refusal.code === 'not_awaiting' || refusal.code === 'closed')) {
     return { note: refusal.message ?? 'This is no longer waiting for approval.', done: true };
   }
   if (status === 403) {
@@ -237,16 +295,20 @@ export interface CoverAnswer {
 
 /**
  * The answer to Accept (SCRUM-73), from its status and body: 200 the slot is theirs; 409 with a code and a reason
- * (UC03 step 3b); anything else can be tried again.
+ * (UC03 step 3b), or with why the rules refuse the member (SCRUM-204); anything else can be tried again.
  */
 export function coverAnswer(status: number, body: unknown): CoverAnswer {
   if (status === 200) {
-    return { note: 'You are covering this shift.', done: true };
+    return { note: COVERING, done: true };
   }
   if (status === 202) {
     return { note: WAITING_FOR_SUPERVISOR, done: true };
   }
-  const refusal = (body ?? {}) as { code?: string; reason?: string | null };
+  const refusal = (body ?? {}) as Refusal;
+  const rules = rulesAnswer(status, refusal, 'your shifts', "You can't take it.", { done: true });
+  if (rules) {
+    return rules;
+  }
   if (status === 409 && refusal.code === 'awaiting_approval') {
     return { note: "Another member's answer is waiting for the supervisor.", done: true };
   }
@@ -257,16 +319,20 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
     return { note: 'The shift has already started.', done: true };
   }
   if (status === 409 && refusal.code === 'no_longer_eligible') {
-    if (refusal.reason === 'REJECTED') {
-      return { note: 'The supervisor rejected your answer, so you can no longer take it.', done: true };
-    }
-    const why = refusal.reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
-    return { note: `You can no longer take it: ${why}.`, done: true };
+    return { note: noLongerFree(refusal.reason), done: true };
   }
   if (status === 404) {
     return { note: 'This cover is no longer open.', done: true };
   }
   return { note: 'Could not accept. Try again.', done: false };
+}
+
+function noLongerFree(reason?: string | null): string {
+  if (reason === 'REJECTED') {
+    return 'The supervisor rejected your answer, so you can no longer take it.';
+  }
+  const why = reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
+  return `You can no longer take it: ${why}.`;
 }
 
 /** The icon and colours of a notification's type. */
@@ -346,7 +412,7 @@ function shiftWords(notification: AppNotification): string {
 // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": the open slot's function and its shift
 function slotWords(notification: AppNotification): string {
   if (!notification.role) {
-    return `A slot, ${shiftWords(notification)}`;
+    return `A place, ${shiftWords(notification)}`;
   }
   return formatShift(notification.role, notification.startsAt, notification.endsAt);
 }

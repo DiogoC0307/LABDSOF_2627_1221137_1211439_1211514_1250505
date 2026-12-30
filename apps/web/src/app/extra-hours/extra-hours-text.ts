@@ -42,11 +42,13 @@ export function period(startsAt: string, endsAt: string): string {
   return `${moment(startsAt)} – ${sameDay ? lisbonTime(endsAt).time : moment(endsAt)}`;
 }
 
-/** 150 is "2 h 30 min" */
+/** 150 is "2 h 30 min", with spaces that do not break, so it stays on one line (SCRUM-182) */
 export function duration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return [hours > 0 || rest === 0 ? `${hours} h` : '', rest > 0 ? `${rest} min` : ''].filter(Boolean).join(' ');
+  return [hours > 0 || rest === 0 ? `${hours}\u00a0h` : '', rest > 0 ? `${rest}\u00a0min` : '']
+    .filter(Boolean)
+    .join('\u00a0');
 }
 
 /** When it was and how long: "Tue 8 Dec, 20:00 – 22:30 (2 h 30 min)", or "Since Tue 8 Dec, 20:00" while it goes on. */
@@ -61,7 +63,8 @@ export function served(request: ExtraHours): string {
 /** "7 – 13 December 2026: 3 h approved + 8 h now = 11 h. The limit is 10 h." */
 export function weekLine(week: WeekExtraHours): string {
   const total = duration(week.approvedMinutes + week.requestMinutes);
-  return `${weekRange(mondayOfIsoWeek(week.week))}: ${duration(week.approvedMinutes)} approved + ${duration(week.requestMinutes)} now = ${total}. The limit is ${week.limitHours} h.`;
+  const sum = `${duration(week.approvedMinutes)} approved + ${duration(week.requestMinutes)} now = ${total}`;
+  return `${weekRange(mondayOfIsoWeek(week.week))}: ${sum}. The limit is ${week.limitHours}\u00a0h.`;
 }
 
 const FIELD_ERRORS: Readonly<Record<string, string>> = {

@@ -61,14 +61,15 @@
 
 @if (!inGrid() && shift.answer) {
   <div class="answers">
-    <button mat-flat-button type="button" class="card-coming" [disabled]="sending()" (click)="answered.emit('COMING')">
+    <button mat-flat-button type="button" class="card-coming" disabledInteractive [disabled]="sending()" (click)="answered.emit('COMING')">
       I'm coming
       <span class="sr-only"> on {{ shift.day }}</span>
     </button>
     <button
       mat-stroked-button
       type="button"
-      class="card-cannot-come btn-outline-primary"
+      class="card-cannot-come"
+      disabledInteractive
       [disabled]="sending()"
       (click)="answered.emit('CANNOT_COME')"
     >

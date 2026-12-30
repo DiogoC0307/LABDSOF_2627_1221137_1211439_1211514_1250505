@@ -138,11 +138,11 @@ describe('Unavailability', () => {
     fixture.detectChanges();
 
     const post = http().expectOne({ method: 'POST', url: '/api/v1/unavailabilities' });
-    expect(save.disabled).toBe(true);
+    expect(save.getAttribute('aria-disabled')).toBe('true');
     post.flush({ status: 400, errors: [{ field: 'endsAt', code: 'in_the_past' }] }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
 
-    expect(save.disabled).toBe(false);
+    expect(save.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('TC-SCRUM-185-04 without dates, each day says what is missing, and the first one has the focus', async () => {
@@ -221,15 +221,25 @@ describe('Unavailability', () => {
     expect(page(fixture).querySelector('form[aria-label="Unavailability"]')).not.toBeNull();
   });
 
-  it('TC-SCRUM-182-03 the dates say "Loading…" until they are here, and not with the error', async () => {
+  it('TC-SCRUM-182-03 TC-SCRUM-182-33 the dates say "Loading…" until they are here, and not with the error', async () => {
     const fixture = await start();
-    const dates = () => page(fixture).querySelector('.periods')!.textContent!.trim();
+    const dates = () => page(fixture).querySelector('.periods')?.textContent!.trim();
     expect(dates()).toBe('Loading…');
 
     http().expectOne('/api/v1/unavailabilities').flush('fail', { status: 503, statusText: 'Service Unavailable' });
     fixture.detectChanges();
-    expect(dates()).toBe('');
-    expect(page(fixture).textContent).toContain('Could not load your dates.');
+    expect(dates(), 'TC-SCRUM-182-33 no empty box under the error').toBeUndefined();
+    expect(page(fixture).querySelector('[role="alert"]')!.textContent).toBe(
+      'Could not load your dates. Escala is not answering. Try again in a moment.',
+    );
+
+    page(fixture).querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    fixture.detectChanges();
+    expect(dates()).toBe('Loading…');
+    http().expectOne('/api/v1/unavailabilities').flush([]);
+    fixture.detectChanges();
+    expect(dates()).toBe('No dates yet.');
+    expect(page(fixture).querySelector('[role="alert"]')).toBeNull();
   });
 
   it('a member removes a period, and the list is loaded again', async () => {
@@ -245,6 +255,48 @@ describe('Unavailability', () => {
     fixture.detectChanges();
 
     expect(page(fixture).querySelector(`[data-id="${period.id}"]`)).toBeNull();
+  });
+
+  describe('TC-SCRUM-221-17 "Remove" pressed again before the answer, as on a slow network', () => {
+    const other = { ...period, id: '00000000-0000-4000-8000-0000000000aa' };
+    const removeButton = (fixture: ComponentFixture<App>, id: string) =>
+      page(fixture).querySelector<HTMLButtonElement>(`[data-id="${id}"] button.delete`);
+    const removed = (id: string) => http().expectOne({ method: 'DELETE', url: `/api/v1/unavailabilities/${id}` });
+
+    async function twoPeriods() {
+      const fixture = await start();
+      http().expectOne('/api/v1/unavailabilities').flush([period, other]);
+      fixture.detectChanges();
+      removeButton(fixture, period.id)!.click();
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('removes it once, and never says that it could not; the dates go as soon as the API says so', async () => {
+      const fixture = await twoPeriods();
+      expect(removeButton(fixture, period.id)!.getAttribute('aria-disabled')).toBe('true');
+      expect(removeButton(fixture, other.id)!.hasAttribute('aria-disabled')).toBe(false);
+      removeButton(fixture, period.id)!.click();
+      removed(period.id).flush(null, { status: 204, statusText: 'No Content' }); // One request
+      fixture.detectChanges();
+      expect(removeButton(fixture, period.id)).toBeNull(); // The list is still on its way
+      expect(removeButton(fixture, other.id)).not.toBeNull();
+      http().expectOne('/api/v1/unavailabilities').flush([other]);
+      fixture.detectChanges();
+      expect(page(fixture).querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('when it could not be removed, it stays, says so, and can be pressed again', async () => {
+      const fixture = await twoPeriods();
+      removed(period.id).flush('fail', { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+      expect(page(fixture).querySelector('[role="alert"]')!.textContent).toBe(
+        'Could not remove the dates. Escala is not answering. Try again in a moment.',
+      );
+      removeButton(fixture, period.id)!.click();
+      removed(period.id).flush(null, { status: 204, statusText: 'No Content' });
+      http().expectOne('/api/v1/unavailabilities').flush([other]);
+    });
   });
 
   it('every role has "When I can\'t" in the menu', async () => {

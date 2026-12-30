@@ -2,9 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { mondayOfIsoWeek } from '../schedule/iso-week';
-import { http, signInAs, testProviders } from '../testing/test-support';
+import { RosterChanges } from '../schedule/roster-changes';
+import { http, signInAs, testProviders, users } from '../testing/test-support';
 import { NotificationBell } from './notification-bell';
-import { coverAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
+import { coverAnswer, decisionAnswer, groupNotifications, notificationAge, notificationCopy, notificationLook } from './notification-text';
 import { AppNotification, MARK_READ_FAILED, NOTIFICATIONS_EVERY_MS, NotificationService } from './notification.service';
 
 /** The member's notifications: what they say, when they arrived, how they are grouped, and the bell. */
@@ -73,6 +74,19 @@ describe('Notifications', () => {
       expect(words('EXTRA_HOURS_REJECTED_AGAIN', 'No').detail).toBe(`${when}. Rejected: No. This is final in Escala.`);
     });
 
+    it.each(['EXTRA_HOURS_REJECTED', 'EXTRA_HOURS_REJECTED_AGAIN'] as const)(
+      'TC-SCRUM-182-31 a reason that ends a sentence gets no second full stop (%s)',
+      (type) => {
+        const detail = (note: string) =>
+          notificationCopy(
+            notification({ type, note, extraHoursId: 'x-1', startsAt: '2026-12-08T21:00:00Z', endsAt: '2026-12-08T23:00:00Z' }),
+          ).detail;
+        expect(detail('Already counted. ')).toMatch(/Rejected: Already counted\. (Open|This)/);
+        expect(detail('Which shift?')).toMatch(/Rejected: Which shift\? (Open|This)/);
+        expect(detail('Already counted')).toMatch(/Rejected: Already counted\. (Open|This)/);
+      },
+    );
+
     it('TC-SCRUM-83-01 warns the supervisor with the sentence the API wrote, which names only that member', () => {
       const sentence =
         "Ana Silva has covered 5 shifts in December, more than twice the corps' average (2). Consider asking other members.";
@@ -97,15 +111,15 @@ describe('Notifications', () => {
       ).toEqual({ title: 'Can you cover a shift?', detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day)' });
     });
 
-    it('TC-SCRUM-72-06 tells the supervisor a slot opened, and why nobody covers it yet', () => {
+    it('TC-SCRUM-72-06 TC-SCRUM-182-32 tells the supervisor a place opened, and why nobody covers it yet', () => {
       const slot = { role: 'CREW_CHIEF' as const, startsAt: '2026-12-05T20:00:00Z', endsAt: '2026-12-06T08:00:00Z' };
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'CANNOT_COME', ...slot }))).toEqual({
-        title: 'A slot is open',
-        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member can't come; others are being asked.",
+        title: 'A place is open',
+        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member can't come. Escala started looking for someone to cover it.",
       });
       expect(notificationCopy(notification({ type: 'SLOT_OPENED', reason: 'NO_ANSWER', ...slot }))).toEqual({
-        title: 'A slot is open',
-        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member didn't confirm; others are being asked.",
+        title: 'A place is open',
+        detail: "Crew chief, Sat 5 Dec, 20:00 – 08:00 (next day). The member didn't confirm. Escala started looking for someone to cover it.",
       });
       expect(notificationCopy(notification({ type: 'COVER_ESCALATED', reason: 'NO_CANDIDATES', ...slot }))).toEqual({
         title: 'Nobody can cover',
@@ -164,6 +178,52 @@ describe('Notifications', () => {
       ).toEqual({
         title: 'Swap done',
         detail: 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day) and Driver, Tue 1 Dec, 08:00 – 20:00.',
+      });
+    });
+
+    it('TC-SCRUM-219-07 a swap that the rules refused is not called declined, and says the note of the API', () => {
+      const refused = {
+        type: 'SWAP_DECLINED',
+        role: 'DRIVER',
+        counterpartRole: 'DRIVER',
+        swapRequestId: 'swap-1',
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        previousStartsAt: '2026-12-01T08:00:00Z',
+        previousEndsAt: '2026-12-01T20:00:00Z',
+      } as const;
+      const shifts = 'Yours: Driver, Sat 5 Dec, 20:00 – 08:00 (next day). Theirs: Driver, Tue 1 Dec, 08:00 – 20:00.';
+      const note = "This swap can't be done: one of you can't take the other's shift.";
+      expect(notificationCopy(notification({ ...refused, note }))).toEqual({
+        title: "Swap can't be done",
+        detail: `${shifts} ${note}`,
+      });
+      // The colleague said no: as before
+      for (const none of [undefined, null]) {
+        expect(notificationCopy(notification({ ...refused, note: none }))).toEqual({ title: 'Swap declined', detail: shifts });
+      }
+    });
+
+    it('TC-SCRUM-206-10 a swap that ended because a shift changed was not rejected; one that the supervisor rejected was', () => {
+      const swap = {
+        type: 'SWAP_REJECTED' as const,
+        role: 'DRIVER' as const,
+        counterpartRole: 'DRIVER' as const,
+        startsAt: '2026-12-05T20:00:00Z',
+        endsAt: '2026-12-06T08:00:00Z',
+        previousStartsAt: '2026-12-01T08:00:00Z',
+        previousEndsAt: '2026-12-01T20:00:00Z',
+      };
+      const shifts = 'Driver, Sat 5 Dec, 20:00 – 08:00 (next day) and Driver, Tue 1 Dec, 08:00 – 20:00.';
+      const note = 'One of the two shifts changed, so the swap did not go ahead.';
+      expect(notificationCopy(notification({ ...swap, reason: 'SHIFT_CHANGED', note }))).toEqual({
+        title: "Swap can't be done",
+        detail: `${shifts} ${note}`,
+      });
+      expect(notificationCopy(notification({ ...swap, reason: 'SHIFT_CHANGED' })).detail).toBe(`${shifts} ${note}`);
+      expect(notificationCopy(notification({ ...swap, note: 'Both are needed.' }))).toEqual({
+        title: 'Swap rejected',
+        detail: `${shifts} Rejected: Both are needed.`,
       });
     });
 
@@ -304,6 +364,11 @@ describe('Notifications', () => {
       )!;
     }
 
+    // While its answer comes, a button can't be used but keeps the focus (SCRUM-189): aria-disabled, not disabled
+    function isOff(each: HTMLButtonElement): boolean {
+      return each.getAttribute('aria-disabled') === 'true';
+    }
+
     it('asks for the notifications at once and every 30 seconds, and shows how many are unread', () => {
       answer([notification({ id: 'n-1' }), notification({ id: 'n-2', read: true })]);
       expect(bell().getAttribute('aria-label')).toBe('Notifications, 1 unread');
@@ -325,6 +390,16 @@ describe('Notifications', () => {
       vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
       answer(Array.from({ length: 10 }, (_, index) => notification({ id: `n-${index}` })));
       expect(bell().querySelector('.badge')?.textContent).toBe('9+');
+    });
+
+    it('TC-SCRUM-189-15 has in its name the number that is seen: "9" with nine unread, "9+" with ten (WCAG 2.5.3)', () => {
+      const unread = (count: number) => Array.from({ length: count }, (_, index) => notification({ id: `n-${index}` }));
+      answer(unread(9));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9 unread');
+
+      vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+      answer(unread(10));
+      expect(bell().getAttribute('aria-label')).toBe('Notifications, 9+ unread');
     });
 
     it('opens the list without marking anything read, all under "Earlier" when none needs an answer', () => {
@@ -377,6 +452,45 @@ describe('Notifications', () => {
       expect(panel()).toBeNull();
     });
 
+    describe('the week it is about (SCRUM-221)', () => {
+      function openFrom(address: string, each: Partial<AppNotification>) {
+        const router = TestBed.inject(Router);
+        vi.spyOn(router, 'url', 'get').mockReturnValue(address);
+        const go = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+        const changed = vi.fn();
+        TestBed.inject(RosterChanges).changed.subscribe(changed);
+        answer([notification({ id: 'n-1', ...each })]);
+        openList();
+        rows()[0].click();
+        fixture.detectChanges();
+        return { go, changed };
+      }
+
+      it.each(['WEEKLY_SCHEDULE_PUBLISHED', 'ADDED_TO_SHIFT', 'REMOVED_FROM_SHIFT', 'SHIFT_TIMES_CHANGED', 'SHIFT_CANCELLED'] as const)(
+        'TC-SCRUM-221-01 %s opens its week in My Shifts, with the list closed, and is marked read',
+        (type) => {
+          const { go, changed } = openFrom('/?view=week', { type, week: '2027-W01' });
+          http().expectOne({ method: 'POST', url: '/api/v1/notifications/n-1/read' }).flush(null);
+          expect(go).toHaveBeenCalledExactlyOnceWith('/?week=2027-W01', { replaceUrl: false });
+          expect(panel()).toBeNull();
+          expect(changed).not.toHaveBeenCalled(); // Another week is loaded as it opens
+        },
+      );
+
+      it('TC-SCRUM-221-03 of the week on the screen, that week is loaded again: it may be from before the notification', () => {
+        const { go, changed } = openFrom('/', { week: '2026-W48', read: true });
+        expect(go).toHaveBeenCalledExactlyOnceWith('/', { replaceUrl: false });
+        expect(changed).toHaveBeenCalledOnce();
+      });
+
+      it.each(['', '2026-W54', 'next'])('TC-SCRUM-221-02 with "%s" for a week, it is only marked read', (week) => {
+        const { go } = openFrom('/', { type: 'ADDED_TO_SHIFT', week });
+        http().expectOne({ method: 'POST', url: '/api/v1/notifications/n-1/read' }).flush(null);
+        expect(go).not.toHaveBeenCalled();
+        expect(panel()).not.toBeNull();
+      });
+    });
+
     it('leaves out "Mark all as read" when nothing is unread', () => {
       answer([notification({ read: true })]);
       openList();
@@ -384,8 +498,9 @@ describe('Notifications', () => {
       expect(button('Mark all as read')).toBeUndefined();
     });
 
-    it('marks one read when it is opened, and keeps the list open', () => {
-      answer([notification({ id: 'n-1' }), notification({ id: 'n-2', createdAt: '2026-11-25T14:00:00Z' })]);
+    it('marks one read when it is opened, and keeps the list open when it opens no page', () => {
+      const covered = { type: 'COVER_FILLED', coverRequestId: 'c-1' } as const;
+      answer([notification({ id: 'n-1', ...covered }), notification({ id: 'n-2', createdAt: '2026-11-25T14:00:00Z' })]);
       openList();
 
       rows()[0].click();
@@ -548,6 +663,19 @@ describe('Notifications', () => {
         expect(history.go).not.toHaveBeenCalled();
       });
 
+      it('TC-SCRUM-221-01: a week opens in the place of the list, and Back then leaves the week', () => {
+        const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+        vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+        answer([notification({ week: '2027-W01', read: true })]);
+        openList();
+        rows()[0].click();
+        vi.advanceTimersByTime(10);
+        fixture.detectChanges();
+        expect(panel()).toBeNull();
+        expect(go).toHaveBeenCalledExactlyOnceWith('/?week=2027-W01', { replaceUrl: true });
+        expect(history.go).not.toHaveBeenCalled();
+      });
+
       it('TC-SCRUM-184-09b: opened again right after Escape, the list shows, and Back closes it once', () => {
         openList();
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
@@ -692,6 +820,78 @@ describe('Notifications', () => {
         openList();
       });
 
+      describe('opened before what they ask is known, as on a slow network (SCRUM-221)', () => {
+        const view = () => (panel()!.querySelector('[aria-busy="true"]') ? 'loading' : rows().map((each) => each.dataset['notification']));
+
+        it('TC-SCRUM-221-16 a swap already declined never asks again, and nothing takes the place of its "Accept"', () => {
+          answer([swap, { ...presence, read: false }]);
+          openList();
+          expect(view()).toBe('loading');
+          expect(button('Accept')).toBeUndefined();
+          expect(button("I'm coming")).toBeUndefined(); // It would move up, to where "Accept" was
+          expect(button('Mark all as read')).toBeUndefined();
+
+          swapNow('DECLINED');
+          expect(view()).toEqual(['presence', 'swap']);
+          expect(groupOf('Swap with Rui Costa?')).toBe('Earlier');
+          expect(noteOf('swap')).toBe('You declined this swap.');
+          expect(button('Mark all as read')).toBeDefined();
+        });
+
+        it('TC-SCRUM-221-16 waits for the week of a cover and for the approval too, and then all come at once', () => {
+          const approval = notification({ id: 'approval', type: 'COVER_APPROVAL_REQUESTED', coverRequestId: 'c-2', ...shift });
+          answer([{ ...cover, shiftId: 'shift-1' }, approval]);
+          openList();
+          expect(view()).toBe('loading');
+          http().match((req) => req.url === '/api/v1/piquetes').forEach((each) => each.flush([])); // Asked before it opened, and again
+          fixture.detectChanges();
+          expect(view()).toBe('loading');
+          http().expectOne('/api/v1/cover-requests/c-2').flush({ status: 'OPEN' });
+          fixture.detectChanges();
+          expect(view()).toEqual(['cover', 'approval']);
+          expect(answersOf('cover')).toEqual(['Yes, I can', 'Not this time']);
+          expect([answersOf('approval'), noteOf('approval')]).toEqual([[], 'Already decided.']);
+        });
+
+        it('TC-SCRUM-221-16 when the swap can not be read, the list is there with both answers: the API says if it is too late', () => {
+          answer([swap]);
+          openList();
+          expect(view()).toBe('loading');
+          http().expectOne('/api/v1/swaps/swap-1').flush('', { status: 503, statusText: 'Service Unavailable' });
+          fixture.detectChanges();
+          expect(answersOf('swap')).toEqual(['Accept', 'Decline']);
+        });
+
+        it('TC-SCRUM-221-16 when the swap does not come in 6 seconds, the list is there, and what comes later still corrects it', () => {
+          answer([swap]);
+          openList();
+          vi.advanceTimersByTime(5_999);
+          fixture.detectChanges();
+          expect(view()).toBe('loading');
+          vi.advanceTimersByTime(1);
+          fixture.detectChanges();
+          expect(answersOf('swap')).toEqual(['Accept', 'Decline']);
+          swapNow('DECLINED');
+          expect([answersOf('swap'), noteOf('swap')]).toEqual([[], 'You declined this swap.']);
+        });
+
+        it('TC-SCRUM-221-16 a list that is open never goes away for a new one, and waits for nothing it knows', () => {
+          answer([swap]);
+          openList();
+          swapNow('PENDING');
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([{ ...swap, id: 'newer', swapRequestId: 'swap-2' }, swap]);
+          expect(view()).toEqual(['newer', 'swap']);
+          http().expectOne('/api/v1/swaps/swap-2').flush({ status: 'PENDING' });
+
+          openList();
+          openList(); // Read again, as it may have been answered on another device
+          expect(view()).toEqual(['newer', 'swap']);
+          swapNow('PENDING');
+          http().expectOne('/api/v1/swaps/swap-2').flush({ status: 'PENDING' });
+        });
+      });
+
       it.each([
         ['ACCEPTED', {}, 'Swap done.'],
         ['AWAITING_APPROVAL', {}, 'Waiting for the supervisor.'],
@@ -704,6 +904,21 @@ describe('Notifications', () => {
         expect(noteOf('swap')).toBe(note);
         expect(answersOf('swap')).toEqual([]);
         expect(groupOf('Swap with Rui Costa?')).toBe('Earlier');
+      });
+
+      it('TC-SCRUM-206-11 a swap whose shift changed says so under what was asked, to the colleague and to the supervisor', () => {
+        const ended = { status: 'REJECTED', shiftChanged: true, rejectionReason: 'One of the two shifts changed.' };
+        const people = { requesterName: 'Ana Silva', colleagueName: 'Rui Costa' };
+        const approval = notification({ ...swap, id: 'approval', type: 'SWAP_APPROVAL_REQUESTED', swapRequestId: 'swap-2' });
+        answer([swap, approval, { ...approval, id: 'by-supervisor', swapRequestId: 'swap-3' }]);
+        openList();
+        http().expectOne('/api/v1/swaps/swap-2').flush({ ...ended, ...people });
+        http().expectOne('/api/v1/swaps/swap-3').flush({ status: 'REJECTED', rejectionReason: 'Both are needed.', ...people });
+        swapNow('REJECTED', ended);
+
+        const changed = "This swap can't be done. One of the two shifts changed.";
+        expect([noteOf('swap'), noteOf('approval'), noteOf('by-supervisor')]).toEqual([changed, changed, 'Already decided.']);
+        expect([...answersOf('swap'), ...answersOf('approval')]).toEqual([]);
       });
 
       it.each([
@@ -831,7 +1046,7 @@ describe('Notifications', () => {
         const pending = { id: 'swap-1', status: 'PENDING', requesterName: 'Rui Costa', colleagueName: 'Synthetic Member' };
         http().expectOne({ method: 'GET', url: '/api/v1/swaps/swap-1' }).flush(pending);
         TestBed.tick();
-        document.querySelector<HTMLButtonElement>('app-swap-dialog .dialog-secondary')!.click();
+        document.querySelector<HTMLButtonElement>('app-swap-dialog .btn-close')!.click();
         vi.advanceTimersByTime(500);
         swapNow('DECLINED');
         expect(noteOf('swap')).toBe('You declined this swap.');
@@ -886,6 +1101,12 @@ describe('Notifications', () => {
         fixture.detectChanges();
       }
 
+      // A second tap: the notification is already read
+      function acceptedAgain(answer: object): void {
+        http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-1/accept').flush(answer);
+        fixture.detectChanges();
+      }
+
       function note(): string | undefined {
         return document.querySelector('.panel .cover-note')?.textContent?.trim();
       }
@@ -895,7 +1116,8 @@ describe('Notifications', () => {
         openList();
 
         accept();
-        expect(button('Yes, I can').disabled).toBe(true);
+        expect(isOff(button('Yes, I can'))).toBe(true);
+        accept(); // Sends nothing: one POST is expected below
         accepted({ coverRequestId: 'c-1', slotId: 's-1', assignmentId: 'a-1' });
 
         expect(button('Yes, I can')).toBeUndefined();
@@ -942,8 +1164,51 @@ describe('Notifications', () => {
         accept();
         accepted({}, 503, 'Service Unavailable');
 
-        expect(button('Yes, I can').disabled).toBe(false);
+        expect(isOff(button('Yes, I can'))).toBe(false);
         expect(note()).toBe('Could not accept. Try again.');
+      });
+
+      it('TC-SCRUM-204-11 while the member is checked again, says to try again in a moment and keeps "Yes, I can"', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, message: 'Check pending' }, 409, 'Conflict');
+
+        expect(note()).toBe('Escala is checking your shifts again. Try again in a moment.');
+        expect(isOff(button('Yes, I can'))).toBe(false);
+
+        // The check is back: the slot is theirs
+        accept();
+        acceptedAgain({ coverRequestId: 'c-1', slotId: 's-1', assignmentId: 'a-1' });
+        expect(note()).toBe('You are covering this shift.');
+      });
+
+      it('TC-SCRUM-204-12 says which rule refuses the member, and takes both answers away', () => {
+        answer([asked]);
+        openList();
+        accept();
+        accepted({ status: 409, message: 'Not enough rest between this shift and another one.' }, 409, 'Conflict');
+
+        expect(note()).toBe("You can't take it. Not enough rest between this shift and another one.");
+        expect(button('Yes, I can')).toBeUndefined();
+        expect(button('Not this time')).toBeUndefined();
+      });
+
+      it.each<[string, unknown]>([
+        ['nothing', null],
+        ['an empty sentence', { status: 409, message: '' }],
+        ['a code it does not know', { status: 409, code: 'something_new' }],
+        ['a sentence that is not text', { status: 409, message: { en: 'No' } }],
+      ])('TC-SCRUM-204-15 keeps "Yes, I can" when the answer has %s', (_, body) => {
+        answer([]);
+        expect(coverAnswer(409, body)).toEqual({ note: 'Could not accept. Try again.', done: false });
+      });
+
+      it('TC-SCRUM-204-15 has words for a rule that the API only names', () => {
+        answer([]);
+        expect(coverAnswer(409, { message: 'Unavailable then. RN99' }).note).toBe(
+          "You can't take it. Unavailable then. A rule refuses it (RN99).",
+        );
       });
 
       it('shows no answer once the shift is covered', () => {
@@ -956,6 +1221,127 @@ describe('Notifications', () => {
         expect(button('Yes, I can')).toBeUndefined();
         const row = document.querySelector('[data-notification="n-9"]')?.closest('li');
         expect(row?.querySelector('.cover-note')?.textContent).toBe('Already covered.');
+      });
+
+      describe('of a shift that the member is on already (SCRUM-221)', () => {
+        const ME = users.find((each) => each.role === 'MEMBER')!.id;
+        const request = { ...asked, shiftId: 'shift-1', createdAt: '2026-11-25T10:00:00Z' };
+        const times = { startsAt: request.startsAt, endsAt: request.endsAt };
+        const news = (change: Partial<AppNotification>) =>
+          notification({ id: 'news', createdAt: '2026-11-25T14:00:00Z', read: true, ...times, ...change });
+        const covering = 'You are covering this shift.';
+        const assigned = 'You are on this shift.';
+
+        // GET /api/v1/piquetes?week=: who is on the shift asked about, and on another one of that week
+        function week(holder: string | null, shiftId = 'shift-1'): void {
+          const place = (id: string, memberId: string | null) => ({ id, role: 'DRIVER', status: memberId ? 'FILLED' : 'OPEN', memberId });
+          const asks = http().expectOne((req) => req.url === '/api/v1/piquetes');
+          expect(asks.request.params.get('week')).toBe('2026-W49');
+          asks.flush([
+            { id: shiftId, dutyDate: '2026-12-05', ...times, slots: [place('s-1', 'someone'), place('s-2', holder)] },
+            { id: 'shift-2', dutyDate: '2026-12-04', slots: [place('s-3', 'someone')] },
+          ]);
+          fixture.detectChanges();
+        }
+
+        it.each<[string, Partial<AppNotification>[], string]>([
+          ['because they covered it', [], covering],
+          ['because the supervisor put them there', [{ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1' }], assigned],
+          ['because of a swap', [{ type: 'SWAP_APPLIED', previousStartsAt: '2026-12-01T08:00:00Z' }], assigned],
+          [
+            'because they covered it, after another shift was given to them',
+            [{ type: 'ADDED_TO_SHIFT', shiftId: 'shift-2', startsAt: '2026-12-04T20:00:00Z' }],
+            covering,
+          ],
+          [
+            'because they covered it, long after the supervisor had taken them off it',
+            [{ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1', createdAt: '2026-11-24T10:00:00Z' }],
+            covering,
+          ],
+          // A supervisor is told of every cover, also of their own
+          ['because they covered it, as a supervisor', [{ type: 'COVER_FILLED', coverRequestId: 'c-1' }], covering],
+        ])('TC-SCRUM-221-10 says so in the place of its answers, from the first moment the list is open: %s', (_, others, words) => {
+          answer([...others.map(news), request]);
+          week(ME);
+          openList();
+
+          expect(button('Yes, I can')).toBeUndefined();
+          expect(button('Not this time')).toBeUndefined();
+          expect(document.querySelector('[data-notification="n-9"]')?.closest('li')?.querySelector('.cover-note')?.textContent).toBe(words);
+          expect(groupOf('Can you cover a shift?')).toBe('Earlier');
+          week(ME); // Read again, as something may have changed
+          expect(button('Yes, I can')).toBeUndefined();
+        });
+
+        it.each<[string, () => void]>([
+          ['nobody is on the place', () => week(null)],
+          ['a colleague is', () => week('someone else')],
+          ['they are on another shift', () => week(ME, 'shift-9')],
+          [
+            'the week can not be read',
+            () =>
+              http()
+                .expectOne((req) => req.url === '/api/v1/piquetes')
+                .flush('', { status: 503, statusText: 'Service Unavailable' }),
+          ],
+        ])('TC-SCRUM-221-11 keeps both answers when %s', (_, read) => {
+          answer([request]);
+          read();
+          openList();
+          read();
+          fixture.detectChanges();
+
+          expect(button('Yes, I can')).toBeDefined();
+          expect(button('Not this time')).toBeDefined();
+          expect(note()).toBe('');
+          expect(groupOf('Can you cover a shift?')).toBe('Need your answer');
+        });
+
+        it('TC-SCRUM-221-11 reads the week again when something new is said of it, also with the list open', () => {
+          answer([request]);
+          week(null);
+          openList();
+          week(null);
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([request]);
+          http().expectNone((req) => req.url === '/api/v1/piquetes');
+
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([news({ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1' }), request]);
+          week(ME);
+          expect(button('Yes, I can')).toBeUndefined();
+          expect(document.querySelector('[data-notification="n-9"]')?.closest('li')?.querySelector('.cover-note')?.textContent).toBe(assigned);
+
+          // Taken off it again: it can be answered
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([
+            news({ id: 'off', type: 'REMOVED_FROM_SHIFT', shiftId: 'shift-1', createdAt: '2026-11-25T14:30:00Z' }),
+            news({ type: 'ADDED_TO_SHIFT', shiftId: 'shift-1' }),
+            request,
+          ]);
+          week(null);
+          expect(button('Yes, I can')).toBeDefined();
+        });
+
+        it('TC-SCRUM-221-11 stays where it was tapped after "Yes, I can", and reads nothing for a shift that has started', () => {
+          answer([request]);
+          week(null);
+          openList();
+          week(null);
+          accept();
+          accepted({ coverRequestId: 'c-1', slotId: 's-2', assignmentId: 'a-1' });
+          expect(note()).toBe(covering);
+
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([news({ type: 'SHIFT_TIMES_CHANGED', shiftId: 'shift-2' }), request]);
+          week(ME);
+          expect(groupOf('Can you cover a shift?')).toBe('Need your answer');
+          expect(document.querySelector('[data-notification="n-9"]')?.closest('li')?.querySelector('.cover-note')?.textContent).toBe(covering);
+
+          vi.advanceTimersByTime(NOTIFICATIONS_EVERY_MS);
+          answer([{ ...request, id: 'n-11', startsAt: '2026-11-25T14:00:00Z' }]);
+          http().expectNone((req) => req.url === '/api/v1/piquetes');
+        });
       });
     });
 
@@ -1013,12 +1399,12 @@ describe('Notifications', () => {
         expect(button("I'm coming")).toBeUndefined();
       });
 
-      it("sends I can't come and says others are being asked", () => {
+      it("TC-SCRUM-221-06 sends I can't come and says who was told, and never that others were asked", () => {
         answer([asked]);
         openList();
 
         press("I can't come", 'CANNOT_COME');
-        expect(note()).toBe("Thanks, you can't come. Others are being asked to cover.");
+        expect(note()).toBe("Thanks, you can't come. The supervisor was told, and Escala started looking for someone to cover it.");
       });
 
       it('keeps the buttons when the answer could not be sent', () => {
@@ -1027,7 +1413,7 @@ describe('Notifications', () => {
 
         press("I'm coming", 'COMING', 500);
         expect(note()).toBe('Could not send your answer. Try again.');
-        expect(button("I'm coming").disabled).toBe(false);
+        expect(isOff(button("I'm coming"))).toBe(false);
       });
 
       it('TC-SCRUM-172-01 says the shift is no longer theirs when the API refuses (403)', () => {
@@ -1048,7 +1434,7 @@ describe('Notifications', () => {
     });
 
     describe('a shift not confirmed in time (SCRUM-71)', () => {
-      it('TC-SCRUM-71-02 tells the member the slot was opened', () => {
+      it('TC-SCRUM-71-02 TC-SCRUM-182-32 tells the member their place was opened', () => {
         answer([]);
         const copy = notificationCopy(
           notification({
@@ -1060,7 +1446,7 @@ describe('Notifications', () => {
           }),
         );
         expect(copy.title).toBe('You did not confirm your shift');
-        expect(copy.detail).toContain('The slot was opened for others to cover.');
+        expect(copy.detail).toContain('Your place was opened for others to cover.');
       });
 
       it("TC-SCRUM-71-01 tells the supervisor the member can't come, or didn't confirm", () => {
@@ -1100,7 +1486,8 @@ describe('Notifications', () => {
         expect(document.querySelector('.panel .row-title')?.textContent?.trim()).toBe('Swap with Rui Costa?');
 
         accept();
-        expect(button('Accept').disabled).toBe(true);
+        expect(isOff(button('Accept'))).toBe(true);
+        accept(); // Sends nothing: one POST is expected below
         http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/notifications/n-30/read').flush(null);
         http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-1/accept').flush({});
         fixture.detectChanges();
@@ -1149,7 +1536,7 @@ describe('Notifications', () => {
         it('TC-SCRUM-187-02 says the swap is done only once it is applied, also after a read that failed', () => {
           acceptedAndChecking();
           expect(note()).toBe('Checking both shifts…');
-          expect(button('Accept').disabled).toBe(true);
+          expect(isOff(button('Accept'))).toBe(true);
 
           read(null, 503);
           read(pending);
@@ -1180,12 +1567,20 @@ describe('Notifications', () => {
           expect(note()).toBe("This swap can't be done. Unavailable then.");
         });
 
+        it('TC-SCRUM-206-14 says that a shift changed, never that the swap is done, when it ends during the check', () => {
+          acceptedAndChecking();
+          read({ ...pending, status: 'REJECTED', shiftChanged: true });
+
+          expect(note()).toBe("This swap can't be done. One of the two shifts changed.");
+          expect(button('Accept')).toBeUndefined();
+        });
+
         it('TC-SCRUM-187-07 stops at once when the check failed, and Accept stays', () => {
           acceptedAndChecking();
           read({ ...pending, checkFailed: true });
 
           expect(note()).toBe("We couldn't check this swap. Try again.");
-          expect(button('Accept').disabled).toBe(false);
+          expect(isOff(button('Accept'))).toBe(false);
           vi.advanceTimersByTime(5000);
           http().expectNone('/api/v1/swaps/swap-1');
 
@@ -1208,7 +1603,7 @@ describe('Notifications', () => {
           fixture.detectChanges();
 
           expect(note()).toBe('Check pending. Your shift will update when the check completes.');
-          expect(button('Accept').disabled).toBe(false);
+          expect(isOff(button('Accept'))).toBe(false);
         });
       });
 
@@ -1336,6 +1731,93 @@ describe('Notifications', () => {
         expect(note()).toBe('Rejected.');
       });
 
+      describe('a cover that the rules check again (SCRUM-204)', () => {
+        beforeEach(() => {
+          answer([coverApproval]);
+          openList();
+          http()
+            .expectOne('/api/v1/cover-requests/c-7')
+            .flush({ status: 'AWAITING', vacatedMemberName: 'Ana Silva', awaitingMemberId: 'm-rui', awaitingMemberName: 'Rui Costa' });
+          fixture.detectChanges();
+        });
+
+        function approve(body: object | null, status = 409): void {
+          button('Approve').click();
+          fixture.detectChanges();
+          http()
+            .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-7/approve')
+            .flush(body, { status, statusText: status === 200 ? 'OK' : 'Conflict' });
+          fixture.detectChanges();
+        }
+
+        it('TC-SCRUM-204-13 while the member is checked again, says to try again in a moment and keeps both answers', () => {
+          approve({ status: 409, message: 'Check pending' });
+
+          expect(note()).toBe("Escala is checking this member's shifts again. Try again in a moment.");
+          expect(isOff(button('Reject'))).toBe(false);
+          approve({}, 200);
+          expect(note()).toBe('Approved.');
+        });
+
+        it('TC-SCRUM-204-14 says which rule refuses the member, and leaves only Reject, which still works', () => {
+          approve({ status: 409, message: 'Over the weekly hours limit with this shift.' });
+
+          expect(note()).toBe("Can't be approved. Over the weekly hours limit with this shift.");
+          expect(button('Approve')).toBeUndefined();
+          button('Reject').click();
+          fixture.detectChanges();
+          const reason = document.querySelector<HTMLTextAreaElement>('.panel textarea.reject-reason')!;
+          reason.value = 'Too many hours that week.';
+          reason.dispatchEvent(new Event('input'));
+          document.querySelector<HTMLButtonElement>('.panel button.send-reject')!.click();
+          fixture.detectChanges();
+          const sent = http().expectOne((req) => req.method === 'POST' && req.url === '/api/v1/cover-requests/c-7/reject');
+          expect(sent.request.body).toEqual({ reason: 'Too many hours that week.', memberId: 'm-rui' });
+          sent.flush({});
+          fixture.detectChanges();
+          expect(note()).toBe('Rejected.');
+        });
+
+        it.each<[string, object | null]>([
+          ['nothing', null],
+          ['a code it does not know', { status: 409, code: 'something_new' }],
+        ])('TC-SCRUM-204-15 keeps both answers when the refusal has %s', (_, body) => {
+          approve(body);
+
+          expect(note()).toBe('Could not send. Try again.');
+          expect(isOff(button('Approve'))).toBe(false);
+          expect(isOff(button('Reject'))).toBe(false);
+        });
+
+        it.each(['not_awaiting', 'closed'])('TC-SCRUM-204-15 has no answers left once the cover is %s', (code) => {
+          approve({ status: 409, code, reason: null });
+
+          expect(note()).toBe('This is no longer waiting for approval.');
+          expect(button('Approve')).toBeUndefined();
+          expect(button('Reject')).toBeUndefined();
+        });
+
+        it('TC-SCRUM-204-16 says when the rules accepted the member, not that they still do', () => {
+          const detail = () => document.querySelector('.panel .row-detail')?.textContent;
+          expect(detail()).toBe(
+            'Driver, Sat 5 Dec, 20:00 – 08:00 (next day). The member passed the rules check when asked.',
+          );
+          expect(notificationCopy(swapApproval).detail).toBe(
+            'Driver, Sat 5 Dec, 20:00 – 08:00 (next day) and Driver, Tue 1 Dec, 08:00 – 20:00. Both passed the rules check when it was accepted.',
+          );
+        });
+      });
+
+      it('TC-SCRUM-204-15 has no answers left once a swap is closed, and says why', () => {
+        answer([]);
+        expect(
+          decisionAnswer('approve', 409, {
+            message: 'This swap is no longer waiting for approval.',
+            errors: [{ field: 'id', code: 'already_closed' }],
+          }),
+        ).toEqual({ note: 'This swap is no longer waiting for approval.', done: true });
+      });
+
       it('keeps Reject when a swap can no longer be approved', () => {
         answer([swapApproval]);
         openList();
@@ -1355,6 +1837,47 @@ describe('Notifications', () => {
         expect(note()).toBe("This swap can't be approved: its eligibility check is no longer valid.");
         expect(button('Approve')).toBeUndefined();
         expect(button('Reject')).toBeDefined();
+      });
+
+      describe('a swap that is checked again when it is approved (SCRUM-229)', () => {
+        beforeEach(() => {
+          answer([swapApproval]);
+          openList();
+          http().expectOne('/api/v1/swaps/swap-7').flush({ status: 'AWAITING_APPROVAL', requesterName: 'Ana Silva', colleagueName: 'Rui Costa' });
+          fixture.detectChanges();
+        });
+
+        function approve(body: object, status = 409): void {
+          button('Approve').click();
+          fixture.detectChanges();
+          http()
+            .expectOne((req) => req.method === 'POST' && req.url === '/api/v1/swaps/swap-7/approve')
+            .flush(body, { status, statusText: status === 200 ? 'OK' : 'Conflict' });
+          fixture.detectChanges();
+        }
+
+        it('TC-SCRUM-229-07 says that both members are being checked, and to try again; approving again works', () => {
+          approve({ status: 409, message: 'Check pending' });
+
+          expect(note()).toBe('Escala is checking both members again. Try again in a moment.');
+          expect(isOff(button('Approve'))).toBe(false);
+          expect(isOff(button('Reject'))).toBe(false);
+          approve({}, 200);
+          expect(note()).toBe('Approved.');
+        });
+
+        it('TC-SCRUM-229-08 once the rules refuse one of them, says who and why, and leaves only Reject', () => {
+          approve({ status: 409, message: 'Check pending' });
+          approve({
+            status: 409,
+            message: "This swap can't be approved. Rui Costa: Over the weekly hours limit with this shift.",
+            errors: [{ field: 'id', code: 'not_eligible' }],
+          });
+
+          expect(note()).toBe("This swap can't be approved. Rui Costa: Over the weekly hours limit with this shift.");
+          expect(button('Approve')).toBeUndefined();
+          expect(isOff(button('Reject'))).toBe(false);
+        });
       });
 
       it('names the member of each acceptance: after a rejection, the new one shows who accepted next', () => {

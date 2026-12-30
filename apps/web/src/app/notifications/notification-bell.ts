@@ -1,4 +1,4 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { CdkTrapFocus, FocusMonitor } from '@angular/cdk/a11y';
 import {
   CdkConnectedOverlay,
   CdkOverlayOrigin,
@@ -28,12 +28,16 @@ import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dial
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
+import { Piquete } from '../schedule/piquete';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
 import { RosterChanges } from '../schedule/roster-changes';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
 import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
 import { SwapDialog } from '../schedule/swap-dialog';
+import { mondayOfParam, mondayOfWeek, scheduleOn } from '../schedule/week-address';
 import { BackSteps } from '../shared/back-steps';
+import { pressedByKeyboard } from '../shared/focus';
 import {
   AskedRequest,
   RequestNow,
@@ -42,6 +46,7 @@ import {
   approvalOf,
   coverDecisionNote,
   isAnswered,
+  onShiftNote,
   requestOf,
   tooLate,
   whoIsIn,
@@ -59,9 +64,21 @@ import {
   presenceAnswer,
   shiftInFull,
 } from './notification-text';
-import { AppNotification, NotificationService } from './notification.service';
+import { AppNotification, NotificationService, NotificationType } from './notification.service';
 
 const EXTRA_HOURS_PAGE = '/extra-hours';
+
+// What happened to the member's own shifts: they open the week it is about (SCRUM-221)
+const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
+  'WEEKLY_SCHEDULE_PUBLISHED',
+  'ADDED_TO_SHIFT',
+  'REMOVED_FROM_SHIFT',
+  'SHIFT_TIMES_CHANGED',
+  'SHIFT_CANCELLED',
+]);
+
+// The list waits this long for what it asks about; then it is shown, as when that can't be read (SCRUM-221)
+const WAIT_MS = 6_000;
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
@@ -131,11 +148,15 @@ export class NotificationBell {
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly roster = inject(RosterChanges);
-  private readonly window = inject(DOCUMENT).defaultView!;
+  private readonly document = inject(DOCUMENT);
+  private readonly window = this.document.defaultView!;
+  private readonly focusMonitor = inject(FocusMonitor);
+  private readonly byKeyboard = pressedByKeyboard();
   protected readonly skeletons = [0, 1, 2];
   protected readonly open = signal(false);
   // The whole screen or a dropdown, decided when it opens: a phone turned on its side keeps what it had
@@ -179,12 +200,65 @@ export class NotificationBell {
     }
   });
 
+  // The shifts that the member is on, in each week with a shift they were asked to cover (SCRUM-221): the request does not
+  // say that they took it, nor that the supervisor put them there
+  private readonly myShifts = signal<Readonly<Record<string, ReadonlySet<string>>>>({});
+  private readonly weeksRead = new Map<string, string>(); // With the newest notification about each week when it was read
+
+  // Read before the list opens, so that "Yes, I can" is not there for a moment. Again when it opens, as they may have
+  // answered on another device, and when something new is said of that week
+  private readonly readMyShifts = effect(() => {
+    this.open();
+    const list = this.notifications.list(); // The newest come first
+    const now = new Date();
+    const asked = list.filter((each) => each.type === 'COVER_REQUESTED' && each.shiftId && tooLate(each, now) === null);
+    for (const week of new Set(asked.map((each) => each.week))) {
+      const newest = list.find((each) => each.week === week)!.id;
+      if (this.weeksRead.get(week) !== newest) {
+        this.weeksRead.set(week, newest);
+        this.readWeek(week);
+      }
+    }
+  });
+
+  // What could not be read since the list opened, by its notification or its week: its answers are offered all the same, and
+  // the API says whether they are too late
+  private readonly notRead = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * Something asked is not known yet: whether a swap or an approval was answered on another device, or whether the member is on
+   * the shift already (SCRUM-221). On a slow network that takes seconds, and the list would ask for an answer it has, and
+   * then move: "I'm coming" to where "Accept" was.
+   */
+  private readonly finding = computed(() => {
+    const now = new Date();
+    const list = this.notifications.list();
+    const known = knownFrom(list, this.myShifts());
+    return list.some((each) => {
+      if (kindOf(each) === 'cover') {
+        return each.shiftId && tooLate(each, now) === null && !this.myShifts()[each.week] && !this.notRead().has(each.week);
+      }
+      const read = this.requests()[each.id] !== undefined || this.notRead().has(each.id);
+      return requestOf(each) !== null && !read && questionOf(each, null, undefined, known, now).open;
+    });
+  });
+
+  // Once the list is there it stays: what arrives later does not take it away
+  private readonly shown = signal(false);
+  private readonly showOnce = effect(() => this.shown.set(this.open() && this.view() === 'list'));
+  private readonly waitNoLonger = effect((onCleanup) => {
+    if (this.open()) {
+      const late = setTimeout(() => this.shown.set(true), WAIT_MS);
+      onCleanup(() => clearTimeout(late));
+    }
+  });
+
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
-  protected readonly label = computed(() => {
-    const unread = this.notifications.unread();
-    return unread === 0 ? 'Notifications' : `Notifications, ${unread} unread`;
-  });
+  /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
+  protected readonly label = computed(() =>
+    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+  );
 
   protected readonly view = computed(() => {
     const empty = this.notifications.list().length === 0;
@@ -195,6 +269,9 @@ export class NotificationBell {
     if (empty && status === 'error') {
       return 'error';
     }
+    if (!this.shown() && this.finding()) {
+      return 'loading';
+    }
     return empty ? 'empty' : 'list';
   });
 
@@ -202,7 +279,7 @@ export class NotificationBell {
   protected readonly groups = computed(() => {
     const now = new Date();
     const list = this.notifications.list();
-    const known = knownFrom(list);
+    const known = knownFrom(list, this.myShifts());
     const covers = this.covers();
     const rejecting = this.rejecting();
     const requests = this.requests();
@@ -284,6 +361,8 @@ export class NotificationBell {
         this.asked.delete(each.id);
       }
     }
+    this.weeksRead.clear();
+    this.notRead.set(new Set());
     this.kept.set(new Set());
     this.kept.set(new Set(this.groups().toAnswer.map((each) => each.id)));
     this.open.set(true);
@@ -335,8 +414,8 @@ export class NotificationBell {
     }
   }
 
-  // Opening a notification marks it read. A swap opens the request, and extra hours open their page
-  // (SCRUM-84); the others have nowhere to go yet.
+  // Opening a notification marks it read. A swap opens the request, extra hours open their page (SCRUM-84) and what
+  // happened to the member's shifts opens the week (SCRUM-221); the others have nowhere to go yet.
   protected openItem(item: Row): void {
     this.markRead(item);
     const found = this.find(item);
@@ -355,11 +434,38 @@ export class NotificationBell {
       });
     }
     if (found?.extraHoursId) {
-      // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
-      const replaceUrl = this.router.url !== EXTRA_HOURS_PAGE && this.steps.handOver();
-      this.close();
-      void this.router.navigateByUrl(EXTRA_HOURS_PAGE, { replaceUrl });
+      void this.openPage(EXTRA_HOURS_PAGE);
     }
+    const monday = found && OPENS_ITS_WEEK.has(found.type) ? mondayOfWeek(found.week) : null;
+    if (monday) {
+      this.openWeek(monday);
+    }
+  }
+
+  // On a phone the page takes the place of the list's step; when it is already open, the step is only taken out
+  private openPage(address: string): Promise<boolean> {
+    const replaceUrl = this.router.url !== address && this.steps.handOver();
+    this.close();
+    return this.router.navigateByUrl(address, { replaceUrl });
+  }
+
+  private openWeek(monday: string): void {
+    const onScreen = mondayOfParam(this.router.parseUrl(this.router.url).queryParamMap.get('week'));
+    if (onScreen === monday) {
+      this.roster.changed.next(); // It may have been loaded before what the notification tells
+    }
+    // The focus went back to the bell with the list: on to the name of the week, which a screen reader then says
+    void this.openPage(scheduleOn(monday)).then(() =>
+      afterNextRender(
+        () => {
+          const week = this.document.querySelector<HTMLElement>('.week-heading');
+          if (week) {
+            this.focusMonitor.focusVia(week, this.byKeyboard() ? 'keyboard' : 'mouse');
+          }
+        },
+        { injector: this.injector },
+      ),
+    );
   }
 
   // One tap takes the slot (SCRUM-73): the answer says whether it is theirs, and why not
@@ -379,6 +485,9 @@ export class NotificationBell {
 
   /** "Not this time" only marks the request read: the API has no "no", and the member can still say yes. */
   protected notThisTime(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
     this.markRead(item);
     this.setCover(item.id, { accepting: false, answer: { note: NOT_THIS_TIME, done: false } });
   }
@@ -454,10 +563,15 @@ export class NotificationBell {
 
   /** SCRUM-74: Reject opens a required reason before anything is sent. */
   protected startReject(item: Row): void {
+    if (item.accepting) {
+      return;
+    }
     this.rejecting.update((all) => new Set([...all, item.id]));
+    this.keepFocus(item.id, 'textarea');
   }
 
   protected cancelReject(item: Row): void {
+    this.keepFocus(item.id, '.reject');
     this.rejecting.update((all) => new Set([...all].filter((id) => id !== item.id)));
     this.emptyReasons.update((all) => new Set([...all].filter((id) => id !== item.id)));
   }
@@ -485,18 +599,19 @@ export class NotificationBell {
     }
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
-    const path = item.approval.kind === 'swap' ? 'swaps' : 'cover-requests';
+    const { kind, id } = item.approval;
+    const path = kind === 'swap' ? 'swaps' : 'cover-requests';
     // A cover's rejection names the member it is for, so a late retry cannot reject the next one's acceptance
     const request = this.requests()[item.id];
     const memberId = request && 'awaitingMemberId' in request ? request.awaitingMemberId : null;
     const body = decision === 'reject' ? { reason, ...(memberId ? { memberId } : {}) } : null;
-    this.http.post(`/api/v1/${path}/${item.approval.id}/${decision}`, body).subscribe({
+    this.http.post(`/api/v1/${path}/${id}/${decision}`, body).subscribe({
       next: () => {
         this.cancelReject(item);
         this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, 200, null) });
       },
       error: (failure: HttpErrorResponse) =>
-        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error) }),
+        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error, kind) }),
     });
   }
 
@@ -510,7 +625,30 @@ export class NotificationBell {
           this.setCover(each.id, { accepting: false, answer: { note: answeredNote(each, request), done: true } });
         }
       },
-      error: () => this.asked.delete(each.id),
+      error: () => {
+        this.asked.delete(each.id);
+        this.notRead.update((all) => new Set([...all, each.id]));
+      },
+    });
+  }
+
+  // When it can't be read, "Yes, I can" stays: the API says whether they can take the shift
+  private readWeek(week: string): void {
+    this.http.get<Piquete[]>('/api/v1/piquetes', { params: { week } }).subscribe({
+      next: (shifts) => {
+        const me = this.auth.session()?.memberId;
+        const mine = shifts.filter(({ slots }) => slots.some((slot) => slot.memberId && slot.memberId === me));
+        // With the list open, the answer that has the focus may go away
+        const focused = this.panel()?.nativeElement.querySelector<HTMLElement>('li:focus-within [data-notification]');
+        this.myShifts.update((all) => ({ ...all, [week]: new Set(mine.map((shift) => shift.id)) }));
+        if (focused) {
+          this.keepFocus(focused.dataset['notification']!);
+        }
+      },
+      error: () => {
+        this.weeksRead.delete(week);
+        this.notRead.update((all) => new Set([...all, week]));
+      },
     });
   }
 
@@ -537,17 +675,31 @@ export class NotificationBell {
     }
   }
 
-  // The button pressed is gone or can't be used now: the focus goes to its notification, not out of the list
-  private keepFocus(id: string): void {
+  // The button pressed is gone: the focus goes to what took its place, or to its notification, and not out of the list
+  private keepFocus(id: string, next?: string): void {
     afterNextRender(
       () => {
         const panel = this.panel()?.nativeElement;
         if (panel && this.dialog.openDialogs.length === 0 && !panel.contains(panel.ownerDocument.activeElement)) {
-          panel.querySelector<HTMLElement>(`[data-notification="${id}"]`)?.focus();
+          const row = panel.querySelector<HTMLElement>(`[data-notification="${id}"]`);
+          const keyboard = this.byKeyboard();
+          const control = next ? row?.parentElement?.querySelector<HTMLElement>(next) : null;
+          // With a finger, the box of the reason would open the keyboard of the phone
+          const target = control && (keyboard || !control.matches('textarea')) ? control : row;
+          if (target) {
+            const preventScroll = !keyboard && next !== undefined; // What was pressed is on the screen already
+            this.focusMonitor.focusVia(target, keyboard ? 'keyboard' : 'mouse', { preventScroll }); // No ring with a finger
+          }
         }
       },
       { injector: this.injector },
     );
+  }
+
+  // "Try again" goes away while the notifications load
+  protected retry(): void {
+    this.title()?.nativeElement.focus();
+    this.notifications.retry();
   }
 
   // The requests to cover move to "Earlier"; focus goes to the title, as the button it was on goes away
@@ -560,13 +712,14 @@ export class NotificationBell {
 
 // What the whole list says of the requests that its notifications ask about
 interface Known {
+  onShift: ReadonlyMap<string, string>; // What to say of a request to cover a shift that the member is on now, by its id
   filled: ReadonlySet<string | null | undefined>; // The covers that someone took
   applied: ReadonlySet<string | null | undefined>; // The swaps that were done
   coverDecisions: ReadonlyMap<string | null | undefined, string | null>; // What the supervisor said to who accepted a cover
   newestApproval: ReadonlyMap<string, AppNotification>; // The last approval asked for each request (SCRUM-74)
 }
 
-function knownFrom(list: readonly AppNotification[]): Known {
+function knownFrom(list: readonly AppNotification[], myShifts: Readonly<Record<string, ReadonlySet<string>>>): Known {
   const newestApproval = new Map<string, AppNotification>();
   for (const each of list) {
     const approval = approvalOf(each);
@@ -575,7 +728,9 @@ function knownFrom(list: readonly AppNotification[]): Known {
       newestApproval.set(approval.id, each);
     }
   }
+  const mine = list.filter((each) => kindOf(each) === 'cover' && each.shiftId && myShifts[each.week]?.has(each.shiftId));
   return {
+    onShift: new Map(mine.map((each) => [each.id, onShiftNote(each, list)])),
     filled: new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId)),
     applied: new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId)),
     coverDecisions: new Map(list.filter(coverDecisionNote).map((each) => [each.coverRequestId, coverDecisionNote(each)])),
@@ -614,19 +769,21 @@ function questionOf(
   now: Date,
 ): Question {
   const kind = kindOf(each);
+  // They are on the shift already, until it starts: said before anything else, a supervisor's own "covered" included
+  const onShift = (tooLate(each, now) === null && known.onShift.get(each.id)) || null;
   const decision = kind === 'cover' ? (known.coverDecisions.get(each.coverRequestId) ?? null) : null;
   // A request whose shift is covered can no longer be accepted
-  const covered = kind === 'cover' && !decision && !answer && known.filled.has(each.coverRequestId);
+  const covered = kind === 'cover' && !onShift && !decision && !answer && known.filled.has(each.coverRequestId);
   // Answered before the list opened, or on another device
   const elsewhere = !answer?.done && isAnswered(each, request);
-  const over = [answer?.done, decision, covered, isOver(kind, each, known, elsewhere)].some(Boolean);
+  const over = [onShift, answer?.done, decision, covered, isOver(kind, each, known, elsewhere)].some(Boolean);
   const late = over ? null : tooLate(each, now);
   const answered = elsewhere ? request : undefined;
   return {
     kind,
     open: !over && late === null,
-    settled: elsewhere || decision !== null || late !== null,
-    note: covered ? 'Already covered.' : noteOf(each, answered, decision ?? late ?? answer?.note),
+    settled: elsewhere || (onShift !== null && !answer?.done) || decision !== null || late !== null,
+    note: covered ? 'Already covered.' : noteOf(each, answered, onShift ?? decision ?? late ?? answer?.note),
   };
 }
 

@@ -198,11 +198,11 @@ describe('Unavailability in my own words', () => {
     fixture.detectChanges();
 
     const post = http().expectOne({ method: 'POST', url: MESSAGES });
-    expect(sendButton.disabled).toBe(true);
+    expect(sendButton.getAttribute('aria-disabled')).toBe('true');
     post.flush({ status: 429 }, { status: 429, statusText: 'Too Many Requests' });
     fixture.detectChanges();
 
-    expect(sendButton.disabled).toBe(false);
+    expect(sendButton.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('TC-SCRUM-158-06 two clicks on Confirm before the answer confirm once; the button is disabled until the answer, then enabled again', async () => {
@@ -215,11 +215,11 @@ describe('Unavailability in my own words', () => {
     fixture.detectChanges();
 
     const post = http().expectOne({ method: 'POST', url: `${MESSAGES}/${id}/confirm` });
-    expect(confirm.disabled).toBe(true);
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
     post.flush({ status: 400, errors: [{ field: 'periods[0].endDate', code: 'in_the_past' }] }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
 
-    expect(confirm.disabled).toBe(false);
+    expect(confirm.getAttribute('aria-disabled')).toBeNull();
   });
   it('TC-SCRUM-89-01 "bom dia a todos" has no dates: Escala says so, suggests the form, deletes the message and saves nothing', async () => {
     const fixture = await start();
@@ -238,6 +238,26 @@ describe('Unavailability in my own words', () => {
     expect(page(fixture).querySelector('form[aria-label="Unavailability"]'), 'the form is open').not.toBeNull();
     http().expectNone({ method: 'POST', url: `${MESSAGES}/${id}/confirm` });
     http().expectNone({ method: 'POST', url: '/api/v1/unavailabilities' });
+  });
+
+  it.each([
+    ['the AI gave no answer', 'PROPOSED', 'FALLBACK'],
+    ['the message had expired', 'EXPIRED', null],
+  ])('TC-SCRUM-182-10 when %s, Escala says that it could not read the message, and not that it has no dates', async (_, status, method) => {
+    const fixture = await start();
+    await send(fixture, 'não posso sábado de manhã');
+    http().expectOne({ method: 'POST', url: MESSAGES }).flush(PENDING_VIEW, { status: 202, statusText: 'Accepted' });
+    http().expectOne(`${MESSAGES}/${id}`).flush({ ...PENDING_VIEW, status, method });
+    fixture.detectChanges();
+    http().expectOne({ method: 'DELETE', url: `${MESSAGES}/${id}` }).flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(page(fixture).querySelector('.message output')?.textContent?.trim()).toBe(
+      'Escala could not read your message this time. Your text is still here. Pick the dates below.',
+    );
+    expect(textBox(fixture)?.value).toBe('não posso sábado de manhã');
+    expect(page(fixture).querySelector('form[aria-label="Unavailability"]'), 'the form is open').not.toBeNull();
   });
 
   it('TC-SCRUM-185-02 the proposal is in words, the text stays beside it, and the words follow "Change dates"', async () => {
