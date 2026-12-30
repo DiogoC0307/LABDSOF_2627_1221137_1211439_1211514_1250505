@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,13 @@ class SwapCheckedMembersIT extends CoverITSupport {
 				.andExpect(status().isCreated())
 				.andReturn().getResponse().getContentAsString();
 		swap = UUID.fromString(objectMapper.readTree(created).path("id").asString());
+	}
+
+	// The other cover and swap tests share this database
+	@AfterEach
+	void settingsAsBefore() throws Exception {
+		weeklyLimitOfVolunteers(24);
+		approval(false);
 	}
 
 	@Test
@@ -351,6 +359,169 @@ class SwapCheckedMembersIT extends CoverITSupport {
 	private Instant evaluatedAt(UUID check) {
 		return jdbc.queryForObject("SELECT evaluated_at FROM swap_check WHERE id = ?", java.sql.Timestamp.class, check)
 				.toInstant();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-01 a limit changed while the swap waits for the supervisor: approving checks both members again, and nothing changes")
+	void anApprovalWithTheOldHourLimitsChecksAgain() throws Exception {
+		Map<UUID, UUID> old = waitingForTheSupervisor();
+		weeklyLimitOfVolunteers(20);
+
+		assertCheckPending(approve());
+
+		Map<UUID, UUID> asked = checks();
+		assertThat(asked).containsOnlyKeys(requester, colleague).doesNotContainValue(old.get(requester))
+				.doesNotContainValue(old.get(colleague));
+		assertThat(asked.values()).allSatisfy(check -> assertThat(objectMapper.readTree(pedidoOf(check))
+				.path("hourLimits").path("weeklyHours").path("volunteer").asInt()).isEqualTo(20));
+		assertStillWaiting();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-02 the new check refuses a member: approving answers who and why, and nothing changes")
+	void anApprovalRefusedByTheNewCheckSaysWhy() throws Exception {
+		waitingForTheSupervisor();
+		weeklyLimitOfVolunteers(20);
+		assertCheckPending(approve());
+		Map<UUID, UUID> asked = checks();
+		answer(asked.get(requester), "ELIGIBLE");
+		answer(asked.get(colleague), "INELIGIBLE", "RN12");
+		await().atMost(Duration.ofSeconds(15)).until(() -> "ELIGIBLE".equals(resultOf(asked.get(requester)))
+				&& "INELIGIBLE".equals(resultOf(asked.get(colleague))));
+
+		approve().andExpect(status().isConflict())
+				.andExpect(jsonPath("$.errors[0].code").value("not_eligible"))
+				.andExpect(jsonPath("$.message").value("This swap can't be approved. "
+						+ "Swap Check Colleague: Over the weekly hours limit with this shift."));
+
+		assertStillWaiting();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-03 the new check accepts both: the swap still waits, and approving again applies it")
+	void anApprovalAfterTheNewCheckIsApplied() throws Exception {
+		waitingForTheSupervisor();
+		weeklyLimitOfVolunteers(20);
+		assertCheckPending(approve());
+		Map<UUID, UUID> asked = checks();
+		for (UUID check : asked.values()) {
+			answer(check, "ELIGIBLE");
+			await().atMost(Duration.ofSeconds(15)).until(() -> "ELIGIBLE".equals(resultOf(check)));
+		}
+		assertStillWaiting();
+
+		approve().andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+		assertThat(checks()).isEqualTo(asked);
+		assertExchanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-04 a limit saved with the same value, or changed before the checks: approving works as before, with no new check")
+	void anApprovalWithTheSameHourLimitsAsksNothing() throws Exception {
+		weeklyLimitOfVolunteers(20);
+		Map<UUID, UUID> asked = waitingForTheSupervisor();
+		weeklyLimitOfVolunteers(20);
+
+		approve().andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+		assertThat(checks()).isEqualTo(asked);
+		assertThat(asked.values()).allSatisfy(check -> assertThat(timesAsked(check)).isEqualTo(1));
+		assertExchanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-05 the worker does not answer, or can't check: the swap keeps waiting, and is never applied without a check")
+	void anApprovalIsNeverAppliedWithoutACheck() throws Exception {
+		waitingForTheSupervisor();
+		weeklyLimitOfVolunteers(20);
+		assertCheckPending(approve());
+		Map<UUID, UUID> asked = checks();
+
+		// No answer yet: approving again asks nothing more
+		assertCheckPending(approve());
+		assertThat(checks()).isEqualTo(asked);
+		assertThat(asked.values()).allSatisfy(check -> assertThat(timesAsked(check)).isEqualTo(1));
+
+		// The worker gave up on one of them: approving asks for that one again
+		answer(asked.get(requester), "ELIGIBLE");
+		answer(asked.get(colleague), "FAILED");
+		await().atMost(Duration.ofSeconds(15)).until(() -> "ELIGIBLE".equals(resultOf(asked.get(requester)))
+				&& "FAILED".equals(stateOf(asked.get(colleague))));
+		assertCheckPending(approve());
+		assertThat(checks()).isEqualTo(asked);
+		assertThat(timesAsked(asked.get(requester))).isEqualTo(1);
+		assertThat(timesAsked(asked.get(colleague))).isEqualTo(2);
+		assertStillWaiting();
+
+		answer(asked.get(colleague), "ELIGIBLE");
+		await().atMost(Duration.ofSeconds(15)).until(() -> "ELIGIBLE".equals(resultOf(asked.get(colleague))));
+		approve().andExpect(status().isOk());
+		assertExchanged();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-229-06 a member put on another shift at that time while the swap waits is checked again before the approval")
+	void anApprovalAfterAnotherShiftChecksAgain() throws Exception {
+		Map<UUID, UUID> old = waitingForTheSupervisor();
+		holds(shift(SlotRole.DRIVER, SATURDAY_20, SUNDAY_08), colleague, SATURDAY_20, SUNDAY_08);
+
+		assertCheckPending(approve());
+
+		assertThat(checks()).containsEntry(requester, old.get(requester)).doesNotContainValue(old.get(colleague));
+		assertStillWaiting();
+	}
+
+	/** The corps requires approval, the colleague accepts and the rules accept both. Gives the checks, by member. */
+	private Map<UUID, UUID> waitingForTheSupervisor() throws Exception {
+		approval(true);
+		accept().andExpect(status().isAccepted());
+		Map<UUID, UUID> asked = checks();
+		for (UUID check : asked.values()) {
+			answer(check, "ELIGIBLE");
+		}
+		await().atMost(Duration.ofSeconds(15)).untilAsserted(
+				() -> assertThat(opened(colleague).path("status").asString()).isEqualTo("AWAITING_APPROVAL"));
+		return asked;
+	}
+
+	private ResultActions approve() throws Exception {
+		ResultActions answered = mockMvc.perform(post("/api/v1/swaps/{id}/approve", swap)
+				.header(HttpHeaders.AUTHORIZATION, MockTokens.supervisor()));
+		assertMatchesTheContract("POST", "/api/v1/swaps/{id}/approve", answered.andReturn());
+		return answered;
+	}
+
+	// Only the message, as for a cover: the app then says that the shifts are being checked again, and keeps Approve
+	private static void assertCheckPending(ResultActions answered) throws Exception {
+		answered.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.message").value("Check pending"))
+				.andExpect(jsonPath("$.code").doesNotExist())
+				.andExpect(jsonPath("$.errors").doesNotExist());
+	}
+
+	// Nothing changed, and the supervisor was asked only once
+	private void assertStillWaiting() throws Exception {
+		assertThat(opened(colleague).path("status").asString()).isEqualTo("AWAITING_APPROVAL");
+		assertThat(holder(saturday)).isEqualTo(requester);
+		assertThat(holder(tuesday)).isEqualTo(colleague);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM notification WHERE type = 'SWAP_APPROVAL_REQUESTED' "
+				+ "AND swap_request_id = ? AND member_id = ?", Integer.class, swap, MockTokens.SUPERVISOR_ID)).isEqualTo(1);
+	}
+
+	private void assertExchanged() {
+		assertThat(holder(saturday)).isEqualTo(colleague);
+		assertThat(holder(tuesday)).isEqualTo(requester);
+	}
+
+	private void approval(boolean on) throws Exception {
+		mockMvc.perform(put("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
+						.contentType(MediaType.APPLICATION_JSON).content("{\"approvalRequired\":%s}".formatted(on)))
+				.andExpect(status().isOk());
+	}
+
+	private String stateOf(UUID check) {
+		return jdbc.queryForObject("SELECT evaluation_state FROM swap_check WHERE id = ?", String.class, check);
 	}
 
 	private void weeklyLimitOfVolunteers(int hours) throws Exception {

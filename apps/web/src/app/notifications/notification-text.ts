@@ -144,11 +144,13 @@ export function notificationCopy(notification: AppNotification): NotificationCop
         title: 'Approve swap?',
         detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Both passed the rules check when it was accepted.`,
       };
-    case 'SWAP_REJECTED':
-      return {
-        title: 'Swap rejected',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Rejected: ${notification.note ?? 'no reason given'}`,
-      };
+    case 'SWAP_REJECTED': {
+      const shifts = `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`;
+      // A published week changed one of them (SCRUM-206): nobody rejected it
+      return notification.reason === 'SHIFT_CHANGED'
+        ? { title: "Swap can't be done", detail: `${shifts} One of the two shifts changed, so the swap did not go ahead.` }
+        : { title: 'Swap rejected', detail: `${shifts} Rejected: ${notification.note ?? 'no reason given'}` };
+    }
     case 'COVER_APPROVAL_REQUESTED':
       return { title: 'Approve cover?', detail: `${slotWords(notification)}. The member passed the rules check when asked.` };
     case 'COVER_APPROVED':
@@ -225,12 +227,13 @@ interface Refusal {
 
 /**
  * When the rules do not let the member have a cover (SCRUM-204): they are being checked again with the shifts they have
- * now, or the API's sentence says why, after `cannot`. Null when the answer says something else.
+ * now, or the API's sentence says why, after `cannot`. Null when the answer says something else. `who` is what is checked:
+ * of a swap, both members (SCRUM-229).
  */
 function rulesAnswer(
   status: number,
   { code, message, errors }: Refusal,
-  whose: string,
+  who: string,
   cannot: string,
   refused: Omit<CoverAnswer, 'note'>,
 ): CoverAnswer | null {
@@ -238,7 +241,7 @@ function rulesAnswer(
     return null;
   }
   if (message === 'Check pending') {
-    return { note: `Escala is checking ${whose} shifts again. Try again in a moment.`, done: false };
+    return { note: `Escala is checking ${who} again. Try again in a moment.`, done: false };
   }
   // The API sends the code of a rule that it has no sentence for
   return { note: `${cannot} ${message.replace(/\bRN\d+\b/g, 'A rule refuses it ($&).')}`, ...refused };
@@ -248,12 +251,18 @@ function rulesAnswer(
  * The answer to the supervisor's Approve or Reject (SCRUM-74): 200 decided; 409 already decided or no longer valid,
  * with the API's sentence when it gives one; anything else can be tried again.
  */
-export function decisionAnswer(decision: 'approve' | 'reject', status: number, body: unknown): CoverAnswer {
+export function decisionAnswer(
+  decision: 'approve' | 'reject',
+  status: number,
+  body: unknown,
+  kind: 'swap' | 'cover' = 'cover',
+): CoverAnswer {
   if (status === 200) {
     return { note: decision === 'approve' ? 'Approved.' : 'Rejected.', done: true };
   }
   const refusal = (body ?? {}) as Refusal;
-  const rules = rulesAnswer(status, refusal, "this member's", "Can't be approved.", { done: false, rejectOnly: true });
+  const who = kind === 'swap' ? 'both members' : "this member's shifts";
+  const rules = rulesAnswer(status, refusal, who, "Can't be approved.", { done: false, rejectOnly: true });
   if (rules) {
     return rules;
   }
@@ -296,7 +305,7 @@ export function coverAnswer(status: number, body: unknown): CoverAnswer {
     return { note: WAITING_FOR_SUPERVISOR, done: true };
   }
   const refusal = (body ?? {}) as Refusal;
-  const rules = rulesAnswer(status, refusal, 'your', "You can't take it.", { done: true });
+  const rules = rulesAnswer(status, refusal, 'your shifts', "You can't take it.", { done: true });
   if (rules) {
     return rules;
   }

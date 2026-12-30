@@ -139,6 +139,7 @@ class UnexpectedErrorIT {
 	void failedScheduledJobIsLoggedWithoutTheText(CapturedOutput output) {
 		String marker = LogLeakSupport.marker();
 		AtomicInteger runs = new AtomicInteger();
+		when(outbox.tryLock(any())).thenReturn(true);
 		when(outbox.findByPublishedAtIsNullOrderByCreatedAtAsc()).thenAnswer(call -> {
 			if (runs.incrementAndGet() > 2) {
 				return List.of();

@@ -32,6 +32,13 @@ class Assignment {
 	record Confirmed(List<Assignment> assignments) {
 	}
 
+	/**
+	 * Assignments a published week has just cancelled, in its transaction, because it changed or deleted their shifts: a
+	 * swap still waiting on one of them can no longer happen (SCRUM-206)
+	 */
+	record Cancelled(List<Assignment> assignments) {
+	}
+
 	enum EvaluationState {
 		PENDING,
 		EVALUATED,
