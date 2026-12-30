@@ -41,7 +41,7 @@ The dialog that assigns someone to a place nobody took came later, and asked in 
 
 "Before", "Try again" then showed the list, because the check was already done. The limit is still 20 s (TC-SCRUM-230-08).
 
-What went wrong was also out of sight, as the list is longer than the screen. On 2026-12-30, 22:15 to 22:25 UTC, with nineteen synthetic drivers and the API's answers made up, in Portuguese, at 320 and 1280 px, in Chromium, WebKit and Firefox. "Assign" was pressed from the top and from the end of the list. "Before" is `main` at `3eec9081` with the correction above.
+What went wrong was also out of sight, as the list is longer than the screen. On 2026-12-30, 22:15 to 22:19 UTC, with nineteen synthetic drivers and the API's answers made up, in Portuguese, at 320 and 1280 px, in Chromium, WebKit and Firefox. "Assign" was pressed from the top and from the end of the list. "Before" is `main` at `3eec9081` with the correction above.
 
 | What went wrong | Seen before | Seen now |
 |---|---|---|
