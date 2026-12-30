@@ -7,6 +7,52 @@ metadata:
 ---
 apiVersion: v1
 data:
+  offsite-copy.sh: "#!/bin/sh\n# SCRUM-91 (T-14): copy the newest nightly dump to
+    Azure Blob Storage, outside the cluster, then delete the\n# off-cluster copies
+    older than 7 days. Runs in the backup CronJob, after pg_dump (image curlimages/curl).\n#\n#
+    Environment:\n#   CONTAINER_URL  https://<account>.blob.core.windows.net/<container>
+    \  (Secret backup-offsite, key container-url)\n#   SAS            SAS token of
+    that container, without the leading '?'  (Secret backup-offsite, key sas)\n#   PREFIX
+    \        escala | elegibilidade: the dumps of this database are <PREFIX>-YYYY-MM-DD_HHMM.dump\n#
+    \  BACKUP_DIR     where pg_dump wrote them (default /backups)\n#   TODAY          YYYY-MM-DD,
+    for the tests only (default: today, UTC, like the names of the dumps)\n#\n# Retention
+    (TC-SCRUM-91-02): a copy dated 7 days before TODAY is kept; 8 days or more is
+    deleted. Old copies are\n# deleted only after today's copy is stored and checked,
+    so a failing night never erases the last good copies; and\n# the storage has no
+    lifecycle rule, so nothing is deleted while the job is not running.\n# The SAS
+    token is never printed: curl reads the URL from a private temporary file, not
+    from its arguments.\nset -eu\n\n: \"${CONTAINER_URL:?CONTAINER_URL is not set:
+    the Secret backup-offsite is missing (see docs/operations)}\"\n: \"${SAS:?SAS
+    is not set: the Secret backup-offsite is missing (see docs/operations)}\"\n: \"${PREFIX:?PREFIX
+    is not set}\"\nBACKUP_DIR=${BACKUP_DIR:-/backups}\nTODAY=${TODAY:-$(date -u +%Y-%m-%d)}\nKEEP_DAYS=7\nAPI_VERSION=2021-12-02\n\numask
+    077\nCONFIG=$(mktemp)\ntrap 'rm -f \"$CONFIG\"' EXIT\n\n# storage <method> <blob
+    name, or empty for the container> <query, or empty> [curl options...]\nstorage()
+    {\n\tmethod=$1 blob=$2 query=$3\n\tshift 3\n\tprintf 'url = \"%s\"\\n' \"$CONTAINER_URL${blob:+/$blob}?${query:+$query&}$SAS\"
+    > \"$CONFIG\"\n\tif [ \"$method\" = HEAD ]; then set -- -I \"$@\"; else set --
+    -X \"$method\" \"$@\"; fi\n\tcurl --config \"$CONFIG\" -fsS --retry 3 --retry-all-errors
+    -H \"x-ms-version: $API_VERSION\" \"$@\"\n}\n\nlist() {\n\tstorage GET \"\" \"restype=container&comp=list&prefix=$PREFIX-\"
+    | grep -o '<Name>[^<]*</Name>' | sed 's/<Name>\\(.*\\)<\\/Name>/\\1/'\n}\n\nFILE=$(ls
+    -1t \"$BACKUP_DIR\"/\"$PREFIX\"-*.dump 2>/dev/null | head -n 1 || true)\n[ -n
+    \"$FILE\" ] || { echo \"no $PREFIX-*.dump in $BACKUP_DIR\" >&2; exit 1; }\nNAME=$(basename
+    \"$FILE\")\nSIZE=$(wc -c < \"$FILE\" | tr -d ' ')\n\nstorage PUT \"$NAME\" \"\"
+    -H \"x-ms-blob-type: BlockBlob\" -H \"Content-Type: application/octet-stream\"
+    -T \"$FILE\" -o /dev/null\nSTORED=$(storage HEAD \"$NAME\" \"\" | tr -d '\\r'
+    | awk -F': ' 'tolower($1)==\"content-length\" {print $2}')\n[ \"$STORED\" = \"$SIZE\"
+    ] || { echo \"the copy of $NAME has ${STORED:-no} bytes, expected $SIZE\" >&2;
+    exit 1; }\necho \"off-cluster copy stored: $NAME ($SIZE bytes)\"\n\nCUTOFF=$(date
+    -u -d \"@$(( $(date -u -d \"$TODAY\" +%s) - KEEP_DAYS * 86400 ))\" +%Y%m%d)\nfor
+    blob in $(list); do\n\tday=$(echo \"$blob\" | sed -n \"s/^$PREFIX-\\([0-9]\\{4\\}\\)-\\([0-9][0-9]\\)-\\([0-9][0-9]\\)_[0-9]\\{4\\}\\.dump$/\\1\\2\\3/p\")\n\tif
+    [ -n \"$day\" ] && [ \"$day\" -lt \"$CUTOFF\" ]; then\n\t\tstorage DELETE \"$blob\"
+    \"\" -o /dev/null\n\t\techo \"off-cluster copy deleted (older than $KEEP_DAYS
+    days): $blob\"\n\tfi\ndone\n\necho \"off-cluster copies of $PREFIX:\"\nlist |
+    sed 's/^/  /'\n"
+kind: ConfigMap
+metadata:
+  name: backup-offsite-script
+  namespace: escala-dev
+---
+apiVersion: v1
+data:
   AI_ENABLED: "true"
   JAVA_OPTS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
     -XX:+ExitOnOutOfMemoryError
@@ -832,7 +878,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:fd60beb9b524de47817af8e51db98671236e25b7
+        image: ghcr.io/diogoc0307/elegibilidade-worker:36af26ebbf37d0915462ec364e08ed9297404513
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -907,7 +953,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:fd60beb9b524de47817af8e51db98671236e25b7
+        image: ghcr.io/diogoc0307/escala-api:36af26ebbf37d0915462ec364e08ed9297404513
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -953,7 +999,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:fd60beb9b524de47817af8e51db98671236e25b7
+      - image: ghcr.io/diogoc0307/escala-web:36af26ebbf37d0915462ec364e08ed9297404513
         name: web
         ports:
         - containerPort: 80
@@ -1215,6 +1261,47 @@ spec:
             app: backup-elegibilidade-worker
         spec:
           containers:
+          - command:
+            - sh
+            - /scripts/offsite-copy.sh
+            env:
+            - name: PREFIX
+              value: elegibilidade
+            - name: CONTAINER_URL
+              valueFrom:
+                secretKeyRef:
+                  key: container-url
+                  name: backup-offsite
+                  optional: true
+            - name: SAS
+              valueFrom:
+                secretKeyRef:
+                  key: sas
+                  name: backup-offsite
+                  optional: true
+            image: curlimages/curl:8.11.1
+            name: offsite-copy
+            resources:
+              limits:
+                memory: 64Mi
+              requests:
+                cpu: 10m
+                memory: 16Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 100
+            volumeMounts:
+            - mountPath: /backups
+              name: backups
+              readOnly: true
+            - mountPath: /scripts
+              name: offsite-script
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+          initContainers:
           - args:
             - |
               set -e
@@ -1261,6 +1348,12 @@ spec:
               name: backups
           restartPolicy: Never
           volumes:
+          - configMap:
+              name: backup-offsite-script
+            name: offsite-script
+          - emptyDir:
+              sizeLimit: 1Mi
+            name: tmp
           - name: backups
             persistentVolumeClaim:
               claimName: backups-pg-elegibilidade-worker
@@ -1285,6 +1378,47 @@ spec:
             app: backup-escala-api
         spec:
           containers:
+          - command:
+            - sh
+            - /scripts/offsite-copy.sh
+            env:
+            - name: PREFIX
+              value: escala
+            - name: CONTAINER_URL
+              valueFrom:
+                secretKeyRef:
+                  key: container-url
+                  name: backup-offsite
+                  optional: true
+            - name: SAS
+              valueFrom:
+                secretKeyRef:
+                  key: sas
+                  name: backup-offsite
+                  optional: true
+            image: curlimages/curl:8.11.1
+            name: offsite-copy
+            resources:
+              limits:
+                memory: 64Mi
+              requests:
+                cpu: 10m
+                memory: 16Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 100
+            volumeMounts:
+            - mountPath: /backups
+              name: backups
+              readOnly: true
+            - mountPath: /scripts
+              name: offsite-script
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+          initContainers:
           - args:
             - |
               set -e
@@ -1331,6 +1465,12 @@ spec:
               name: backups
           restartPolicy: Never
           volumes:
+          - configMap:
+              name: backup-offsite-script
+            name: offsite-script
+          - emptyDir:
+              sizeLimit: 1Mi
+            name: tmp
           - name: backups
             persistentVolumeClaim:
               claimName: backups-pg-escala-api
@@ -1406,6 +1546,21 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: web
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: backup-offsite
+  namespace: escala-dev
+spec:
+  encryptedData:
+    container-url: AgCk/XTTYmz1KKSIiaAvv/FdMGqYffrnV5giRZKhK6Y2H17KB7cM9S5pkSPI9pMeo8g4FTkwS+7J0gQgTn82pq+kDCekT8rpIJdQGyx1BHoe7LlRos7yqBgydk4wRs9+tu7GrynfCPlVIqKTqFkKy9qiYysfhMo/5VvEszmz5KiTqy55PJrqY1zhl4cg9HKR4UnVzN6I5Z7DtmBmLNKDIkQbPtHCgV5fICYyRdpTHJb1SQdCoeAs11sIEPnFMc4fRVVSiWW+5egsDJX3FCiBM/MSCvYbLfiSNuL9Xl8cdw7zDgNtVV8HLAHQgiKcpaNDpHCQ5HE3HLCp9+mam5xCm1lGWRrtDb3vfq3/m+LoMQ14BC9eI1v+0A4m5Qd+gsi96+WHBeHdnoHSxtLqN8GaFH12/eZsQEZT8/u+1s+KAv4FwFNZ2vQrkfpFd+60hcUWh79s2Itxy0b0YG4rySiL2gWFFrbkflZDzvlB3hjZ27EJjqUffejQMon7leVlBClhaz+F6Tr/1yYbZWSYPrY2ZZTJxPQQK1P60hjvl5Flyff3SuEHtjiPhffl5Zwx84W8LUPdD/v6p7myISDxwFS9mNEmkrrarZ377GOtxYcOlHAZRHKAtDD/9aSRYhsN1HhKWDj8MOOUOeoYUi94e8jHxqzxbxInuQb0IZ+/rsGKWHEFBTPElRuVHogKCfgrt12ebb5pUnQAmByOSLlHJPw3gQAZUYv6l6VYTjCFH4U3Q0eGWYTMLDQr6KF0GfrspuNg+Q3xpFt8D5GQmttEExfa
+    sas: AgBXITWWdVu+EfveIIq89fOmeio25IFt+ClOryeXPUZWjBoXtz2HX5H7RGTZyJSVHp4ddbZ++ZT1YcB5Z06SAOKMEiA5Z14lRmTBH0hRTLzydngiHlX2b2N7AJHNhYZiwAEKyp5QnS5+fFuks+K90Gv8lNeaDCFoOuy+PQn9PtZaXuUagt6EYeMF33uJdQFg+9vKoQthFFKkPSyt5IF1lIuwH4r+cUTPfffwDH+daes5Qq3ipG3VjT4ZbY7trO++L58I5ELIC2zuVWO5s29IEiOP19dUa/bE402fuCO3uF55+nmIQ1D+RuuS9acPDAXfZHx5R497RLqpX2PNJ70zm674Gb475LpGBLixfjizwAfvHAR3Ctlk2kjMzn8o0USTNQX2U3k7BSr5dhsA9JxT6mrkx/N4dwDsLFk4csU6jMPFhSUNeEcQT121VOoEQWYR5havz2KjGkP80mSKpw5jFZgSzidENr5fTfxTA3qMdlmyqHiiuCSqn+9czgWpxTxuPWZo4bANdpEKogyJ/34uKElSgjLnHqDHjLJa0d0hhXdWo6MnNCQFhvLp7S55Kw9GII+Smvb0b0Vl0EDl+y75AEHfwyrwv33bboOTWVJvbqi/00YktyEkw/fHsCUOyduLCQNmnA84qD9iX7IYj1BLnOGBkLB6GgleZxtB3413bdlZRnuYwExD+aHVLZXI1HTXYwKvgOuvJn88rU/EgBJczBc0MIpfdkulQV87N9eOuEOc4prYT3wCQ+zoxQjsc3tTmO8DayEo8Y6kDklqMGpmv4cfgPbYDkRGweUTKORD4WhFJpFCuK5nQ42ty+4eaZKsAkA89RsZf4t7dkLC0+D6YXM=
+  template:
+    metadata:
+      name: backup-offsite
+      namespace: escala-dev
+    type: Opaque
 ---
 apiVersion: bitnami.com/v1alpha1
 kind: SealedSecret
