@@ -73,7 +73,7 @@ Only the first was saved. The second was sent once and not repeated. Neither a c
 | Steps | What was seen |
 |---|---|
 | 1.1 to 1.6 (#190 changed 1.6) | "Published" 1.4 s after the tap. The button said "Publishing…" meanwhile, seen in the second publication of the week. On a phone too, with one more shift on Wednesday ([11](11-publishing-360.png)). That shift was deleted and the week published again |
-| 2.1 to 2.6 (#197 changed 2.3) | The notification opened that week, with the two shifts of the member ([12](12-week-from-the-notification-360.png)) |
+| 2.1 to 2.6 (#195 changed the code of the notifications, which 2.3 opens) | The notification opened that week, with the two shifts of the member ([12](12-week-from-the-notification-360.png)). What #197 corrects in that week is only seen on a wide screen in Safari (6.10) |
 | 3.1 to 3.6 | "Checking both shifts…", then "Swap done." |
 | 4.1 to 4.8 (#195 changed 4.4) | "You are covering this shift.", and the same after the page was loaded again, with no "Yes, I can" ([09](09-cover-after-reload-360.png)). This corrects the low problem above |
 | 5.1 to 5.5 (#192 changed 5.2 and 5.3) | The AI read "Não posso na quinta-feira, dia 25 de março de 2027" as Thursday 25 March in 3.2 s, and it was saved. It was the only message sent, so the wrong day above was not tried again |
