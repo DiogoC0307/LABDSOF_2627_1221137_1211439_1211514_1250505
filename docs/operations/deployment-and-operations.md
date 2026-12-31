@@ -582,7 +582,7 @@ Checked on 2026-12-30 on the stack of the [record](rehearsals/2026-12-30-clean-c
 
 ## Done when
 - [x] Someone who did not write it ran the *Run locally* command from a clean clone with the `evaluation` profile, then ran it again with the network disconnected once the images were built, and every check under *It works when* passed both times. Pedro Costa, 2026-12-31, with help from Claude: the services healthy, the slot `ELIGIBLE` and the principal journey, both times ([record](rehearsals/2026-12-30-clean-clone.md#by-a-person-on-31-december))
-- [ ] The *Configuration* table matches `.env.example`, and no secret value appears in this document or the repository
+- [x] The *Configuration* table matches `.env.example` (the 22 variables of the file, with the same defaults, 2026-12-30), and no secret value appears in this document or the repository
 - [x] The rollback was rehearsed on a deployed environment (qa, 2026-11-01) and restored the previous version; prod was not rehearsed
 - [ ] Each runbook scenario was triggered and recovered at least once, with the behaviour and messages on **07 · Technical Design**
 - [ ] Reviewed by another team member
