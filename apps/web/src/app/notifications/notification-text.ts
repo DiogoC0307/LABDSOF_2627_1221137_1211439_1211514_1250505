@@ -1,8 +1,12 @@
-import { addDays, longDay, mondayOfIsoWeek, todayInLisbon } from '../schedule/iso-week';
+import { addDays, longDay, longWeekday, mondayOfIsoWeek, todayInLisbon } from '../schedule/iso-week';
 import { ROLE_LABELS } from '../schedule/piquete';
 import { lisbonTime } from '../schedule/shift-time';
 import { weekRange } from '../schedule/week-label';
+import { capitalized, dateFormat } from '../shared/dates';
+import { RefusedBody, refusalText } from '../shared/refusals';
+import { COMMON } from '../shared/texts';
 import { AppNotification, NotificationType } from './notification.service';
+import { COPY, NOTES } from './texts';
 
 /** What a notification says: a short title and one line of detail. */
 export interface NotificationCopy {
@@ -16,23 +20,15 @@ export interface NotificationLook {
   kind: 'published' | 'changed' | 'assigned' | 'removed' | 'cancelled';
 }
 
-const SHORT_DAY = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-const SHORT_DAY_WITH_YEAR = new Intl.DateTimeFormat('en-GB', {
+const SHORT_DAY = dateFormat({ timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+const SHORT_DAY_WITH_YEAR = dateFormat({
   timeZone: 'UTC',
   weekday: 'short',
   day: 'numeric',
   month: 'short',
   year: 'numeric',
 });
-const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' });
-
-// Also read days later, when the place may be covered
-const LOOKING = 'Escala started looking for someone to cover it.';
+const MONTH = dateFormat({ timeZone: 'UTC', month: 'long' });
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -57,6 +53,7 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
   COVER_APPROVAL_REQUESTED: { icon: 'approval', kind: 'changed' },
   COVER_APPROVED: { icon: 'event_available', kind: 'assigned' },
   COVER_REJECTED: { icon: 'block', kind: 'removed' },
+  COVER_ASSIGNED: { icon: 'person_add', kind: 'assigned' },
   EXTRA_HOURS_REQUESTED: { icon: 'approval', kind: 'changed' },
   EXTRA_HOURS_CONTESTED: { icon: 'approval', kind: 'changed' },
   EXTRA_HOURS_APPROVED: { icon: 'event_available', kind: 'assigned' },
@@ -74,116 +71,123 @@ const LOOKS: Record<NotificationType, NotificationLook> = {
  * "Can you cover a shift?" / "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)"
  */
 export function notificationCopy(notification: AppNotification): NotificationCopy {
+  const { title, detail } = copyOf(notification);
+  return { title, detail: capitalized(detail) }; // One that starts with the day, in Portuguese
+}
+
+function copyOf(notification: AppNotification): NotificationCopy {
+  const copy = COPY();
   switch (notification.type) {
     case 'WEEKLY_SCHEDULE_PUBLISHED': {
       const range = weekRange(mondayOfIsoWeek(notification.week));
       const count = notification.shiftCount;
-      if (count == null) {
-        return { title: 'Schedule published', detail: `${range} is ready.` };
-      }
-      const shifts = count === 1 ? 'shift' : 'shifts';
-      return { title: 'Schedule published', detail: `${range} is ready. You are on ${count} ${shifts}.` };
+      return { title: copy.published, detail: count == null ? copy.ready(range) : copy.readyWithShifts(range, count) };
     }
     case 'SHIFT_TIMES_CHANGED':
       return {
-        title: 'Your shift changed',
-        detail: `${dayOf(notification.startsAt)} is now ${times(notification.startsAt, notification.endsAt)} (was ${times(
-          notification.previousStartsAt,
-          notification.previousEndsAt,
-        )}).`,
+        title: copy.timesChanged,
+        detail: copy.timesNow(
+          dayOf(notification.startsAt),
+          times(notification.startsAt, notification.endsAt),
+          times(notification.previousStartsAt, notification.previousEndsAt),
+        ),
       };
     case 'ADDED_TO_SHIFT':
-      return { title: 'You were assigned to a shift', detail: shiftWords(notification) };
+      return { title: copy.added, detail: shiftWords(notification) };
     case 'REMOVED_FROM_SHIFT':
-      return { title: 'You were taken off a shift', detail: shiftWords(notification) };
+      return { title: copy.removed, detail: shiftWords(notification) };
     case 'SHIFT_CANCELLED':
-      return { title: 'Your shift was cancelled', detail: shiftWords(notification) };
+      return { title: copy.cancelled, detail: shiftWords(notification) };
     case 'COVER_REQUESTED':
-      return { title: 'Can you cover a shift?', detail: slotWords(notification) };
+      return { title: copy.coverRequested, detail: slotWords(notification) };
     case 'SLOT_OPENED':
       // Never that others were asked: when nobody has the function, or the rules refuse everyone, nobody is (SCRUM-221)
       return {
-        title: 'A place is open',
-        detail: `${slotWords(notification)}. ${notification.reason === 'NO_ANSWER' ? "The member didn't confirm" : "The member can't come"}. ${LOOKING}`,
+        title: copy.placeOpen,
+        detail: (notification.reason === 'NO_ANSWER' ? copy.didNotConfirm : copy.cannotCome)(slotWords(notification)),
       };
     case 'COVER_FILLED':
-      return { title: 'Shift covered', detail: `${slotWords(notification)}. Someone accepted it.` };
+      return { title: copy.covered, detail: `${slotWords(notification)}.` };
     case 'SHIFT_CONFIRMATION_REQUESTED':
       return {
-        title: `Confirm your shift ${whenWords(notification)}`,
-        detail: `${shiftWords(notification)}. Are you coming?`,
+        title: copy.confirmShift(whenWords(notification)),
+        detail: copy.areYouComing(shiftWords(notification)),
       };
     case 'SHIFT_CONFIRMATION_EXPIRED':
-      return {
-        title: 'You did not confirm your shift',
-        detail: `${shiftWords(notification)}. Your place was opened for others to cover.`,
-      };
+      return { title: copy.notConfirmed, detail: copy.placeOpened(shiftWords(notification)) };
     case 'COVER_ESCALATED':
       return notification.reason === 'NO_ACCEPTANCE'
-        ? { title: 'Nobody has covered yet', detail: `${slotWords(notification)}. Nobody accepted in time.` }
-        : { title: 'Nobody can cover', detail: `${slotWords(notification)}. No member is free and qualified.` };
+        ? { title: copy.nobodyYet, detail: copy.nobodyAccepted(slotWords(notification)) }
+        : { title: copy.nobodyCan, detail: copy.nobodyFree(slotWords(notification)) };
     case 'SWAP_REQUESTED':
-      return {
-        title: 'Can you swap shifts?',
-        detail: `You give: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. You take: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}.`,
-      };
-    case 'SWAP_DECLINED':
-      return {
-        title: 'Swap declined',
-        detail: `Yours: ${formatShift(notification.role, notification.startsAt, notification.endsAt)}. Theirs: ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
-      };
+      return { title: copy.swapRequested, detail: copy.giveAndTake(otherShift(notification), firstShift(notification)) };
+    case 'SWAP_DECLINED': {
+      const shifts = copy.yoursAndTheirs(firstShift(notification), otherShift(notification));
+      // With a note, the colleague accepted and the rules refused it (SCRUM-219): nobody declined
+      return notification.note
+        ? { title: copy.swapNotDone, detail: `${shifts} ${copy.oneCannotTake}` }
+        : { title: copy.swapDeclined, detail: shifts };
+    }
     case 'SWAP_APPLIED':
-      return {
-        title: 'Swap done',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}.`,
-      };
+      return { title: copy.swapDone, detail: bothShifts(notification) };
     case 'SWAP_APPROVAL_REQUESTED':
-      return {
-        title: 'Approve swap?',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Both passed the rules check when it was accepted.`,
-      };
+      return { title: copy.approveSwap, detail: `${bothShifts(notification)} ${copy.bothPassed}` };
     case 'SWAP_REJECTED':
-      return {
-        title: 'Swap rejected',
-        detail: `${formatShift(notification.role, notification.startsAt, notification.endsAt)} and ${formatShift(notification.counterpartRole, notification.previousStartsAt, notification.previousEndsAt)}. Rejected: ${notification.note ?? 'no reason given'}`,
-      };
+      // A published week changed one of them (SCRUM-206): nobody rejected it
+      return notification.reason === 'SHIFT_CHANGED'
+        ? { title: copy.swapNotDone, detail: `${bothShifts(notification)} ${copy.shiftChanged}` }
+        : {
+            title: copy.swapRejected,
+            detail: `${bothShifts(notification)} ${copy.rejected(notification.note ?? copy.noReason)}`,
+          };
     case 'COVER_APPROVAL_REQUESTED':
-      return { title: 'Approve cover?', detail: `${slotWords(notification)}. The member passed the rules check when asked.` };
+      return { title: copy.approveCover, detail: copy.memberPassed(slotWords(notification)) };
     case 'COVER_APPROVED':
-      return { title: 'Cover approved', detail: `${slotWords(notification)}. You are covering this shift.` };
+      return { title: copy.coverApproved, detail: copy.youCover(slotWords(notification)) };
     case 'COVER_REJECTED':
       return {
-        title: 'Cover rejected',
-        detail: `${slotWords(notification)}. Rejected: ${notification.note ?? 'no reason given'}`,
+        title: copy.coverRejected,
+        detail: `${slotWords(notification)}. ${copy.rejected(notification.note ?? copy.noReason)}`,
+      };
+    case 'COVER_ASSIGNED':
+      return {
+        title: copy.added,
+        detail: copy.assignedDirectly(slotWords(notification), notification.note ?? copy.noReason),
       };
     case 'EXTRA_HOURS_REQUESTED':
-      return { title: 'Extra hours to approve', detail: `${shiftWords(notification)}. Open to decide.` };
+      return { title: copy.extraHoursToApprove, detail: copy.openToDecide(shiftWords(notification)) };
     case 'EXTRA_HOURS_CONTESTED':
-      return { title: 'Extra hours contested', detail: `${shiftWords(notification)}. Open to decide again.` };
+      return { title: copy.extraHoursContested, detail: copy.openToDecideAgain(shiftWords(notification)) };
     case 'EXTRA_HOURS_APPROVED':
-      return { title: 'Extra hours approved', detail: shiftWords(notification) };
+      return { title: copy.extraHoursApproved, detail: shiftWords(notification) };
     case 'EXTRA_HOURS_REJECTED':
       return {
-        title: 'Extra hours rejected',
-        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} Open to contest it.`,
+        title: copy.extraHoursRejected,
+        detail: `${shiftWords(notification)}. ${copy.rejected(sentence(notification.note))} ${copy.openToContest}`,
       };
     case 'EXTRA_HOURS_REJECTED_AGAIN':
       return {
-        title: 'Extra hours rejected again',
-        detail: `${shiftWords(notification)}. Rejected: ${sentence(notification.note)} This is final in Escala.`,
+        title: copy.extraHoursRejectedAgain,
+        detail: `${shiftWords(notification)}. ${copy.rejected(sentence(notification.note))} ${copy.final}`,
       };
-    // SCRUM-83: to the supervisor only; the API writes the sentence, which names only that member
+    // SCRUM-83: to the supervisor only; it names only that member
     case 'COVER_OVERLOAD':
-      return {
-        title: 'A member is covering often',
-        detail: notification.note ?? 'A member has covered much more than the corps\' average this month.',
-      };
+      return { title: copy.overloadTitle, detail: overloadWords(notification) };
   }
+}
+
+// A warning from before SCRUM-199 has only its English sentence
+function overloadWords({ overload, note }: AppNotification): string {
+  if (!overload) {
+    return note ?? COPY().overloadUnknown;
+  }
+  const month = MONTH(utcDate(`${overload.month}-01`));
+  return COPY().overload(overload.memberName, overload.covers, month, overload.multiple, overload.average);
 }
 
 /** What someone wrote, before another sentence: with a full stop only when it has no end of its own (SCRUM-182). */
 function sentence(note?: string | null): string {
-  const text = (note ?? 'no reason given').trim();
+  const text = (note ?? COPY().noReason).trim();
   return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
 
@@ -195,84 +199,80 @@ export function presenceAnswer(decision: 'COMING' | 'CANNOT_COME'): CoverAnswer 
 /** The note under a confirmation that was already answered, including one read back after a refresh. */
 export function answeredPresenceNote(status: string | null | undefined): string | null {
   if (status === 'COMING') {
-    return "Thanks, you're coming.";
+    return NOTES().thanksComing;
   }
   if (status === 'CANNOT_COME') {
-    return `Thanks, you can't come. The supervisor was told, and ${LOOKING}`;
+    return NOTES().thanksCannotCome;
   }
   if (status === 'NO_ANSWER') {
-    return 'You did not confirm in time.';
+    return NOTES().noAnswerInTime;
   }
   return null;
 }
 
-/** What a member sees under a request to cover once the shift is theirs (SCRUM-73). */
-export const COVERING = 'You are covering this shift.';
-
-/** What a member sees while their swap or cover waits for the supervisor (SCRUM-74). */
-export const WAITING_FOR_SUPERVISOR = 'Waiting for the supervisor.';
-
-// The body of a refused answer (409). Of a cover (CoverConflict), a code, or only a message when the rules do not let the
-// member have it; of a swap, a message and the code in errors
-interface Refusal {
+// The body of a refused answer (409). Of a cover (CoverRefusal), a code, or only why when the rules do not let the member
+// have it; of a swap, why and the code in errors
+interface Refusal extends RefusedBody {
   code?: string;
   reason?: string | null;
-  message?: string;
   errors?: { code?: string }[];
 }
 
 /**
  * When the rules do not let the member have a cover (SCRUM-204): they are being checked again with the shifts they have
- * now, or the API's sentence says why, after `cannot`. Null when the answer says something else.
+ * now, or why, after `cannot`. Null when the answer says something else.
  */
 function rulesAnswer(
   status: number,
-  { code, message, errors }: Refusal,
-  whose: string,
-  cannot: string,
+  refusal: Refusal,
+  { checking, cannot }: { checking: string; cannot: string },
   refused: Omit<CoverAnswer, 'note'>,
 ): CoverAnswer | null {
-  if (status !== 409 || code || errors || typeof message !== 'string' || !message) {
+  const why = status === 409 && !refusal.code && !refusal.errors ? refusalText(refusal) : null;
+  if (!why) {
     return null;
   }
-  if (message === 'Check pending') {
-    return { note: `Escala is checking ${whose} shifts again. Try again in a moment.`, done: false };
-  }
-  // The API sends the code of a rule that it has no sentence for
-  return { note: `${cannot} ${message.replace(/\bRN\d+\b/g, 'A rule refuses it ($&).')}`, ...refused };
+  return refusal.refusalDetail?.code === 'check_pending'
+    ? { note: checking, done: false }
+    : { note: `${cannot} ${why}`, ...refused };
 }
 
 /**
  * The answer to the supervisor's Approve or Reject (SCRUM-74): 200 decided; 409 already decided or no longer valid,
- * with the API's sentence when it gives one; anything else can be tried again.
+ * with the reason when the API gives one; anything else can be tried again.
  */
-export function decisionAnswer(decision: 'approve' | 'reject', status: number, body: unknown): CoverAnswer {
+export function decisionAnswer(
+  decision: 'approve' | 'reject',
+  status: number,
+  body: unknown,
+  kind: 'swap' | 'cover' = 'cover',
+): CoverAnswer {
+  const notes = NOTES();
   if (status === 200) {
-    return { note: decision === 'approve' ? 'Approved.' : 'Rejected.', done: true };
+    return { note: decision === 'approve' ? notes.approved : notes.rejected, done: true };
   }
   const refusal = (body ?? {}) as Refusal;
-  const rules = rulesAnswer(status, refusal, "this member's", "Can't be approved.", { done: false, rejectOnly: true });
+  // Of a swap, both members are checked (SCRUM-229)
+  const checking = kind === 'swap' ? notes.checkingBoth : notes.checkingTheirs;
+  const rules = rulesAnswer(status, refusal, { checking, cannot: notes.cannotApprove }, { done: false, rejectOnly: true });
   if (rules) {
     return rules;
   }
   // Still waiting, but it can't be approved: the supervisor can still reject it
   if (status === 409 && refusal.code === 'no_longer_eligible') {
-    return { note: "Can't be approved: the member is no longer free then.", done: false, rejectOnly: true };
+    return { note: notes.memberNotFree, done: false, rejectOnly: true };
   }
   if (status === 409 && refusal.errors?.[0]?.code === 'not_eligible') {
-    return { note: refusal.message ?? "Can't be approved: the check is no longer valid.", done: false, rejectOnly: true };
+    return { note: refusalText(refusal) ?? notes.checkNotValid, done: false, rejectOnly: true };
   }
   if (status === 409 && (refusal.errors || refusal.code === 'not_awaiting' || refusal.code === 'closed')) {
-    return { note: refusal.message ?? 'This is no longer waiting for approval.', done: true };
+    return { note: refusalText(refusal) ?? notes.notWaiting, done: true };
   }
   if (status === 403) {
-    return { note: 'You may not approve this one.', done: true };
+    return { note: notes.mayNotApprove, done: true };
   }
-  return { note: 'Could not send. Try again.', done: false };
+  return { note: COMMON().couldNotSend, done: false };
 }
-
-/** Under a request to cover after "Not this time", which only marks it read (SCRUM-184). */
-export const NOT_THIS_TIME = 'You can still say yes until someone else does.';
 
 /** What the member sees under a request to cover, after tapping Accept; done: the request can no longer be taken. */
 export interface CoverAnswer {
@@ -287,41 +287,41 @@ export interface CoverAnswer {
  * (UC03 step 3b), or with why the rules refuse the member (SCRUM-204); anything else can be tried again.
  */
 export function coverAnswer(status: number, body: unknown): CoverAnswer {
+  const notes = NOTES();
   if (status === 200) {
-    return { note: COVERING, done: true };
+    return { note: notes.covering, done: true };
   }
   if (status === 202) {
-    return { note: WAITING_FOR_SUPERVISOR, done: true };
+    return { note: notes.waitingForSupervisor, done: true };
   }
   const refusal = (body ?? {}) as Refusal;
-  const rules = rulesAnswer(status, refusal, 'your', "You can't take it.", { done: true });
+  const rules = rulesAnswer(status, refusal, { checking: notes.checkingYours, cannot: notes.cannotTake }, { done: true });
   if (rules) {
     return rules;
   }
   if (status === 409 && refusal.code === 'awaiting_approval') {
-    return { note: "Another member's answer is waiting for the supervisor.", done: true };
+    return { note: notes.anotherWaits, done: true };
   }
   if (status === 409 && refusal.code === 'already_filled') {
-    return { note: 'Someone else covered it first.', done: true };
+    return { note: notes.coveredFirst, done: true };
   }
   if (status === 409 && refusal.code === 'closed') {
-    return { note: 'The shift has already started.', done: true };
+    return { note: notes.alreadyStarted, done: true };
   }
   if (status === 409 && refusal.code === 'no_longer_eligible') {
     return { note: noLongerFree(refusal.reason), done: true };
   }
   if (status === 404) {
-    return { note: 'This cover is no longer open.', done: true };
+    return { note: notes.coverNotOpen, done: true };
   }
-  return { note: 'Could not accept. Try again.', done: false };
+  return { note: notes.notAccepted, done: false };
 }
 
 function noLongerFree(reason?: string | null): string {
   if (reason === 'REJECTED') {
-    return 'The supervisor rejected your answer, so you can no longer take it.';
+    return NOTES().yourAnswerRejected;
   }
-  const why = reason === 'ON_DUTY' ? 'you are on another shift then' : 'you are unavailable then';
-  return `You can no longer take it: ${why}.`;
+  return reason === 'ON_DUTY' ? NOTES().onAnotherShift : NOTES().unavailable;
 }
 
 /** The icon and colours of a notification's type. */
@@ -338,27 +338,25 @@ export function notificationLook(type: NotificationType): NotificationLook {
 export function notificationAge(createdAt: string, now: Date): string {
   const ago = now.getTime() - new Date(createdAt).getTime();
   if (ago < MINUTE_MS) {
-    return 'Just now';
+    return COPY().justNow;
   }
   if (ago < HOUR_MS) {
-    const minutes = Math.floor(ago / MINUTE_MS);
-    return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
+    return COPY().minutesAgo(Math.floor(ago / MINUTE_MS));
   }
 
   const today = todayInLisbon(now);
   const day = lisbonTime(createdAt).date;
   if (day === today) {
-    const hours = Math.floor(ago / HOUR_MS);
-    return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+    return COPY().hoursAgo(Math.floor(ago / HOUR_MS));
   }
   if (day === addDays(today, -1)) {
-    return 'Yesterday';
+    return COPY().yesterday;
   }
   if (day >= addDays(today, -6)) {
-    return WEEKDAY.format(utcDate(day));
+    return capitalized(longWeekday(day));
   }
   const format = day.slice(0, 4) === today.slice(0, 4) ? SHORT_DAY : SHORT_DAY_WITH_YEAR;
-  return format.format(utcDate(day)).replace(',', '');
+  return capitalized(format(utcDate(day)));
 }
 
 /** Splits the notifications into those that need an answer and the others, each newest first (SCRUM-184, AC4). */
@@ -377,20 +375,34 @@ function whenWords(notification: AppNotification): string {
   }
   const start = lisbonTime(notification.startsAt);
   const sent = lisbonTime(notification.createdAt).date;
-  const day = start.date === sent ? 'today' : start.date === addDays(sent, 1) ? 'tomorrow' : `on ${dayOf(notification.startsAt)}`;
-  return `${day} at ${start.time}`;
+  const { today, tomorrow, onDay, atTime } = COPY();
+  const other = start.date === addDays(sent, 1) ? tomorrow : onDay(dayOf(notification.startsAt));
+  return atTime(start.date === sent ? today : other, start.time);
 }
 
 // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": a shift and its function, on the Lisbon clock
 export function formatShift(role: string | null | undefined, startsAt?: string | null, endsAt?: string | null): string {
-  const label = role && role in ROLE_LABELS ? ROLE_LABELS[role as keyof typeof ROLE_LABELS] : 'Shift';
+  const label = (ROLE_LABELS() as Partial<Record<string, string>>)[role ?? ''] ?? COPY().shift;
   return `${label}, ${dayOf(startsAt)}, ${times(startsAt, endsAt)}`;
 }
 
 /** "Saturday 5 December, 20:00 – 24:00": the shift in full, for the question before "I can't come". */
 export function shiftInFull(notification: AppNotification): string {
-  const day = notification.startsAt ? longDay(lisbonTime(notification.startsAt).date) : 'A day of the week';
+  const day = notification.startsAt ? capitalized(longDay(lisbonTime(notification.startsAt).date)) : COPY().someDay;
   return `${day}, ${times(notification.startsAt, notification.endsAt)}`;
+}
+
+// The two shifts of a swap: the one of who asked, and the colleague's
+function firstShift({ role, startsAt, endsAt }: AppNotification): string {
+  return formatShift(role, startsAt, endsAt);
+}
+
+function otherShift({ counterpartRole, previousStartsAt, previousEndsAt }: AppNotification): string {
+  return formatShift(counterpartRole, previousStartsAt, previousEndsAt);
+}
+
+function bothShifts(notification: AppNotification): string {
+  return COPY().both(firstShift(notification), otherShift(notification));
 }
 
 // "Sat 5 Dec, 20:00 – 24:00"
@@ -401,25 +413,25 @@ function shiftWords(notification: AppNotification): string {
 // "Driver, Sat 5 Dec, 20:00 – 08:00 (next day)": the open slot's function and its shift
 function slotWords(notification: AppNotification): string {
   if (!notification.role) {
-    return `A place, ${shiftWords(notification)}`;
+    return `${COPY().place}, ${shiftWords(notification)}`;
   }
   return formatShift(notification.role, notification.startsAt, notification.endsAt);
 }
 
 // "Thu 3 Dec", the day the shift starts on the Lisbon clock
 function dayOf(instant?: string | null): string {
-  return instant ? SHORT_DAY.format(utcDate(lisbonTime(instant).date)).replace(',', '') : 'A day of the week';
+  return instant ? SHORT_DAY(utcDate(lisbonTime(instant).date)) : COPY().someDay;
 }
 
 // "08:00 – 20:00"; an end at midnight is "24:00", and an end later the next day says so
 function times(startsAt?: string | null, endsAt?: string | null): string {
   if (!startsAt || !endsAt) {
-    return 'times not set';
+    return COPY().noTimes;
   }
   const start = lisbonTime(startsAt);
   const end = lisbonTime(endsAt);
   if (end.date === addDays(start.date, 1)) {
-    return end.time === '00:00' ? `${start.time} – 24:00` : `${start.time} – ${end.time} (next day)`;
+    return end.time === '00:00' ? `${start.time} – 24:00` : `${start.time} – ${end.time}${COMMON().nextDay}`;
   }
   return `${start.time} – ${end.time}`;
 }

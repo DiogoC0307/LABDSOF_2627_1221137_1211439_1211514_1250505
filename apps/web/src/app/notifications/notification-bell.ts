@@ -18,6 +18,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -27,21 +28,27 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, finalize, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { DirectAssignDialog } from '../schedule/direct-assign-dialog';
 import { Piquete } from '../schedule/piquete';
 import { PresenceDecision, askCannotCome } from '../schedule/presence';
 import { RosterChanges } from '../schedule/roster-changes';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
-import { CHECKING_SWAP, acceptSwap, swapAnswer } from '../schedule/swap-accept';
+import { acceptSwap, swapAnswer } from '../schedule/swap-accept';
 import { SwapDialog } from '../schedule/swap-dialog';
+import { SWAPS } from '../schedule/swap-texts';
 import { mondayOfParam, mondayOfWeek, scheduleOn } from '../schedule/week-address';
 import { BackSteps } from '../shared/back-steps';
 import { pressedByKeyboard } from '../shared/focus';
+import { memberName } from '../shared/labels';
+import { Text } from '../shared/language';
+import { whyNot } from '../shared/load-error';
+import { refusalText } from '../shared/refusals';
+import { COMMON } from '../shared/texts';
 import {
   AskedRequest,
   RequestNow,
-  SWAP_DECLINED,
   answeredNote,
   approvalOf,
   coverDecisionNote,
@@ -53,10 +60,10 @@ import {
 } from './notification-request';
 import {
   CoverAnswer,
-  NOT_THIS_TIME,
   answeredPresenceNote,
   coverAnswer,
   decisionAnswer,
+  formatShift,
   groupNotifications,
   notificationAge,
   notificationCopy,
@@ -65,6 +72,7 @@ import {
   shiftInFull,
 } from './notification-text';
 import { AppNotification, NotificationService, NotificationType } from './notification.service';
+import { BELL, COPY, NOTES } from './texts';
 
 const EXTRA_HOURS_PAGE = '/extra-hours';
 
@@ -75,7 +83,11 @@ const OPENS_ITS_WEEK: ReadonlySet<NotificationType> = new Set([
   'REMOVED_FROM_SHIFT',
   'SHIFT_TIMES_CHANGED',
   'SHIFT_CANCELLED',
+  'COVER_ASSIGNED',
 ]);
+
+// The list waits this long for what it asks about; then it is shown, as when that can't be read (SCRUM-221)
+const WAIT_MS = 6_000;
 
 // How many notifications show in the dropdown before the list scrolls
 const ROWS_SHOWN = 4;
@@ -89,6 +101,9 @@ const BELOW_RIGHT: ConnectedPosition[] = [
   { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: GAP_BELOW_BELL },
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: GAP_BELOW_BELL },
 ];
+
+// After "Clear" the next notification takes the place of the one that left: a press this soon was still for that one
+const SAME_PRESS_MS = 500;
 
 // On a phone the list is the whole screen: the panel places itself, from the corner of the page
 const WHOLE_SCREEN: ConnectedPosition[] = [{ originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'top' }];
@@ -105,6 +120,8 @@ interface Row {
   coverRequestId: string | null;
   canAccept: boolean;
   canSayNotNow: boolean;
+  /** Nobody took the place, and this supervisor can assign someone (SCRUM-86). */
+  canAssign: boolean;
   swapRequestId: string | null;
   canAcceptSwap: boolean;
   accepting: boolean;
@@ -118,12 +135,22 @@ interface Row {
   /** Who leaves and who comes in, once read from the swap or the cover request. */
   who: string | null;
   note: string | null;
+  /** Under "Earlier", when the API has no answer to wait for (SCRUM-228). */
+  canClear: boolean;
+}
+
+// What came of the last "Clear", and how to undo it: the moment it was cleared, and its id when it was only one
+interface Cleared {
+  text: Text;
+  undo: { clearedAt: string; id: string | null } | null;
 }
 
 // What happened to Accept on one notification: sent and waiting, or its answer
 interface CoverState {
   accepting: boolean;
-  answer: CoverAnswer | null;
+  /** Written when it is shown, in the language of then. */
+  answer: (() => CoverAnswer) | null;
+  saidNotNow?: true;
 }
 
 /**
@@ -133,6 +160,9 @@ interface CoverState {
  *
  * Opening the list marks nothing read: a member marks one read by opening or answering it, or all with "Mark all as
  * read". One that needed an answer when the list opened stays first while it is open.
+ *
+ * Those under "Earlier" can be cleared, one or all (SCRUM-228). "Undo" is in the panel and stays until something else is
+ * cleared or the list closes: a message over the page would be out of reach of the keyboard, and go away on its own.
  */
 @Component({
   selector: 'app-notification-bell',
@@ -142,6 +172,8 @@ interface CoverState {
   templateUrl: './notification-bell.html',
 })
 export class NotificationBell {
+  protected readonly t = BELL;
+  protected readonly common = COMMON;
   protected readonly notifications = inject(NotificationService);
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
@@ -178,6 +210,27 @@ export class NotificationBell {
   private readonly rejecting = signal<ReadonlySet<string>>(new Set());
   protected readonly reasons = signal<Readonly<Record<string, string>>>({});
   private readonly emptyReasons = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly cleared = signal<Cleared | null>(null);
+  protected readonly undoing = signal(false);
+  private lastClear = Number.NEGATIVE_INFINITY;
+
+  // The requests to cover that ended, as the API says of one not read yet, or "covered" and "rejected" of any. Kept while
+  // the page is open: the API no longer says it once they are read, and the other notification can be cleared (SCRUM-228)
+  private readonly endedCovers = linkedSignal<readonly AppNotification[], ReadonlySet<string>>({
+    source: this.notifications.list,
+    computation: (list, before) => {
+      const told = list.filter((each) => each.type === 'COVER_FILLED' || coverDecisionNote(each));
+      const over = new Set(told.map((each) => each.coverRequestId));
+      const ended = list.filter(
+        (each) =>
+          each.type === 'COVER_REQUESTED' &&
+          each.needsAnswer !== true &&
+          ((each.needsAnswer === false && !each.read) || over.has(each.coverRequestId) || before?.value.has(each.id)),
+      );
+      return new Set(ended.map((each) => each.id));
+    },
+  });
 
   // The swap or cover each notification asks about, as it is now, and those already asked for since the list opened
   private readonly requests = signal<Readonly<Record<string, RequestNow>>>({});
@@ -218,11 +271,43 @@ export class NotificationBell {
     }
   });
 
+  // What could not be read since the list opened, by its notification or its week: its answers are offered all the same, and
+  // the API says whether they are too late
+  private readonly notRead = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * Something asked is not known yet: whether a swap or an approval was answered on another device, or whether the member is on
+   * the shift already (SCRUM-221). On a slow network that takes seconds, and the list would ask for an answer it has, and
+   * then move: "I'm coming" to where "Accept" was.
+   */
+  private readonly finding = computed(() => {
+    const now = new Date();
+    const list = this.notifications.list();
+    const known = knownFrom(list, this.myShifts(), this.endedCovers());
+    return list.some((each) => {
+      if (kindOf(each) === 'cover') {
+        return each.shiftId && tooLate(each, now) === null && !this.myShifts()[each.week] && !this.notRead().has(each.week);
+      }
+      const read = this.requests()[each.id] !== undefined || this.notRead().has(each.id);
+      return requestOf(each) !== null && !read && questionOf(each, null, undefined, known, now).open;
+    });
+  });
+
+  // Once the list is there it stays: what arrives later does not take it away
+  private readonly shown = signal(false);
+  private readonly showOnce = effect(() => this.shown.set(this.open() && this.view() === 'list'));
+  private readonly waitNoLonger = effect((onCleanup) => {
+    if (this.open()) {
+      const late = setTimeout(() => this.shown.set(true), WAIT_MS);
+      onCleanup(() => clearTimeout(late));
+    }
+  });
+
   protected readonly badge = computed(() => (this.notifications.unread() > 9 ? '9+' : String(this.notifications.unread())));
 
   /** With the same number as the badge, "9+" too: who speaks to the app says what they see (WCAG 2.5.3). */
   protected readonly label = computed(() =>
-    this.notifications.unread() === 0 ? 'Notifications' : `Notifications, ${this.badge()} unread`,
+    this.notifications.unread() === 0 ? BELL().title : BELL().unreadCount(this.badge()),
   );
 
   protected readonly view = computed(() => {
@@ -234,6 +319,9 @@ export class NotificationBell {
     if (empty && status === 'error') {
       return 'error';
     }
+    if (!this.shown() && this.finding()) {
+      return 'loading';
+    }
     return empty ? 'empty' : 'list';
   });
 
@@ -241,7 +329,7 @@ export class NotificationBell {
   protected readonly groups = computed(() => {
     const now = new Date();
     const list = this.notifications.list();
-    const known = knownFrom(list, this.myShifts());
+    const known = knownFrom(list, this.myShifts(), this.endedCovers());
     const covers = this.covers();
     const rejecting = this.rejecting();
     const requests = this.requests();
@@ -251,7 +339,7 @@ export class NotificationBell {
     for (const each of list) {
       const state = covers[each.id];
       const request = requests[each.id];
-      const question = questionOf(each, state?.answer ?? null, request, known, now);
+      const question = questionOf(each, state?.answer?.() ?? null, request, known, now);
       // A request to cover is only known to be answered by being read: "Not this time" does no more than that
       const waits = question.open && (question.kind !== 'cover' || !each.read);
       const first = waits || (kept.has(each.id) && !question.settled);
@@ -261,14 +349,18 @@ export class NotificationBell {
       rows.set(each.id, {
         ...rowOf(each, question, state, request),
         age: notificationAge(each.createdAt, now),
-        canSayNotNow: question.open && question.kind === 'cover' && first && state?.answer?.note !== NOT_THIS_TIME,
+        canSayNotNow: question.open && question.kind === 'cover' && first && !state?.saidNotNow,
+        canAssign: canAssign(each, known, now) && !state?.answer?.().done,
         rejecting: rejecting.has(each.id),
+        canClear: !first && canBeCleared(each, state?.answer?.().done === true),
       });
     }
     const groups = groupNotifications(list, (each) => toAnswer.has(each.id));
     const shown = (each: AppNotification) => rows.get(each.id)!;
     return { toAnswer: groups.toAnswer.map(shown), earlier: groups.earlier.map(shown) };
   });
+
+  protected readonly canClearAll = computed(() => this.groups().earlier.some((each) => each.canClear));
 
   // Whenever the dropdown opens or changes: at most 4 notifications show and the rest scroll, and the panel ends above
   // the bottom of the screen wherever it starts (the phone's top bar is taller when it offers to install the app)
@@ -319,11 +411,12 @@ export class NotificationBell {
     // Without matchMedia (tests) it is a computer
     this.wholeScreen.set(this.window.matchMedia?.('(width < 48rem)').matches ?? false);
     for (const each of this.notifications.list()) {
-      if (!this.covers()[each.id]?.answer?.done && !isAnswered(each, this.requests()[each.id])) {
+      if (!this.covers()[each.id]?.answer?.().done && !isAnswered(each, this.requests()[each.id])) {
         this.asked.delete(each.id);
       }
     }
     this.weeksRead.clear();
+    this.notRead.set(new Set());
     this.kept.set(new Set());
     this.kept.set(new Set(this.groups().toAnswer.map((each) => each.id)));
     this.open.set(true);
@@ -338,6 +431,8 @@ export class NotificationBell {
 
   private closeList(): void {
     this.open.set(false);
+    this.cleared.set(null);
+    this.lastClear = Number.NEGATIVE_INFINITY;
     this.bellButton().nativeElement.focus();
     this.updateSteps();
   }
@@ -373,11 +468,18 @@ export class NotificationBell {
       event.preventDefault();
       this.close();
     }
+    // Held down on "Clear", Enter would press the notification that has the focus next
+    if (event.key === 'Enter' && event.repeat) {
+      event.preventDefault();
+    }
   }
 
   // Opening a notification marks it read. A swap opens the request, extra hours open their page (SCRUM-84) and what
   // happened to the member's shifts opens the week (SCRUM-221); the others have nowhere to go yet.
-  protected openItem(item: Row): void {
+  protected openItem(item: Row, press: Event): void {
+    if (this.isSamePress(press)) {
+      return;
+    }
     this.markRead(item);
     const found = this.find(item);
     const swapTypes = ['SWAP_REQUESTED', 'SWAP_DECLINED', 'SWAP_REJECTED', 'SWAP_APPROVAL_REQUESTED'];
@@ -429,6 +531,70 @@ export class NotificationBell {
     );
   }
 
+  /** Takes one off the list (SCRUM-228). The focus goes to the next one, or to the one before the last. */
+  protected clear(item: Row, press: Event): void {
+    if (this.isSamePress(press)) {
+      return;
+    }
+    this.lastClear = press.timeStamp;
+    const { earlier } = this.groups();
+    const place = earlier.findIndex((each) => each.id === item.id);
+    this.send(this.notifications.clear(item.id), item.id);
+    this.keepFocus((earlier[place + 1] ?? earlier[place - 1])?.id);
+  }
+
+  /** Takes off the list all that need no answer, the older ones that it does not show too. */
+  protected clearAll(): void {
+    const ids = this.groups().earlier.filter((each) => each.canClear);
+    this.send(this.notifications.clearAll(ids.map((each) => each.id)), null);
+    this.keepFocus();
+  }
+
+  private send(clearing: Observable<string>, id: string | null): void {
+    const waiting: Cleared = { text: () => BELL().clearing, undo: null };
+    this.cleared.set(waiting);
+    clearing.subscribe({
+      next: (clearedAt) => {
+        // Not once another was cleared, or the list closed: "Undo" is always of the last one
+        if (this.cleared() === waiting) {
+          this.cleared.set({ text: () => (id ? BELL().oneCleared : BELL().allCleared), undo: { clearedAt, id } });
+        }
+      },
+      error: (failure: HttpErrorResponse) => {
+        // It needs an answer after all: the API says so
+        const needsAnswer = failure.status === 409;
+        const failed = () => `${id ? BELL().oneNotCleared : BELL().allNotCleared} ${whyNot(failure)}`;
+        this.cleared.set({ text: needsAnswer ? () => BELL().needsAnswer : failed, undo: null });
+      },
+    });
+  }
+
+  protected undo(): void {
+    const undo = this.cleared()?.undo;
+    if (!undo || this.undoing()) {
+      return;
+    }
+    this.undoing.set(true);
+    this.lastClear = Number.NEGATIVE_INFINITY;
+    this.notifications
+      .undoClear(undo.clearedAt)
+      .pipe(
+        finalize(() => this.undoing.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () => {
+          this.cleared.set({ text: () => BELL().backOnList, undo: null });
+          this.keepFocus(undo.id ?? undefined);
+        },
+        error: (failure: unknown) => this.cleared.set({ text: () => `${BELL().notUndone} ${whyNot(failure)}`, undo }),
+      });
+  }
+
+  private isSamePress(press: Event): boolean {
+    return press.timeStamp - this.lastClear < SAME_PRESS_MS;
+  }
+
   // One tap takes the slot (SCRUM-73): the answer says whether it is theirs, and why not
   protected accept(item: Row): void {
     if (!item.coverRequestId || item.accepting) {
@@ -438,9 +604,9 @@ export class NotificationBell {
     this.markRead(item);
     this.http.post(`/api/v1/cover-requests/${item.coverRequestId}/accept`, null, { observe: 'response' }).subscribe({
       // 202: the corps requires approval, and the acceptance waits for the supervisor (SCRUM-74)
-      next: (response) => this.setCover(item.id, { accepting: false, answer: coverAnswer(response.status, response.body) }),
+      next: (response) => this.setCover(item.id, { accepting: false, answer: () => coverAnswer(response.status, response.body) }),
       error: (failure: HttpErrorResponse) =>
-        this.setCover(item.id, { accepting: false, answer: coverAnswer(failure.status, failure.error) }),
+        this.setCover(item.id, { accepting: false, answer: () => coverAnswer(failure.status, failure.error) }),
     });
   }
 
@@ -450,7 +616,11 @@ export class NotificationBell {
       return;
     }
     this.markRead(item);
-    this.setCover(item.id, { accepting: false, answer: { note: NOT_THIS_TIME, done: false } });
+    this.setCover(item.id, {
+      accepting: false,
+      answer: () => ({ note: NOTES().canStillSayYes, done: false }),
+      saidNotNow: true,
+    });
   }
 
   /** The colleague accepts: the two published shifts exchange holders (SCRUM-69). */
@@ -458,14 +628,14 @@ export class NotificationBell {
     if (!item.swapRequestId || item.accepting) {
       return;
     }
-    this.setCover(item.id, { accepting: true, answer: { note: CHECKING_SWAP, done: false } });
+    this.setCover(item.id, { accepting: true, answer: () => ({ note: SWAPS().checking, done: false }) });
     this.markRead(item);
     acceptSwap(this.http, item.swapRequestId).subscribe({
-      next: (swap) => this.setCover(item.id, { accepting: false, answer: swapAnswer(swap) }),
+      next: (swap) => this.setCover(item.id, { accepting: false, answer: () => swapAnswer(swap) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,
-          answer: { note: failure.error?.message ?? "This swap can't be done.", done: true },
+          answer: () => ({ note: refusalText(failure.error ?? {}) ?? NOTES().swapNotDone, done: true }),
         }),
     });
   }
@@ -478,11 +648,14 @@ export class NotificationBell {
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
     this.http.post(`/api/v1/swaps/${item.swapRequestId}/decline`, null).subscribe({
-      next: () => this.setCover(item.id, { accepting: false, answer: { note: SWAP_DECLINED, done: true } }),
+      next: () => this.setCover(item.id, { accepting: false, answer: () => ({ note: NOTES().swapDeclined, done: true }) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,
-          answer: { note: failure.error?.message ?? 'Could not send. Try again.', done: failure.status === 409 },
+          answer: () => ({
+            note: refusalText(failure.error ?? {}) ?? COMMON().couldNotSend,
+            done: failure.status === 409,
+          }),
         }),
     });
   }
@@ -498,7 +671,7 @@ export class NotificationBell {
       this.sendPresence(item, decision);
       return;
     }
-    const place = { slotId: item.slotId, shift: shiftInFull(found), member: null };
+    const place = { slotId: item.slotId, shift: () => shiftInFull(found), member: null };
     this.openedOver(askCannotCome(this.dialog, place, this.overConfig())).subscribe((confirmed) => {
       if (confirmed) {
         this.sendPresence(item, decision);
@@ -510,15 +683,33 @@ export class NotificationBell {
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
     this.http.post(`/api/v1/slots/${item.slotId}/presence`, { decision }).subscribe({
-      next: () => this.setCover(item.id, { accepting: false, answer: presenceAnswer(decision) }),
+      next: () => this.setCover(item.id, { accepting: false, answer: () => presenceAnswer(decision) }),
       error: (failure: HttpErrorResponse) =>
         this.setCover(item.id, {
           accepting: false,
-          answer:
+          answer: () =>
             failure.status === 403
-              ? { note: 'This shift is no longer yours.', done: true }
-              : { note: 'Could not send your answer. Try again.', done: false },
+              ? { note: NOTES().notYours, done: true }
+              : { note: NOTES().answerNotSent, done: false },
         }),
+    });
+  }
+
+  /** A place that nobody took (SCRUM-86): the supervisor chooses who gets it. */
+  protected assignDirectly(item: Row): void {
+    const found = this.find(item)!;
+    this.markRead(item);
+    const place = () => formatShift(found.role, found.startsAt, found.endsAt);
+    const dialog = this.dialog.open(DirectAssignDialog, {
+      ...scheduleDialogConfig({ coverRequestId: found.coverRequestId!, place }, 'dialog'),
+      ...this.overConfig(),
+    });
+    const { outcome } = dialog.componentInstance;
+    this.openedOver(dialog).subscribe(() => {
+      const note = outcome();
+      if (note) {
+        this.setCover(item.id, { accepting: false, answer: () => ({ note: note(), done: true }) });
+      }
     });
   }
 
@@ -560,18 +751,22 @@ export class NotificationBell {
     }
     this.setCover(item.id, { accepting: true, answer: null });
     this.markRead(item);
-    const path = item.approval.kind === 'swap' ? 'swaps' : 'cover-requests';
+    const { kind, id } = item.approval;
+    const path = kind === 'swap' ? 'swaps' : 'cover-requests';
     // A cover's rejection names the member it is for, so a late retry cannot reject the next one's acceptance
     const request = this.requests()[item.id];
     const memberId = request && 'awaitingMemberId' in request ? request.awaitingMemberId : null;
     const body = decision === 'reject' ? { reason, ...(memberId ? { memberId } : {}) } : null;
-    this.http.post(`/api/v1/${path}/${item.approval.id}/${decision}`, body).subscribe({
+    this.http.post(`/api/v1/${path}/${id}/${decision}`, body).subscribe({
       next: () => {
         this.cancelReject(item);
-        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, 200, null) });
+        this.setCover(item.id, { accepting: false, answer: () => decisionAnswer(decision, 200, null) });
       },
       error: (failure: HttpErrorResponse) =>
-        this.setCover(item.id, { accepting: false, answer: decisionAnswer(decision, failure.status, failure.error) }),
+        this.setCover(item.id, {
+          accepting: false,
+          answer: () => decisionAnswer(decision, failure.status, failure.error, kind),
+        }),
     });
   }
 
@@ -582,10 +777,13 @@ export class NotificationBell {
       next: (request) => {
         this.requests.update((all) => ({ ...all, [each.id]: request }));
         if (afterDialog && isAnswered(each, request)) {
-          this.setCover(each.id, { accepting: false, answer: { note: answeredNote(each, request), done: true } });
+          this.setCover(each.id, { accepting: false, answer: () => ({ note: answeredNote(each, request), done: true }) });
         }
       },
-      error: () => this.asked.delete(each.id),
+      error: () => {
+        this.asked.delete(each.id);
+        this.notRead.update((all) => new Set([...all, each.id]));
+      },
     });
   }
 
@@ -602,7 +800,10 @@ export class NotificationBell {
           this.keepFocus(focused.dataset['notification']!);
         }
       },
-      error: () => this.weeksRead.delete(week),
+      error: () => {
+        this.weeksRead.delete(week);
+        this.notRead.update((all) => new Set([...all, week]));
+      },
     });
   }
 
@@ -624,13 +825,14 @@ export class NotificationBell {
   private setCover(id: string, state: CoverState): void {
     this.covers.update((all) => ({ ...all, [id]: state }));
     this.keepFocus(id);
-    if (state.answer?.done) {
+    if (state.answer?.().done) {
       this.roster.changed.next(); // Taken, or no longer free: the week on screen loads again (SCRUM-176)
     }
   }
 
-  // The button pressed is gone: the focus goes to what took its place, or to its notification, and not out of the list
-  private keepFocus(id: string, next?: string): void {
+  // The button pressed is gone: the focus goes to what took its place, or to its notification, or to the title when that
+  // is gone too, and not out of the list
+  private keepFocus(id?: string, next?: string): void {
     afterNextRender(
       () => {
         const panel = this.panel()?.nativeElement;
@@ -639,7 +841,7 @@ export class NotificationBell {
           const keyboard = this.byKeyboard();
           const control = next ? row?.parentElement?.querySelector<HTMLElement>(next) : null;
           // With a finger, the box of the reason would open the keyboard of the phone
-          const target = control && (keyboard || !control.matches('textarea')) ? control : row;
+          const target = control && (keyboard || !control.matches('textarea')) ? control : (row ?? this.title()?.nativeElement);
           if (target) {
             const preventScroll = !keyboard && next !== undefined; // What was pressed is on the screen already
             this.focusMonitor.focusVia(target, keyboard ? 'keyboard' : 'mouse', { preventScroll }); // No ring with a finger
@@ -664,16 +866,27 @@ export class NotificationBell {
   }
 }
 
+// What the API said that needs no answer. A request to cover that was read since then, or one just answered here, needs
+// none either, and the API says so at the next check
+function canBeCleared(each: AppNotification, answered: boolean): boolean {
+  return each.needsAnswer === false || (each.needsAnswer === true && (answered || (each.type === 'COVER_REQUESTED' && each.read)));
+}
+
 // What the whole list says of the requests that its notifications ask about
 interface Known {
   onShift: ReadonlyMap<string, string>; // What to say of a request to cover a shift that the member is on now, by its id
   filled: ReadonlySet<string | null | undefined>; // The covers that someone took
+  ended: ReadonlySet<string>; // The requests to cover, by their id, that no longer wait for anyone
   applied: ReadonlySet<string | null | undefined>; // The swaps that were done
   coverDecisions: ReadonlyMap<string | null | undefined, string | null>; // What the supervisor said to who accepted a cover
   newestApproval: ReadonlyMap<string, AppNotification>; // The last approval asked for each request (SCRUM-74)
 }
 
-function knownFrom(list: readonly AppNotification[], myShifts: Readonly<Record<string, ReadonlySet<string>>>): Known {
+function knownFrom(
+  list: readonly AppNotification[],
+  myShifts: Readonly<Record<string, ReadonlySet<string>>>,
+  ended: ReadonlySet<string>,
+): Known {
   const newestApproval = new Map<string, AppNotification>();
   for (const each of list) {
     const approval = approvalOf(each);
@@ -686,10 +899,18 @@ function knownFrom(list: readonly AppNotification[], myShifts: Readonly<Record<s
   return {
     onShift: new Map(mine.map((each) => [each.id, onShiftNote(each, list)])),
     filled: new Set(list.filter((each) => each.type === 'COVER_FILLED').map((each) => each.coverRequestId)),
+    ended,
     applied: new Set(list.filter((each) => each.type === 'SWAP_APPLIED').map((each) => each.swapRequestId)),
     coverDecisions: new Map(list.filter(coverDecisionNote).map((each) => [each.coverRequestId, coverDecisionNote(each)])),
     newestApproval,
   };
+}
+
+// A place that nobody took, until someone does or its shift starts (SCRUM-86)
+function canAssign(each: AppNotification, known: Known, now: Date): boolean {
+  return (
+    each.type === 'COVER_ESCALATED' && !known.filled.has(each.coverRequestId) && tooLate(each, now) === null
+  );
 }
 
 // What a notification asks the member, and what became of it
@@ -726,18 +947,22 @@ function questionOf(
   // They are on the shift already, until it starts: said before anything else, a supervisor's own "covered" included
   const onShift = (tooLate(each, now) === null && known.onShift.get(each.id)) || null;
   const decision = kind === 'cover' ? (known.coverDecisions.get(each.coverRequestId) ?? null) : null;
-  // A request whose shift is covered can no longer be accepted
-  const covered = kind === 'cover' && !onShift && !decision && !answer && known.filled.has(each.coverRequestId);
+  // A request whose shift is covered can no longer be accepted. "Covered" may have been cleared from the list, or never
+  // said: then only the API knows that the request ended (SCRUM-228)
+  const closed = kind === 'cover' && !onShift && !decision && !answer;
+  const covered = closed && known.filled.has(each.coverRequestId);
+  const ended = closed && !covered && known.ended.has(each.id) && tooLate(each, now) === null;
+  const endedNote = ended ? NOTES().coverNotOpen : null;
   // Answered before the list opened, or on another device
   const elsewhere = !answer?.done && isAnswered(each, request);
-  const over = [onShift, answer?.done, decision, covered, isOver(kind, each, known, elsewhere)].some(Boolean);
+  const over = [onShift, answer?.done, decision, covered, ended, isOver(kind, each, known, elsewhere)].some(Boolean);
   const late = over ? null : tooLate(each, now);
   const answered = elsewhere ? request : undefined;
   return {
     kind,
     open: !over && late === null,
     settled: elsewhere || (onShift !== null && !answer?.done) || decision !== null || late !== null,
-    note: covered ? 'Already covered.' : noteOf(each, answered, onShift ?? decision ?? late ?? answer?.note),
+    note: covered ? NOTES().alreadyCovered : noteOf(each, answered, onShift ?? decision ?? late ?? endedNote ?? answer?.note),
   };
 }
 
@@ -776,14 +1001,14 @@ function rowOf(
   { kind, open, note }: Question,
   state: CoverState | undefined,
   request: RequestNow | undefined,
-): Omit<Row, 'age' | 'canSayNotNow' | 'rejecting'> {
+): Omit<Row, 'age' | 'canSayNotNow' | 'canAssign' | 'rejecting' | 'canClear'> {
   const approval = approvalOf(each);
   const { title, detail } = notificationCopy(each);
   const canDecide = open && kind === 'approval';
   return {
     id: each.id,
     read: each.read,
-    title: kind === 'swap' && request && 'requesterName' in request ? `Swap with ${request.requesterName}?` : title,
+    title: kind === 'swap' && request && 'requesterName' in request ? COPY().swapWith(memberName(request.requesterName)) : title,
     detail,
     ...notificationLook(each.type),
     coverRequestId: kind === 'cover' ? each.coverRequestId! : null,
@@ -795,7 +1020,7 @@ function rowOf(
     canConfirm: open && kind === 'presence',
     approval,
     canDecide,
-    canApprove: canDecide && !state?.answer?.rejectOnly,
+    canApprove: canDecide && !state?.answer?.().rejectOnly,
     who: approval && request ? whoIsIn(request) : null,
     note,
   };

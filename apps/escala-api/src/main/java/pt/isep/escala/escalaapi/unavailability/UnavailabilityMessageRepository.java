@@ -7,8 +7,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import pt.isep.escala.escalaapi.scheduling.JobLock;
 
-interface UnavailabilityMessageRepository extends JpaRepository<UnavailabilityMessage, UUID> {
+interface UnavailabilityMessageRepository extends JpaRepository<UnavailabilityMessage, UUID>, JobLock {
 
 	/**
 	 * For the worker's answer, which stores the whole row, with the free text it has read: it waits for a member who is

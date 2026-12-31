@@ -53,9 +53,6 @@ class ApiMetricsIT {
 	private static final Pattern UUID_PATTERN = Pattern
 			.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
-	/** Asked for by the dashboard (as 0 when absent) before the feature exists: exceptional assignment, D-02. */
-	private static final Set<String> NOT_EMITTED_YET = Set.of("escala_assignments_exceptional_total");
-
 	@Container
 	@ServiceConnection
 	static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
@@ -198,7 +195,6 @@ class ApiMetricsIT {
 		assertThat(byService).isEqualTo(dashboard.allMetrics());
 
 		Set<String> asked = new TreeSet<>(dashboard.metricsOf("escala-api"));
-		asked.removeAll(NOT_EMITTED_YET);
 		assertThat(asked).isNotEmpty();
 		mockMvc.perform(get("/api/v1/members/" + UUID.randomUUID()).header("Authorization", MockTokens.admin()));
 		await().atMost(Duration.ofSeconds(30))

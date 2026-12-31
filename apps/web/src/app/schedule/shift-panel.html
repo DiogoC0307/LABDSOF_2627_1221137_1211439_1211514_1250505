@@ -1,18 +1,18 @@
 <section
   class="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface"
   [class]="wide() ? 'rounded-2xl border border-line' : ''"
-  aria-label="Shift details"
+  [attr.aria-label]="t().details"
 >
   <!-- The day and time; over the crew, "Add a driver" or "Edit times and places" with the way back -->
   <header class="flex items-center justify-between gap-2 border-b border-divider px-5 py-3.5">
     @if (editing() || onlyCandidates()) {
-      <button mat-icon-button type="button" class="btn-back -ml-2.5" aria-label="Back to the crew" (click)="showCrew()">
+      <button mat-icon-button type="button" class="btn-back -ml-2.5" [attr.aria-label]="t().back" (click)="showCrew()">
         <mat-icon fontSet="material-symbols-outlined">arrow_back</mat-icon>
       </button>
       <div class="min-w-0 flex-1">
         <p class="m-0 text-[1rem] text-ink-muted">{{ shortDate() }}, {{ time() }}</p>
         <h2 #heading tabindex="-1" class="m-0 text-[1.375rem] font-bold leading-tight text-ink outline-none">
-          {{ editing() ? 'Edit times and places' : offer()?.title }}
+          {{ editing() ? t().edit : offer()?.title }}
         </h2>
       </div>
     } @else {
@@ -23,7 +23,7 @@
         </h2>
       </div>
     }
-    <button mat-icon-button type="button" class="btn-close" aria-label="Close shift details" (click)="closed.emit()">
+    <button mat-icon-button type="button" class="btn-close" [attr.aria-label]="t().close" (click)="closed.emit()">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
     </button>
   </header>
@@ -37,7 +37,7 @@
     class="between-bars flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 focus-visible:-outline-offset-2"
     [attr.tabindex]="onlyRead ? 0 : null"
     [attr.role]="onlyRead ? 'group' : null"
-    [attr.aria-label]="onlyRead ? 'Who is on this shift' : null"
+    [attr.aria-label]="onlyRead ? t().whoIsOn : null"
   >
     <!-- Why the shift can't be changed -->
     @if (!editable() && note()) {
@@ -62,15 +62,15 @@
   <!-- What can be done, always on the screen -->
   @if (editing()) {
     <footer class="actions">
-      <button mat-flat-button type="button" class="btn-done" (click)="showCrew()">Done</button>
+      <button mat-flat-button type="button" class="btn-done" (click)="showCrew()">{{ t().done }}</button>
       <button mat-stroked-button type="button" class="btn-destructive" (click)="deleteRequested.emit()">
-        Delete shift
+        {{ t().deleteShift }}
       </button>
     </footer>
   } @else if (editable()) {
     <footer class="actions">
       <button mat-stroked-button type="button" class="btn-edit wide" (click)="edit()">
-        Edit times and places
+        {{ t().edit }}
       </button>
       <ng-container *ngTemplateOutlet="extension" />
     </footer>
@@ -88,12 +88,12 @@
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'COMING')"
         >
-          I'm coming
+          {{ words().coming }}
         </button>
       }
       @if (row.canAskSwap) {
         <button mat-stroked-button type="button" class="ask-swap" (click)="askSwap(row)">
-          Ask to swap
+          {{ t().askToSwap }}
         </button>
       }
       @if (row.canSayCannot) {
@@ -105,7 +105,7 @@
           [disabled]="presence.sending() !== null"
           (click)="answer(row, 'CANNOT_COME')"
         >
-          I can't come
+          {{ words().cannotCome }}
         </button>
       }
       <ng-container *ngTemplateOutlet="extension" />
@@ -125,15 +125,15 @@
   <div class="flex flex-col gap-2">
     <p class="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[1.0625rem] text-ink">
       {{ people() }}
-      <span class="tag" [class.tag--full]="state() === 'Full'" [class.tag--short]="state() !== 'Full'">{{
+      <span class="tag" [class.tag--full]="full()" [class.tag--short]="!full()">{{
         state()
       }}</span>
-      @if (licence()) {
-        <span class="text-[1rem] text-ink-muted">Driver: licence class {{ licence() }}</span>
+      @if (licence(); as needed) {
+        <span class="text-[1rem] text-ink-muted">{{ t().licence(needed) }}</span>
       }
     </p>
 
-    <ul class="crew m-0 list-none p-0" aria-label="On this shift">
+    <ul class="crew m-0 list-none p-0" [attr.aria-label]="t().onThisShift">
       @for (row of rows(); track row.key) {
         <li class="person" [class.person--me]="row.me" [class.person--open]="row.memberId === null">
           @if (row.memberId === null && editable()) {
@@ -156,7 +156,7 @@
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'COMING')"
                   >
-                    Mark as coming<span class="sr-only">: {{ row.name }}</span>
+                    {{ t().markComing }}<span class="sr-only">: {{ row.name }}</span>
                   </button>
                 }
                 @if (!row.me && row.canSayCannot) {
@@ -168,7 +168,7 @@
                     [disabled]="presence.sending() !== null"
                     (click)="answer(row, 'CANNOT_COME')"
                   >
-                    Mark as can't come<span class="sr-only">: {{ row.name }}</span>
+                    {{ t().markCannotCome }}<span class="sr-only">: {{ row.name }}</span>
                   </button>
                 }
                 @if (editable()) {
@@ -176,10 +176,10 @@
                     mat-stroked-button
                     type="button"
                     class="btn-remove btn-destructive"
-                    [attr.aria-label]="'Remove ' + row.name + ' as ' + row.roleName"
+                    [attr.aria-label]="t().removeAs(row.name ?? '', row.roleName)"
                     (click)="unassign(row)"
                   >
-                    Remove
+                    {{ t().remove }}
                   </button>
                 }
               </div>
@@ -190,11 +190,28 @@
           } @else {
             <div class="row"><ng-container *ngTemplateOutlet="rowBody; context: { $implicit: row }" /></div>
           }
+          @if (row.exceptional; as reason) {
+            <p class="exceptional"><span class="tag tag--short">{{ t().exceptional }}</span>&ngsp;{{ reason }}</p>
+          }
         </li>
       } @empty {
-        <li class="text-[1rem] text-ink-muted">No roles chosen for this shift.</li>
+        <li class="text-[1rem] text-ink-muted">{{ t().noRoles }}</li>
       }
     </ul>
+
+    @for (place of nobodyTook(); track place.coverRequestId) {
+      <div class="nobody-took">
+        <p class="m-0">{{ t().nobodyTook(place.roleName) }}</p>
+        <button
+          mat-stroked-button
+          type="button"
+          class="assign-directly"
+          (click)="assignDirectly(place.coverRequestId, place.roleName)"
+        >
+          {{ t().assignDirectly }}<span class="sr-only">: {{ place.roleName }}</span>
+        </button>
+      </div>
+    }
   </div>
 </ng-template>
 
@@ -203,16 +220,16 @@
   <!-- With no room for both, the answer goes under the name, and the arrow stays at the end of the row -->
   <span class="flex min-w-0 flex-1 basis-20 flex-wrap items-center gap-x-3 gap-y-1">
     <span class="flex min-w-0 flex-1 basis-24 flex-col">
-      <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name }}</strong>&ngsp;
+      <strong class="font-semibold text-ink">{{ row.memberId === null ? row.roleName : row.name || common().loading }}</strong>&ngsp;
       <span class="text-[0.9375rem] text-ink-muted"
-        >@if (row.me) {<span class="you-tag">You</span>&ngsp;}{{
-          row.memberId !== null ? row.roleName : editable() && !wide() ? 'Nobody yet. Add someone' : 'Nobody yet'
+        >@if (row.me) {<span class="you-tag">{{ words().you }}</span>&ngsp;}{{
+          row.memberId !== null ? row.roleName : editable() && !wide() ? t().nobodyYetAdd : t().nobodyYet
         }}</span
       >
     </span>&ngsp;
     @if (row.memberId === null) {
       @if (!isPast()) {
-        <span class="tag tag--short">Needed</span>
+        <span class="tag tag--short">{{ t().needed }}</span>
       }
     } @else if (row.answer) {
       <span class="answer" [class.answer--coming]="row.coming" [class.answer--mine]="row.me && !row.coming">
@@ -234,24 +251,24 @@
           <span class="block">{{ offer.title }}</span>&ngsp;
         }
         @if (offer.check === 'done') {
-          <span class="can-come" [class]="wide() ? 'text-[1rem] text-ink-soft' : ''">{{ offer.count }} can come</span>
+          <span class="can-come" [class]="wide() ? 'text-[1rem] text-ink-soft' : ''">{{ t().canCome(offer.count) }}</span>
         } @else if (!wide()) {
-          Who can come
+          {{ t().whoCanCome }}
         }
       </h3>
       @if (offer.check === 'checking') {
-        <output class="candidate-check m-0 text-[1rem] text-ink-muted">Checking who can come…</output>
+        <output class="candidate-check m-0 text-[1rem] text-ink-muted">{{ t().checking }}</output>
       } @else if (offer.check === 'failed') {
         <div class="flex flex-wrap items-center gap-2" role="alert">
-          <p class="error m-0">Couldn't check who can come.</p>
+          <p class="error m-0">{{ t().notChecked }}</p>
           <button
             mat-button
             type="button"
             class="btn-more"
-            [attr.aria-label]="'Check again who can be ' + offer.name"
+            [attr.aria-label]="t().checkAgainWho(offer.name)"
             (click)="checkAgain(offer)"
           >
-            Check again
+            {{ t().checkAgain }}
           </button>
         </div>
       } @else {
@@ -263,27 +280,23 @@
                 <strong class="font-semibold text-ink">{{ candidate.member.name }}</strong>
                 <span class="text-[0.9375rem] text-ink-muted">{{ candidate.serviceType ?? candidate.functions }}</span>
                 @if (candidate.alreadyOn) {
-                  <span class="text-[0.9375rem] text-warn">Already on {{ candidate.alreadyOn }}</span>
+                  <span class="text-[0.9375rem] text-warn">{{ t().alreadyOn(candidate.alreadyOn) }}</span>
                 }
               </span>
               <button
                 mat-flat-button
                 type="button"
                 class="btn-assign"
-                [attr.aria-label]="'Assign ' + candidate.member.name + ' as ' + offer.name"
+                [attr.aria-label]="t().assignAs(candidate.member.name, offer.name)"
                 (click)="assign(offer, candidate.member.id)"
               >
-                Assign
+                {{ t().assign }}
               </button>
             </li>
           } @empty {
             @if (offer.notChecked.length === 0) {
               <li class="text-[1rem] text-ink-muted">
-                {{
-                  offer.requiresTas
-                    ? 'Nobody else with this role and a valid TAS is free.'
-                    : 'Nobody else with this role is free.'
-                }}
+                {{ offer.requiresTas ? t().nobodyElseWithTas : t().nobodyElse }}
               </li>
             }
           }
@@ -291,15 +304,15 @@
         @if (offer.notChecked.length > 0) {
           <!-- With "!", as the global output rule is in no layer -->
           <output class="not-checked m-0! flex! flex-wrap items-center gap-2">
-            <span class="error">Couldn't check {{ offer.notChecked.join(', ') }}.</span>&ngsp;
+            <span class="error">{{ t().couldNotCheck(offer.notChecked.join(', ')) }}</span>&ngsp;
             <button
               mat-button
               type="button"
               class="btn-more"
-              [attr.aria-label]="'Check again who can be ' + offer.name"
+              [attr.aria-label]="t().checkAgainWho(offer.name)"
               (click)="checkAgain(offer)"
             >
-              Check again
+              {{ t().checkAgain }}
             </button>
           </output>
         }
@@ -308,10 +321,10 @@
             mat-button
             type="button"
             class="btn-more self-start"
-            [attr.aria-label]="'Show ' + offer.hidden + ' more who can be ' + offer.name"
+            [attr.aria-label]="t().showMoreWho(offer.hidden, offer.name)"
             (click)="showAll()"
           >
-            Show {{ offer.hidden }} more
+            {{ t().showMore(offer.hidden) }}
           </button>
         }
       }
@@ -319,7 +332,7 @@
 
     @if (cantCome().length > 0) {
       <section class="cant-come flex flex-col gap-1" aria-labelledby="cant-come-title">
-        <h3 id="cant-come-title" class="m-0 text-[1.125rem] font-bold text-ink">{{ cantCome().length }} can't come</h3>
+        <h3 id="cant-come-title" class="m-0 text-[1.125rem] font-bold text-ink">{{ t().cannotCome(cantCome().length) }}</h3>
         <ul class="m-0 flex list-none flex-col p-0">
           @for (person of cantCome(); track person.id) {
             <li class="flex min-h-10 flex-col justify-center py-1 text-[1rem] text-ink">
@@ -340,7 +353,7 @@
 
   <!-- Choose the roles for this shift -->
   <fieldset class="roles-fieldset flex flex-col gap-2">
-    <legend class="mb-2 p-0 text-[16px] font-bold text-ink-soft">Roles this shift needs</legend>
+    <legend class="mb-2 p-0 text-[16px] font-bold text-ink-soft">{{ form().roles }}</legend>
     <div class="flex flex-wrap gap-2">
       @for (choice of roleChoices(); track choice.role) {
         <button
@@ -359,7 +372,7 @@
       }
     </div>
     @if (oneRole()) {
-      <p class="m-0 text-[14px] text-ink-muted">A shift needs at least one role.</p>
+      <p class="m-0 text-[14px] text-ink-muted">{{ form().oneRole }}</p>
     }
   </fieldset>
 
@@ -372,7 +385,7 @@
       <div class="flex items-center justify-between gap-3">
         <h3 [id]="'role-' + section.role" class="m-0 text-[1.125rem] font-bold text-ink">{{ section.name }}</h3>
         <div class="flex items-center gap-2 text-[16px] text-ink-soft">
-          Needed
+          {{ form().needed }}
           <input
             #needed
             class="needed-input"
@@ -381,7 +394,7 @@
             pattern="[0-9]*"
             maxlength="2"
             autocomplete="off"
-            [attr.aria-label]="section.name + ' needed'"
+            [attr.aria-label]="form().roleNeeded(section.name)"
             [attr.aria-describedby]="section.error ? 'tas-error-' + section.role : null"
             [value]="section.required"
             (input)="setNeeded(section.role, needed)"
@@ -393,9 +406,9 @@
       <!-- The licence class the vehicle needs, under the Driver role's name (RN03, SCRUM-161) -->
       @if (section.role === 'DRIVER') {
         <label class="licence-field" for="driver-licence-class">
-          Licence class
+          {{ form().licenceClass }}
           <select id="driver-licence-class" #licenceSelect (change)="setLicence(licenceSelect.value)">
-            <option value="" [selected]="section.licence === null">Not required</option>
+            <option value="" [selected]="section.licence === null">{{ form().notRequired }}</option>
             @for (licenceClass of licenceClasses; track licenceClass) {
               <option [value]="licenceClass" [selected]="section.licence === licenceClass">{{ licenceClass }}</option>
             }
@@ -410,15 +423,15 @@
             #tasSwitch
             type="checkbox"
             switch
-            [attr.aria-label]="section.name + ' requires TAS'"
+            [attr.aria-label]="form().roleRequiresTas(section.name)"
             [checked]="section.tas > 0"
             (change)="toggleTas(section.role, tasSwitch.checked)"
           />
-          Requires TAS
+          {{ form().requiresTas }}
         </label>
         @if (section.tas > 0) {
           <span class="flex items-center gap-2 text-[16px] text-ink-soft">
-            With TAS
+            {{ form().withTas }}
             <input
               #withTas
               class="needed-input"
@@ -427,7 +440,7 @@
               pattern="[0-9]*"
               maxlength="2"
               autocomplete="off"
-              [attr.aria-label]="section.name + ' with TAS'"
+              [attr.aria-label]="form().roleWithTas(section.name)"
               [attr.aria-invalid]="section.error ? 'true' : 'false'"
               [attr.aria-describedby]="section.error ? 'tas-error-' + section.role : null"
               [value]="section.tas"
@@ -441,6 +454,6 @@
       <p [id]="'tas-error-' + section.role" class="error mb-0! text-[15px] empty:-mt-3!" aria-live="polite">{{ section.error }}</p>
     </section>
   } @empty {
-    <p class="m-0 text-[1rem] text-ink-muted">Choose the roles this shift needs.</p>
+    <p class="m-0 text-[1rem] text-ink-muted">{{ form().chooseRoles }}</p>
   }
 </ng-template>

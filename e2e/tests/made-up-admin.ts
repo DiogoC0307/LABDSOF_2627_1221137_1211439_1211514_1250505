@@ -46,7 +46,8 @@ const EXPIRING = {
 
 const SETTINGS = {
   approvalRequired: true,
-  approvingRank: 'FIREFIGHTER_3RD_CLASS',
+  adminsApprove: true,
+  approvingRanks: ['CHIEF', 'FIREFIGHTER_3RD_CLASS'],
   overloadMultiple: 2,
   overloadMinimum: 3,
   certificationWarningDays: 30,
@@ -57,8 +58,12 @@ const SETTINGS = {
 const LIMITS = {
   weeklyHours: { professional: 40, volunteer: 24 },
   extraHours: { professional: 10, volunteer: 8 },
+  volunteerShift: { shorterThan: 12 },
+  minimumRest: { afterVolunteerShift: 11, afterShortShift: 11, afterDayShift: 24, afterNightShift: 48, afterFullDayShift: 72 },
   changedBy: 'Synthetic Admin',
   changedAt: '2026-12-29T10:00:00Z',
+  minimumRestChangedBy: 'Synthetic Admin',
+  minimumRestChangedAt: '2026-12-29T10:00:00Z',
 };
 
 /** Signs in as the admin, with Members and Settings answered here. */

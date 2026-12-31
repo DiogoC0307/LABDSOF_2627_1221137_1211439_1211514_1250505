@@ -162,7 +162,8 @@ export const item = (page: Page, text: string | RegExp) => list(page).getByRole(
 
 /**
  * Opens the Schedule with made-up notifications, signed in, the list still closed. Returns the writes the page asks
- * for ("POST swaps/swap-1/decline", "sat-3 COMING"), as they happen; what is read or answered is kept until the page is closed.
+ * for ("POST swaps/swap-1/decline", "sat-3 COMING"), as they happen; what is read, answered or cleared is kept until the
+ * page is closed.
  */
 export async function openWithNotifications(
   page: Page,
@@ -171,13 +172,36 @@ export async function openWithNotifications(
   swapWith = SWAP.requesterName, // Who asks for the swap, in the dialog
   answers: Answers = {},
 ): Promise<string[]> {
-  const all = structuredClone(notifications);
+  const all: MadeUpNotification[] = structuredClone(notifications);
   const swap: Record<string, unknown> = { ...SWAP, requesterName: swapWith };
   let sent: string[] = []; // openWeek's own list once it opens, so the answers to a shift are in it too
   const note = (method: string, path: string, body: unknown) =>
     sent.push(`${method} ${path}${body ? ` ${JSON.stringify(body)}` : ''}`);
 
-  await page.route('**/api/v1/notifications', (route) => route.fulfill({ json: all.map((each) => ({ week: WEEK, ...each })) }));
+  // As in the API (SCRUM-228): what waits for the member, which can't be cleared
+  const needsAnswer = ({ type, read }: MadeUpNotification) =>
+    type === 'COVER_REQUESTED' ? !read : type === 'SWAP_REQUESTED' ? swap['status'] === 'PENDING' : /CONFIRMATION_R|APPROVAL_R/.test(type);
+  await page.route('**/api/v1/notifications', (route) =>
+    route.fulfill({
+      json: all
+        .filter((each) => !each['clearedAt'])
+        .map((each) => ({ week: WEEK, needsAnswer: needsAnswer(each), ...each })),
+    }),
+  );
+  let clears = 0;
+  await page.route(/\/api\/v1\/notifications\/(?:[^/]+\/)?clear(?:\/undo)?$/, (route) => {
+    const path = new URL(route.request().url()).pathname.split('/api/v1/notifications/')[1];
+    const body = route.request().postDataJSON();
+    note('POST', `notifications/${path}`, body);
+    if (path === 'clear/undo') {
+      all.filter((each) => each['clearedAt'] === body.clearedAt).forEach((each) => delete each['clearedAt']);
+      return route.fulfill({ status: 204 });
+    }
+    const clearedAt = `2026-12-24T10:00:00.${String(++clears).padStart(6, '0')}Z`;
+    const chosen = path === 'clear' ? all.filter((each) => each.createdAt <= body.upTo) : all.filter(({ id }) => `${id}/clear` === path);
+    chosen.filter((each) => !each['clearedAt'] && !needsAnswer(each)).forEach((each) => (each['clearedAt'] = clearedAt));
+    return route.fulfill({ json: { clearedAt } });
+  });
   await page.route(/\/api\/v1\/notifications\/(?:[^/]+\/)?read$/, (route) => {
     const path = new URL(route.request().url()).pathname.split('/api/v1/')[1];
     note('POST', path, null);
@@ -217,6 +241,9 @@ export async function openWithNotifications(
     });
   });
   await page.route('**/api/v1/swaps', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: [] }); // No swap asked for before
+    }
     note('POST', 'swaps', route.request().postDataJSON());
     return route.fulfill({ status: 201, json: swap });
   });

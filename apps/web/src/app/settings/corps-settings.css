@@ -1,0 +1,53 @@
+/* The title and "Save changes" stay under the menu while the page scrolls, but not on a very short screen (navbar.css) */
+.settings-top {
+  margin-bottom: 0.5rem;
+  padding-block: 0.5rem;
+  background: var(--mat-sys-background);
+}
+
+@media (height >= 20rem) {
+  .settings-top {
+    position: sticky;
+    top: calc(3.5rem + env(safe-area-inset-top));
+    z-index: 5;
+  }
+}
+
+@media (width >= 48rem) and (height >= 20rem) {
+  .settings-top {
+    top: 4rem;
+  }
+}
+
+/* In the middle of the page, and never under the changes at its right (settings-history.css) */
+.settings-column {
+  max-width: 67rem;
+  margin-inline: auto;
+}
+
+@media (width >= 70rem) and (height >= 20rem) {
+  /* The changes start and end with the cards; it has room for them while the cards load */
+  .settings-body {
+    position: relative;
+    min-height: 20rem;
+  }
+
+  .settings-column {
+    --history: 21rem; /* With 1rem between them */
+
+    max-width: min(67rem, 100% - var(--history));
+    margin-left: clamp(0rem, 100% - 67rem - var(--history), (100% - 67rem) / 2);
+  }
+
+  :host:has(app-settings-history.closed) .settings-column {
+    --history: 8.5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-column {
+      transition:
+        margin-left 0.25s ease,
+        max-width 0.25s ease;
+    }
+  }
+}

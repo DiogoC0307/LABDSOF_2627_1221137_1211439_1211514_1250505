@@ -1,0 +1,35 @@
+# Functional test: the supervisor waits for a slow answer (SCRUM-230)
+
+- **Date:** 2026-12-30, 12:16 to 12:25 UTC.
+- **Version:** "Before" is `main` at `3ae70551`. "Now" is branch `fix/SCRUM-230-wait-for-the-answer` at `47790d7c`, which starts from it.
+- **Who:** Diogo Pereira, with AI assistance (Claude), driving the PWA with Playwright.
+- **Where:** the Docker Compose stack on a laptop, from an empty database for each version, with the demo data of SCRUM-217 (`tools/demo-data`).
+- **Steps:** 1.1 (open the Sunday shift, and see who can come) and 1.2 (publish the week) of the [demo script](../../../releases/demo-script.md), as *Synthetic Supervisor*.
+- **Network:** every request reaches the API at once, and every answer arrives 3 seconds late. Not a real slow network.
+- **Browser and device:** Chromium on Windows 11, headless, 1280 px.
+- **Data:** synthetic only. The people do not exist.
+
+**Result:** the four acceptance criteria pass. With answers 3 s late, step 1.1 works after 7 s, and step 1.2 says "Published" after 13 s. Before, neither worked.
+
+| Case | Step | Before | Now |
+|---|---|---|---|
+| Every answer 3 s late (AC1, AC2) | 1.1 | "Couldn't check who can come." after 23.4 s. 40 reads, all cancelled ([01](01-before-who-can-come-1280.png)) | "3 can come" after 7.0 s, with 1 read ([02](02-now-who-can-come-1280.png)) |
+| | 1.2 | "Still checking the members on this week. … nobody has been told yet." after 63.1 s. 60 reads, all cancelled. The week was already published: a reload says "Published" | "Published" after 13.3 s, with 1 read |
+| Fast answers (AC3) | 1.1 | "3 can come" after 1.4 s, with 2 reads | After 0.9 s, with 1 read |
+| | 1.2 | "Published" after 1.4 s, with 1 read | After 1.2 s, with 1 read |
+| Worker paused, every answer 3 s late (AC4) | 1.1 | "Couldn't check who can come." after 23.4 s | The same, after 23.5 s |
+| | 1.2 | "Still checking the members on this week. …" after 63.2 s | The same, after 63.2 s |
+| One read fails in the middle | 1.1 | "Couldn't check who can come." at once | "3 can come" after 1.4 s, with 2 reads |
+| | 1.2 | "Could not publish the week. Nothing was published; try again." **It was published:** a reload says so ([03](03-before-one-failed-read-1280.png)) | "Published" after 2.3 s, with 2 reads |
+
+The limits are still 20 s and 60 s. They count from the first answer, which was 3 s late here.
+
+The number of reads with fast answers depends on when the worker finishes: the page still asks every 0.5 s and every second (TC-SCRUM-230-03, and the tests that were already there).
+
+With the correction, the logs of the API and of the worker have no `ERROR`.
+
+## Not covered here
+
+- **A read that never ends**, such as a connection that hangs: the page waits for it until the limit, and then "Check again" asks again. Accepting a swap does the same.
+- **A real slow network** and **prod**.
+- **Conflicts with slow answers:** only in the unit test (TC-SCRUM-230-02).

@@ -1,13 +1,14 @@
+import { texts } from '../shared/language';
+
 /** A piquete as GET /api/v1/piquetes returns it, and the shift the supervisor sends (contracts/openapi.yaml). */
 
 export const SLOT_ROLES = ['CREW_CHIEF', 'DRIVER', 'CREW_MEMBER'] as const;
 export type SlotRole = (typeof SLOT_ROLES)[number];
 
-export const ROLE_LABELS: Record<SlotRole, string> = {
-  CREW_CHIEF: 'Crew chief',
-  DRIVER: 'Driver',
-  CREW_MEMBER: 'Crew member',
-};
+export const ROLE_LABELS = texts<Record<SlotRole, string>>(
+  { CREW_CHIEF: 'Crew chief', DRIVER: 'Driver', CREW_MEMBER: 'Crew member' },
+  { CREW_CHIEF: 'Chefe de equipa', DRIVER: 'Condutor', CREW_MEMBER: 'Elemento da equipa' },
+);
 
 // The driving licence classes a Driver role can need (RN03, SCRUM-161)
 export const LICENCE_CLASSES = ['B', 'C1', 'C', 'C1E', 'CE'] as const;
@@ -23,6 +24,8 @@ export interface Slot {
   memberId?: string | null; // Who holds the slot once its week is published (SCRUM-66)
   memberName?: string | null; // Their name, so members see who is on the shift with them
   presenceStatus?: PresenceStatus | null;
+  exceptionalReason?: string; // Why a supervisor assigned them directly; only for a supervisor and for them (SCRUM-86)
+  alertedCoverRequestId?: string; // The request of a place nobody took, for a supervisor to assign someone
 }
 
 // How many people of a role for a shift. With requiresTas, slots that require TAS

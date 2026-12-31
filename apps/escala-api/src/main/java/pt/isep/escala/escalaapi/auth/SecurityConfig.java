@@ -5,12 +5,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import pt.isep.escala.escalaapi.member.MemberRepository;
+import pt.isep.escala.escalaapi.settings.CorpsSettingsService;
 
 /**
  * Who may call what (SCRUM-63; access-control matrix on 09). Sign-in is mocked (ADR 0006), but the role is checked
@@ -44,7 +48,9 @@ class SecurityConfig {
 	private static final String REJECT = "/*/reject";
 
 	@Bean
-	SecurityFilterChain apiSecurity(HttpSecurity http, MemberRepository members) {
+	SecurityFilterChain apiSecurity(HttpSecurity http, MemberRepository members, CorpsSettingsService settings) {
+		AuthorizationManager<RequestAuthorizationContext> approver = (caller, request) -> new AuthorizationDecision(
+				caller.get().getPrincipal() instanceof SignedInMember member && settings.canApprove(member.memberId()));
 		return http
 				// CSRF protection stays on, but not for /api/**. CSRF guards credentials the browser sends by itself
 				// (cookies, a session). The API is stateless: the PWA sends the token in the Authorization header and
@@ -90,9 +96,10 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, DRAFTS + "/*").hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.PUT, DRAFTS + "/*").hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.DELETE, DRAFTS + "/*").hasRole(SUPERVISOR)
-						// SCRUM-66: every role reads and marks read its own notifications
+						// SCRUM-66: every role reads and marks read its own notifications; SCRUM-228: clears them, and undoes it
 						.requestMatchers(HttpMethod.GET, NOTIFICATIONS).hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
-						.requestMatchers(HttpMethod.POST, NOTIFICATIONS + "/read", NOTIFICATIONS + "/*/read")
+						.requestMatchers(HttpMethod.POST, NOTIFICATIONS + "/read", NOTIFICATIONS + "/*/read",
+								NOTIFICATIONS + "/clear", NOTIFICATIONS + "/*/clear", NOTIFICATIONS + "/clear/undo")
 								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						// SCRUM-77: only the admin edits members (09); supervisor and admin read them; a member reads
 						// only themself (checked in MemberController); the contact only for the admin and the member.
@@ -105,7 +112,8 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*/cover-balance").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, MEMBERS + "/*", MEMBERS + "/*/certifications").hasRole(ADMIN)
-						// SCRUM-177: only the admin reads and changes the corps' hour limits, and sees who changed them (ADR 0022)
+						// SCRUM-177, SCRUM-203: only the admin reads and changes the corps' hour limits and minimum rest, and sees
+						// who changed them (ADR 0022, ADR 0024)
 						.requestMatchers(HttpMethod.GET, HOUR_LIMITS, HOUR_LIMITS + "/history").hasRole(ADMIN)
 						.requestMatchers(HttpMethod.PUT, HOUR_LIMITS).hasRole(ADMIN)
 						// SCRUM-64: every role declares its own unavailability (09); only one's own periods are
@@ -125,13 +133,20 @@ class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, SWAPS, SWAPS + "/*").hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.POST, SWAPS, SWAPS + "/*/decline", SWAPS + "/*/accept")
 								.hasAnyRole(MEMBER, SUPERVISOR, ADMIN)
-						// SCRUM-74: the supervisor approves or rejects a swap or cover waiting for them; the approving rank
-						// (RN11) is checked in the service. Only the admin changes the corps settings.
+						// SCRUM-74, SCRUM-203: a supervisor, or whoever else the admin chose (RN11), approves or rejects a swap
+						// or cover waiting for them; that it is not their own is checked in the service. Only the admin
+						// changes the corps settings.
 						.requestMatchers(HttpMethod.POST, SWAPS + APPROVE, SWAPS + REJECT,
-								COVER_REQUESTS + APPROVE, COVER_REQUESTS + REJECT).hasRole(SUPERVISOR)
-						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*").hasRole(SUPERVISOR)
+								COVER_REQUESTS + APPROVE, COVER_REQUESTS + REJECT).access(approver)
+						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*").access(approver)
+						// SCRUM-86: any supervisor assigns a member directly to a slot nobody covered, never themself (checked in
+						// DirectAssignmentService)
+						.requestMatchers(HttpMethod.GET, COVER_REQUESTS + "/*/direct-checks").hasRole(SUPERVISOR)
+						.requestMatchers(HttpMethod.POST, COVER_REQUESTS + "/*/direct-checks", COVER_REQUESTS + "/*/assign")
+								.hasRole(SUPERVISOR)
 						.requestMatchers(HttpMethod.GET, CORPS_SETTINGS).hasAnyRole(SUPERVISOR, ADMIN)
 						.requestMatchers(HttpMethod.PUT, CORPS_SETTINGS).hasRole(ADMIN)
+						.requestMatchers(HttpMethod.GET, CORPS_SETTINGS + "/history").hasRole(ADMIN)
 						// SCRUM-84: any role registers and contests its own extra hours, if a professional (checked in
 						// ExtraHoursService); only a supervisor decides, never their own (checked in ExtraHoursDecisionService)
 						.requestMatchers(HttpMethod.GET, EXTRA_HOURS + "/reviews").hasRole(SUPERVISOR)

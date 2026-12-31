@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -134,7 +135,8 @@ class SwapRequestServiceTest {
 		UUID soonId = soon.getSlotId();
 		when(assignments.findBySlotIdAndStatus(soonId, Assignment.Status.CONFIRMED)).thenReturn(List.of(soon));
 		assertThatThrownBy(() -> service.options(ME, soonId)).isInstanceOf(SwapRefusal.class)
-				.hasMessage("This shift starts in less than 2 hours. Use \"I can't come\" instead.");
+				.hasMessage("This shift starts in less than 2 hours. Use \"I can't come\" instead.")
+				.extracting(refused -> ((SwapRefusal) refused).detail()).isEqualTo(RefusalDetail.tooSoon(Duration.ofMinutes(120)));
 	}
 
 	@Test
@@ -272,7 +274,8 @@ class SwapRequestServiceTest {
 		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
 
 		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
-				.hasMessage("This swap can't be done: the Saturday piquete would have no driver.");
+				.hasMessage("This swap can't be done: the Saturday piquete would have no driver.")
+				.extracting(refused -> ((SwapRefusal) refused).detail()).isEqualTo(RefusalDetail.noDriver(DayOfWeek.SATURDAY));
 		assertThat(mine.getMemberId()).isEqualTo(ME);
 	}
 
@@ -343,6 +346,9 @@ class SwapRequestServiceTest {
 		assertThat(service.get(ME, swapId).refusal()).isNull();
 		pending.markColleagueAccepted(NOW);
 		assertThat(service.get(ME, swapId).refusal()).isEqualTo("Your colleague can't take this shift.");
+		// The code says no more than the sentence (T-08)
+		assertThat(service.get(ME, swapId).refusalDetail()).isEqualTo(RefusalDetail.of("colleague_refused"));
+		assertThat(service.get(COLLEAGUE, swapId).refusalDetail()).isEqualTo(RefusalDetail.rules(List.of("RN06")));
 		assertThat(service.get(COLLEAGUE, swapId).refusal()).isEqualTo("Unavailable then.");
 
 		bothEligible(pending);
@@ -446,7 +452,8 @@ class SwapRequestServiceTest {
 		when(assignments.findById(theirs.getId())).thenReturn(Optional.of(theirs));
 		mine.cancel();
 		assertThatThrownBy(() -> service.accept(COLLEAGUE, swapId)).isInstanceOf(SwapRefusal.class)
-				.hasMessage("This swap can't be done: the shifts have changed.");
+				.hasMessage("This swap can't be done: the shifts have changed.")
+				.extracting(refused -> ((SwapRefusal) refused).detail()).isEqualTo(RefusalDetail.of("shifts_changed"));
 
 		mine.confirm(NOW);
 		theirs.cancel();

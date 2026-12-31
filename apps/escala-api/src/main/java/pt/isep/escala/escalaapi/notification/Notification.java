@@ -62,7 +62,9 @@ class Notification {
 	// The extra hours it is about (SCRUM-84)
 	private UUID extraHoursId;
 
-	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2), or extra hours (SCRUM-84)
+	// Why the supervisor rejected a swap or a cover (SCRUM-74 AC2), or extra hours (SCRUM-84), or assigned the member
+	// directly (SCRUM-86), or that the rules refused a swap (SCRUM-219). Of a cover overload warning, a CoverOverload
+	// as JSON (SCRUM-199)
 	@Column(length = 500)
 	private String note;
 
@@ -70,6 +72,10 @@ class Notification {
 	private Instant createdAt;
 
 	private Instant readAt;
+
+	// When the member cleared it from their list; the row stays (SCRUM-228). Only the queries use it
+	@Column(name = "cleared_at")
+	private Instant clearedAt;
 
 	protected Notification() {
 	}

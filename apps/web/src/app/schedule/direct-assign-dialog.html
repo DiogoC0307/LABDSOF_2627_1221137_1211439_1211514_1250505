@@ -1,0 +1,98 @@
+<h2 #title mat-dialog-title tabindex="-1">{{ t().title }}</h2>
+<button mat-icon-button type="button" class="btn-close" mat-dialog-close>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  <span class="sr-only">{{ common().close }}</span>
+</button>
+<mat-dialog-content>
+  <p class="font-semibold text-ink">{{ data.place() }}</p>
+
+  @if (failure(); as text) {
+    <p class="error mt-2!" role="alert">{{ text() }}</p>
+  }
+
+  <output class="status">
+    @if (outcome(); as text) {
+      {{ text() }}
+    } @else if (!options() && !loadError()) {
+      {{ t().checking }}
+    } @else if (options() && !canChoose()) {
+      {{ t().nobody }}
+    }
+  </output>
+
+  @if (outcome() === null) {
+    @if (loadError(); as text) {
+      <app-load-error [text]="text" [title]="title" (retry)="load()" />
+    } @else if (options(); as all) {
+      <form id="direct-assign" class="flex flex-col gap-5" novalidate (submit)="$event.preventDefault(); assign(title)">
+        <fieldset class="members" [attr.aria-describedby]="errors().member ? 'member-error' : null">
+          <legend>{{ t().member }}</legend>
+          @for (option of all; track option.memberId) {
+            <label class="member" [class.member--off]="!option.allowed">
+              <input
+                type="radio"
+                name="member"
+                [value]="option.memberId"
+                [disabled]="!option.allowed"
+                [checked]="option.memberId === chosenId()"
+                [attr.aria-invalid]="errors().member ? true : null"
+                (change)="choose(option.memberId)"
+              />
+              <span class="member-text">
+                <span class="member-name">{{ memberName(option.memberName) }}</span>&ngsp;
+                @if (option.result === 'OVERRIDABLE') {
+                  <span class="override-tag">{{ t().override }}</span>&ngsp;
+                }
+                @if (why(option); as reasons) {
+                  <span class="member-why">{{ reasons }}</span>
+                }
+              </span>
+            </label>
+          }
+          @if (errors().member; as text) {
+            <p class="error mt-1!" role="alert" id="member-error">{{ text }}</p>
+          }
+        </fieldset>
+        @if (notChecked()) {
+          <button mat-stroked-button type="button" class="check-again self-start" (click)="checkAgain(title)">
+            {{ t().checkAgain }}
+          </button>
+        }
+
+        @if (canChoose()) {
+          @if (chosen(); as member) {
+            @if (member.result === 'OVERRIDABLE') {
+              <div>
+                <label class="confirm">
+                  <input
+                    type="checkbox"
+                    name="overrideConfirmed"
+                    [checked]="confirmed()"
+                    [attr.aria-invalid]="errors().confirm ? true : null"
+                    [attr.aria-describedby]="errors().confirm ? 'confirm-error' : null"
+                    (change)="confirmed.set($any($event.target).checked)"
+                  />
+                  <span>{{ t().anyway(memberName(member.memberName)) }} {{ why(member) }}</span>
+                </label>
+                @if (errors().confirm; as text) {
+                  <p class="error mt-1!" role="alert" id="confirm-error">{{ text }}</p>
+                }
+              </div>
+            }
+          }
+          <app-reason-field [label]="t().reason" fieldName="direct-reason" [error]="errors().reason" [(text)]="reason" />
+        }
+      </form>
+    }
+  }
+</mat-dialog-content>
+<mat-dialog-actions>
+  @if (outcome() === null && canChoose()) {
+    <button mat-stroked-button type="button" class="dialog-secondary" mat-dialog-close>{{ common().cancel }}</button>
+    <button mat-flat-button type="submit" form="direct-assign" class="assign" disabledInteractive [disabled]="sending()">
+      {{ t().assign }}
+    </button>
+  } @else {
+    <button mat-stroked-button type="button" class="dialog-secondary" mat-dialog-close>{{ common().close }}</button>
+  }
+</mat-dialog-actions>

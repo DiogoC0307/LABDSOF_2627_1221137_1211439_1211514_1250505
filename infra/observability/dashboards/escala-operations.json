@@ -63,7 +63,7 @@
       "id": 3,
       "type": "stat",
       "title": "SLI 2 - checks without DLQ or exceptional assignment (target >= 95 %)",
-      "description": "1 - (messages dead-lettered by either service + exceptional assignments) / evaluations requested, over the dashboard range. Exceptional assignment (D-02) has no metric yet and counts as 0.",
+      "description": "1 - (messages dead-lettered by either service + exceptional assignments) / evaluations requested, over the dashboard range. An exceptional assignment is a member that a supervisor assigned directly (D-02, SCRUM-86).",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 18, "y": 0, "w": 6, "h": 8 },
       "fieldConfig": {

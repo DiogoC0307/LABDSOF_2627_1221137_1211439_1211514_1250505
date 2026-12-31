@@ -1,22 +1,22 @@
 <header class="mb-3 flex items-center justify-between gap-3">
-  <h1 #title class="m-0! text-[1.75rem]! outline-none" tabindex="-1">Members</h1>
+  <h1 #title class="m-0! text-[1.75rem]! outline-none" tabindex="-1">{{ t().title }}</h1>
   @if (isAdmin()) {
-    <a mat-flat-button class="register" routerLink="/members/new" aria-label="Register member">
+    <a mat-flat-button class="register" routerLink="/members/new" [attr.aria-label]="t().registerMember">
       <mat-icon fontSet="material-symbols-outlined" class="m-0!">add</mat-icon>
-      Register
+      {{ t().register }}
     </a>
   }
 </header>
 
-@if (saved) {
+@if (saved; as text) {
   <!-- It has the focus, so it is read; as an output it would be read twice -->
-  <p class="saved notice" tabindex="-1">{{ saved }}</p>
+  <p class="saved notice" tabindex="-1">{{ text() }}</p>
 }
 
 @if (error(); as text) {
   <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="load()" />
 } @else if (!list()) {
-  <output class="text-ink-muted">Loading…</output>
+  <output class="text-ink-muted">{{ common().loading }}</output>
 }
 
 @if (expiring(); as expiring) {
@@ -24,7 +24,7 @@
     <!-- SCRUM-81: for the admin only, the certifications to renew, the expired ones first -->
     <section class="expiring" aria-labelledby="expiring-title">
       <h2 id="expiring-title" class="m-0 text-[18px] font-bold text-ink">
-        Expiring soon (next {{ expiring.withinDays }} days)
+        {{ t().expiringTitle(expiring.withinDays) }}
       </h2>
       <ul class="m-0 mt-2 list-none p-0">
         @for (certification of expiring.certifications; track certification.memberId + certification.certificationCode) {
@@ -33,7 +33,7 @@
               <span class="flex min-w-0 flex-1 flex-col">
                 <strong class="font-semibold">{{ certification.memberName }}</strong>
                 <span class="text-[0.9375rem] text-ink-muted" [title]="certification.certificationName">
-                  {{ certification.certificationCode }}, until {{ day(certification.expiresOn) }}
+                  {{ t().until(certification.certificationCode, day(certification.expiresOn)) }}
                 </span>
               </span>
               <span class="when">{{ whenExpires(certification) }}</span>
@@ -47,28 +47,28 @@
 
 @if (list(); as members) {
   <label class="search">
-    <span class="sr-only">Search by name</span>
+    <span class="sr-only">{{ t().search }}</span>
     <mat-icon fontSet="material-symbols-outlined">search</mat-icon>
-    <input type="search" name="search" placeholder="Search by name" autocomplete="off" [(ngModel)]="search" />
+    <input type="search" name="search" [placeholder]="t().search" autocomplete="off" [(ngModel)]="search" />
   </label>
 
-  <div class="my-3 flex flex-wrap gap-2" role="group" aria-label="Filter by function">
-    @for (filter of filters; track filter.code) {
+  <div class="my-3 flex flex-wrap gap-2" role="group" [attr.aria-label]="t().filter">
+    @for (filter of filters; track filter) {
       <button
         type="button"
         class="role-choice"
-        [class.role-choice--on]="only() === filter.code"
-        [attr.aria-pressed]="only() === filter.code"
-        (click)="only.set(filter.code)"
+        [class.role-choice--on]="only() === filter"
+        [attr.aria-pressed]="only() === filter"
+        (click)="only.set(filter)"
       >
-        {{ filter.code ? filter.label : 'All ' + members.length }}
+        {{ filter ? t().functions[filter] : t().all(members.length) }}
       </button>
     }
   </div>
 
   <!-- Always there, so that a screen reader says how many are left at every letter -->
   <output class="count" [class.count--on]="narrowed()">
-    {{ narrowed() ? shown().length + ' of ' + members.length + ' members' : '' }}
+    {{ narrowed() ? t().count(shown().length, members.length) : '' }}
   </output>
 
   <ul class="card-rows">
@@ -95,37 +95,37 @@
             <dl>
               @if (member.rank) {
                 <div>
-                  <dt>Rank</dt>
-                  <dd>{{ words(ranks, member.rank) }}</dd>
+                  <dt>{{ t().rank }}</dt>
+                  <dd>{{ words(ranks(), member.rank) }}</dd>
                 </div>
               }
               <div>
-                <dt>Roster</dt>
-                <dd>{{ words(rosters, member.rosterStatus) }}</dd>
+                <dt>{{ t().roster }}</dt>
+                <dd>{{ words(rosters(), member.rosterStatus) }}</dd>
               </div>
               <div>
-                <dt>Role in Escala</dt>
-                <dd>{{ words(roles, member.accessRole) }}</dd>
+                <dt>{{ t().role }}</dt>
+                <dd>{{ words(roles(), member.accessRole) }}</dd>
               </div>
               <div>
-                <dt>Driving licences</dt>
+                <dt>{{ t().licences }}</dt>
                 @for (licence of member.licences; track licence.licenceClass) {
-                  <dd class="licence">{{ licence.licenceClass }}, until {{ day(licence.expiresOn) }}</dd>
+                  <dd class="licence">{{ t().until(licence.licenceClass, day(licence.expiresOn)) }}</dd>
                 } @empty {
-                  <dd>None</dd>
+                  <dd>{{ t().none }}</dd>
                 }
               </div>
               <div>
-                <dt>Certifications</dt>
+                <dt>{{ t().certifications }}</dt>
                 @for (certification of member.certifications; track certification.type) {
-                  <dd class="certification">{{ certification.type }}, until {{ day(certification.expiresOn) }}</dd>
+                  <dd class="certification">{{ t().until(certification.type, day(certification.expiresOn)) }}</dd>
                 } @empty {
-                  <dd>None</dd>
+                  <dd>{{ t().none }}</dd>
                 }
               </div>
               @if (member.contact) {
                 <div>
-                  <dt>Contact</dt>
+                  <dt>{{ t().contact }}</dt>
                   <dd class="contact">{{ member.contact }}</dd>
                 </div>
               }
@@ -135,15 +135,15 @@
                 mat-stroked-button
                 class="edit"
                 [routerLink]="['/members', member.id, 'edit']"
-                [attr.aria-label]="'Edit ' + member.fullName"
-                >Edit</a
+                [attr.aria-label]="t().editOf(member.fullName)"
+                >{{ t().edit }}</a
               >
             }
           </div>
         }
       </li>
     } @empty {
-      <li class="empty m-0! p-4">{{ members.length > 0 ? 'No members match.' : 'No members yet.' }}</li>
+      <li class="empty m-0! p-4">{{ members.length > 0 ? t().noMatch : t().empty }}</li>
     }
   </ul>
 }

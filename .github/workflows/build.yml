@@ -86,6 +86,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check that every text is in both languages
+        run: npm run check:texts
+
       - name: Build
         run: npm run build
 
@@ -122,6 +125,17 @@ jobs:
       # escala-api and the events are checked against the contracts by the tests of the backend job.
       - name: Lint contracts/openapi.yaml
         run: npx --yes @redocly/cli@2.77.0 lint --config contracts/redocly.yaml contracts/openapi.yaml
+
+  backups:
+    name: backups (off-cluster copy and restore)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # SCRUM-91: the script of the backup CronJobs against Azurite (the Azure Storage emulator), a real pg_dump and a
+      # restore into a scratch database (TC-SCRUM-91-01 to 04). Docker and Python 3 are on the runner.
+      - name: Off-cluster copy, retention and restore
+        run: python3 infra/backup/test_offsite_copy.py
 
   e2e:
     name: e2e (Playwright on Docker Compose)

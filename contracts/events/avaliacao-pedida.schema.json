@@ -18,7 +18,8 @@
         "professional": { "type": "integer", "minimum": 1, "maximum": 168 },
         "volunteer": { "type": "integer", "minimum": 1, "maximum": 168 }
       }
-    }
+    },
+    "restHours": { "type": "integer", "minimum": 1, "maximum": 72 }
   },
   "required": [
     "eventId",
@@ -40,7 +41,7 @@
     "purpose": {
       "type": "string",
       "enum": ["SWAP", "COVER", "ASSIGNMENT", "CANDIDATE"],
-      "description": "CANDIDATE: a member is checked for a shift the supervisor is building, before anyone is assigned (SCRUM-171); slot.slotId is then the ID of the check request, and no assignment exists. COVER: a member is checked for a slot someone can't come to, before they are asked to cover it (SCRUM-72); assignmentId is then the ID of the cover offer."
+      "description": "CANDIDATE: a member is checked for a shift the supervisor is building, before anyone is assigned (SCRUM-171); slot.slotId is then the ID of the check request, and no assignment exists. It is also a member checked to be assigned directly to a slot nobody covered (SCRUM-86), with the real slot.slotId; assignmentId is then the ID of the direct check. COVER: a member is checked for a slot someone can't come to, before they are asked to cover it (SCRUM-72); assignmentId is then the ID of the cover offer."
     },
     "assignmentId": { "type": "string", "format": "uuid" },
     "slot": {
@@ -61,13 +62,32 @@
     },
     "hourLimits": {
       "type": "object",
-      "description": "The corps' limits on a member's hours in a week, whole hours, when the check was asked (SCRUM-177, ADR 0022). Optional, so older messages still validate; without it the worker uses its own configuration. extraHours is not used by any rule yet (SCRUM-84, SCRUM-86).",
+      "description": "The corps' limits on a member's hours in a week, whole hours, when the check was asked (SCRUM-177, ADR 0022). Optional, so older messages still validate; without it the worker uses its own configuration. extraHours says how far RN12 can be overridden in a direct assignment (SCRUM-86, ADR 0023).",
       "additionalProperties": false,
       "required": ["weeklyHours", "extraHours"],
       "properties": {
         "weeklyHours": { "$ref": "#/$defs/hoursByServiceType" },
         "extraHours": { "$ref": "#/$defs/hoursByServiceType" }
       }
+    },
+    "minimumRest": {
+      "type": "object",
+      "description": "The corps' minimum rest after a shift (RN07), whole hours, when the check was asked (SCRUM-203, ADR 0024). A volunteer is owed afterVolunteerShift after any shift; the other four are for professionals. Optional, so older messages still validate; without it the worker uses its own configuration.",
+      "additionalProperties": false,
+      "required": ["afterVolunteerShift", "afterShortShift", "afterDayShift", "afterNightShift", "afterFullDayShift"],
+      "properties": {
+        "afterVolunteerShift": { "$ref": "#/$defs/restHours" },
+        "afterShortShift": { "$ref": "#/$defs/restHours" },
+        "afterDayShift": { "$ref": "#/$defs/restHours" },
+        "afterNightShift": { "$ref": "#/$defs/restHours" },
+        "afterFullDayShift": { "$ref": "#/$defs/restHours" }
+      }
+    },
+    "volunteerShiftLimit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24,
+      "description": "A volunteer's shift must be shorter than this many hours (RN14), when the check was asked (SCRUM-203, ADR 0024). Optional, as minimumRest."
     },
     "candidate": {
       "type": "object",
@@ -143,6 +163,19 @@
               "start": { "type": "string", "format": "date-time" },
               "end": { "type": "string", "format": "date-time" },
               "period": { "$ref": "#/$defs/shiftPeriod" }
+            }
+          }
+        },
+        "approvedExtraHours": {
+          "type": "array",
+          "description": "The member's extra hours already approved (SCRUM-84) in the ISO weeks in Lisbon the slot touches, each week by its Monday; a week with none is left out (SCRUM-86, ADR 0023). They only say how far RN12 can be overridden. Optional, so older messages still validate; without it RN12 can't be overridden.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["monday", "minutes"],
+            "properties": {
+              "monday": { "type": "string", "format": "date" },
+              "minutes": { "type": "integer", "minimum": 0 }
             }
           }
         }

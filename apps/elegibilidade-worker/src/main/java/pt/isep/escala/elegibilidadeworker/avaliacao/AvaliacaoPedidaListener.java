@@ -64,8 +64,11 @@ class AvaliacaoPedidaListener {
 				return;
 			}
 			UUID assignmentId = EventFields.uuid(body, "assignmentId");
-			RuleLimits used = limits.withReceivedHours(body.path("hourLimits"));
-			List<String> violated = EligibilityRules.violated(body.path("slot"), body.path("candidate"), used);
+			RuleLimits used = limits.orReceived(body);
+			JsonNode slot = body.path("slot");
+			JsonNode candidate = body.path("candidate");
+			List<String> violated = EligibilityRules.violated(slot, candidate, used);
+			List<String> overridable = EligibilityRules.overridable(violated, slot, candidate, used);
 			String result = EligibilityRules.result(violated);
 			evaluations.save(new Evaluation(
 					UUID.randomUUID(),
@@ -73,8 +76,10 @@ class AvaliacaoPedidaListener {
 					assignmentId,
 					result,
 					violated,
+					overridable,
 					EligibilityRules.ENGINE_VERSION,
-					used.hours(),
+					used,
+					ApprovedExtraHours.received(candidate),
 					traceId,
 					Instant.now()));
 			UUID resultEventId = UUID.randomUUID();
@@ -82,7 +87,7 @@ class AvaliacaoPedidaListener {
 					resultEventId,
 					ROUTING_AVALIACAO_CONCLUIDA,
 					AvaliacaoConcluidaJson.of(objectMapper, resultEventId, requestEventId, assignmentId, traceId, result,
-							violated),
+							violated, overridable),
 					Instant.now()));
 			processed.save(new ProcessedEvent(requestEventId, Instant.now()));
 			metrics.completed(result, EvaluationMetrics.LISTENER);

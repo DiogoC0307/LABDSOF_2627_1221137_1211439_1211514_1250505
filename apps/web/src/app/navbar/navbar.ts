@@ -4,22 +4,23 @@ import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/rou
 import { AccessRole, AuthService } from '../auth/auth.service';
 import { MyServiceType } from '../extra-hours/my-service-type';
 import { NotificationBell } from '../notifications/notification-bell';
+import { PAGES, PageKey, SHELL } from '../shared/texts';
 import { AccountMenu } from './account-menu';
 
 interface NavLink {
   path: string;
-  label: string;
+  page: PageKey;
   icon: string;
   roles?: readonly AccessRole[];
   extraHours?: true; // Supervisors and professionals only (SCRUM-84), and who Escala could not check (SCRUM-182)
 }
 
 const LINKS: readonly NavLink[] = [
-  { path: '/', label: 'Schedule', icon: 'calendar_month' },
-  { path: '/unavailability', label: "When I can't", icon: 'event_busy' },
-  { path: '/extra-hours', label: 'Extra hours', icon: 'schedule', extraHours: true },
-  { path: '/members', label: 'Members', icon: 'group', roles: ['SUPERVISOR', 'ADMIN'] },
-  { path: '/settings', label: 'Settings', icon: 'settings', roles: ['ADMIN'] },
+  { path: '/', page: 'schedule', icon: 'calendar_month' },
+  { path: '/unavailability', page: 'unavailability', icon: 'event_busy' },
+  { path: '/extra-hours', page: 'extraHours', icon: 'schedule', extraHours: true },
+  { path: '/members', page: 'members', icon: 'group', roles: ['SUPERVISOR', 'ADMIN'] },
+  { path: '/settings', page: 'settings', icon: 'settings', roles: ['ADMIN'] },
 ];
 
 @Component({
@@ -31,6 +32,8 @@ const LINKS: readonly NavLink[] = [
   host: { class: 'sticky top-0 z-10 block text-ink' },
 })
 export class Navbar {
+  protected readonly t = SHELL;
+  protected readonly pages = PAGES;
   protected readonly auth = inject(AuthService);
   private readonly serviceType = inject(MyServiceType);
 
@@ -48,17 +51,25 @@ export class Navbar {
   readonly install = output<void>();
   readonly signOut = output<void>();
 
-  // When their own record did not load, the page says so and can try again
-  private readonly registersExtraHours = computed(
-    () => this.serviceType.professional() ?? this.serviceType.error() !== null,
+  // What their own record says, or said the last time on this device. When it did not load, the page says so and can try
+  // again. Null while nobody knows
+  private readonly extraHours = computed(
+    () =>
+      this.auth.isSupervisor() ||
+      (this.serviceType.professional() ??
+        this.auth.session()?.professional ??
+        (this.serviceType.error() === null ? null : true)),
   );
+
+  /** The place of "Extra hours" is kept with nothing in it, so that no entry goes to where another one was (SCRUM-221). */
+  protected readonly notKnown = computed(() => this.extraHours() === null);
 
   protected readonly links = computed(() => {
     const role = this.auth.session()?.role;
     return LINKS.filter(
       (link) =>
         (!link.roles || (role !== undefined && link.roles.includes(role))) &&
-        (!link.extraHours || this.auth.isSupervisor() || this.registersExtraHours()),
+        (!link.extraHours || this.extraHours() !== false),
     );
   });
 }

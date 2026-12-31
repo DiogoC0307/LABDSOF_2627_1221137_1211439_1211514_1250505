@@ -11,6 +11,8 @@ import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 import pt.isep.escala.elegibilidadeworker.messaging.MalformedEventException;
 import tools.jackson.databind.JsonNode;
 
@@ -36,12 +38,14 @@ import tools.jackson.databind.JsonNode;
  * RN13: a volunteer is not on night shifts on two nights in a row, whichever of the two is the slot (SCRUM-179). Two
  * shifts on the same night are RN05 or RN07.
  * RN14: a volunteer's shift is shorter than the limit (SCRUM-179). Only the slot is checked, not their other shifts.
+ *
+ * In a direct assignment the supervisor may override RN06 and RN12 only (SCRUM-86, ADR 0023): see {@link #overridable}.
  */
 final class EligibilityRules {
 
 	// Stored with every evaluation and sent in AvaliacaoConcluida. A rule added, removed or changed needs a new version
 	// in the same pull request (SCRUM-80, contracts/README.md); EngineVersionTest fails when only the rules change
-	static final String ENGINE_VERSION = "REGRAS_V6";
+	static final String ENGINE_VERSION = "REGRAS_V7";
 
 	static final String ELIGIBLE = "ELIGIBLE";
 	static final String INELIGIBLE = "INELIGIBLE";
@@ -56,6 +60,8 @@ final class EligibilityRules {
 	static final String RN12 = "RN12";
 	static final String RN13 = "RN13";
 	static final String RN14 = "RN14";
+
+	private static final Set<String> CAN_BE_OVERRIDDEN = Set.of(RN06, RN12);
 
 	private static final String DAY = "DAY";
 	private static final String NIGHT = "NIGHT";
@@ -112,7 +118,8 @@ final class EligibilityRules {
 			codes.add(RN08);
 		}
 
-		if (overWeeklyLimit(asked.time(), others, weeklyLimit(candidate, limits.hours()))) {
+		Duration weeklyLimit = hoursOf(candidate, limits.hours().weeklyHours());
+		if (overWeeklyLimit(asked.time(), others, week -> weeklyLimit)) {
 			codes.add(RN12);
 		}
 
@@ -126,6 +133,34 @@ final class EligibilityRules {
 		}
 
 		return codes;
+	}
+
+	/**
+	 * Which of these failed rules a supervisor may override, with a reason: none when a rule other than RN06 and RN12
+	 * failed. RN12 only while, in every week the slot touches, the hours above the weekly limit fit in the member's
+	 * extra hours, less those already approved; and not when the request does not say how many were approved.
+	 */
+	static List<String> overridable(List<String> violated, JsonNode slot, JsonNode candidate, RuleLimits limits) {
+		if (!CAN_BE_OVERRIDDEN.containsAll(violated)) {
+			return List.of();
+		}
+		return violated.stream()
+				.filter(rule -> !RN12.equals(rule) || withinExtraHours(slot, candidate, limits.hours()))
+				.toList();
+	}
+
+	private static boolean withinExtraHours(JsonNode slot, JsonNode candidate, HourLimits limits) {
+		ApprovedExtraHours approved = ApprovedExtraHours.received(candidate);
+		if (!approved.known()) {
+			return false;
+		}
+		Duration weekly = hoursOf(candidate, limits.weeklyHours());
+		Duration extra = hoursOf(candidate, limits.extraHours());
+		return !overWeeklyLimit(period(slot, "slot"), periods(candidate.path("otherAssignments"), "candidate.otherAssignments"),
+				week -> {
+					Duration left = extra.minus(approved.in(week));
+					return left.isNegative() ? weekly : weekly.plus(left);
+				});
 	}
 
 	static String result(List<String> violated) {
@@ -196,20 +231,20 @@ final class EligibilityRules {
 		return period;
 	}
 
-	private static Duration weeklyLimit(JsonNode candidate, HourLimits limits) {
-		return limits.weeklyHours().of(candidate.path("serviceType").asString(""))
+	private static Duration hoursOf(JsonNode candidate, HourLimits.ByServiceType limit) {
+		return limit.of(candidate.path("serviceType").asString(""))
 				.orElseThrow(() -> new MalformedEventException("candidate.serviceType is not PROFESSIONAL or VOLUNTEER"));
 	}
 
-	// RN12: whether any week the slot touches goes over the limit with it
-	private static boolean overWeeklyLimit(Period slot, List<Period> others, Duration limit) {
+	// RN12: whether any week the slot touches goes over its limit with it; each week is named by its Monday
+	private static boolean overWeeklyLimit(Period slot, List<Period> others, Function<LocalDate, Duration> limit) {
 		LocalDate first = LocalDate.ofInstant(slot.start(), LISBON).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
 		for (Period week = week(first); week.start().isBefore(slot.end()); week = week(week.end())) {
 			Duration hours = slot.within(week);
 			for (Period other : others) {
 				hours = hours.plus(other.within(week));
 			}
-			if (hours.compareTo(limit) > 0) {
+			if (hours.compareTo(limit.apply(LocalDate.ofInstant(week.start(), LISBON))) > 0) {
 				return true;
 			}
 		}

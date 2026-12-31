@@ -86,7 +86,8 @@ class CoverApprovalService {
 		if (request.getStatus() == CoverRequest.Status.FILLED && supervisorId.equals(request.getDecidedBy())) {
 			return accepts.accepted(request);
 		}
-		if (!request.isAwaiting()) {
+		// Also when a publication from before SCRUM-205 left it waiting for a slot that has its member
+		if (!request.isAwaiting() || !accepts.holders(request).isEmpty()) {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NOT_AWAITING, null);
 		}
 		Instant now = clock.instant();
@@ -100,9 +101,11 @@ class CoverApprovalService {
 		if (changed != null) {
 			throw new CoverAcceptService.Refused(CoverAcceptService.Refusal.NO_LONGER_ELIGIBLE, changed);
 		}
-		String refusal = covers.checkAgainIfShiftsChanged(request, offer) ? AssignmentBlock.CHECK_PENDING : offer.refusal();
-		if (refusal != null) {
-			throw new CoverAcceptService.CheckBlocked(refusal);
+		if (covers.checkAgainIfShiftsChanged(request, offer)) {
+			throw CoverAcceptService.CheckBlocked.pending();
+		}
+		if (offer.refusal() != null) {
+			throw CoverAcceptService.CheckBlocked.by(offer);
 		}
 		if (requests.approve(id, memberId, supervisorId, now, CoverRequest.Status.AWAITING,
 				CoverRequest.Status.FILLED) == 0) {
@@ -130,13 +133,7 @@ class CoverApprovalService {
 	 */
 	@Transactional
 	CoverView reject(UUID supervisorId, UUID id, String reason, UUID memberId) {
-		String text = reason == null ? "" : reason.strip();
-		if (text.isEmpty()) {
-			throw new InvalidRequestException(List.of(new InvalidField("reason", "required")));
-		}
-		if (text.length() > SwapRequestService.MAX_REASON) {
-			throw new InvalidRequestException(List.of(new InvalidField("reason", "too_long")));
-		}
+		String text = reason(reason);
 		CoverRequest request = requests.findById(id).orElseThrow(CoverAcceptService.NotAsked::new);
 		approver(supervisorId, request);
 		if (memberId != null && !memberId.equals(request.getAwaitingMemberId())) {
@@ -155,6 +152,18 @@ class CoverApprovalService {
 		covers.reoffer(request);
 		log.info("cover rejected coverRequestId={} supervisorId={}", request.getId(), supervisorId);
 		return view(request);
+	}
+
+	/** The supervisor's reason, without the spaces around it: required, at most 500 characters (400). */
+	static String reason(String reason) {
+		String text = reason == null ? "" : reason.strip();
+		if (text.isEmpty()) {
+			throw new InvalidRequestException(List.of(new InvalidField("reason", "required")));
+		}
+		if (text.length() > SwapRequestService.MAX_REASON) {
+			throw new InvalidRequestException(List.of(new InvalidField("reason", "too_long")));
+		}
+		return text;
 	}
 
 	// The member named is no longer the one waiting: their acceptance was already rejected (200, RNF05), or there is
@@ -178,7 +187,7 @@ class CoverApprovalService {
 		return onDuty ? CoverOffer.Withdrawal.ON_DUTY : null;
 	}
 
-	// A supervisor who may approve (RN11), and not the member who couldn't come nor the one who accepted. 403 otherwise.
+	// Someone who may approve (RN11), and not the member who couldn't come nor the one who accepted. 403 otherwise.
 	private void approver(UUID supervisorId, CoverRequest request) {
 		Member supervisor = members.findById(supervisorId).orElse(null);
 		if (!settings.canApprove(supervisor) || supervisorId.equals(request.getVacatedMemberId())

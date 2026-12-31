@@ -1,17 +1,17 @@
-<section class="sign-in" aria-label="Sign in">
+<section class="sign-in" [attr.aria-label]="pages().signIn">
   <header>
     <span class="flex text-error">
       <mat-icon fontSet="material-symbols-outlined" class="flame">local_fire_department</mat-icon>
     </span>
     <h1>Escala</h1>
-    <p class="m-0 text-[1.0625rem] text-ink-muted">Your shifts, always up to date.</p>
+    <p class="m-0 text-[1.0625rem] text-ink-muted">{{ t().motto }}</p>
   </header>
 
-  <h2 #title class="outline-none" tabindex="-1">Who are you?</h2>
+  <h2 #title class="outline-none" tabindex="-1">{{ t().whoAreYou }}</h2>
   @if (loadError(); as text) {
     <app-load-error [text]="text" [title]="title" (retry)="load()" />
   } @else if (!users()) {
-    <output class="m-0! text-ink-muted">Loading…</output>
+    <output class="m-0! text-ink-muted">{{ common().loading }}</output>
   }
   @for (group of groups(); track $index) {
     <ul class="users">
@@ -20,7 +20,7 @@
           <button type="button" (click)="signIn(user)">
             <app-person-circle [name]="user.fullName" />
             <span class="min-w-0 flex-1 wrap-break-word">{{ user.fullName }}</span>
-            <span class="role">{{ roles[user.role] }}</span>
+            <span class="role">{{ roles()[user.role] }}</span>
             <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 5l7 7-7 7" />
             </svg>
@@ -29,10 +29,10 @@
       }
     </ul>
   }
-  @if (error()) {
-    <p class="error" role="alert">{{ error() }}</p>
+  @if (error(); as text) {
+    <p class="error" role="alert">{{ text() }}</p>
   }
   <p class="m-0 text-[0.9375rem] text-ink-muted">
-    Simulated sign-in, without a password. Every person here is invented.
+    {{ t().simulated }}
   </p>
 </section>

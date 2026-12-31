@@ -611,11 +611,11 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
     }
 
     for (const role of ['SUPERVISOR', 'MEMBER']) {
-      it(`${role}: a week that has passed keeps its status, and its days say "No shifts yet." once it is here`, () => {
+      it(`TC-SCRUM-221-28 ${role}: a week that has passed says so, and "No shifts yet." on its days, once it is here`, () => {
         const fixture = open(role, [], false);
         page(fixture).querySelector<HTMLButtonElement>('button[aria-label="Previous week"]')!.click();
         fixture.detectChanges();
-        expect(status(fixture)).toBe("Past week · can't be changed");
+        expect(status(fixture)).toBe('Loading…');
         expect(words(page(fixture))).not.toMatch(/no shifts/i);
 
         weekRequest().flush([shift('p-old', '2026-11-18', [rita])]);
@@ -899,7 +899,7 @@ describe('WeekSchedule on a phone (SCRUM-184)', () => {
       ['RN12', 'Over the weekly hours limit with this shift.'],
       ['RN13', 'On a night shift the night before or after.'],
       ['RN14', 'Shift too long for a volunteer.'],
-      ['RN99', "Can't be assigned (RN99)."],
+      ['RN99', "Can't be assigned."],
     ])('TC-SCRUM-182-15 says why someone is not offered: %s', (rule, sentence) => {
       const fixture = adding();
       http().expectOne('/api/v1/members').flush(MEMBERS);

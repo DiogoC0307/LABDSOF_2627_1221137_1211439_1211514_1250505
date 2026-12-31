@@ -11,10 +11,11 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A request to cover one slot whose member can't come (SCRUM-72; opened by SCRUM-71). OPEN until it is filled or its
- * shift starts. When the corps requires the supervisor's approval (SCRUM-74), a member's acceptance makes it AWAITING
+ * A request to cover one slot whose member can't come (SCRUM-72; opened by SCRUM-71). OPEN until it is filled, a
+ * publication puts a member on the slot (SCRUM-205) or its shift starts.
+ * When the corps requires the supervisor's approval (SCRUM-74), a member's acceptance makes it AWAITING
  * until the supervisor fills it or sends it back to the other members asked (OPEN, UC05 3a). The supervisor is alerted at most once: when nobody is free and qualified, or when nobody accepts in
- * time.
+ * time. Alerted and still OPEN, a supervisor can assign a member directly (SCRUM-86), which fills it too.
  */
 @Entity
 @Table(name = "cover_request")
@@ -77,6 +78,9 @@ class CoverRequest {
 	private Escalation escalation;
 
 	private Instant escalatedAt;
+
+	// Since when nobody is asked nor being checked, until the supervisor is alerted (SCRUM-86); null while someone is
+	private Instant nobodyLeftSince;
 
 	// Who accepted, and when (SCRUM-73): set with FILLED by CoverRequestRepository.fill, the first stored answer
 	private UUID filledByMemberId;
@@ -218,6 +222,19 @@ class CoverRequest {
 		return status == Status.OPEN;
 	}
 
+	Instant getNobodyLeftSince() {
+		return nobodyLeftSince;
+	}
+
+	/** Nobody is left to ask, from the first time it is found; or someone is again. */
+	void nobodyLeft(boolean nobody, Instant at) {
+		if (!nobody) {
+			this.nobodyLeftSince = null;
+		} else if (nobodyLeftSince == null) {
+			this.nobodyLeftSince = at;
+		}
+	}
+
 	/** Alerts the supervisor once; false when the request is no longer open or was already escalated. */
 	boolean escalate(Escalation why, Instant at) {
 		if (!isOpen() || escalation != null) {
@@ -228,7 +245,15 @@ class CoverRequest {
 		return true;
 	}
 
-	/** The shift has started with nobody covering, or before the supervisor decided: the request is over. */
+	/** The request goes on for another slot of the shift, alike, as a publication filled this one (SCRUM-205). */
+	void moveTo(UUID openSlotId) {
+		this.slotId = openSlotId;
+	}
+
+	/**
+	 * The request is over: the shift has started with nobody covering, or before the supervisor decided; or a publication
+	 * put a member on the slot (SCRUM-205).
+	 */
 	void close() {
 		this.status = Status.CLOSED;
 		this.awaitingMemberId = null;

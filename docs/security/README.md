@@ -25,15 +25,16 @@ Threat Dragon has only the states Open and Mitigated. A threat that is accepted 
 | T-11 | AI usage limit exhausted | Mitigated | TC-SCRUM-75-06, TC-SCRUM-89-03 |
 | T-12 | Privileged endpoints or prompt injection | Mitigated | TC-SCRUM-63-02, TC-SCRUM-195-03 to 195-05, TC-SCRUM-84-09, TC-SCRUM-38-01, TC-SCRUM-38-06, TC-SCRUM-75-01 |
 | T-13 | Brute force on exposed admin UIs | Partly mitigated | `infra/argocd/ingress.yaml`, `infra/k8s/observability/grafana/`. No test yet |
-| T-14 | Backups lost with the cluster | Open | `infra/k8s/*/*/backup.yaml` (same cluster). SCRUM-91. No test yet |
+| T-14 | Backups lost with the cluster | Mitigated | Copy to Azure Blob Storage after each dump, 7 days, Sealed Secret SAS per environment (`infra/k8s/*/*/backup.yaml`, `infra/backup/`, SCRUM-91). TC-SCRUM-91-01 to 91-04 (`infra/backup/test_offsite_copy.py`) |
 | T-15 | Health detail written in a reason | Open | No test yet |
-| T-16 | Admin account weakens a safety rule | Partly mitigated | TC-SCRUM-177-03, TC-SCRUM-177-04, TC-SCRUM-177-05 |
+| T-16 | Admin account weakens a safety rule | Partly mitigated | TC-SCRUM-177-03, TC-SCRUM-177-04, TC-SCRUM-177-05, TC-SCRUM-203-03, TC-SCRUM-203-04, TC-SCRUM-203-05, TC-SCRUM-203-07 |
 | T-17 | Schedule stays on the phone after sign-out | Open | `apps/web/ngsw-config.json`. Mitigated once pull request #166 is merged (TC-SCRUM-184-08) |
 
 What the later features brought:
 
 - **Extra hours (SCRUM-84):** T-03 (another member's hours), T-12 (approving one's own hours) and T-15 (the reasons).
-- **Hour limits (SCRUM-177):** T-16.
+- **Hour limits (SCRUM-177) and minimum rest (SCRUM-203):** T-16.
+- **Direct assignment (SCRUM-86):** T-08 (the label and the reason can say that a member is away, so only supervisors and that member get them), T-12 (assigning oneself) and T-15 (the reason, which is never logged).
 - **Cover balance and overload warning (SCRUM-82, SCRUM-83):** T-08. The balance is only for its owner. The warning names a member and their number of covers to the supervisors, and never tells the member (TC-SCRUM-83-01).
 
 ## Access by role
@@ -67,20 +68,26 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 | GET | `/api/v1/notifications` | ❌ | ✅ | ✅ | ✅ | Only one's own (`WeekPublicationIT`) |
 | POST | `/api/v1/notifications/read` | ❌ | ✅ | ✅ | ✅ | Only one's own (`WeekPublicationIT`) |
 | POST | `/api/v1/notifications/{id}/read` | ❌ | ✅ | ✅ | ✅ | Only one's own (`WeekPublicationIT`) |
+| POST | `/api/v1/notifications/{id}/clear` | ❌ | ✅ | ✅ | ✅ | Only one's own (`ClearNotificationsIT`) |
+| POST | `/api/v1/notifications/clear` | ❌ | ✅ | ✅ | ✅ | Only one's own (`ClearNotificationsIT`) |
+| POST | `/api/v1/notifications/clear/undo` | ❌ | ✅ | ✅ | ✅ | Only one's own (`ClearNotificationsIT`) |
 | GET | `/api/v1/swaps` | ❌ | ✅ | ✅ | ✅ | Only one's own (`SwapRequestServiceTest`) |
 | POST | `/api/v1/swaps` | ❌ | ✅ | ✅ | ✅ | Only for a published shift of one's own (`SwapRequestServiceTest`) |
 | GET | `/api/v1/swaps/options` | ❌ | ✅ | ✅ | ✅ | Only for a published shift of one's own (`SwapRequestServiceTest`) |
-| GET | `/api/v1/swaps/{id}` | ❌ | ✅ | ✅ | ✅ | Only the two members, and a supervisor who may approve it (`SwapRequestServiceTest`) |
+| GET | `/api/v1/swaps/{id}` | ❌ | ✅ | ✅ | ✅ | Only the two members, and who may approve it (`SwapRequestServiceTest`) |
 | GET | `/api/v1/swaps/{id}/checks` | ❌ | ❌ | ✅ | ❌ | |
 | POST | `/api/v1/swaps/{id}/accept` | ❌ | ✅ | ✅ | ✅ | Only the colleague who was asked (`SwapRequestServiceTest`) |
 | POST | `/api/v1/swaps/{id}/decline` | ❌ | ✅ | ✅ | ✅ | Only the colleague who was asked (`SwapRequestServiceTest`) |
-| POST | `/api/v1/swaps/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`SwapApprovalServiceTest`) |
-| POST | `/api/v1/swaps/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`SwapApprovalServiceTest`) |
+| POST | `/api/v1/swaps/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`SwapApprovalServiceTest`) |
+| POST | `/api/v1/swaps/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`SwapApprovalServiceTest`) |
 | POST | `/api/v1/cover-requests/{id}/accept` | ❌ | ✅ | ✅ | ✅ | Only a member who was asked (TC-SCRUM-73-05) |
-| GET | `/api/v1/cover-requests/{id}` | ❌ | ❌ | ✅ | ❌ | |
+| GET | `/api/v1/cover-requests/{id}` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, as for approve |
 | GET | `/api/v1/cover-requests/{id}/checks` | ❌ | ❌ | ✅ | ❌ | |
-| POST | `/api/v1/cover-requests/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`CoverApprovalServiceTest`) |
-| POST | `/api/v1/cover-requests/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Only with the approving rank, and never one of the two members (`CoverApprovalServiceTest`) |
+| POST | `/api/v1/cover-requests/{id}/approve` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`CoverApprovalServiceTest`) |
+| POST | `/api/v1/cover-requests/{id}/direct-checks` | ❌ | ❌ | ✅ | ❌ | Only after the alert that nobody took the cover (TC-SCRUM-86-02) |
+| GET | `/api/v1/cover-requests/{id}/direct-checks` | ❌ | ❌ | ✅ | ❌ | |
+| POST | `/api/v1/cover-requests/{id}/assign` | ❌ | ❌ | ✅ | ❌ | Never for oneself, and always with a reason (TC-SCRUM-86-02, -06) |
+| POST | `/api/v1/cover-requests/{id}/reject` | ❌ | ❌ | ✅ | ❌ | Also a member or an admin, if the admin let their rank, or the admins, approve in Settings (`SupervisorApprovalIT`). Never one of the two members (`CoverApprovalServiceTest`) |
 | GET | `/api/v1/extra-hours` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-84-06) |
 | POST | `/api/v1/extra-hours` | ❌ | ✅ | ✅ | ✅ | Only a professional, for themself (TC-SCRUM-84-06) |
 | POST | `/api/v1/extra-hours/{id}/end` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-84-06) |
@@ -109,6 +116,7 @@ A ✅ means that the role reaches the endpoint. The last column says what the se
 | DELETE | `/api/v1/unavailability-messages/{id}` | ❌ | ✅ | ✅ | ✅ | Only one's own (TC-SCRUM-75-05) |
 | GET | `/api/v1/corps-settings` | ❌ | ❌ | ✅ | ✅ | |
 | PUT | `/api/v1/corps-settings` | ❌ | ❌ | ❌ | ✅ | |
+| GET | `/api/v1/corps-settings/history` | ❌ | ❌ | ❌ | ✅ | (`SupervisorApprovalIT`) |
 | GET | `/api/v1/hour-limits` | ❌ | ❌ | ❌ | ✅ | |
 | PUT | `/api/v1/hour-limits` | ❌ | ❌ | ❌ | ✅ | |
 | GET | `/api/v1/hour-limits/history` | ❌ | ❌ | ❌ | ✅ | |
@@ -125,9 +133,9 @@ Open without a token, and not in the table because they are not endpoints of a c
 | T-07 Free text in an unexpected error | High, but unlikely: a health detail in a log | Free text is not logged and is deleted; synthetic text only | A handler for unexpected errors that leaves the message out | None | TODO: team |
 | T-09 Secret scan does not block | High: a secret can be merged | The scan runs on every pull request and shows the finding | Make the scan stop a merge | None | TODO: team |
 | T-13 Argo CD and Grafana on the Internet | High: control of the deployments, or access to the logs | TLS; the first password was changed; no sign-up | Allowed addresses only, or single sign-on | None | TODO: team |
-| T-14 Backups in the same cluster | Medium: the data and its copies are lost together | A backup every night, kept 7 days | A copy outside the cluster and a tested restore | SCRUM-91 | TODO: team |
+| T-14 Backups in the same cluster | Low since SCRUM-91: the copies outside the cluster survive the VM | A backup every night, kept 7 days in the cluster and in Azure Blob Storage; restore rehearsed into a scratch database | The restore timed from the real storage account | SCRUM-91 | Diogo Costa |
 | T-15 Health detail in a reason | Medium: colleagues or supervisors read it, and it is never deleted | At most 500 characters; the reason of extra hours is not logged | A hint on the screens; a date to delete the reasons | None | TODO: team |
-| T-16 Admin weakens a rule | Medium: tired or unsuitable members on a shift | Hour limits from 1 to 168 h, and each change is kept | Keep each change of the approval and overload settings | None | TODO: team |
+| T-16 Admin weakens a rule | Medium: tired or unsuitable members on a shift | Hour limits from 1 to 168 h, minimum rest from 1 to 72 h and volunteer shift limit from 1 to 24 h, and each change is kept | Keep each change of the approval and overload settings | None | TODO: team |
 | T-17 Schedule on the phone | Medium: the next person on the phone reads names and shifts | The copy lasts 7 days at most | Merge pull request #166 | SCRUM-184 | TODO: team |
 | OpenTelemetry API 1.60.1 | Medium: a request can use more processor time or memory | The servers limit the size of the headers | Update the API and the Java agent together (see below) | None | TODO: team |
 

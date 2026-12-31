@@ -12,6 +12,7 @@ import { MatAutocomplete, MatAutocompleteSelectedEvent, MatAutocompleteTrigger }
 import { ErrorStateMatcher, MatOption } from '@angular/material/core';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
+import { SHIFT_FORM } from './shift-texts';
 
 /**
  * A Start or End box (shift-times.ts): pick a whole hour from the list, or write any time ("8:30").
@@ -56,11 +57,12 @@ import { MatInput } from '@angular/material/input';
           <mat-option [value]="option">{{ option }}</mat-option>
         }
       </mat-autocomplete>
-      <mat-error>Write a time like {{ example() }}</mat-error>
+      <mat-error>{{ t().writeATime(example()) }}</mat-error>
     </mat-form-field>
   `,
 })
 export class TimeField {
+  protected readonly t = SHIFT_FORM;
   readonly label = input.required<string>();
   readonly value = input.required<string>(); // The time the box shows when nothing is being written in it
   readonly options = input.required<readonly string[]>();

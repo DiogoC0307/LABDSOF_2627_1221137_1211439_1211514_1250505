@@ -35,6 +35,10 @@ class AvaliacaoPedidaFactory {
 
 	private static final String HOUR_LIMITS = "hourLimits";
 
+	private static final String MINIMUM_REST = "minimumRest";
+
+	private static final String VOLUNTEER_SHIFT_LIMIT = "volunteerShiftLimit";
+
 	record Period(Instant start, Instant end) {
 	}
 
@@ -44,10 +48,12 @@ class AvaliacaoPedidaFactory {
 
 	private final ObjectMapper objectMapper;
 	private final CurrentHourLimits hourLimits;
+	private final ApprovedExtraHours approvedExtraHours;
 
-	AvaliacaoPedidaFactory(ObjectMapper objectMapper, CurrentHourLimits hourLimits) {
+	AvaliacaoPedidaFactory(ObjectMapper objectMapper, CurrentHourLimits hourLimits, ApprovedExtraHours approvedExtraHours) {
 		this.objectMapper = objectMapper;
 		this.hourLimits = hourLimits;
+		this.approvedExtraHours = approvedExtraHours;
 	}
 
 	/**
@@ -77,7 +83,7 @@ class AvaliacaoPedidaFactory {
 	 * The check of a real member for a shift, with every fact the rules need (ADR 0008): whether they are on the active roster (RN01), their certifications for a slot that requires one (RN02), their other shifts
 	 * near this one (RN05, RN07) and in the weeks it touches (RN12, see {@link OtherShiftsWindow}), the periods they can't
 	 * come near it (RN06), plus their licences and whether they are a professional or a volunteer (RN07, RN12, RN13,
-	 * RN14; SCRUM-159).
+	 * RN14; SCRUM-159). Their approved extra hours say how far RN12 can be overridden (SCRUM-86, ADR 0023).
 	 *
 	 * @param assignmentId what the answer is matched by: the candidate check, or the assignment
 	 * @param slotId the slot, or the check request while the shift is only a draft
@@ -106,13 +112,17 @@ class AvaliacaoPedidaFactory {
 		periods(candidate.putArray("unavailabilities"), unavailabilities);
 		ArrayNode others = candidate.putArray("otherAssignments");
 		otherAssignments.forEach(other -> put(others.addObject(), other));
+		ArrayNode extraHours = candidate.putArray("approvedExtraHours");
+		approvedExtraHours.minutesInWeeksOf(member.getId(), shift.start(), shift.end()).forEach((monday, minutes) -> extraHours
+				.addObject().put("monday", monday.toString()).put("minutes", minutes));
 		return objectMapper.writeValueAsString(root);
 	}
 
-	/** What the rules read in a payload: slot, hour limits and candidate, the same text whatever the order of each list. */
+	/** What the rules read in a payload: slot, limits and candidate, the same text whatever the order of each list. */
 	String facts(String payload) {
 		JsonNode root = objectMapper.readTree(payload);
-		return root.path("slot").toString() + root.path(HOUR_LIMITS) + root.path(CANDIDATE).properties().stream()
+		return root.path("slot").toString() + root.path(HOUR_LIMITS) + root.path(MINIMUM_REST)
+				+ root.path(VOLUNTEER_SHIFT_LIMIT) + root.path(CANDIDATE).properties().stream()
 				.map(fact -> fact.getKey() + "=" + (fact.getValue().isArray()
 						? fact.getValue().valueStream().map(JsonNode::toString).sorted().toList()
 						: fact.getValue()))
@@ -143,11 +153,19 @@ class AvaliacaoPedidaFactory {
 		} else {
 			slotNode.put("requiredLicenceClass", requirements.licenceClass().name());
 		}
-		// The limits in force when the check is asked (RN12, SCRUM-177)
+		// The limits in force when the check is asked (RN12, SCRUM-177; RN07 and RN14, SCRUM-203)
 		HourLimits limits = hourLimits.current();
 		ObjectNode limitsNode = root.putObject(HOUR_LIMITS);
 		byServiceType(limitsNode.putObject("weeklyHours"), limits.weeklyHours());
 		byServiceType(limitsNode.putObject("extraHours"), limits.extraHours());
+		HourLimits.MinimumRest rest = limits.minimumRest();
+		root.putObject(MINIMUM_REST)
+				.put("afterVolunteerShift", rest.afterVolunteerShift())
+				.put("afterShortShift", rest.afterShortShift())
+				.put("afterDayShift", rest.afterDayShift())
+				.put("afterNightShift", rest.afterNightShift())
+				.put("afterFullDayShift", rest.afterFullDayShift());
+		root.put(VOLUNTEER_SHIFT_LIMIT, limits.volunteerShift().shorterThan());
 		return root;
 	}
 

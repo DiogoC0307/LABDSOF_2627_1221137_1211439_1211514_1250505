@@ -53,9 +53,24 @@ class ShiftConfirmationService {
 		this.answerDeadlineHours = answerDeadlineHours;
 	}
 
+	/** The reminders are sent by one copy of the API at a time, or the member is asked twice (SCRUM-215). */
 	@Scheduled(fixedDelayString = "${escala.shift-confirmation.poll-ms:60000}")
 	@Transactional
-	public List<PresencePrompt> dispatchDuePrompts() {
+	public void dispatchDuePromptsInOneCopy() {
+		if (slots.tryLock("shift-confirmation-prompts")) {
+			dispatchDuePrompts();
+		}
+	}
+
+	@Scheduled(fixedDelayString = "${escala.shift-confirmation.poll-ms:60000}")
+	@Transactional
+	public void expireUnansweredInOneCopy() {
+		if (slots.tryLock("shift-confirmation-deadline")) {
+			expireUnanswered();
+		}
+	}
+
+	List<PresencePrompt> dispatchDuePrompts() {
 		Instant now = clock.instant();
 		List<PresencePrompt> dispatched = new ArrayList<>();
 		for (Slot slot : startingWithin(now, advanceHours)) {
@@ -76,9 +91,7 @@ class ShiftConfirmationService {
 	 * SCRUM-71 AC2: a member who has not answered by the deadline (4 h before the shift by default) loses the slot. It
 	 * is opened as for "I can't come", with a cover request and the supervisor told, and the member is told too.
 	 */
-	@Scheduled(fixedDelayString = "${escala.shift-confirmation.poll-ms:60000}")
-	@Transactional
-	public List<UUID> expireUnanswered() {
+	List<UUID> expireUnanswered() {
 		Instant now = clock.instant();
 		List<UUID> opened = new ArrayList<>();
 		for (Slot slot : startingWithin(now, answerDeadlineHours)) {

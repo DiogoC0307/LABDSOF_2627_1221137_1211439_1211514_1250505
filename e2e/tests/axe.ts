@@ -1,10 +1,14 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
-/** Waits until what is opening is open: a dialog still opening is smaller, and has half its contrast. */
+/**
+ * Waits until what is opening is open: a dialog still opening is smaller, and has half its contrast. It starts to grow a frame
+ * after it is on the page, which is long on a busy machine: until then nothing moves, and it is at its smallest (SCRUM-219).
+ */
 export async function animationsDone(page: Page): Promise<void> {
+  await expect(page.locator('mat-dialog-container:not(.mdc-dialog--open)')).toHaveCount(0);
   await page.evaluate(() =>
     Promise.all(
       document
@@ -13,6 +17,15 @@ export async function animationsDone(page: Page): Promise<void> {
         .map((each) => each.finished.catch(() => undefined)),
     ).then(() => undefined),
   );
+}
+
+/**
+ * The dialog has opened, and has the focus. It takes it a moment after it is seen, which is long on a busy machine: a button
+ * in it that was given the focus before that loses it, and the key goes to the first button (SCRUM-216). A button that goes
+ * away when it is pressed gives the focus to the title, and the dialog then takes it to its first button (SCRUM-219).
+ */
+export async function dialogReady(page: Page): Promise<void> {
+  await expect(page.locator('mat-dialog-container:focus-within')).toHaveCount(1);
 }
 
 /**

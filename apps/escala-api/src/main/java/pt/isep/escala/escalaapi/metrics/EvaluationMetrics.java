@@ -24,7 +24,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <li>{@code escala.evaluation.latency{result}}: <b>SLI 1</b> (07 · Technical Design, RNF01, p95 &lt; 5 s): from the
  * moment the AvaliacaoPedida was written to the outbox to the moment its AvaliacaoConcluida is applied. The start is
  * the {@code created_at} of the outbox row whose id is the {@code requestEventId} of the answer, so the event contract
- * does not change. It has a bucket at exactly 5 s, so the share within the target is exact.</li>
+ * does not change. It has a bucket at exactly 5 s, so the share within the target is exact;</li>
+ * <li>{@code escala.assignments.exceptional}: direct assignments (SCRUM-86), which SLI 2 counts.</li>
  * </ul>
  */
 @Component
@@ -35,6 +36,7 @@ public class EvaluationMetrics {
 
 	private final MeterRegistry registry;
 	private final JdbcTemplate jdbc;
+	private final Counter exceptional;
 
 	public EvaluationMetrics(MeterRegistry registry, JdbcTemplate jdbc) {
 		this.registry = registry;
@@ -46,12 +48,19 @@ public class EvaluationMetrics {
 			completedCounter(result, false);
 			latency(result);
 		}
+		exceptional = Counter.builder("escala.assignments.exceptional")
+				.description("Members a supervisor assigned directly, as nobody took the cover").register(registry);
 	}
 
 	/** An AvaliacaoPedida written to the outbox; counted after the transaction commits. */
 	public void requested(String purpose) {
 		Counter counter = requestedCounter(MetricTags.purposeValue(purpose));
 		afterCommit(counter::increment);
+	}
+
+	/** A member assigned directly, as nobody took the cover (SCRUM-86); counted after the transaction commits. */
+	public void assignedDirectly() {
+		afterCommit(exceptional::increment);
 	}
 
 	private Counter requestedCounter(String purpose) {

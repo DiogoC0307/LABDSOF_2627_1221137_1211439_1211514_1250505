@@ -1,5 +1,5 @@
-<h1>When I can't</h1>
-<p class="lead">Only the dates are kept. Nobody sees why.</p>
+<h1>{{ pages().unavailability }}</h1>
+<p class="lead">{{ t().lead }}</p>
 
 @if (ai()) {
   <app-unavailability-message (confirmed)="changed()" (byHand)="formOpen.set(true)" (aiOff)="turnedOff()" />
@@ -9,16 +9,16 @@
     [attr.aria-expanded]="formOpen()"
     (click)="toggleForm()"
   >
-    Pick the dates myself
+    {{ t().pickMyself }}
   </button>
 }
 
 @if (ai() === false || (ai() && formOpen())) {
-  <form (ngSubmit)="save()" aria-label="Unavailability" class="card mt-3" novalidate>
+  <form (ngSubmit)="save()" [attr.aria-label]="t().form" class="card mt-3" novalidate>
     <div class="dates">
       <div class="field">
         <label>
-          First day
+          {{ parts().startDate }}
           <input
             type="date"
             name="startDate"
@@ -31,12 +31,12 @@
         <app-field-error field="startsAt" [text]="text('startsAt')" />
       </div>
       <label>
-        Start time
+        {{ parts().startTime }}
         <input type="time" name="startTime" [(ngModel)]="startTime" aria-describedby="whole-day" />
       </label>
       <div class="field">
         <label>
-          Last day
+          {{ parts().endDate }}
           <input
             type="date"
             name="endDate"
@@ -49,21 +49,21 @@
         <app-field-error field="endsAt" [text]="text('endsAt')" />
       </div>
       <label>
-        End time
+        {{ parts().endTime }}
         <input type="time" name="endTime" [(ngModel)]="endTime" aria-describedby="whole-day" />
       </label>
     </div>
-    <p id="whole-day" class="field-help">Leave the times empty for whole days. Lisbon time.</p>
+    <p id="whole-day" class="field-help">{{ t().wholeDay }}</p>
     @if (formError()) {
       <p class="error m-0!" role="alert">{{ formError() }}</p>
     }
-    <button type="submit" [attr.aria-disabled]="saving() || null">Save</button>
+    <button type="submit" [attr.aria-disabled]="saving() || null">{{ t().save }}</button>
   </form>
 }
 
-<h2 #savedTitle class="saved-title mt-6! text-lg!" tabindex="-1">Dates I can't serve</h2>
-@if (removeError()) {
-  <p class="error" role="alert">{{ removeError() }}</p>
+<h2 #savedTitle class="saved-title mt-6! text-lg!" tabindex="-1">{{ t().savedTitle }}</h2>
+@if (removeError(); as text) {
+  <p class="error" role="alert">{{ text() }}</p>
 }
 @if (loadError(); as text) {
   <app-load-error class="mb-4" [text]="text" [title]="savedTitle" (retry)="reload()" />
@@ -78,18 +78,19 @@
         </span>
         <button
           type="button"
-          class="delete bg-transparent px-3 text-error"
-          [attr.aria-label]="'Remove ' + period.days + ', ' + period.time"
+          class="delete bg-transparent px-3 text-error aria-disabled:cursor-default aria-disabled:text-ink-muted"
+          [attr.aria-label]="t().removePeriod(period.days, period.time)"
+          [attr.aria-disabled]="removing().has(period.id) || null"
           (click)="remove(period.id)"
         >
-          Remove
+          {{ t().remove }}
         </button>
       </li>
     } @empty {
       @if (loaded()) {
-        <li class="empty m-0! p-4">No dates yet.</li>
+        <li class="empty m-0! p-4">{{ t().empty }}</li>
       } @else {
-        <li class="empty m-0! p-4"><output class="m-0!">Loading…</output></li>
+        <li class="empty m-0! p-4"><output class="m-0!">{{ common().loading }}</output></li>
       }
     }
   </ul>

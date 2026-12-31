@@ -8,6 +8,8 @@ import {
   MatDialogContent,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { COMMON } from '../shared/texts';
+import { DIALOGS } from './texts';
 
 // Schedule page dialogs
 export function scheduleDialogConfig<D>(data: D, role: 'dialog' | 'alertdialog'): MatDialogConfig<D> {
@@ -34,23 +36,24 @@ export interface DeleteShiftData {
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>Delete this shift?</h2>
+    <h2 mat-dialog-title>{{ t().deleteTitle }}</h2>
     <mat-dialog-content>
       <p>
         {{ data.day }}, {{ data.time }}.
         @if (data.people > 0) {
-          The {{ data.people }} {{ data.people === 1 ? 'person' : 'people' }} on it will be taken off.
+          {{ t().takenOff(data.people) }}
         }
-        Members only see this after you publish.
+        {{ t().afterPublish }}
       </p>
     </mat-dialog-content>
     <mat-dialog-actions>
-      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">Keep shift</button>
-      <button mat-flat-button type="button" class="dialog-destructive" [mat-dialog-close]="true">Delete shift</button>
+      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">{{ t().keepShift }}</button>
+      <button mat-flat-button type="button" class="dialog-destructive" [mat-dialog-close]="true">{{ t().deleteShift }}</button>
     </mat-dialog-actions>
   `,
 })
 export class DeleteShiftDialog {
+  protected readonly t = DIALOGS;
   protected readonly data = inject<DeleteShiftData>(MAT_DIALOG_DATA);
 }
 
@@ -65,17 +68,18 @@ export interface DiscardData {
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>Discard {{ data.changes }} changes?</h2>
+    <h2 mat-dialog-title>{{ t().discardTitle(data.changes) }}</h2>
     <mat-dialog-content>
-      <p>{{ data.range }} goes back to what members see now. You can't undo this.</p>
+      <p>{{ t().discardText(data.range) }}</p>
     </mat-dialog-content>
     <mat-dialog-actions>
-      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">Keep editing</button>
-      <button mat-flat-button type="button" class="dialog-destructive" [mat-dialog-close]="true">Discard</button>
+      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">{{ t().keepEditing }}</button>
+      <button mat-flat-button type="button" class="dialog-destructive" [mat-dialog-close]="true">{{ t().discard }}</button>
     </mat-dialog-actions>
   `,
 })
 export class DiscardDialog {
+  protected readonly t = DIALOGS;
   protected readonly data = inject<DiscardData>(MAT_DIALOG_DATA);
 }
 
@@ -90,20 +94,19 @@ export interface PublishData {
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>Publish this week's schedule?</h2>
+    <h2 mat-dialog-title>{{ t().publishTitle }}</h2>
     <mat-dialog-content>
-      <p>
-        {{ data.range }} · {{ data.changes }} unpublished {{ data.changes === 1 ? 'change' : 'changes' }}. Members will
-        see the new shifts and who is on them.
-      </p>
+      <p>{{ t().publishText(data.range, data.changes) }}</p>
     </mat-dialog-content>
     <mat-dialog-actions>
-      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">Cancel</button>
-      <button mat-flat-button type="button" [mat-dialog-close]="true">Publish</button>
+      <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="false">{{ common().cancel }}</button>
+      <button mat-flat-button type="button" [mat-dialog-close]="true">{{ t().publish }}</button>
     </mat-dialog-actions>
   `,
 })
 export class PublishDialog {
+  protected readonly t = DIALOGS;
+  protected readonly common = COMMON;
   protected readonly data = inject<PublishData>(MAT_DIALOG_DATA);
 }
 
@@ -137,10 +140,10 @@ export function conflictsDialogConfig(data: ConflictsData): MatDialogConfig<Conf
   imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ title }}</h2>
+    <h2 mat-dialog-title>{{ onlyChanged ? t().weekChanged : t().conflicts }}</h2>
     <mat-dialog-content id="conflicts-text">
       @if (anyChanged) {
-        <p>Nothing was published, and your changes are still here. Check who is on each shift now, then publish again.</p>
+        <p>{{ t().nothingPublished }}</p>
       }
       <ul class="conflict-list">
         @for (line of data.lines; track $index) {
@@ -151,7 +154,7 @@ export function conflictsDialogConfig(data: ConflictsData): MatDialogConfig<Conf
             </span>
             @if (line.shiftKey) {
               <button mat-stroked-button type="button" class="dialog-secondary" [mat-dialog-close]="line.shiftKey">
-                Show shift
+                {{ t().showShift }}
               </button>
             }
           </li>
@@ -160,16 +163,14 @@ export function conflictsDialogConfig(data: ConflictsData): MatDialogConfig<Conf
     </mat-dialog-content>
     <mat-dialog-actions>
       <button mat-flat-button type="button" [mat-dialog-close]="null">
-        {{ onlyChanged ? 'Back to the schedule' : 'Go back and fix' }}
+        {{ onlyChanged ? t().back : t().backAndFix }}
       </button>
     </mat-dialog-actions>
   `,
 })
 export class ConflictsDialog {
+  protected readonly t = DIALOGS;
   protected readonly data = inject<ConflictsData>(MAT_DIALOG_DATA);
   protected readonly anyChanged = this.data.lines.some((line) => line.changed);
   protected readonly onlyChanged = this.data.lines.every((line) => line.changed);
-  protected readonly title = this.onlyChanged
-    ? 'The week changed while you were editing'
-    : 'The schedule has conflicts';
 }

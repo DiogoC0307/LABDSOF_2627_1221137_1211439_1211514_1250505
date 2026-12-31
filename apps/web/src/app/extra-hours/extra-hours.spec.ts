@@ -2,10 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { AuthService } from '../auth/auth.service';
-import { AppNotification, NotificationService } from '../notifications/notification.service';
+import { NotificationService } from '../notifications/notification.service';
 import { http, serviceType, signInAs, testProviders } from '../testing/test-support';
 import { ExtraHoursPage } from './extra-hours';
-import { FINAL_REJECTION, duration, failureText, period, weekLine } from './extra-hours-text';
+import { duration, failureText, period, weekLine } from './extra-hours-text';
 import { ExtraHours, ExtraHoursReview, WeekExtraHours } from './extra-hours.service';
 import { MyServiceType } from './my-service-type';
 import { RegisterExtraHoursData, RegisterExtraHoursDialog } from './register-dialog';
@@ -349,8 +349,7 @@ describe('Extra hours', () => {
         }),
       );
       expect(button(fixture, 'Contest')).toBeUndefined();
-      expect(element(fixture).querySelector('.final')!.textContent).toBe(FINAL_REJECTION);
-      expect(FINAL_REJECTION).toBe(
+      expect(element(fixture).querySelector('.final')!.textContent).toBe(
         'Rejected again. This is final in Escala. To contest it again, speak to your commander in person.',
       );
       expect(element(fixture).textContent).toContain('Rejected again: Still no');
@@ -358,8 +357,7 @@ describe('Extra hours', () => {
 
     it('loads again when a notification about extra hours arrives', () => {
       const fixture = mine(request());
-      const list = TestBed.inject(NotificationService).list as unknown as { set(value: AppNotification[]): void };
-      list.set([
+      TestBed.inject(NotificationService)['received'].set([
         {
           id: 'n-1',
           type: 'EXTRA_HOURS_APPROVED',
@@ -559,6 +557,6 @@ describe('Extra hours', () => {
 
   it('an answer that is not from the API is a failure to try again', () => {
     TestBed.configureTestingModule({ providers: testProviders });
-    expect(failureText({ error: null } as never)).toBe('Could not save. Try again.');
+    expect(failureText({ error: null } as never)()).toBe('Could not save. Try again.');
   });
 });

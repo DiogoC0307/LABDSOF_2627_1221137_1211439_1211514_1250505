@@ -61,6 +61,12 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 	@Autowired
 	TransactionTemplate transactions;
 
+	@Autowired
+	CoverRequestRepository coverRequests;
+
+	@Autowired
+	CoverOfferRepository coverOffers;
+
 	private String week;
 	private LocalDate wednesday;
 	private LocalDate thursday;
@@ -398,7 +404,8 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 
 		CountDownLatch published = new CountDownLatch(1);
 		CompletableFuture<Void> publishing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(tx -> {
-			publications.onEvaluated(asked.getFirst(), "ELIGIBLE", List.of(), "REGRAS_V6", Instant.now(), UUID.randomUUID());
+			publications.onEvaluated(asked.getFirst(), "ELIGIBLE", List.of(), List.of(), "REGRAS_V6", Instant.now(),
+					UUID.randomUUID());
 			published.countDown();
 			// Stored only once the next publication waits for it
 			await().atMost(Duration.ofSeconds(15)).until(this::waitingForALock);
@@ -534,6 +541,70 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 		assertThat(toldSince("Bruno")).isEmpty();
 	}
 
+	// ---- SCRUM-86: a member assigned directly ----
+
+	@Test
+	@DisplayName("TC-SCRUM-86-03 publishing again keeps a member assigned although they are away, on the same slot; not once the shift changes")
+	void anOverrideHoldsWhileTheShiftIsTheSame() throws Exception {
+		assignedDirectly("Carla", "RN06");
+		UUID slot = driverSlot(wednesday);
+
+		// Diana is added to the shift before Carla
+		String twoDrivers = shift(wednesday, "Carla").replaceFirst("(\"DRIVER\",\"count\":)1", "$12").replace("\"assigned\":[",
+				"\"assigned\":[{\"role\":\"DRIVER\",\"memberId\":\"" + people.get("Diana") + "\"},");
+		UUID again = send(week(seen("Carla", "Bruno", "Diana"), twoDrivers, shift(thursday, "Bruno"), shift(friday, "Diana")));
+		refusedOnly(again, "Carla", "RN06");
+		assertThat(finished(again).path("status").asString()).isEqualTo("PUBLISHED");
+		assertThat(jdbc.queryForObject("SELECT member_id FROM assignment WHERE slot_id = ? AND status = 'CONFIRMED'",
+				UUID.class, slot)).isEqualTo(people.get("Carla"));
+
+		// The same shift an hour later is another shift: they never agreed to that one
+		UUID later = send(week(null, shift(wednesday, "09:00", "20:00", "Carla"), shift(thursday, "Bruno"),
+				shift(friday, "Diana")));
+		refusedOnly(later, "Carla", "RN06");
+		assertThat(finished(later).path("status").asString()).isEqualTo("BLOCKED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-86-04 publishing again accepts the weekly hours overridden, on every shift of the member that week, and only that rule")
+	void anOverrideOfTheWeeklyHoursHoldsForTheWeek() throws Exception {
+		assignedDirectly("Diana", "RN12");
+		String page = week(seen("Diana", "Bruno", "Diana"), shift(wednesday, "Diana"), shift(thursday, "Bruno"),
+				shift(friday, "Diana"));
+
+		UUID again = send(page);
+		refusedOnly(again, "Diana", "RN12");
+		assertThat(finished(again).path("status").asString()).isEqualTo("PUBLISHED");
+		assertThat(drivers()).containsExactly("Diana", "Bruno", "Diana");
+
+		UUID away = send(page);
+		refusedOnly(away, "Diana", "RN06");
+		assertThat(finished(away).path("status").asString()).isEqualTo("BLOCKED");
+		UUID nobodyOverrode = send(page);
+		refusedOnly(nobodyOverrode, "Bruno", "RN12");
+		assertThat(finished(nobodyOverrode).path("status").asString()).isEqualTo("BLOCKED");
+	}
+
+	// The record of a cover, as POST /assign leaves it (DirectAssignmentIT)
+	private void assignedDirectly(String name, String rule) throws Exception {
+		UUID cover = anaCannotCome();
+		offered(cover, name);
+		mockMvc.perform(post("/api/v1/cover-requests/" + cover + "/accept").header(HttpHeaders.AUTHORIZATION, token(name)))
+				.andExpect(status().isOk());
+		jdbc.update("""
+				INSERT INTO exceptional_assignment (id, cover_request_id, piquete_id, slot_id, member_id, starts_at, ends_at,
+				overridden_rules, reason, assigned_by, assigned_at, engine_version)
+				SELECT gen_random_uuid(), id, piquete_id, slot_id, filled_by_member_id, starts_at, ends_at, ?, 'Nobody else', ?,
+				now(), 'REGRAS_V7' FROM cover_request WHERE id = ?""", rule, MockTokens.SUPERVISOR_ID, cover);
+	}
+
+	private void refusedOnly(UUID publication, String name, String rule) {
+		jdbc.queryForList("SELECT id FROM assignment WHERE publication_id = ? AND member_id <> ?", UUID.class, publication,
+				people.get(name)).forEach(assignment -> answer(assignment, "ELIGIBLE"));
+		jdbc.queryForList("SELECT id FROM assignment WHERE publication_id = ? AND member_id = ?", UUID.class, publication,
+				people.get(name)).forEach(assignment -> answer(assignment, "INELIGIBLE", List.of(rule), List.of(rule)));
+	}
+
 	// ---- An old page, which does not say what the supervisor saw ----
 
 	@Test
@@ -642,14 +713,20 @@ class PublishKeepsAcceptancesIT extends CoverITSupport {
 		assertThat(driver(wednesday)).isEqualTo("Carla");
 	}
 
-	/** The supervisor puts Diana on the slot Ana left, whose cover request stays open, and then Carla accepts it. */
+	/**
+	 * Two members on a slot, as data from before SCRUM-205 can have: the supervisor put Diana on the slot Ana left, its
+	 * cover request stayed open, and Carla accepted it.
+	 */
 	private void carlaAcceptsWhatDianaHolds() throws Exception {
 		UUID cover = anaCannotCome();
+		offered(cover, "Carla");
 		publishAndAnswer(week(seen(null, "Bruno", "Diana"), shift(wednesday, "Diana"), shift(thursday, "Bruno"),
 				shift(friday, "Diana")));
-		offered(cover, "Carla");
-		mockMvc.perform(post("/api/v1/cover-requests/" + cover + "/accept").header(HttpHeaders.AUTHORIZATION, token("Carla")))
-				.andExpect(status().isOk());
+		jdbc.update("UPDATE cover_request SET status = 'FILLED', filled_by_member_id = ?, filled_at = now() WHERE id = ?",
+				people.get("Carla"), cover);
+		transactions.executeWithoutResult(tx -> assignments.save(Assignment.ofCover(
+				coverRequests.findById(cover).orElseThrow(),
+				coverOffers.findByCoverRequestIdAndMemberId(cover, people.get("Carla")).orElseThrow(), Instant.now())));
 		assertThat(confirmedOn(wednesday)).containsExactlyInAnyOrder("Carla", "Diana");
 	}
 

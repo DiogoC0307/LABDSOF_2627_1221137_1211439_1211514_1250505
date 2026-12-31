@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, last, of, switchMap, takeWhile, timeout, timer } from 'rxjs';
+import { EMPTY, Observable, catchError, exhaustMap, last, of, switchMap, takeWhile, timeout, timer } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { addDays } from './iso-week';
 import { LicenceClass, SLOT_ROLES, ShiftPeriod, SlotRole } from './piquete';
@@ -139,7 +139,12 @@ export class CandidateChecks {
         started.status === 'DONE'
           ? of(started)
           : timer(POLL_EVERY_MS, POLL_EVERY_MS).pipe(
-              switchMap(() => this.http.get<CandidateCheckResponse>(`/api/v1/candidate-checks/${started.id}`)),
+              // A slow answer is waited for, and a read that fails is tried again at the next one (SCRUM-230)
+              exhaustMap(() =>
+                this.http
+                  .get<CandidateCheckResponse>(`/api/v1/candidate-checks/${started.id}`)
+                  .pipe(catchError(() => EMPTY)),
+              ),
               takeWhile((check) => check.status !== 'DONE', true),
               last(),
               timeout({ first: GIVE_UP_AFTER_MS }),

@@ -330,7 +330,8 @@ class PiqueteService {
 				.map(slot -> {
 					UUID memberId = memberOfSlot.get(slot.getId());
 					return new SlotResponse(slot.getId(), slot.getRole(), slot.requiresTas(), slot.getStatus(),
-							memberId, memberId == null ? null : nameOf.get(memberId), slot.getPresenceStatus());
+							memberId, memberId == null ? null : nameOf.get(memberId), slot.getPresenceStatus(), null,
+				null);
 				})
 				.toList();
 		return new PiqueteResponse(piquete.getId(), piquete.getDutyDate(), piquete.getPeriod(), piquete.getStartsAt(),

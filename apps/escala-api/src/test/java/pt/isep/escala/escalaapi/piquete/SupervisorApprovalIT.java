@@ -301,18 +301,115 @@ class SupervisorApprovalIT extends CoverITSupport {
 	}
 
 	@Test
-	@DisplayName("RN11: with an approving rank above the supervisor's, they may not approve")
-	void approvingRank() throws Exception {
+	@DisplayName("RN11, SCRUM-203: besides the supervisors, only the roles the admin adds may approve")
+	void approvingRoles() throws Exception {
+		UUID chief = member("Approving Chief", "CREW_MEMBER");
+		jdbc.update("UPDATE member SET rank = 'CHIEF' WHERE id = ?", chief);
+		String asChief = MockTokens.bearer(chief, "MEMBER");
 		approval(true);
-		Swap swap = aSwap("Rank");
+		Swap swap = aSwap("Roles");
 		acceptedAndChecked(swap);
+		assertThat(swapAction(swap.id(), "approve", asChief, null).getStatus()).isEqualTo(403);
+		assertThat(swapAction(swap.id(), "approve", MockTokens.admin(), null).getStatus()).isEqualTo(403);
+
+		approvers(false, "\"CHIEF\"");
+		assertThat(swapAction(swap.id(), "approve", MockTokens.admin(), null).getStatus()).isEqualTo(403);
+		assertThat(holder(swap.askerSlot())).isEqualTo(swap.asker());
+		assertThat(swapAction(swap.id(), "approve", asChief, null).getStatus()).isEqualTo(200);
+		assertThat(holder(swap.askerSlot())).isEqualTo(swap.colleague());
+
+		approvers(true, "");
+		String unknown = "/api/v1/swaps/" + UUID.randomUUID() + "/approve";
+		mockMvc.perform(post(unknown).header(HttpHeaders.AUTHORIZATION, MockTokens.admin())).andExpect(status().isNotFound());
+		mockMvc.perform(post(unknown).header(HttpHeaders.AUTHORIZATION, asChief)).andExpect(status().isForbidden());
+		approvers(false, "");
+	}
+
+	@Test
+	@DisplayName("SCRUM-203: each setting that changes is in the history, with both values, and only the admin reads it")
+	void settingsHistory() throws Exception {
+		approval(true);
+		approvers(true, "\"CHIEF\"");
+		int made = history().size();
+		approvers(true, "\"CHIEF\"");
+		assertThat(history().size()).isEqualTo(made);
+
+		approvers(false, "\"CHIEF\",\"OFFICER\"");
+		JsonNode changes = history();
+		assertThat(changes.size()).isEqualTo(made + 1);
+		assertThat(changes.get(0).path("setting").asString()).isEqualTo("APPROVING_ROLES");
+		assertThat(changes.get(0).path("oldValue").asString()).isEqualTo("ADMIN,CHIEF");
+		assertThat(changes.get(0).path("newValue").asString()).isEqualTo("CHIEF,OFFICER");
+
+		for (String token : List.of(MockTokens.member(), MockTokens.supervisor())) {
+			mockMvc.perform(get("/api/v1/corps-settings/history").header(HttpHeaders.AUTHORIZATION, token))
+					.andExpect(status().isForbidden());
+		}
+		approvers(false, "");
+	}
+
+	private JsonNode history() throws Exception {
+		String body = mockMvc.perform(get("/api/v1/corps-settings/history").header(HttpHeaders.AUTHORIZATION, MockTokens.admin()))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertThat(Contracts.responseErrors("GET", "/api/v1/corps-settings/history", 200, "application/json", body)).isEmpty();
+		return objectMapper.readTree(body);
+	}
+
+	private void approvers(boolean admins, String ranks) throws Exception {
 		mockMvc.perform(put("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"approvalRequired\":true,\"approvingRank\":\"COMMANDER\"}"))
+						.content("{\"approvalRequired\":true,\"adminsApprove\":%s,\"approvingRanks\":[%s]}".formatted(admins, ranks)))
 				.andExpect(status().isOk());
+	}
 
-		assertThat(swapAction(swap.id(), "approve", MockTokens.supervisor(), null).getStatus()).isEqualTo(403);
-		assertThat(holder(swap.askerSlot())).isEqualTo(swap.asker());
+	@Test
+	@DisplayName("TC-SCRUM-228-03 a swap waiting for the supervisor stays on their list until it is decided, then it can be cleared")
+	void aSwapToApproveCanNotBeCleared() throws Exception {
+		approval(true);
+		Swap swap = aSwap("Clear");
+		acceptedAndChecked(swap);
+		String asked = supervisorTold("SWAP_APPROVAL_REQUESTED", "swapRequestId", swap.id()).get(0);
+		assertStaysForTheSupervisor(asked);
+
+		swapAction(swap.id(), "reject", MockTokens.supervisor(), "{\"reason\":\"Both are needed.\"}");
+
+		assertThat(clear(asked, MockTokens.supervisor()).getStatus()).isEqualTo(200);
+		assertThat(supervisorTold("SWAP_APPROVAL_REQUESTED", "swapRequestId", swap.id())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-228-03 a cover asked twice of the supervisor: the last request stays until it is decided, the one before can be cleared")
+	void aCoverToApproveCanNotBeCleared() throws Exception {
+		CoverAsked asked = twoDriversAskedWithApproval("Approval Clear", 49);
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.first(), "MEMBER"), null);
+		String before = supervisorTold("COVER_APPROVAL_REQUESTED", "coverRequestId", asked.coverId().toString()).get(0);
+		assertStaysForTheSupervisor(before);
+		coverAction(asked.coverId(), "reject", MockTokens.supervisor(), "{\"reason\":\"On leave that night.\"}");
+		coverAction(asked.coverId(), "accept", MockTokens.bearer(asked.second(), "MEMBER"), null);
+		List<String> both = supervisorTold("COVER_APPROVAL_REQUESTED", "coverRequestId", asked.coverId().toString());
+		assertThat(both).hasSize(2).last().isEqualTo(before);
+
+		assertStaysForTheSupervisor(both.get(0));
+		assertThat(clear(before, MockTokens.supervisor()).getStatus()).isEqualTo(200);
+
+		coverAction(asked.coverId(), "approve", MockTokens.supervisor(), null);
+		assertThat(clear(both.get(0), MockTokens.supervisor()).getStatus()).isEqualTo(200);
+	}
+
+	private void assertStaysForTheSupervisor(String id) throws Exception {
+		JsonNode shown = notificationsOf(MockTokens.SUPERVISOR_ID, "SUPERVISOR").stream()
+				.filter(each -> id.equals(each.path("id").asString())).findFirst().orElseThrow();
+		assertThat(shown.path("needsAnswer").asBoolean()).isTrue();
+		MockHttpServletResponse refused = clear(id, MockTokens.supervisor());
+		assertThat(refused.getStatus()).isEqualTo(409);
+		assertThat(json(refused).path("errors").path(0).path("code").asString()).isEqualTo("needs_answer");
+	}
+
+	// The supervisor's notifications of this type about this swap or cover, newest first
+	private List<String> supervisorTold(String type, String about, String id) throws Exception {
+		return notificationsOf(MockTokens.SUPERVISOR_ID, "SUPERVISOR").stream()
+				.filter(each -> type.equals(each.path("type").asString()) && id.equals(each.path(about).asString("")))
+				.map(each -> each.path("id").asString()).toList();
 	}
 
 	private record Swap(String id, UUID asker, UUID colleague, UUID askerSlot, UUID colleagueSlot) {

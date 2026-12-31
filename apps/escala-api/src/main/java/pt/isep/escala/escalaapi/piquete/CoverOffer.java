@@ -197,6 +197,12 @@ class CoverOffer {
 				: null;
 	}
 
+	/** The same reason as {@link #refusal()}, as a code. */
+	RefusalDetail refusalDetail() {
+		return evaluationState == EvaluationState.PENDING ? RefusalDetail.CHECK_PENDING
+				: RefusalDetail.rules(getViolatedRules());
+	}
+
 	/**
 	 * The worker's answer. The member is asked only when the rules accept them and the request is still open; false
 	 * when the offer was already answered or the answer is not one. An acceptance waiting for the supervisor still waits:
@@ -242,6 +248,11 @@ class CoverOffer {
 
 	boolean isAccepted() {
 		return status == Status.ACCEPTED;
+	}
+
+	/** Whether the member hears that a publication filled the slot (SCRUM-205): was asked, and not refused by the supervisor. */
+	boolean isToldWhenClosed() {
+		return offeredAt != null && withdrawnReason != Withdrawal.REJECTED;
 	}
 
 	/**

@@ -28,6 +28,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -180,16 +181,24 @@ abstract class CoverITSupport {
 	}
 
 	void answer(UUID offerId, String result, String... rules) {
-		String violated = Arrays.stream(rules).map(code -> "\"" + code + "\"").collect(Collectors.joining(","));
+		answer(offerId, result, List.of(rules), List.of());
+	}
+
+	/** Also with the rules that a supervisor may override (SCRUM-86). */
+	void answer(UUID offerId, String result, List<String> rules, List<String> overridable) {
 		String body = """
 				{"eventId":"%s","type":"AvaliacaoConcluida","schemaVersion":1,"occurredAt":"%s","traceId":"%s",
-				 "requestEventId":"%s","assignmentId":"%s","result":"%s","violatedRules":[%s],"engineVersion":"REGRAS_V1"}
+				 "requestEventId":"%s","assignmentId":"%s","result":"%s","violatedRules":%s,"overridableRules":%s,"engineVersion":"REGRAS_V1"}
 				""".formatted(UUID.randomUUID(), Instant.now(), UUID.randomUUID(), UUID.randomUUID(), offerId, result,
-				violated);
+				quoted(rules), quoted(overridable));
 		MessageProperties properties = new MessageProperties();
 		properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
 		rabbitTemplate.send("escala.events", "avaliacao.concluida",
 				new Message(body.getBytes(StandardCharsets.UTF_8), properties));
+	}
+
+	private static String quoted(List<String> codes) {
+		return codes.stream().map(code -> "\"" + code + "\"").collect(Collectors.joining(",", "[", "]"));
 	}
 
 	// The member's notifications about this cover request
@@ -209,6 +218,25 @@ abstract class CoverITSupport {
 		List<JsonNode> all = new ArrayList<>();
 		objectMapper.readTree(body).forEach(all::add);
 		return all;
+	}
+
+	// POST /api/v1/notifications/{id}/clear (SCRUM-228); the answer is checked against the spec
+	MockHttpServletResponse clear(String notificationId, String token) throws Exception {
+		return notificationCall("/{id}/clear", "/" + notificationId + "/clear", token, null);
+	}
+
+	MockHttpServletResponse notificationCall(String template, String path, String token, String body) throws Exception {
+		var request = post("/api/v1/notifications" + path).header(HttpHeaders.AUTHORIZATION, token);
+		if (body != null) {
+			request = request.contentType(MediaType.APPLICATION_JSON).content(body);
+		}
+		MockHttpServletResponse response = mockMvc.perform(request).andReturn().getResponse();
+		// MockMvc leaves out the body of a 404, which ApiContractIT reads from the running server
+		if (!response.getContentAsString().isEmpty()) {
+			assertThat(Contracts.responseErrors("POST", "/api/v1/notifications" + template, response.getStatus(),
+					"application/json", response.getContentAsString())).isEmpty();
+		}
+		return response;
 	}
 
 	static List<String> types(List<JsonNode> notifications) {

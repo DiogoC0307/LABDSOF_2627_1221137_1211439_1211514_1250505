@@ -1,150 +1,131 @@
-<header class="top">
-  <h1 #title class="outline-none" tabindex="-1">Settings</h1>
+<header class="settings-top settings-column">
+  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    <h1 #title class="m-0 outline-none" tabindex="-1">{{ pages().settings }}</h1>
+    @if (settings() || limits.loaded()) {
+      <div class="ml-auto flex items-center gap-3">
+        <output class="m-0!">{{ saved() ? t().saved : '' }}</output>
+        <!-- Off while it saves, but still with the focus -->
+        <button
+          matButton="filled"
+          type="submit"
+          form="settings-form"
+          class="save"
+          disabledInteractive
+          [disabled]="saving()"
+        >
+          {{ t().save }}
+        </button>
+      </div>
+    }
+  </div>
+  @if (error(); as text) {
+    <p class="error m-0!" role="alert">{{ text() }}</p>
+  }
 </header>
 
-<!-- The hour limits load on their own, and what they say of it is said here -->
-@if (settingsError() ?? limits.loadError(); as text) {
-  <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="tryAgain(limits)" />
-} @else if (!settings() || !limits.loaded()) {
-  <output class="text-ink-muted">Loading…</output>
-}
+<div class="settings-body">
+  <div class="settings-column">
+    <!-- The hour limits load on their own, and what they say of it is said here -->
+    @if (settingsError() ?? limits.loadError(); as text) {
+      <app-load-error class="mb-4" [text]="text" [title]="title" (retry)="tryAgain(limits)" />
+    } @else if (!settings() || !limits.loaded()) {
+      <output class="text-ink-muted">{{ common().loading }}</output>
+    }
 
-<form class="settings" novalidate (submit)="$event.preventDefault(); save()">
-  @if (settings(); as current) {
-    <section class="rounded-2xl border border-line bg-surface p-4" aria-labelledby="approval-title">
-      <div class="flex items-start justify-between gap-3">
-        <h2 id="approval-title" class="m-0 text-[18px] font-bold text-ink">
-          Supervisor approves swaps and covers
-        </h2>
-        <mat-slide-toggle
-          class="shrink-0"
-          name="approvalRequired"
-          hideIcon
-          [class]="noMotion"
-          aria-labelledby="approval-title"
-          aria-describedby="approval-hint"
-          [checked]="current.approvalRequired"
-          (change)="setApproval($event.checked)"
-        />
-      </div>
-      <p id="approval-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
-        @if (current.approvalRequired) {
-          On: nothing changes until a supervisor approves.
-        } @else {
-          Off: changes apply at once and the supervisor is told.
-        }
-      </p>
-
-      @if (current.approvalRequired) {
-        <div class="field mt-4">
-          <label for="approvingRank">Who may approve</label>
-          <select
-            id="approvingRank"
-            name="approvingRank"
-            aria-describedby="approvingRank-help"
-            (change)="setRank($any($event.target).value)"
+    <form id="settings-form" class="m-0! gap-4!" novalidate (submit)="$event.preventDefault(); save()">
+      @if (settings(); as current) {
+        <div class="flex flex-col gap-4 lg:flex-row">
+          <section
+            class="min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4"
+            aria-labelledby="approval-title"
           >
-            <option value="" [selected]="current.approvingRank === null">Any supervisor</option>
-            @for (rank of ranks; track rank) {
-              <option [value]="rank" [selected]="current.approvingRank === rank">
-                {{ words(rankLabels, rank) }}
-              </option>
+            <div class="flex items-start justify-between gap-3">
+              <h2 id="approval-title" class="m-0 text-[18px] font-bold text-ink">
+                {{ t().approvalTitle }}
+              </h2>
+              <mat-slide-toggle
+                class="shrink-0"
+                name="approvalRequired"
+                hideIcon
+                [class]="noMotion"
+                aria-labelledby="approval-title"
+                aria-describedby="approval-hint"
+                [checked]="current.approvalRequired"
+                (change)="setApproval($event.checked)"
+              />
+            </div>
+            <p id="approval-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
+              @if (current.approvalRequired) {
+                {{ t().approvalOn }}
+              } @else {
+                {{ t().approvalOff }}
+              }
+            </p>
+
+            @if (current.approvalRequired) {
+              <app-approving-roles class="mt-4 block" [roles]="roles()" (rolesChange)="setRoles($event)" />
             }
-          </select>
-          <!-- Not in the options: on a phone they would be cut before the rank -->
-          <p id="approvingRank-help" class="field-help">With a rank, only supervisors of that rank or above.</p>
+          </section>
+
+          <!-- SCRUM-83: when the supervisor is warned that a member covers much more than the others -->
+          <section
+            class="min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4"
+            aria-labelledby="overload-title"
+          >
+            <h2 id="overload-title" class="m-0 text-[18px] font-bold text-ink">{{ t().overloadTitle }}</h2>
+            <app-number-field
+              class="mt-3"
+              fieldId="overloadMultiple"
+              [label]="t().overloadMultiple"
+              [alone]="true"
+              [decimal]="true"
+              [value]="overload().multiple"
+              [error]="overloadErrors().multiple?.()"
+              (edited)="setOverload('multiple', $event)"
+            />
+            <app-number-field
+              class="mt-3"
+              fieldId="overloadAllowed"
+              [label]="t().overloadAllowed"
+              [alone]="true"
+              [value]="overload().allowed"
+              [error]="overloadErrors().allowed?.()"
+              (edited)="setOverload('allowed', $event)"
+            />
+            <!-- SCRUM-86: how long nobody has to be left to ask before the supervisor is alerted -->
+            <app-number-field
+              class="mt-3"
+              fieldId="coverAlertWaitMinutes"
+              [label]="t().alertWait"
+              [note]="t().alertWaitNote"
+              [alone]="true"
+              [value]="alertWait()"
+              [error]="alertWaitError()?.()"
+              (edited)="setAlertWait($event)"
+            />
+          </section>
+
+          <!-- SCRUM-81: how early the admin sees, on the Members page, a certification to renew -->
+          <section
+            class="min-w-0 flex-1 rounded-2xl border border-line bg-surface p-4"
+            aria-labelledby="certifications-title"
+          >
+            <h2 id="certifications-title" class="m-0 text-[18px] font-bold text-ink">{{ t().certificationsTitle }}</h2>
+            <app-number-field
+              class="mt-3"
+              fieldId="certificationWarningDays"
+              [label]="t().warningDays"
+              [alone]="true"
+              [value]="warningDays()"
+              [error]="warningDaysError()?.()"
+              (edited)="setWarningDays($event)"
+            />
+          </section>
         </div>
       }
 
-      <p class="changed m-0 mt-3 text-[15px] text-ink-muted">{{ changed() }}</p>
-    </section>
-  }
-
-  @if (settings()) {
-    <!-- SCRUM-83: when the supervisor is warned that a member covers much more than the others -->
-    <section class="rounded-2xl border border-line bg-surface p-4" aria-labelledby="overload-title">
-      <h2 id="overload-title" class="m-0 text-[18px] font-bold text-ink">Members who cover often</h2>
-      <p id="overload-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
-        The supervisor is told, once a month, when a member's covers that month are more than this many times the
-        corps' average, and at least the minimum. Members never see it.
-      </p>
-      <!-- Label, field and error in the same three rows for both: a label of two lines does not push its field down -->
-      <div class="mt-3 grid grid-cols-2 gap-x-3">
-        <div class="row-span-3 grid grid-rows-subgrid gap-y-1">
-          <label for="overloadMultiple" class="self-end">Times the average</label>
-          <input
-            id="overloadMultiple"
-            name="overloadMultiple"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            class="w-full min-w-0 text-[18px] font-bold aria-invalid:border-error"
-            [value]="overload().multiple"
-            [attr.aria-invalid]="overloadErrors().multiple ? true : null"
-            [attr.aria-describedby]="(overloadErrors().multiple ? 'overloadMultiple-error ' : '') + 'overload-hint'"
-            (input)="setOverload('multiple', $any($event.target).value)"
-          />
-          @if (overloadErrors().multiple; as error) {
-            <p class="m-0 text-[15px] font-semibold text-error" id="overloadMultiple-error">{{ error }}</p>
-          }
-        </div>
-        <div class="row-span-3 grid grid-rows-subgrid gap-y-1">
-          <label for="overloadMinimum" class="self-end">At least, covers a month</label>
-          <input
-            id="overloadMinimum"
-            name="overloadMinimum"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            class="w-full min-w-0 text-[18px] font-bold aria-invalid:border-error"
-            [value]="overload().minimum"
-            [attr.aria-invalid]="overloadErrors().minimum ? true : null"
-            [attr.aria-describedby]="(overloadErrors().minimum ? 'overloadMinimum-error ' : '') + 'overload-hint'"
-            (input)="setOverload('minimum', $any($event.target).value)"
-          />
-          @if (overloadErrors().minimum; as error) {
-            <p class="m-0 text-[15px] font-semibold text-error" id="overloadMinimum-error">{{ error }}</p>
-          }
-        </div>
-      </div>
-    </section>
-
-    <!-- SCRUM-81: how early the admin sees, on the Members page, a certification to renew -->
-    <section class="rounded-2xl border border-line bg-surface p-4" aria-labelledby="certifications-title">
-      <h2 id="certifications-title" class="m-0 text-[18px] font-bold text-ink">Certifications to renew</h2>
-      <p id="certifications-hint" class="m-0 mt-1 text-[15px] text-ink-muted">
-        The Members page lists, for you only, the certifications that expire within this many days, and those
-        already expired.
-      </p>
-      <div class="field mt-3">
-        <label for="certificationWarningDays">Days before they expire</label>
-        <input
-          id="certificationWarningDays"
-          name="certificationWarningDays"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          class="w-1/2 text-[18px] font-bold aria-invalid:border-error"
-          [value]="warningDays()"
-          [attr.aria-invalid]="warningDaysError() ? true : null"
-          [attr.aria-describedby]="(warningDaysError() ? 'certificationWarningDays-error ' : '') + 'certifications-hint'"
-          (input)="setWarningDays($any($event.target).value)"
-        />
-        @if (warningDaysError(); as error) {
-          <p class="m-0 text-[15px] font-semibold text-error" id="certificationWarningDays-error">{{ error }}</p>
-        }
-      </div>
-    </section>
-  }
-
-  <app-hour-limits #limits (edited)="saved.set(false)" />
-
-  @if (error()) {
-    <p class="error m-0" role="alert">{{ error() }}</p>
-  }
-  @if (settings() || limits.loaded()) {
-    <!-- Off while it saves, but still with the focus -->
-    <button matButton="filled" type="submit" class="save" disabledInteractive [disabled]="saving()">Save changes</button>
-  }
-  <output>{{ saved() ? 'Saved.' : '' }}</output>
-</form>
+      <app-hour-limits #limits (edited)="saved.set(false)" />
+    </form>
+  </div>
+  <app-settings-history [title]="title" />
+</div>

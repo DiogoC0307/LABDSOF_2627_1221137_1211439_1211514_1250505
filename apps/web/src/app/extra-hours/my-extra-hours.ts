@@ -2,12 +2,14 @@ import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChi
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { scheduleDialogConfig } from '../schedule/schedule-dialogs';
+import { Text } from '../shared/language';
 import { LoadError, whyNot } from '../shared/load-error';
-import { STATUS_LABELS } from './extra-hours-text';
+import { COMMON } from '../shared/texts';
 import { reloadOnNotice } from './reload-on-notice';
 import { ExtraHours, ExtraHoursService } from './extra-hours.service';
 import { MyRequest } from './my-request';
 import { RegisterExtraHoursDialog } from './register-dialog';
+import { EXTRA_HOURS, STATUS_LABELS } from './texts';
 
 /** The professional's own extra hours: register a call-out, and follow each request (SCRUM-84). */
 @Component({
@@ -17,11 +19,11 @@ import { RegisterExtraHoursDialog } from './register-dialog';
   template: `
     <section aria-labelledby="my-extra-hours">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="my-extra-hours" class="m-0 text-lg! outline-none" tabindex="-1" #heading>My extra hours</h2>
-        <button matButton="filled" type="button" class="register-call-out" (click)="register()">Register call-out</button>
+        <h2 id="my-extra-hours" class="m-0 text-lg! outline-none" tabindex="-1" #heading>{{ t().mine }}</h2>
+        <button matButton="filled" type="button" class="register-call-out" (click)="register()">{{ t().registerCallOut }}</button>
       </div>
-      <p class="lead">To extend a shift, open the shift in My Shifts and choose "Register extension".</p>
-      <output class="m-0! font-semibold" [class.mb-3!]="done()">{{ done() }}</output>
+      <p class="lead">{{ t().howToExtend }}</p>
+      <output class="m-0! font-semibold" [class.mb-3!]="done()">{{ done()?.() }}</output>
       @if (error(); as text) {
         <app-load-error class="mb-4" [text]="text" [title]="heading" (retry)="load()" />
       }
@@ -32,9 +34,9 @@ import { RegisterExtraHoursDialog } from './register-dialog';
           </li>
         } @empty {
           @if (requests()) {
-            <li class="text-ink-muted">Nothing registered yet.</li>
+            <li class="text-ink-muted">{{ t().noneYet }}</li>
           } @else if (!error()) {
-            <li class="text-ink-muted"><output class="m-0!">Loading…</output></li>
+            <li class="text-ink-muted"><output class="m-0!">{{ common().loading }}</output></li>
           }
         }
       </ul>
@@ -42,12 +44,14 @@ import { RegisterExtraHoursDialog } from './register-dialog';
   `,
 })
 export class MyExtraHours {
+  protected readonly t = EXTRA_HOURS;
+  protected readonly common = COMMON;
   private readonly extraHours = inject(ExtraHoursService);
   private readonly dialog = inject(MatDialog);
 
   protected readonly requests = signal<ExtraHours[] | null>(null);
-  protected readonly error = signal<string | null>(null);
-  protected readonly done = signal('');
+  protected readonly error = signal<Text | null>(null);
+  protected readonly done = signal<Text | null>(null);
   private readonly title = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   constructor() {
@@ -60,7 +64,7 @@ export class MyExtraHours {
       .afterClosed()
       .subscribe((saved) => {
         if (saved) {
-          this.done.set(`Registered: ${STATUS_LABELS[saved.status].toLowerCase()}.`);
+          this.done.set(() => EXTRA_HOURS().registered(STATUS_LABELS()[saved.status].toLowerCase()));
           this.load();
         }
       });
@@ -69,7 +73,7 @@ export class MyExtraHours {
   // The button that sent it is gone, so the focus goes to the title
   protected show(saved: ExtraHours): void {
     this.requests.update((all) => all?.map((each) => (each.id === saved.id ? saved : each)) ?? null);
-    this.done.set(`Sent: ${STATUS_LABELS[saved.status].toLowerCase()}.`);
+    this.done.set(() => EXTRA_HOURS().sent(STATUS_LABELS()[saved.status].toLowerCase()));
     this.title().nativeElement.focus();
   }
 
@@ -77,7 +81,7 @@ export class MyExtraHours {
     this.error.set(null);
     this.extraHours.mine().subscribe({
       next: (requests) => this.requests.set(requests),
-      error: (error: unknown) => this.error.set(`Could not load your extra hours. ${whyNot(error)}`),
+      error: (error: unknown) => this.error.set(() => `${EXTRA_HOURS().mineNotLoaded} ${whyNot(error)}`),
     });
   }
 }

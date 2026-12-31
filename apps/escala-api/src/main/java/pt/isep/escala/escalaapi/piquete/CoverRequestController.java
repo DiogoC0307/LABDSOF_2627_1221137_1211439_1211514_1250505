@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pt.isep.escala.escalaapi.auth.SignedInMember;
 
@@ -23,7 +24,8 @@ import pt.isep.escala.escalaapi.auth.SignedInMember;
  * from the request (T-03). 200 with what they now hold; 404 when they were not asked for this request; 409 with a code
  * (already_filled, closed, no_longer_eligible and its reason) when it cannot be theirs. When the corps requires the
  * supervisor's approval (SCRUM-74), the acceptance answers 202 and waits; a supervisor who may approve reads the request,
- * approves it or rejects it with a reason.
+ * approves it or rejects it with a reason. When nobody took the cover, any supervisor checks who could and assigns one of
+ * them directly, with a reason (SCRUM-86, ADR 0023).
  */
 @RestController
 @RequestMapping("/api/v1/cover-requests")
@@ -31,10 +33,15 @@ class CoverRequestController {
 
 	private final CoverAcceptService service;
 	private final CoverApprovalService approvals;
+	private final DirectCheckService directChecks;
+	private final DirectAssignmentService direct;
 
-	CoverRequestController(CoverAcceptService service, CoverApprovalService approvals) {
+	CoverRequestController(CoverAcceptService service, CoverApprovalService approvals, DirectCheckService directChecks,
+			DirectAssignmentService direct) {
 		this.service = service;
 		this.approvals = approvals;
+		this.directChecks = directChecks;
+		this.direct = direct;
 	}
 
 	@PostMapping("/{id}/accept")
@@ -62,6 +69,23 @@ class CoverRequestController {
 				: approvals.reject(supervisor.memberId(), id, rejection.reason(), rejection.memberId());
 	}
 
+	@PostMapping("/{id}/direct-checks")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	DirectChecksResponse check(@PathVariable UUID id, @AuthenticationPrincipal SignedInMember supervisor) {
+		return directChecks.start(supervisor.memberId(), id);
+	}
+
+	@GetMapping("/{id}/direct-checks")
+	DirectChecksResponse checks(@PathVariable UUID id, @AuthenticationPrincipal SignedInMember supervisor) {
+		return directChecks.get(supervisor.memberId(), id);
+	}
+
+	@PostMapping("/{id}/assign")
+	CoverAcceptService.Accepted assign(@PathVariable UUID id, @RequestBody DirectAssignmentRequest wanted,
+			@AuthenticationPrincipal SignedInMember supervisor) {
+		return direct.assign(supervisor.memberId(), id, wanted);
+	}
+
 	// An approval and a rejection sent at once (RNF05): the second finds the request already decided
 	@ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
 	ResponseEntity<Map<String, Object>> decidedMeanwhile(HttpServletRequest request) {
@@ -81,6 +105,7 @@ class CoverRequestController {
 	ResponseEntity<Map<String, Object>> blocked(CoverAcceptService.CheckBlocked blocked, HttpServletRequest request) {
 		Map<String, Object> body = body(HttpStatus.CONFLICT, request);
 		body.put("message", blocked.getMessage());
+		body.put("refusalDetail", blocked.detail());
 		return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(body);
 	}
 

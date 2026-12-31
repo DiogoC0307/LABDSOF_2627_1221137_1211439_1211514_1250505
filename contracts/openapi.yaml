@@ -13,8 +13,8 @@ info:
     (SCRUM-64), GET /api/v1/risk/today for the supervisor (SCRUM-76), the candidate checks under
     /api/v1/candidate-checks (SCRUM-171), publishing a week under /api/v1/schedule-publications and the member's own
     notifications under /api/v1/notifications (SCRUM-66), the supervisor's draft of a week under
-    /api/v1/schedule-drafts (SCRUM-170), the corps' hour limits under /api/v1/hour-limits for the admin
-    (SCRUM-177), and the three Actuator health
+    /api/v1/schedule-drafts (SCRUM-170), the corps' hour limits and minimum rest under /api/v1/hour-limits for the admin
+    (SCRUM-177, SCRUM-203), and the three Actuator health
     endpoints under /actuator/health. Every other path
     is the planned product API and does not exist yet; escala-api answers 401 or 403 on it.
 
@@ -47,7 +47,7 @@ tags:
   - name: members
     description: Members with their functions, licences and certifications, and the certification types (SCRUM-77)
   - name: hour-limits
-    description: The corps' weekly and extra hour limits, for the admin (SCRUM-177)
+    description: The corps' weekly and extra hour limits, volunteer shift limit and minimum rest, for the admin (SCRUM-177, SCRUM-203)
   - name: piquetes
     description: Piquetes and their slots
   - name: assignments
@@ -692,7 +692,7 @@ paths:
   /api/v1/hour-limits:
     get:
       tags: [hour-limits]
-      summary: The corps' hour limits, with who changed them last and when
+      summary: The corps' hour limits and minimum rest, with who changed them last and when
       description: ADMIN only.
       operationId: getHourLimits
       parameters:
@@ -710,13 +710,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
     put:
       tags: [hour-limits]
-      summary: Change the corps' hour limits
+      summary: Change the corps' hour limits and minimum rest
       description: >
-        ADMIN only (ADR 0022). The four limits are sent together, each a whole number of hours from 1 to 168. Nothing is
-        saved when one is invalid: 400 with a code for each invalid field (required, invalid for anything but a whole
-        number, too_small, too_large). Each value that changed is kept in the history. The next checks use the new
-        limits; the ones already asked keep the limits they were sent with, except that a swap still being checked is
-        checked again with the new ones before it is applied.
+        ADMIN only (ADR 0022, ADR 0024). weeklyHours and extraHours are always sent, each value a whole number of hours
+        from 1 to 168. minimumRest (from 1 to 72) and volunteerShift (from 1 to 24) stay as they are when they are not
+        sent; one that is sent has all its values. Nothing is saved when a value is invalid: 400 with a code for each
+        invalid field (required, invalid for anything but a whole number, too_small, too_large). Each value that changed
+        is kept in the history. The next checks use the new values; the ones already asked keep the values they were
+        sent with, except that a swap still being checked is checked again with the new ones before it is applied.
       operationId: changeHourLimits
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -742,7 +743,7 @@ paths:
   /api/v1/hour-limits/history:
     get:
       tags: [hour-limits]
-      summary: Every change of an hour limit, the newest first
+      summary: Every change of an hour limit or a minimum rest, the newest first
       description: ADMIN only.
       operationId: listHourLimitChanges
       parameters:
@@ -944,7 +945,8 @@ paths:
         whose own shifts changed (ADDED_TO_SHIFT, REMOVED_FROM_SHIFT, SHIFT_TIMES_CHANGED, SHIFT_CANCELLED). The
         PWA asks every 30 seconds and writes the text itself. A SHIFT_CONFIRMATION_REQUESTED is left out when there is
         nothing to answer and the member's own answer is not known: they gave the shift in a swap, or a later
-        publication took them off it or moved them to a slot that was already answered (SCRUM-218).
+        publication took them off it or moved them to a slot that was already answered (SCRUM-218). The ones the member
+        cleared are left out (SCRUM-228).
       operationId: listNotifications
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -1001,6 +1003,122 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/notifications/{id}/clear:
+    post:
+      tags: [notifications]
+      summary: Clear one of the signed-in member's notifications from the list (SCRUM-228)
+      description: >
+        Any signed-in role, only their own. It leaves the list on every device; the row is kept, as the proof that the
+        member was told. One that still needs their answer (needsAnswer) is refused with 409 and stays. Clearing one
+        already cleared answers 200 too, with a new moment, which undoes only that one.
+      operationId: clearNotification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: Cleared; clearedAt undoes it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearedNotifications"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The member has no notification with that ID (the JSON error body)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: It still needs the member's answer (needs_answer), so it stays
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: object
+                    required: [message, errors]
+                    properties:
+                      message:
+                        type: string
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          required: [field, code]
+                          properties:
+                            field:
+                              type: string
+                            code:
+                              type: string
+                              enum: [needs_answer]
+  /api/v1/notifications/clear:
+    post:
+      tags: [notifications]
+      summary: Clear all the signed-in member's notifications that they have seen (SCRUM-228)
+      description: >
+        Any signed-in role, only their own. upTo is the createdAt of the newest notification the member saw, exactly as
+        GET gave it: with fewer decimals the newest ones would stay. All up to that moment leave the list, the older
+        ones that GET does not show included. Those that still need an answer stay, and so do those that arrived later.
+        Clearing again answers 200 with a new moment, which undoes nothing.
+      operationId: clearNotifications
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upTo]
+              properties:
+                upTo:
+                  type: string
+                  format: date-time
+                  example: "2026-12-30T10:15:30.123456Z"
+      responses:
+        "200":
+          description: Cleared; clearedAt undoes it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearedNotifications"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/notifications/clear/undo:
+    post:
+      tags: [notifications]
+      summary: Undo a clear, of one notification or of all (SCRUM-228)
+      description: >
+        Any signed-in role, only their own. clearedAt is what the clear answered, exactly as it came. What left the list
+        at that moment comes back to the same place, unread if it was unread. Answers 204 also when there is nothing to
+        bring back.
+      operationId: undoClearNotifications
+      parameters:
+        - $ref: "#/components/parameters/TraceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClearedNotifications"
+      responses:
+        "204":
+          description: They are on the list again
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/v1/candidate-checks:
     post:
       tags: [assignments]
@@ -1678,8 +1796,9 @@ paths:
         Only the colleague, and only while the request is pending. Each person must have the function of the shift
         they take. The worker checks each of them for that shift, never for the one they leave (SCRUM-187): the answer
         is 202 and nothing is applied until both are eligible. Then both members and the supervisor are told
-        (SWAP_APPLIED). Accepting again uses the answers there are, unless a member changed since they were asked: then
-        that member is checked again. A check the worker failed to make is also asked again, and answers 202.
+        (SWAP_APPLIED). When the rules refuse one of them, the member who asked is told (SWAP_DECLINED with a note), and
+        the request stays pending. Accepting again uses the answers there are, unless a member changed since they were
+        asked: then that member is checked again. A check the worker failed to make is also asked again, and answers 202.
       operationId: acceptSwapRequest
       parameters:
         - name: id
@@ -1721,11 +1840,12 @@ paths:
       tags: [swaps]
       summary: The supervisor approves a swap waiting for them (SCRUM-74)
       description: >
-        Only a supervisor who may approve (RN11: of the approving rank or above, when the corps sets one) and who is not
-        one of the two members; 403 otherwise. The swap is applied only if both shifts are still held by the same
-        members with the functions they take and the eligibility check is still valid (RNF04); both members and the
-        supervisors are told (SWAP_APPLIED). Approving again what this supervisor already approved answers 200 with the
-        same swap (RNF05).
+        Only who may approve (RN11: a supervisor, or whoever else the corps settings say) and is not one of the two
+        members; 403 otherwise. The swap is applied only if both shifts are still held by the same
+        members with the functions they take and the eligibility check is still valid (RNF04): when an hour limit, or a
+        member's other shifts or certifications, changed since the check, it is asked again first (409 with the message
+        "Check pending", SCRUM-229). Both members and the supervisors are told (SWAP_APPLIED). Approving again what this
+        supervisor already approved answers 200 with the same swap (RNF05).
       operationId: approveSwap
       parameters:
         - name: id
@@ -1753,13 +1873,40 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          $ref: "#/components/responses/SwapRefusal"
+          description: >
+            already_closed (the swap is not waiting for the supervisor, or its shifts changed or started), wrong_function,
+            no_driver, or not_eligible, with who can't take the shift and why in message. Without errors, message is
+            "Check pending": the members are being checked again, the swap still waits, and approving again later may work
+            (SCRUM-229)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: object
+                    required: [message]
+                    properties:
+                      message:
+                        type: string
+                        description: The sentence the app shows, or "Check pending"
+                      errors:
+                        type: array
+                        description: Left out with "Check pending"
+                        items:
+                          type: object
+                          required: [field, code]
+                          properties:
+                            field:
+                              type: string
+                            code:
+                              type: string
+                              enum: [already_closed, wrong_function, no_driver, not_eligible]
   /api/v1/swaps/{id}/reject:
     post:
       tags: [swaps]
       summary: The supervisor rejects a swap waiting for them, with a reason (SCRUM-74 AC2)
       description: >
-        Only a supervisor who may approve, as for approve. Nothing changes; both members are told (SWAP_REJECTED with
+        Only who may approve, as for approve. Nothing changes; both members are told (SWAP_REJECTED with
         the reason in note) and see the reason when they open the request. Rejecting again answers 200 (RNF05).
       operationId: rejectSwap
       parameters:
@@ -1888,6 +2035,131 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cover-requests/{id}/direct-checks:
+    post:
+      tags: [cover]
+      summary: Check who could be assigned directly to a slot nobody covered (SCRUM-86, ADR 0023)
+      description: >
+        Any supervisor, once they were alerted that nobody took the cover and while it is open. Every member with the
+        function of the slot, except the one who left it, is checked by the eligibility rules with the facts of now. The
+        check of a member whose facts did not change since is kept. The answer is CHECKING, or DONE when nobody is left to
+        check; GET says when it ends.
+      operationId: startDirectChecks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: The checks, the ones just asked still PENDING
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChecks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such cover request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            not_alerted (nobody was alerted that the slot has no one yet), already_filled, awaiting_approval (a member's
+            acceptance waits for the supervisor) or closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRefusal"
+    get:
+      tags: [cover]
+      summary: The members who could be assigned directly, each with their check (SCRUM-86)
+      description: Supervisor only. The supervisor who reads it is not in the list, as nobody assigns themself.
+      operationId: getDirectChecks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChecks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such cover request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cover-requests/{id}/assign:
+    post:
+      tags: [cover]
+      summary: The supervisor assigns a member directly to a slot nobody covered (SCRUM-86, ADR 0023)
+      description: >
+        Any supervisor, never for themself (403), and always with a reason. The member passed every rule (ELIGIBLE), or
+        breaks only rules that can be overridden (OVERRIDABLE) and overrideConfirmed is true. The slot is FILLED at once,
+        with no other approval even when the corps requires one for covers; the member gets COVER_ASSIGNED with the reason,
+        and the others asked get COVER_FILLED. The assignment is recorded as exceptional, with the reason, who did it, the
+        rules overridden and the version of the rules. Whoever is stored first has the slot: a member who accepts, or
+        another supervisor. The same supervisor sending the same member again gets 200 with the same assignment.
+      operationId: assignDirectly
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectAssignment"
+      responses:
+        "200":
+          description: The slot is the member's
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverAcceptance"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: No such cover request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Nothing was assigned: already_filled, closed, awaiting_approval, not_alerted, not_checked (the check is not
+            back, or could not be made), not_eligible (a rule that can't be overridden refuses the member), or
+            check_outdated: the shifts, the unavailability, the extra hours or the limits changed since the check, and a
+            new check started, to read with GET direct-checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverRefusal"
   /api/v1/cover-requests/{id}/accept:
     post:
       tags: [cover]
@@ -1950,7 +2222,7 @@ paths:
   /api/v1/cover-requests/{id}:
     get:
       tags: [cover]
-      summary: A cover request with who leaves and who accepted, for the supervisor (SCRUM-74)
+      summary: A cover request with who leaves and who accepted, for who may approve it (SCRUM-74)
       operationId: getCoverRequest
       parameters:
         - name: id
@@ -1981,7 +2253,7 @@ paths:
       tags: [cover]
       summary: The supervisor approves a cover waiting for them (SCRUM-74 AC4)
       description: >
-        Only a supervisor who may approve (RN11), and not the member who couldn't come nor the one who accepted; 403
+        Only who may approve (RN11), and not the member who couldn't come nor the one who accepted; 403
         otherwise. The member who accepted takes the slot as on an acceptance without approval (SCRUM-73), only if they
         declared no unavailability and took no other shift at that time since (RNF04: 409 no_longer_eligible with the
         reason), and only if the eligibility rules accept them with the other shifts they have now: when those changed
@@ -2028,7 +2300,7 @@ paths:
       tags: [cover]
       summary: The supervisor rejects a cover waiting for them, with a reason (SCRUM-74 AC4)
       description: >
-        Only a supervisor who may approve, as for approve. The member who accepted is told (COVER_REJECTED with the
+        Only who may approve, as for approve. The member who accepted is told (COVER_REJECTED with the
         reason in note), and the request goes back to the other free and qualified members asked, who get
         COVER_REQUESTED again (UC05 3a). Rejecting again with the same reason answers 200 (RNF05).
       operationId: rejectCover
@@ -2231,7 +2503,7 @@ paths:
       tags: [extra-hours]
       summary: A supervisor approves extra hours (SCRUM-84)
       description: >
-        Any supervisor, whatever their rank (the approving rank of the corps settings is for swaps and covers), except the
+        Any supervisor, and nobody else (the approving roles of the corps settings are for swaps and covers), except the
         member themself (403). The hours count as extra hours of their week and the member is told
         (EXTRA_HOURS_APPROVED). Above the corps' weekly limit it is still allowed. Approving again answers 200 (RNF05).
       operationId: approveExtraHours
@@ -2324,7 +2596,7 @@ paths:
     get:
       tags: [settings]
       summary: The corps' settings (SCRUM-74)
-      description: SUPERVISOR or ADMIN. Whether swaps and covers need the supervisor's approval, and the approving rank.
+      description: SUPERVISOR or ADMIN. Whether swaps and covers need the supervisor's approval, and who else may give it.
       operationId: getCorpsSettings
       responses:
         "200":
@@ -2357,6 +2629,25 @@ paths:
                 $ref: "#/components/schemas/CorpsSettings"
         "400":
           $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/corps-settings/history:
+    get:
+      tags: [settings]
+      summary: Every change of a corps setting, the newest first (SCRUM-203)
+      description: ADMIN only. The hour limits and the minimum rest have their own history.
+      operationId: listCorpsSettingChanges
+      responses:
+        "200":
+          description: One entry for each value that changed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CorpsSettingChange"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2462,6 +2753,8 @@ components:
                         code:
                           type: string
                           enum: [too_soon, wrong_function, already_asked, not_a_colleague, already_closed, no_driver, not_eligible, outdated]
+                  refusalDetail:
+                    $ref: "#/components/schemas/RefusalDetail"
   parameters:
     TraceId:
       name: X-Trace-Id
@@ -2686,6 +2979,18 @@ components:
           description: >-
             The full name of the member who holds the slot, so every member sees who is on a shift with them
             (SCRUM-67); null when nobody does
+        exceptionalReason:
+          type: string
+          maxLength: 500
+          description: >
+            Why a supervisor assigned this member directly (SCRUM-86). Only for a supervisor and for the member; for
+            anyone else it is left out, as when the member was not assigned so
+        alertedCoverRequestId:
+          type: string
+          format: uuid
+          description: >
+            The cover request of a place nobody took, once the supervisor was alerted: they can assign someone directly
+            (SCRUM-86). Only for a supervisor; left out otherwise
     PublicationRequest:
       type: object
       required: [week, shifts]
@@ -2856,7 +3161,7 @@ components:
           type: string
           nullable: true
           description: The version of the rules that refused the member (SCRUM-80); null when no rule ran
-          example: REGRAS_V6
+          example: REGRAS_V7
         onShift:
           type: array
           description: Who is on the shift now; only on SHIFT_CHANGED, and empty when nobody is
@@ -2876,28 +3181,43 @@ components:
                 type: boolean
                 default: false
                 description: On one of the role's slots that require TAS (SCRUM-168)
+    ClearedNotifications:
+      type: object
+      required: [clearedAt]
+      properties:
+        clearedAt:
+          type: string
+          format: date-time
+          description: The moment of the clear, which undoes it (SCRUM-228)
+          example: "2026-12-30T10:16:02.654321Z"
     Notification:
       type: object
-      required: [id, type, week, createdAt, read]
+      required: [id, type, week, createdAt, read, needsAnswer]
       description: >
         About the member's own shifts, a cover request, or a swap; the PWA writes the text. shiftId and the times are
         null on WEEKLY_SCHEDULE_PUBLISHED; previousStartsAt and previousEndsAt are set on SHIFT_TIMES_CHANGED and on the
         swap notifications, shiftCount only on WEEKLY_SCHEDULE_PUBLISHED. coverRequestId and role are set on the cover
         notifications (SCRUM-72, SCRUM-73), where shiftId and the times are the shift of the open slot: SLOT_OPENED and
         COVER_ESCALATED go to the supervisor, COVER_REQUESTED to a member the eligibility rules accept, COVER_FILLED to
-        the member who couldn't come, the others asked and the supervisor once a member accepted. On SWAP_REQUESTED and
+        the member who couldn't come, the others asked and the supervisor once a member accepted or was assigned directly.
+        COVER_ASSIGNED goes to the member a supervisor assigned directly, with the reason in note (SCRUM-86). On SWAP_REQUESTED and
         SWAP_DECLINED (SCRUM-68), startsAt is the shift of the member who asked, previousStartsAt is the colleague's
-        shift, role and counterpartRole are those functions, and swapRequestId is the request. reason is set only on
-        SLOT_OPENED and COVER_ESCALATED.
+        shift, role and counterpartRole are those functions, and swapRequestId is the request. SWAP_DECLINED also tells
+        the member who asked, once, that the rules refused a swap the colleague accepted (SCRUM-219): then note is set and
+        says that the swap can't be done, not who was refused nor why; it is left out when the colleague declined. reason
+        is set only on SLOT_OPENED, COVER_ESCALATED and a SWAP_REJECTED that no supervisor decided.
         SHIFT_CONFIRMATION_REQUESTED (SCRUM-70, RF42) goes to the member on the shift once the confirmation advance (24 h
         by default) before its start has been reached, and names the slotId to answer for with POST /api/v1/slots/{id}/presence.
         SHIFT_CONFIRMATION_EXPIRED (SCRUM-71 AC2) goes to the member who did not answer by the deadline (4 h before the
         shift by default), because their slot was opened; the supervisor gets SLOT_OPENED with reason NO_ANSWER.
         When the corps requires the supervisor's approval (SCRUM-74): SWAP_APPROVAL_REQUESTED and
-        COVER_APPROVAL_REQUESTED go to the supervisors who may approve, with the swap's or the cover's fields as on
+        COVER_APPROVAL_REQUESTED go to everyone who may approve, with the swap's or the cover's fields as on
         the other swap and cover notifications; SWAP_REJECTED goes to both members of the swap, COVER_APPROVED and
         COVER_REJECTED to the member who accepted the cover. note is the supervisor's reason on SWAP_REJECTED and
         COVER_REJECTED.
+        SWAP_REJECTED also goes to both members, with or without approval, when a published week changes or deletes one
+        of the two shifts before the swap is applied (SCRUM-206), and to the supervisors who had been asked to approve
+        it; reason is then SHIFT_CHANGED, and note says that one of the shifts changed.
         Extra hours (SCRUM-84): EXTRA_HOURS_REQUESTED and EXTRA_HOURS_CONTESTED go to the supervisors except the member
         themself, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED and EXTRA_HOURS_REJECTED_AGAIN to the member. extraHoursId is the
         request, startsAt and endsAt its time, and note the reason of a rejection. They are decided on the Extra hours
@@ -2917,7 +3237,7 @@ components:
             SHIFT_CONFIRMATION_REQUESTED, SWAP_APPLIED, SHIFT_CONFIRMATION_EXPIRED, SWAP_APPROVAL_REQUESTED,
             SWAP_REJECTED, COVER_APPROVAL_REQUESTED, COVER_APPROVED, COVER_REJECTED, EXTRA_HOURS_REQUESTED,
             EXTRA_HOURS_CONTESTED, EXTRA_HOURS_APPROVED, EXTRA_HOURS_REJECTED, EXTRA_HOURS_REJECTED_AGAIN,
-            COVER_OVERLOAD]
+            COVER_OVERLOAD, COVER_ASSIGNED]
         week:
           type: string
           example: "2026-W49"
@@ -2971,12 +3291,14 @@ components:
             (SCRUM-218).
         reason:
           type: string
-          enum: [CANNOT_COME, NO_ANSWER, NO_CANDIDATES, NO_ACCEPTANCE]
+          enum: [CANNOT_COME, NO_ANSWER, NO_CANDIDATES, NO_ACCEPTANCE, SHIFT_CHANGED]
           nullable: true
           description: >-
             Why. On SLOT_OPENED, why the slot opened: CANNOT_COME when the member said they can't come, NO_ANSWER when
             they did not confirm in time (SCRUM-71). On COVER_ESCALATED, why nobody covers it: NO_CANDIDATES when nobody
-            is free and qualified (SCRUM-72 AC3), NO_ACCEPTANCE when nobody accepted in time (SCRUM-72 AC4)
+            is free and qualified (SCRUM-72 AC3), NO_ACCEPTANCE when nobody accepted in time (SCRUM-72 AC4). On
+            SWAP_REJECTED, SHIFT_CHANGED when a published week changed or deleted one of the two shifts (SCRUM-206), and
+            null when the supervisor rejected it. Null on every other type
         swapRequestId:
           type: string
           format: uuid
@@ -2991,9 +3313,12 @@ components:
           type: string
           maxLength: 500
           description: >-
+            That one of the two shifts changed, on a SWAP_REJECTED that no supervisor decided (SCRUM-206).
             The supervisor's reason on SWAP_REJECTED and COVER_REJECTED (SCRUM-74), EXTRA_HOURS_REJECTED and
-            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84); the warning's sentence on COVER_OVERLOAD (SCRUM-83); left out
-            otherwise
+            EXTRA_HOURS_REJECTED_AGAIN (SCRUM-84), and on COVER_ASSIGNED (SCRUM-86); the warning's sentence on
+            COVER_OVERLOAD (SCRUM-83); on SWAP_DECLINED, that the rules refused the swap (SCRUM-219); left out otherwise
+        overload:
+          $ref: "#/components/schemas/CoverOverload"
         extraHoursId:
           type: string
           format: uuid
@@ -3003,6 +3328,15 @@ components:
           format: date-time
         read:
           type: boolean
+        needsAnswer:
+          type: boolean
+          description: >-
+            Whether it still waits for the member's answer (SCRUM-228): a COVER_REQUESTED they have not read, while the
+            cover is open and they are still asked; a SWAP_REQUESTED, a SWAP_APPROVAL_REQUESTED or the last
+            COVER_APPROVAL_REQUESTED of a cover, while it waits and the shift has not started; a
+            SHIFT_CONFIRMATION_REQUESTED without an answer, until the shift ends. While it is true, it can't be cleared.
+            False on a COVER_REQUESTED they have read says nothing about the cover: they can still accept it while it is
+            open
     SwapAsk:
       type: object
       required: [requesterSlotId, colleagueSlotId]
@@ -3028,7 +3362,8 @@ components:
           enum: [PENDING, DECLINED, ACCEPTED, AWAITING_APPROVAL, REJECTED]
           description: >
             AWAITING_APPROVAL: the colleague accepted and the corps requires the supervisor's approval; nothing has
-            changed yet. REJECTED: the supervisor rejected it, with rejectionReason (SCRUM-74).
+            changed yet. REJECTED, with rejectionReason: the supervisor rejected it (SCRUM-74), or a published week
+            changed or deleted one of the two shifts while it was PENDING or AWAITING_APPROVAL (SCRUM-206).
         requesterId:
           type: string
           format: uuid
@@ -3072,6 +3407,12 @@ components:
             their own check; when only the other one is refused, "Your colleague can't take this shift." (T-08). The
             status stays PENDING and the schedules do not change. Null unless refused.
           example: Unavailable then.
+        refusalDetail:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/RefusalDetail"
+          description: The reason in refusal, as a code; null when refusal is (SCRUM-199)
         checkFailed:
           type: boolean
           description: >
@@ -3081,7 +3422,13 @@ components:
           type: string
           nullable: true
           maxLength: 500
-          description: The supervisor's reason, set only on REJECTED (SCRUM-74 AC2)
+          description: >
+            Set only on REJECTED: the supervisor's reason (SCRUM-74 AC2), or that one of the shifts changed (SCRUM-206)
+        shiftChanged:
+          type: boolean
+          description: >
+            True when it is REJECTED because a published week changed or deleted one of the two shifts, and not by the
+            supervisor (SCRUM-206). Left out otherwise.
     SwapOption:
       type: object
       required: [slotId, memberId, memberName, role, startsAt, endsAt]
@@ -3298,6 +3645,47 @@ components:
           type: integer
           minimum: 1
           maximum: 168
+    MinimumRest:
+      type: object
+      description: >
+        The rest a member is owed after a shift (RN07), in whole hours. A volunteer is owed afterVolunteerShift after
+        any shift; the other four are for professionals
+      required: [afterVolunteerShift, afterShortShift, afterDayShift, afterNightShift, afterFullDayShift]
+      properties:
+        afterVolunteerShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After any shift of a volunteer
+        afterShortShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a shift under 12 h of a professional
+        afterDayShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a day shift of 12 h or more, under 24 h
+        afterNightShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a night shift of 12 h or more, under 24 h
+        afterFullDayShift:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: After a shift of 24 h
+    VolunteerShift:
+      type: object
+      required: [shorterThan]
+      properties:
+        shorterThan:
+          type: integer
+          minimum: 1
+          maximum: 24
+          description: A volunteer's shift must be shorter than this many hours (RN14)
     HourLimitsRequest:
       type: object
       required: [weeklyHours, extraHours]
@@ -3306,17 +3694,31 @@ components:
           $ref: "#/components/schemas/HoursByServiceType"
         extraHours:
           $ref: "#/components/schemas/HoursByServiceType"
+        minimumRest:
+          $ref: "#/components/schemas/MinimumRest"
+        volunteerShift:
+          $ref: "#/components/schemas/VolunteerShift"
     HourLimits:
       allOf:
         - $ref: "#/components/schemas/HourLimitsRequest"
         - type: object
-          required: [changedBy, changedAt]
+          required: [minimumRest, volunteerShift, changedBy, changedAt, minimumRestChangedBy, minimumRestChangedAt]
           properties:
             changedBy:
               type: string
               nullable: true
-              description: The name of the admin who changed a limit last; null while they are the defaults
+              description: >
+                The name of the admin who last changed a limit, the one on a volunteer's shift included; null while they
+                are the defaults
             changedAt:
+              type: string
+              format: date-time
+              nullable: true
+            minimumRestChangedBy:
+              type: string
+              nullable: true
+              description: The name of the admin who last changed a minimum rest; null while they are the defaults
+            minimumRestChangedAt:
               type: string
               format: date-time
               nullable: true
@@ -3326,7 +3728,17 @@ components:
       properties:
         limit:
           type: string
-          enum: [WEEKLY_PROFESSIONAL, WEEKLY_VOLUNTEER, EXTRA_PROFESSIONAL, EXTRA_VOLUNTEER]
+          enum:
+            - WEEKLY_PROFESSIONAL
+            - WEEKLY_VOLUNTEER
+            - EXTRA_PROFESSIONAL
+            - EXTRA_VOLUNTEER
+            - VOLUNTEER_SHIFT_LIMIT
+            - REST_AFTER_VOLUNTEER_SHIFT
+            - REST_AFTER_SHORT_SHIFT
+            - REST_AFTER_DAY_SHIFT
+            - REST_AFTER_NIGHT_SHIFT
+            - REST_AFTER_FULL_DAY_SHIFT
         oldValue:
           type: integer
         newValue:
@@ -3602,7 +4014,7 @@ components:
               type: string
               nullable: true
               description: The version of the rules that refused it; null when they did not
-              example: REGRAS_V6
+              example: REGRAS_V7
     RuleCheck:
       type: object
       required: [memberId, result, rules, engineVersion, evaluatedAt]
@@ -3625,11 +4037,77 @@ components:
           type: string
           nullable: true
           description: Null while PENDING and when NOT_CHECKED
-          example: REGRAS_V6
+          example: REGRAS_V7
         evaluatedAt:
           type: string
           format: date-time
           nullable: true
+    RefusalDetail:
+      type: object
+      required: [code]
+      description: >
+        Why a cover or a swap is refused, as a code and its values, for the client to write in the reader's language
+        (SCRUM-199). It says no more than the English sentence next to it, which stays for older clients. A client shows
+        a general sentence for a code it does not know.
+      properties:
+        code:
+          type: string
+          enum: [check_pending, rules, colleague_refused, check_no_longer_valid, too_soon, wrong_function, no_driver,
+            not_a_colleague, already_asked, already_declined, already_closed, not_waiting, shifts_changed, shift_started,
+            shift_started_before_approval, members_refused]
+        rules:
+          type: array
+          description: Only with rules; the codes of the rules broken, empty when the check could not be made
+          items:
+            type: string
+            enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
+        weekday:
+          type: string
+          description: Only with no_driver; the day of the shift (Europe/Lisbon)
+          enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+        minutes:
+          type: integer
+          format: int64
+          description: Only with too_soon; the corps notice before a shift
+          example: 120
+        members:
+          type: array
+          description: Only with members_refused, to whoever may approve the swap; the members the rules refuse
+          items:
+            type: object
+            required: [memberName, rules]
+            properties:
+              memberName:
+                type: string
+              rules:
+                type: array
+                description: The codes of the rules broken, empty when the check could not be made
+                items:
+                  type: string
+                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
+    CoverOverload:
+      type: object
+      required: [memberName, covers, month, average, multiple]
+      description: >
+        What a COVER_OVERLOAD warning says, as values (SCRUM-83, SCRUM-199). Left out on the other types and on the
+        warnings from before it, which have only the English sentence in note.
+      properties:
+        memberName:
+          type: string
+        covers:
+          type: integer
+          format: int64
+        month:
+          type: string
+          example: "2026-12"
+        average:
+          type: number
+          description: The corps' average of that month
+          example: 2.3
+        multiple:
+          type: number
+          description: How many times the average the corps allows
+          example: 2.0
     CoverRefusal:
       allOf:
         - $ref: "#/components/schemas/ErrorResponse"
@@ -3638,18 +4116,77 @@ components:
           properties:
             code:
               type: string
-              enum: [already_filled, closed, no_longer_eligible, awaiting_approval, not_awaiting]
+              enum: [already_filled, closed, no_longer_eligible, awaiting_approval, not_awaiting, not_alerted,
+                check_outdated, not_checked, not_eligible]
             message:
               type: string
               description: >
                 Why the check does not let the member have the slot, to show as it is: "Check pending", or a sentence for
                 each rule that refuses them (SCRUM-79, SCRUM-204). Only without a code
               example: Not enough rest between this shift and another one.
+            refusalDetail:
+              $ref: "#/components/schemas/RefusalDetail"
             reason:
               type: string
               enum: [UNAVAILABLE, ON_DUTY, REJECTED]
               nullable: true
               description: Set only with no_longer_eligible; REJECTED when the supervisor rejected this member's answer (SCRUM-74)
+    DirectChecks:
+      type: object
+      required: [status, candidates]
+      properties:
+        status:
+          type: string
+          enum: [CHECKING, DONE]
+        candidates:
+          type: array
+          description: By name
+          items:
+            type: object
+            required: [memberId, memberName, checkId, result, rules]
+            properties:
+              memberId:
+                type: string
+                format: uuid
+              memberName:
+                type: string
+              checkId:
+                type: string
+                format: uuid
+                description: Sent back with the assignment, which is refused once the member's facts changed
+              result:
+                type: string
+                enum: [PENDING, ELIGIBLE, OVERRIDABLE, INELIGIBLE, NOT_CHECKED]
+                description: >
+                  OVERRIDABLE when the only rules broken are RN06 (said they can't come) and RN12 (over the weekly hours,
+                  up to the corps' extra-hour limit above them), which the supervisor may override. INELIGIBLE when any
+                  other is. NOT_CHECKED when the worker could not check them; POST asks again.
+              rules:
+                type: array
+                description: The codes of the rules broken
+                items:
+                  type: string
+                  enum: [RN01, RN02, RN03, RN05, RN06, RN07, RN08, RN12, RN13, RN14]
+    DirectAssignment:
+      type: object
+      required: [memberId, checkId, reason]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        checkId:
+          type: string
+          format: uuid
+          description: The check of the member the supervisor saw
+        overrideConfirmed:
+          type: boolean
+          default: false
+          description: Must be true for a member who is OVERRIDABLE (400 otherwise)
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why, in the supervisor's words. The member and the supervisors read it
     CoverAwaiting:
       type: object
       required: [coverRequestId, slotId, piqueteId, role, startsAt, endsAt, acceptedAt, status]
@@ -3973,12 +4510,21 @@ components:
         approvalRequired:
           type: boolean
           description: Swaps and covers need the supervisor's approval (SCRUM-74, RN11). Off by default.
-        approvingRank:
-          type: string
-          nullable: true
-          enum: [CADET, TRAINEE, FIREFIGHTER_3RD_CLASS, FIREFIGHTER_2ND_CLASS, FIREFIGHTER_1ST_CLASS, SUB_CHIEF, CHIEF,
-            OFFICER, COMMANDER, null]
-          description: The lowest rank of a supervisor who may approve; null means any supervisor (RN11)
+        adminsApprove:
+          type: boolean
+          description: >
+            SCRUM-203: the admins may approve too, besides every supervisor (RN11). false by default. Left out of a PUT,
+            it stays as it is.
+        approvingRanks:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum: [CADET, TRAINEE, FIREFIGHTER_3RD_CLASS, FIREFIGHTER_2ND_CLASS, FIREFIGHTER_1ST_CLASS, SUB_CHIEF, CHIEF,
+              OFFICER, COMMANDER]
+          description: >
+            SCRUM-203: the members of these ranks may approve too, whatever their access role (RN11). Empty by default.
+            Left out of a PUT, it stays as it is.
         overloadMultiple:
           type: number
           minimum: 1.0
@@ -4000,6 +4546,14 @@ components:
           description: >
             SCRUM-81: the admin sees the certifications that expire within this many days. 30 by default. Left out of
             a PUT, it stays as it is.
+        coverAlertWaitMinutes:
+          type: integer
+          minimum: 0
+          maximum: 120
+          description: >
+            SCRUM-86: when nobody is left to ask for a cover, how many minutes to wait before the supervisor is alerted.
+            0, the default, alerts at once. Never later than for a cover nobody accepts. Left out of a PUT, it stays as
+            it is.
         updatedBy:
           type: string
           format: uuid
@@ -4010,6 +4564,27 @@ components:
           format: date-time
           nullable: true
           readOnly: true
+    CorpsSettingChange:
+      type: object
+      required: [setting, oldValue, newValue, changedBy, changedAt]
+      properties:
+        setting:
+          type: string
+          enum: [APPROVAL_REQUIRED, APPROVING_ROLES, OVERLOAD_MULTIPLE, OVERLOAD_MINIMUM, CERTIFICATION_WARNING_DAYS,
+            COVER_ALERT_WAIT_MINUTES]
+        oldValue:
+          type: string
+          description: >
+            As text. APPROVAL_REQUIRED is true or false. APPROVING_ROLES has ADMIN and ranks, with commas between them:
+            who may approve besides the supervisors, empty when nobody else.
+        newValue:
+          type: string
+        changedBy:
+          type: string
+          description: The admin's name
+        changedAt:
+          type: string
+          format: date-time
     TodayRisk:
       type: object
       required: [dico, source, assumedHigher]

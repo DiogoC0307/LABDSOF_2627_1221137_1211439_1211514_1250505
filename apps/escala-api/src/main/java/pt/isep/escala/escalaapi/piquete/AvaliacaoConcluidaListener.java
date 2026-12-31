@@ -34,16 +34,19 @@ class AvaliacaoConcluidaListener {
 	private final WeekPublicationService publications;
 	private final CoverRequestService covers;
 	private final SwapChecks swapChecks;
+	private final DirectCheckService directChecks;
 
+	@SuppressWarnings("java:S107") // Whoever may have asked for the check, the events and the metrics
 	AvaliacaoConcluidaListener(
 			ObjectMapper objectMapper, ProcessedEventRepository processed, SlotRepository slots,
 			EvaluationMetrics metrics, CandidateCheckService candidateChecks, WeekPublicationService publications,
-			CoverRequestService covers, SwapChecks swapChecks) {
+			CoverRequestService covers, SwapChecks swapChecks, DirectCheckService directChecks) {
 		this.metrics = metrics;
 		this.candidateChecks = candidateChecks;
 		this.publications = publications;
 		this.covers = covers;
 		this.swapChecks = swapChecks;
+		this.directChecks = directChecks;
 		this.objectMapper = objectMapper;
 		this.processed = processed;
 		this.slots = slots;
@@ -64,7 +67,8 @@ class AvaliacaoConcluidaListener {
 			UUID assignmentId = EventFields.uuid(body, "assignmentId");
 			String result = body.path("result").asText();
 			Instant occurredAt = Instant.parse(body.path("occurredAt").asText());
-			List<String> rules = violatedRules(body);
+			List<String> rules = codes(body.path("violatedRules"));
+			List<String> overridable = codes(body.path("overridableRules"));
 			String engineVersion = engineVersion(body);
 			// A swap check is not a slot. An answer older than the one stored is ignored (SCRUM-79).
 			boolean applied = swapChecks.onEvaluated(assignmentId, result, rules, engineVersion, occurredAt, eventId)
@@ -78,7 +82,7 @@ class AvaliacaoConcluidaListener {
 							slots.save(slot);
 						}
 						return changed;
-					}).orElseGet(() -> answered(assignmentId, result, rules, engineVersion, occurredAt, eventId));
+					}).orElseGet(() -> answered(assignmentId, result, rules, overridable, engineVersion, occurredAt, eventId));
 			processed.save(new ProcessedEvent(eventId, Instant.now()));
 			metrics.completed(requestEventId(body), result, applied, Instant.now());
 			log.info("AvaliacaoConcluida applied assignmentId={} result={} traceId={}", assignmentId, result, traceId);
@@ -87,12 +91,15 @@ class AvaliacaoConcluidaListener {
 		}
 	}
 
-	// The answer for a candidate check, else for an assignment of a week being published, else for a cover offer
-	private boolean answered(UUID assignmentId, String result, List<String> violatedRules, String engineVersion,
-			Instant occurredAt, UUID eventId) {
+	// The answer for a candidate check, else for an assignment of a week being published, else for a cover offer, else for
+	// a member who may be assigned directly
+	private boolean answered(UUID assignmentId, String result, List<String> violatedRules, List<String> overridableRules,
+			String engineVersion, Instant occurredAt, UUID eventId) {
 		return candidateChecks.onEvaluated(assignmentId, result, violatedRules, engineVersion)
-				|| publications.onEvaluated(assignmentId, result, violatedRules, engineVersion, occurredAt, eventId)
-				|| covers.onEvaluated(assignmentId, result, violatedRules, engineVersion);
+				|| publications.onEvaluated(assignmentId, result, violatedRules, overridableRules, engineVersion, occurredAt,
+						eventId)
+				|| covers.onEvaluated(assignmentId, result, violatedRules, engineVersion)
+				|| directChecks.onEvaluated(assignmentId, result, violatedRules, overridableRules, engineVersion);
 	}
 
 	/** Nothing is stored nor confirmed from an answer that does not say which rules gave it (SCRUM-80, RNF04). */
@@ -104,10 +111,10 @@ class AvaliacaoConcluidaListener {
 		return version.asString();
 	}
 
-	// List of codes of the rules that were violated. Empty when ELIGIBLE.
-	private static List<String> violatedRules(JsonNode body) {
+	// A list of rule codes; empty when the answer does not have it
+	private static List<String> codes(JsonNode rules) {
 		List<String> codes = new ArrayList<>();
-		body.path("violatedRules").forEach(code -> {
+		rules.forEach(code -> {
 			if (code.isString()) {
 				codes.add(code.asString());
 			}

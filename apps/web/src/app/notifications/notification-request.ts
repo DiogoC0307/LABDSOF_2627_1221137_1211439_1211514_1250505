@@ -1,7 +1,9 @@
-import { SWAP_CHECK_PENDING, SWAP_STARTED, swapRefusedText } from '../schedule/swap-accept';
+import { swapRefusedText, swapRejectedText } from '../schedule/swap-accept';
 import type { SwapView } from '../schedule/swap-dialog';
-import { COVERING, WAITING_FOR_SUPERVISOR } from './notification-text';
+import { memberName } from '../shared/labels';
+import { SWAPS } from '../schedule/swap-texts';
 import { AppNotification, NotificationType } from './notification.service';
+import { COPY, NOTES } from './texts';
 
 /** What a notification asks to decide: a swap or a cover, by its id. */
 export interface AskedRequest {
@@ -10,7 +12,9 @@ export interface AskedRequest {
 }
 
 /** A swap or a cover as escala-api gives it now: the notification only says what it was when it was sent. */
-export type RequestNow = Pick<SwapView, 'status' | 'requesterName' | 'colleagueName' | 'refusal' | 'rejectionReason'> | CoverNow;
+export type RequestNow =
+  | Pick<SwapView, 'status' | 'requesterName' | 'colleagueName' | 'refusal' | 'refusalDetail' | 'rejectionReason' | 'shiftChanged'>
+  | CoverNow;
 
 interface CoverNow {
   status: 'OPEN' | 'AWAITING' | 'FILLED' | 'CLOSED';
@@ -50,29 +54,31 @@ export function isAnswered(each: AppNotification, now: RequestNow | undefined): 
 /** What came of a request already answered, for the member asked to swap or the supervisor asked to approve. */
 export function answeredNote(each: AppNotification, now: RequestNow): string {
   if (each.type !== 'SWAP_REQUESTED') {
-    return 'Already decided.';
+    // Ended by a published week, not by another supervisor (SCRUM-206)
+    return 'shiftChanged' in now && now.shiftChanged ? SWAPS().shiftChanged : NOTES().alreadyDecided;
   }
   switch (now.status) {
     case 'DECLINED':
-      return SWAP_DECLINED;
+      return NOTES().swapDeclined;
     case 'ACCEPTED':
-      return 'Swap done.';
+      return NOTES().swapDone;
     case 'AWAITING_APPROVAL':
-      return WAITING_FOR_SUPERVISOR;
+      return NOTES().waitingForSupervisor;
     case 'REJECTED':
-      return `Rejected: ${('rejectionReason' in now && now.rejectionReason) || 'no reason given'}`;
+      return swapRejectedText(now as SwapView);
     default:
-      return swapRefusedText(now as SwapView) ?? SWAP_CHECK_PENDING;
+      return swapRefusedText(now as SwapView) ?? SWAPS().checkPending;
   }
 }
 
-/** What the supervisor decided on a cover, for the member who accepted it; null for any other notification. */
+/** What the supervisor decided on a cover, for the member who accepted it or was assigned; null for any other notification. */
 export function coverDecisionNote(each: AppNotification): string | null {
   switch (each.type) {
     case 'COVER_APPROVED':
-      return COVERING;
+    case 'COVER_ASSIGNED':
+      return NOTES().covering;
     case 'COVER_REJECTED':
-      return `Rejected: ${each.note ?? 'no reason given'}`;
+      return COPY().rejected(each.note ?? COPY().noReason);
     default:
       return null;
   }
@@ -90,18 +96,19 @@ export function onShiftNote(asked: AppNotification, list: readonly AppNotificati
         ? each.shiftId === asked.shiftId
         : each.type === 'SWAP_APPLIED' && [each.startsAt, each.previousStartsAt].includes(asked.startsAt)),
   );
-  return placed ? 'You are on this shift.' : COVERING;
+  return placed ? NOTES().onThisShift : NOTES().covering;
 }
-
-export const SWAP_DECLINED = 'You declined this swap.';
 
 /** Who is in the request, in words, for the supervisor who decides it. */
 export function whoIsIn(now: RequestNow): string | null {
   if ('requesterName' in now) {
-    return `${now.requesterName} and ${now.colleagueName} exchange these shifts.`;
+    return NOTES().exchange(memberName(now.requesterName), memberName(now.colleagueName));
   }
   return now.awaitingMemberId && now.awaitingMemberName
-    ? `${now.vacatedMemberName ?? 'A member'} leaves, ${now.awaitingMemberName} comes in.`
+    ? NOTES().leavesAndComes(
+        now.vacatedMemberName ? memberName(now.vacatedMemberName) : NOTES().aMember,
+        memberName(now.awaitingMemberName),
+      )
     : null;
 }
 
@@ -113,10 +120,10 @@ export function whoIsIn(now: RequestNow): string | null {
 export function tooLate(each: AppNotification, now: Date): string | null {
   const passed = (time?: string | null) => time != null && Date.parse(time) <= now.getTime();
   if (each.type === 'SHIFT_CONFIRMATION_REQUESTED') {
-    return passed(each.endsAt) ? 'The shift has ended.' : null;
+    return passed(each.endsAt) ? NOTES().shiftEnded : null;
   }
   if (each.type.startsWith('SWAP')) {
-    return passed(each.startsAt) || passed(each.previousStartsAt) ? SWAP_STARTED : null;
+    return passed(each.startsAt) || passed(each.previousStartsAt) ? SWAPS().started : null;
   }
-  return passed(each.startsAt) ? 'The shift has started.' : null;
+  return passed(each.startsAt) ? NOTES().shiftStarted : null;
 }

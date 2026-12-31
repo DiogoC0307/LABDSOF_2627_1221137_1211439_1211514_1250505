@@ -1,6 +1,7 @@
 package pt.isep.escala.escalaapi.piquete;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -8,8 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import pt.isep.escala.escalaapi.scheduling.JobLock;
 
-interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID> {
+interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID>, JobLock {
 
 	Optional<CoverRequest> findBySlotIdAndStatus(UUID slotId, CoverRequest.Status status);
 
@@ -30,6 +32,20 @@ interface CoverRequestRepository extends JpaRepository<CoverRequest, UUID> {
 			Instant since);
 
 	List<CoverRequest> findByStatus(CoverRequest.Status status);
+
+	/** Holds the request until the end of the transaction, so that its direct checks are asked once (SCRUM-86). */
+	@Query(value = "SELECT id FROM cover_request WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+	Optional<UUID> hold(@Param("id") UUID id);
+
+	/** The requests a supervisor was alerted about, not started nor taken, for these slots (SCRUM-86). */
+	@Query("""
+			SELECT request FROM CoverRequest request WHERE request.slotId IN :slotIds AND request.escalation IS NOT NULL
+			AND request.status = pt.isep.escala.escalaapi.piquete.CoverRequest.Status.OPEN AND request.startsAt > :now
+			""")
+	List<CoverRequest> findAlerted(@Param("slotIds") Collection<UUID> slotIds, @Param("now") Instant now);
+
+	/** SCRUM-205: the requests in these states for any of these slots. */
+	List<CoverRequest> findBySlotIdInAndStatusIn(Collection<UUID> slotIds, Collection<CoverRequest.Status> statuses);
 
 	/**
 	 * A member accepts and the corps requires approval (SCRUM-74 AC4): the OPEN request waits for the supervisor, in one

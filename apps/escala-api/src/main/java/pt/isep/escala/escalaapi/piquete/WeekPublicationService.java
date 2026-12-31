@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +51,8 @@ import tools.jackson.databind.ObjectMapper;
  * Publication is CHECKING.</li>
  * 
  * When the last answer arrives: if any member was refused (RN01, RN02, RN05, RN06), could not be checked, or a shift has
- * nobody on it, the publication is BLOCKED with those conflicts and nothing changes. 
+ * nobody on it, the publication is BLOCKED with those conflicts and nothing changes. A refusal that a direct assignment
+ * already overrode does not block (SCRUM-86, ADR 0023).
  * 
  * Otherwise the week is applied as it was checked, the assignments are CONFIRMED, and the members are notified in the 
  * same transaction.
@@ -89,13 +91,14 @@ class WeekPublicationService {
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 	private final EntityManager entityManager;
+	private final ExceptionalAssignments exceptional;
 
 	@SuppressWarnings("java:S107")
 	WeekPublicationService(PiqueteRepository piquetes, AssignmentRepository assignments,
 			WeekPublicationRepository publications, MemberRepository members, UnavailabilityPeriods unavailabilities,
 			AvaliacaoPedidaFactory pedidos, OutboxEventRepository outbox, EvaluationMetrics metrics,
 			Notifications notifications, PiqueteService piqueteService, ObjectMapper objectMapper, Clock clock,
-			ApplicationEventPublisher events, EntityManager entityManager) {
+			ApplicationEventPublisher events, EntityManager entityManager, ExceptionalAssignments exceptional) {
 		this.piquetes = piquetes;
 		this.assignments = assignments;
 		this.publications = publications;
@@ -110,6 +113,7 @@ class WeekPublicationService {
 		this.clock = clock;
 		this.events = events;
 		this.entityManager = entityManager;
+		this.exceptional = exceptional;
 	}
 
 	/**
@@ -189,8 +193,8 @@ class WeekPublicationService {
 	 * The last answer of a CHECKING publication publishes or blocks the week.
 	 */
 	@Transactional
-	boolean onEvaluated(UUID assignmentId, String result, List<String> violatedRules, String engineVersion,
-			Instant occurredAt, UUID eventId) {
+	boolean onEvaluated(UUID assignmentId, String result, List<String> violatedRules, List<String> overridableRules,
+			String engineVersion, Instant occurredAt, UUID eventId) {
 		Optional<Assignment> found = assignments.findById(assignmentId);
 		if (found.isEmpty() || found.get().getPublicationId() == null) {
 			return false;
@@ -200,6 +204,9 @@ class WeekPublicationService {
 		boolean applied = "FAILED".equals(result)
 				? assignment.failed(occurredAt)
 				: assignment.evaluated(result, violatedRules, engineVersion, occurredAt, eventId);
+		if (applied) {
+			assignment.overridable(overridableRules);
+		}
 		if (applied && publication.isChecking()
 				&& assignments.countByPublicationIdAndEvaluationState(publication.getId(),
 						Assignment.EvaluationState.PENDING) == 0) {
@@ -283,6 +290,7 @@ class WeekPublicationService {
 			piquetes.save(piquete);
 		}
 		previous.forEach(Assignment::cancel);
+		events.publishEvent(new Assignment.Cancelled(previous));
 		checkedByKept.get(true).forEach(Assignment::cancel);
 		applied.forEach(assignment -> assignment.confirm(now));
 		// A member now on a shift is no longer asked to cover another at the same time (SCRUM-73, ADR 0021)
@@ -565,6 +573,7 @@ class WeekPublicationService {
 						PublicationConflict.Type.EMPTY_SHIFT, shift.key(), shift.piqueteId(), shift.dutyDate(), null, null, null,
 						null, null)));
 		Set<UUID> gained = gainedAShift(plan, crews);
+		Predicate<Assignment> overridden = exceptional.covering(checked, managed(plan));
 		checked.stream()
 				.filter(assignment -> shiftById.containsKey(assignment.getPiqueteId()))
 				.filter(assignment -> stillPlanned(assignment, plan, crews))
@@ -572,7 +581,7 @@ class WeekPublicationService {
 				.forEach(assignment -> {
 					boolean notChecked = assignment.getEvaluationState() == Assignment.EvaluationState.FAILED
 							|| (!plan.keeps(assignment.getPiqueteId()) && gained.contains(assignment.getMemberId()));
-					if (notChecked || assignment.isRefused()) {
+					if (notChecked || (assignment.isRefused() && !overridden.test(assignment))) {
 						conflicts.add(memberConflict(shiftById.get(assignment.getPiqueteId()), assignment, notChecked));
 					}
 				});
@@ -804,8 +813,8 @@ class WeekPublicationService {
 	}
 
 	/**
-	 * The week as it will be applied: a slot for each person of each group, the members in the order sent. A shift the
-	 * supervisor did not change is kept with whoever is on it now.
+	 * The week as it will be applied: a slot for each person of each group. A shift the supervisor did not change is kept
+	 * with whoever is on it now.
 	 */
 	private static PublicationPlan plan(PublicationRequest request, Map<UUID, Piquete> changeable, Crews crews) {
 		Map<UUID, List<AssignedMember>> seen = request.seen() == null ? null : request.seen().stream()
@@ -824,7 +833,7 @@ class WeekPublicationService {
 			}
 			planned.add(new PlannedShift(shift.key(), piqueteId, existing == null, shift.dutyDate(), shift.period(),
 					shift.startsAt().toInstant(), shift.endsAt().toInstant(),
-					unchanged ? slotsNow(existing, now) : plannedSlots(shift, existing), shift.driverLicenceClass()));
+					unchanged ? slotsNow(existing, now) : plannedSlots(shift, existing, now), shift.driverLicenceClass()));
 		}
 		List<UUID> deleted = changeable.keySet().stream().filter(id -> !sent.contains(id)).toList();
 		return new PublicationPlan(planned, deleted, seen, kept);
@@ -871,30 +880,38 @@ class WeekPublicationService {
 				.toList();
 	}
 
-	// A slot for each person of each group: the shift's own slots first, then new ones; the members in the order sent
-	private static List<PlannedSlot> plannedSlots(PublishedShift shift, Piquete existing) {
+	// A slot for each person of each group: the shift's own slots first, then new ones. A member already on one of them
+	// stays on it, as a direct assignment holds only for its slot (SCRUM-86); the others take the rest in the order sent.
+	private static List<PlannedSlot> plannedSlots(PublishedShift shift, Piquete existing, List<Holder> now) {
 		List<PlannedSlot> slots = new ArrayList<>();
 		PiqueteService.crew(shift.asPiqueteRequest()).forEach((group, count) -> {
-			List<UUID> reused = reusedSlots(existing, group, count);
 			List<UUID> onGroup = membersOn(shift, group);
+			Map<UUID, UUID> staying = now.stream()
+					.filter(holder -> holder.shown() && holder.group().equals(group) && onGroup.contains(holder.memberId()))
+					.collect(Collectors.toMap(holder -> holder.assignment().getSlotId(), Holder::memberId));
+			Iterator<UUID> others = onGroup.stream().filter(member -> !staying.containsValue(member)).iterator();
+			List<UUID> reused = reusedSlots(existing, group, count, staying.keySet());
 			for (int i = 0; i < count; i++) {
 				UUID slotId = i < reused.size() ? reused.get(i) : UUID.randomUUID();
-				slots.add(new PlannedSlot(slotId, group.role(), i < onGroup.size() ? onGroup.get(i) : null,
-						group.requiresTas()));
+				UUID member = staying.get(slotId);
+				if (member == null && others.hasNext()) {
+					member = others.next();
+				}
+				slots.add(new PlannedSlot(slotId, group.role(), member, group.requiresTas()));
 			}
 		});
 		return slots;
 	}
 
-	// The existing shift's slots of that group, as many as are still needed
-	private static List<UUID> reusedSlots(Piquete existing, SlotGroup group, int count) {
+	// The existing shift's slots of that group, as many as are still needed: first those whose member stays
+	private static List<UUID> reusedSlots(Piquete existing, SlotGroup group, int count, Set<UUID> staying) {
 		if (existing == null) {
 			return List.of();
 		}
 		return existing.getSlots().stream()
 				.filter(slot -> slot.group().equals(group))
 				.map(Slot::getId)
-				.sorted()
+				.sorted(Comparator.comparing((UUID slot) -> !staying.contains(slot)).thenComparing(Comparator.naturalOrder()))
 				.limit(count)
 				.toList();
 	}

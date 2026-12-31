@@ -20,6 +20,10 @@ record SwapNotice(Duration minimum) {
 		return "This shift starts in less than %s. Use \"I can't come\" instead.".formatted(label());
 	}
 
+	RefusalDetail tooSoonDetail() {
+		return RefusalDetail.tooSoon(minimum);
+	}
+
 	private String label() {
 		long hours = minimum.toHours();
 		if (hours >= 1 && minimum.equals(Duration.ofHours(hours))) {
