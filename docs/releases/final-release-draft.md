@@ -41,7 +41,7 @@ What is lost:
 1. **The migrations run on a database of 0.5.0 for the first time on prod.** dev ran them one by one, as each pull request was merged. What makes up for it:
    - the [backup](#4-install-on-prod) of both databases just before;
    - a rehearsal of the upgrade on Docker Compose, from a database made by 0.5.0 with members, a published week and a cover. **It passed on 2026-12-30 with `main` at `3eec908`** ([record](../testing/functional/2026-12-30-scrum-198-final-main/README.md)): Flyway applied V17 to V34 in `escala-api` and V4 to V8 in `elegibilidade-worker` in 0.2 seconds, all the data was still there, the published week opened, the cover that was open could be accepted, and the logs had no `ERROR`. If a pull request that changes the code enters after `3eec908`, see [what to repeat](#what-was-tested-and-what-was-not).
-2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). **`escala-api` does not start with what `main` gives it at `3eec908`** ([memory](#memory-of-escala-api-448mi-is-not-enough)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
+2. **The Kubernetes files of prod go from 0.5.0 to this version in one step, for the first time.** The broker gets a volume, and the two Java services get less memory (see [Configuration](#configuration-by-environment)). **`escala-api` does not start with what `main` gives it at `3eec908`; #214 corrects it** ([memory](#memory-of-the-two-java-services)). Docker Compose does not test this, so look at the pods and the queues right after the Sync.
 3. **The images are built again.** The push of the release branch builds them from the tested commit, and prod gets those. It is the same code, but not always the same images that dev ran. When v0.4.0 was cut in this way, from a commit that dev already had, the second build gave the same three images. That is not guaranteed, so [step 3](#3-cut-the-release-from-the-tested-commit) compares them.
 4. **The rollback is not rehearsed on a cluster** (see [Rollback](#what-was-tested-and-what-was-not)).
 
@@ -185,7 +185,7 @@ Open on 2026-12-30. None of this is in `main` at `3eec908`.
 
 | Issue | Pull request | Note |
 |---|---|---|
-| `escala-api` needs more memory to start | none yet | **Blocks the release**, see [memory](#memory-of-escala-api-448mi-is-not-enough). [TODO: Diogo Costa] |
+| SCRUM-232 `escala-api` needs more memory to start, and the worker a smaller heap | #214 | **Blocks the release**, see [memory](#memory-of-the-two-java-services). In review. [TODO: merge, Diogo Costa] |
 | SCRUM-230 On a slow network, "Assign directly" gives up before the answer | #211 | In review. It corrects #208 |
 | SCRUM-199 Small corrections to the app in Portuguese on a phone | #213 | In review. It corrects #210 |
 | SCRUM-100 The browser tests may take 8 minutes instead of 5 | #212 | In review. Tests only |
@@ -249,9 +249,9 @@ What changes when prod goes from 0.5.0 to this release. "Before" is the manifest
 |---|---|---|---|
 | Secret `claude-code-auth`, key `token` → `CLAUDE_CODE_OAUTH_TOKEN` | yes | none (AI off) | `infra/k8s/<env>/elegibilidade-worker/` (#121) |
 | `AI_ENABLED`, the same in both services | `true` | `false` | ConfigMaps, no change |
-| `escala-api` memory limit: [not enough](#memory-of-escala-api-448mi-is-not-enough) | 448Mi | 448Mi (before: 768Mi) | `deployment.yaml` |
+| `escala-api` [memory limit](#memory-of-the-two-java-services) | 576Mi | 576Mi (before: 768Mi) | `deployment.yaml` (#214) |
 | `elegibilidade-worker` memory limit | 512Mi | 512Mi (before: 768Mi) | `deployment.yaml` |
-| `JAVA_OPTS`: heap up to 60 % of the limit, serial GC, first-tier compiler | yes | new | ConfigMaps |
+| `JAVA_OPTS`: heap up to 40 % of the limit in `escala-api` and 25 % in `elegibilidade-worker`, serial GC, first-tier compiler | yes | new | ConfigMaps (the shares: #214) |
 | Pods of `escala-api` and `web` (autoscaler) | 1 | 1 to 2 (before: 2 to 4) | `hpa.yaml` |
 | Pods of `elegibilidade-worker` (autoscaler) | 1 | 1 to 2 (before: 1 to 4) | `hpa.yaml` |
 | Share of traces kept (`OTEL_TRACES_SAMPLER_ARG`) | 0.25 | 0.1 (before: all) | ConfigMaps |
@@ -265,7 +265,7 @@ What changes when prod goes from 0.5.0 to this release. "Before" is the manifest
 qa is not in the table, because this version is not installed there. Its files are in `infra/k8s/qa`.
 
 - **AI is on on dev and off on prod.** What the tests on dev show about free text does not happen on prod, where members use the form.
-- **Memory of the worker with AI on.** The comment beside the limit of dev adds up to more than the limit: 381Mi measured plus a peak of 191 MiB is 572 MiB, for a limit of 512Mi. Those numbers are from 2026-11-23, before the smaller JVM settings of 2026-11-30. The AI test on dev passed with the same 512Mi on 2026-12-04. Step 7.3 of the checklist looks at the restarts of the worker. prod has AI off.
+- **Memory of the worker with AI on.** The Claude Code process runs inside the worker's container and takes about 115Mi while it reads a message. With the whole heap taken as well, the worker used 461Mi of its 512Mi ([memory](#memory-of-the-two-java-services)). Step 7.3 of the checklist looks at its restarts. prod has AI off.
 - **New optional variables.** They have defaults in the code and are not set in any ConfigMap:
   - `escala-api`: `SHIFT_CONFIRMATION_ANSWER_DEADLINE_HOURS` (4) and `SWAP_MINIMUM_NOTICE` (`PT2H`);
   - `elegibilidade-worker`: `MAX_WEEKLY_HOURS_PROFESSIONAL` (40), `MAX_WEEKLY_HOURS_VOLUNTEER` (24), `MAX_EXTRA_HOURS_PROFESSIONAL` (10), `MAX_EXTRA_HOURS_VOLUNTEER` (8), `VOLUNTEER_SHIFT_LIMIT` (12), and `MIN_REST_AFTER_VOLUNTEER_SHIFT`, `_SHORT_`, `_DAY_`, `_NIGHT_` and `_FULL_DAY_SHIFT` (11, 11, 24, 48 and 72).
@@ -409,29 +409,42 @@ In these steps, **the tested commit** is one commit of `main`: the tests on dev,
 - If `release/X.Y.Z` got commits of its own, open a pull request from it into `main`. Then delete the branch.
 - Rename this file to `docs/releases/vX.Y.Z.md`, set its status, and paste it into the GitHub Release.
 
-### Memory of `escala-api`: 448Mi is not enough
+### Memory of the two Java services
 
-**With `main` at `3eec908`, `escala-api` does not start on dev, and prod has the same settings.** dev got this version on 2026-12-30 at 23:24 UTC. Kubernetes stops the API about 18 seconds after each start, with `OOMKilled` (exit code 137).
+**With `main` at `3eec908`, `escala-api` does not start on dev, and prod has the same settings.** dev got this version on 2026-12-30 at 23:24 UTC. Kubernetes stops the API about 18 seconds after each start, with `OOMKilled` (exit code 137). #214 (SCRUM-232) corrects it in dev, qa and prod.
 
 The same happened in Docker on one computer, 3 times out of 3, with the limit and the `JAVA_OPTS` of dev. The Java heap may take 60% of the limit, 269Mi. The other 179Mi are for everything else, which needs about 215Mi to start and 270Mi in use.
 
+`escala-api`:
+
 | Limit | `MaxRAMPercentage` | What happened | Left free |
 |---|---|---|---|
-| 448Mi | 60 (`main`) | Killed at the start | |
+| 448Mi | 60 (`3eec908`) | Killed at the start | |
 | 448Mi | 40 | It runs | 15Mi |
 | 512Mi | 60 | Killed at the start | |
 | 576Mi | 60 | It ran, but the heap may take 346Mi, and with the 270Mi of the rest that is over the limit | |
-| **576Mi** | **40** | **It runs** | **90Mi** |
+| **576Mi** | **40** (#214) | **It runs** | **90Mi** |
 | 640Mi | 60 | It ran with the same readers. With the whole heap taken it was killed under them | |
 | 640Mi | 50 | It runs | 65Mi |
 
-"Left free" is with the whole heap taken and ten people reading at the same time for 35 seconds, on two processors, as on the VM.
+`elegibilidade-worker` starts with what it has, but it was killed too when the heap was full:
 
-With 576Mi and 40, the whole app went from the databases of 0.5.0 to this version. Journeys 1 to 5 of the [test checklist](qa-checklist.md) passed, except the step that needs the AI, which was off.
+| Limit | `MaxRAMPercentage` | AI | What happened | Left free |
+|---|---|---|---|---|
+| 512Mi | 60 (`3eec908`) | on or off | Killed before any load | |
+| 512Mi | 40, 35 | on | Killed when the AI answered | |
+| 512Mi | 30 | on | It runs | 21Mi |
+| **512Mi** | **25** (#214) | **on** (dev) | **It runs** | **51Mi** |
+| **512Mi** | **25** (#214) | **off** (prod) | **It runs** | **160Mi** |
+| 576Mi | 30 | on | It runs | 67Mi |
 
-- **Before the release:** in dev, qa and prod, 576Mi in `escala-api/deployment.yaml` and `-XX:MaxRAMPercentage=40` in `escala-api/configmap.yaml`. [TODO: Diogo Costa]
+"Left free" is with the whole heap taken, on two processors, as on the VM. The API had ten people reading at the same time for 35 seconds. The worker had thousands of checks and one message after another. The Claude Code process was the real one, and a local server answered it in place of the model.
+
+With 576Mi and 40, the app went from the databases of 0.5.0 to this version. With both changes of #214, journeys 1 to 5 of the [test checklist](qa-checklist.md) passed, with the free text also answered by that local server.
+
 - **More memory alone is not enough:** see the line of 640Mi and 60.
-- **On the VM:** 128Mi more for each copy. In the table below, this version goes from 1.6 to 1.75 GiB on dev and on prod, and up to 2.9 on prod.
+- **On the VM:** 128Mi more for each copy of the API, and nothing more for the worker.
+- **Not tried on a cluster** before the first Sync of dev with #214. [TODO: the result on dev]
 
 ### Memory: dev and prod on at the same time
 
@@ -439,12 +452,12 @@ dev, qa and prod share one VM of 7.7 GiB ([operations](../operations/deployment-
 
 | What is on | Limits |
 |---|---|
-| dev, this version | 1.6 GiB |
+| dev, this version | 1.75 GiB |
 | prod, 0.5.0 (2 copies of `escala-api` and of `web`, 1 of the worker) | 3.4 GiB |
-| prod, this version (1 copy of each, up to 2) | 1.6 GiB, up to 2.6 GiB |
+| prod, this version (1 copy of each, up to 2) | 1.75 GiB, up to 2.9 GiB |
 | Prometheus, Grafana, Loki, Tempo and Alloy | 1.4 GiB |
 
-- **Before the Sync, dev and prod together can use 6.5 GiB of the 7.7.** What is left is for k3s, Argo CD and the system, and the repository has no number for those. After the Sync it is 4.7 GiB, up to 5.7.
+- **Before the Sync, dev and prod together can use 6.6 GiB of the 7.7.** What is left is for k3s, Argo CD and the system, and the repository has no number for those. After the Sync it is 4.9 GiB, up to 6.1.
 - **It fits on paper, but nobody measured it.** [TODO: `kubectl top nodes` with dev and prod on, Diogo Costa]
 
 The order, for the day of the release:
@@ -548,7 +561,7 @@ On 2026-12-29 a test put one row of each of the 16 notification types that were 
 
 | Way | Images | Manifests |
 |---|---|---|
-| The *Rollback* workflow | 0.5.0 | Those of the branch it runs on, `main` by default. The broker keeps its volume and the **limits stay small**: 448Mi for `escala-api`, 512Mi for the worker. The images of 0.5.0 do not read `JAVA_OPTS` (they fix the heap at 70 % of the limit) and ran on prod with 768Mi, so watch for `OOMKilled` |
+| The *Rollback* workflow | 0.5.0 | Those of the branch it runs on, `main` by default. The broker keeps its volume and the **limits stay small**: 576Mi for `escala-api`, 512Mi for the worker. The images of 0.5.0 do not read `JAVA_OPTS` (they fix the heap at 70 % of the limit) and ran on prod with 768Mi, so watch for `OOMKilled` |
 | *History and rollback* in Argo CD | 0.5.0 | Those of 0.5.0: 768Mi, at least 2 pods, and the **broker without a volume**, so its messages are lost again |
 
 [TODO: choose one, Diogo Costa. The steps above assume the workflow.]
