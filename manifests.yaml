@@ -54,7 +54,7 @@ metadata:
 apiVersion: v1
 data:
   AI_ENABLED: "true"
-  JAVA_OPTS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+  JAVA_OPTS: -XX:MaxRAMPercentage=25 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
     -XX:+ExitOnOutOfMemoryError
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
   LOGGING_LEVEL_PT_ISEP_ESCALA: DEBUG
@@ -80,7 +80,7 @@ metadata:
 apiVersion: v1
 data:
   AI_ENABLED: "true"
-  JAVA_OPTS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+  JAVA_OPTS: -XX:MaxRAMPercentage=40 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
     -XX:+ExitOnOutOfMemoryError
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
   LOGGING_LEVEL_PT_ISEP_ESCALA: DEBUG
@@ -878,7 +878,7 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:2bb9dd4fdfcb0bf932b998bd4217f386f522e15b
+        image: ghcr.io/diogoc0307/elegibilidade-worker:0851499192d6f104c3922d7489411da29e69ed35
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -953,7 +953,7 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:2bb9dd4fdfcb0bf932b998bd4217f386f522e15b
+        image: ghcr.io/diogoc0307/escala-api:0851499192d6f104c3922d7489411da29e69ed35
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
@@ -971,7 +971,7 @@ spec:
           timeoutSeconds: 3
         resources:
           limits:
-            memory: 448Mi
+            memory: 576Mi
           requests:
             cpu: 50m
             memory: 192Mi
@@ -999,7 +999,7 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:2bb9dd4fdfcb0bf932b998bd4217f386f522e15b
+      - image: ghcr.io/diogoc0307/escala-web:0851499192d6f104c3922d7489411da29e69ed35
         name: web
         ports:
         - containerPort: 80
