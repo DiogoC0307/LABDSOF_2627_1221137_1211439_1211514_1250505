@@ -77,7 +77,7 @@ So the early check of Compose is what kills it. On prod the first check is at 30
 
 ## Result
 
-**Passed.** The version installs on a database of 0.5.0, works within the limits of prod, goes back to 0.5.0 and installs again. The logs of both services had no `ERROR` of the app: only the traces that could not be sent, because this stack has no Tempo.
+**Passed.** The version installs on a database of 0.5.0, works within the limits of prod, goes back to 0.5.0 and installs again. The logs of both services were read twice, after going back and after the second installation. They had no `ERROR` of the app: only the traces that could not be sent, because this stack has no Tempo. They were not read after the first installation, nor after the one from the start.
 
 ## What failed, and was corrected
 
@@ -86,6 +86,7 @@ So the early check of Compose is what kills it. On prod the first check is at 30
 
 ## Seen during the rehearsal
 
+- **While RabbitMQ starts, `elegibilidade-worker` can write `ERROR`, and it recovers by itself.** Seen later on the same day, at 21:15, when the same images started on an empty stack and RabbitMQ was killed three times: five lines between 21:16:12 and 21:16:21, first `ACCESS_REFUSED` and then `no exchange 'escala.events'`. All its consumers were connected by 21:16:28. `escala-api` had no `ERROR` of the app.
 - **After going back and installing again, the question of a waiting swap is no longer in the bell**, because the SQL deletes that notification. The colleague still finds the swap in the list of swaps, and can accept it there.
 
 ## Not proven
