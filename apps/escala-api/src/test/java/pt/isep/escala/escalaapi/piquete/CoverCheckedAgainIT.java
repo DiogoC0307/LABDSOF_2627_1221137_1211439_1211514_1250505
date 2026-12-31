@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * SCRUM-204: a member who gets a shift (a cover, a swap or a published week) is checked again for the other covers they
  * were asked for, or that wait for the supervisor, near that shift. Until the answer is back they can't be accepted nor
- * approved, and an answer to the check from before does not count. The worker is replaced by its answers, so each test
+ * approved, and an answer to the check from before does not count. SCRUM-238: the same when a limit changed. The worker is replaced by its answers, so each test
  * also reads what the worker is asked. Synthetic data only.
  */
 class CoverCheckedAgainIT extends CoverITSupport {
@@ -61,8 +62,9 @@ class CoverCheckedAgainIT extends CoverITSupport {
 	}
 
 	@AfterEach
-	void approvalOff() throws Exception {
+	void settingsAsBefore() throws Exception {
 		approval(false);
+		limits(40, 11);
 	}
 
 	@Test
@@ -310,6 +312,140 @@ class CoverCheckedAgainIT extends CoverITSupport {
 		}
 	}
 
+	@Test
+	@DisplayName("TC-SCRUM-238-01 the admin lowers the weekly hours after the driver was asked: accepting waits for a new check with the new limit, and is refused with RN12, which the driver reads")
+	void acceptingAfterALowerLimit() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+
+		limits(6, 11);
+
+		refused(accept(night), CHECK_PENDING);
+		assertThat(weeklyHoursAsked(night)).isEqualTo(6);
+		answered(night, "INELIGIBLE", "RN12");
+		refused(accept(night), WEEKLY_HOURS);
+		assertThat(shiftsOf(driver)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-02 approval on: the admin raises the minimum rest while the driver's acceptance waits: approving waits for a new check, and is refused with RN07")
+	void approvingAfterALongerRest() throws Exception {
+		holds(shift(SlotRole.DRIVER, at(saturday, 0), at(saturday, 8)), driver, at(saturday, 0), at(saturday, 8));
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		approval(true);
+		assertThat(accept(night).getStatus()).isEqualTo(202);
+
+		limits(40, 13);
+
+		refused(decide(night, "approve"), CHECK_PENDING);
+		answered(night, "INELIGIBLE", "RN07");
+		refused(decide(night, "approve"), REST);
+		assertThat(coverOf(night.slot())).containsEntry("status", "AWAITING").containsEntry("awaiting_member_id", driver);
+		assertThat(shiftsOf(driver)).containsExactly(at(saturday, 0));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-03 the new limit still lets the driver cover: they are checked again, not asked twice, and the cover is theirs")
+	void aLowerLimitThatStillFits() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+
+		limits(8, 11);
+
+		refused(accept(night), CHECK_PENDING);
+		answered(night, "ELIGIBLE");
+		assertThat(accept(night).getStatus()).isEqualTo(200);
+		assertThat(shiftsOf(driver)).containsExactly(night.start());
+		assertThat(types(notified(driver, "MEMBER", night.id()))).containsExactly("COVER_REQUESTED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-04 the admin saves the same limits again: the driver accepts at once, with no new check")
+	void theSameLimitsAgain() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		UUID before = offer(night);
+
+		limits(40, 11);
+
+		assertThat(accept(night).getStatus()).isEqualTo(200);
+		assertThat(offer(night)).isEqualTo(before);
+		assertThat(checksAsked(night)).isEqualTo(1);
+		assertThat(types(notified(driver, "MEMBER", night.id()))).containsExactly("COVER_REQUESTED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-05 an offer stored by the version before, which knew only the shifts: the driver is checked once more, not asked twice, and accepts")
+	void anOfferFromTheVersionBefore() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		storedByTheVersionBefore(night);
+
+		refused(accept(night), CHECK_PENDING);
+		answered(night, "ELIGIBLE");
+		assertThat(accept(night).getStatus()).isEqualTo(200);
+		assertThat(types(notified(driver, "MEMBER", night.id()))).containsExactly("COVER_REQUESTED");
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-05 approval on: an acceptance stored by the version before is checked once more, and approved")
+	void anAcceptanceFromTheVersionBefore() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		approval(true);
+		assertThat(accept(night).getStatus()).isEqualTo(202);
+		storedByTheVersionBefore(night);
+
+		refused(decide(night, "approve"), CHECK_PENDING);
+		answered(night, "ELIGIBLE");
+		assertThat(decide(night, "approve").getStatus()).isEqualTo(200);
+		assertThat(shiftsOf(driver)).containsExactly(night.start());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-06 approval on: the admin lowers the limit and puts it back: the check with the lower one does not count, and the supervisor can approve")
+	void aLimitPutBack() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		approval(true);
+		assertThat(accept(night).getStatus()).isEqualTo(202);
+		limits(6, 11);
+		refused(decide(night, "approve"), CHECK_PENDING);
+		UUID withTheLowerLimit = offer(night);
+
+		limits(40, 11);
+
+		refused(decide(night, "approve"), CHECK_PENDING);
+		answer(withTheLowerLimit, "INELIGIBLE", "RN12");
+		answered(night, "ELIGIBLE");
+		assertThat(decide(night, "approve").getStatus()).isEqualTo(200);
+		assertThat(shiftsOf(driver)).containsExactly(night.start());
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-07 the check of a cover and the check for a direct assignment of the same driver, made from the same facts, have different ids: an answer is never taken for the other")
+	void notTheCheckOfADirectAssignment() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		jdbc.update("UPDATE cover_request SET escalation = 'NO_ACCEPTANCE', escalated_at = now() WHERE id = ?", night.id());
+
+		assertThat(send(night, "direct-checks", MockTokens.supervisor(), null).getStatus()).isEqualTo(202);
+
+		assertThat(jdbc.queryForObject("SELECT id FROM direct_check WHERE cover_request_id = ? AND member_id = ?", UUID.class,
+				night.id(), driver)).isNotEqualTo(offer(night));
+	}
+
+	@Test
+	@DisplayName("TC-SCRUM-238-08 a publication filled the slot and the request goes on for an alike one of the shift: the driver accepts at once, with no new check")
+	void theRequestGoesOnForAnAlikeSlot() throws Exception {
+		Cover night = offered(at(saturday, 20), at(saturday.plusDays(1), 4));
+		UUID before = offer(night);
+		UUID alike = UUID.randomUUID();
+		jdbc.update("INSERT INTO slot (id, assignment_id, role, status, piquete_id, shift_starts_at) "
+				+ "SELECT ?, gen_random_uuid(), role, status, piquete_id, shift_starts_at FROM slot WHERE id = ?", alike,
+				night.slot().getId());
+		jdbc.update("UPDATE slot SET status = 'FILLED' WHERE id = ?", night.slot().getId());
+		jdbc.update("UPDATE cover_request SET slot_id = ? WHERE id = ?", alike, night.id());
+
+		assertThat(accept(night).getStatus()).isEqualTo(200);
+		assertThat(offer(night)).isEqualTo(before);
+		assertThat(jdbc.queryForObject("SELECT member_id FROM assignment WHERE slot_id = ?", UUID.class, alike))
+				.isEqualTo(driver);
+	}
+
 	// ---- What the tests share ----
 
 	private static Instant at(LocalDate day, int hour) {
@@ -363,6 +499,24 @@ class CoverCheckedAgainIT extends CoverITSupport {
 		objectMapper.readTree(pedidoOf(offer(cover))).path("candidate").path("otherAssignments")
 				.forEach(each -> starts.add(Instant.parse(each.path("start").asString())));
 		return starts;
+	}
+
+	/** The weekly hours of a professional that the worker is asked to use now. */
+	private int weeklyHoursAsked(Cover cover) {
+		return objectMapper.readTree(pedidoOf(offer(cover))).path("hourLimits").path("weeklyHours").path("professional").asInt();
+	}
+
+	/** How many times the worker was asked about the driver for this cover. */
+	private int checksAsked(Cover cover) {
+		return jdbc.queryForObject("SELECT count(*) FROM outbox_event WHERE routing_key = 'avaliacao.pedida' AND payload LIKE ? "
+				+ "AND payload LIKE ?", Integer.class, "%\"slotId\":\"" + cover.slot().getId() + "\"%",
+				"%\"memberId\":\"" + driver + "\"%");
+	}
+
+	/** The id an offer had before SCRUM-238, for a driver with no other shift. */
+	private void storedByTheVersionBefore(Cover cover) {
+		UUID before = UUID.nameUUIDFromBytes((cover.id() + " " + driver + " ").getBytes(StandardCharsets.UTF_8));
+		jdbc.update("UPDATE cover_offer SET id = ? WHERE id = ?", before, offer(cover));
 	}
 
 	private List<Instant> shiftsOf(UUID memberId) {
@@ -421,6 +575,17 @@ class CoverCheckedAgainIT extends CoverITSupport {
 	private void approval(boolean on) throws Exception {
 		mockMvc.perform(put("/api/v1/corps-settings").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
 						.contentType(MediaType.APPLICATION_JSON).content("{\"approvalRequired\":%s}".formatted(on)))
+				.andExpect(status().isOk());
+	}
+
+	/** The admin saves the corps' limits: the weekly hours of a professional and the rest after a short shift, the others as they start. */
+	private void limits(int weeklyHours, int restAfterShortShift) throws Exception {
+		mockMvc.perform(put("/api/v1/hour-limits").header(HttpHeaders.AUTHORIZATION, MockTokens.admin())
+						.contentType(MediaType.APPLICATION_JSON).content("""
+								{"weeklyHours":{"professional":%d,"volunteer":24},"extraHours":{"professional":10,"volunteer":8},
+								 "minimumRest":{"afterVolunteerShift":11,"afterShortShift":%d,"afterDayShift":24,"afterNightShift":48,
+								 "afterFullDayShift":72},"volunteerShift":{"shorterThan":12}}
+								""".formatted(weeklyHours, restAfterShortShift)))
 				.andExpect(status().isOk());
 	}
 

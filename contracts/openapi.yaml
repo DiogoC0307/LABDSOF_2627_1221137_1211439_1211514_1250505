@@ -717,7 +717,8 @@ paths:
         sent; one that is sent has all its values. Nothing is saved when a value is invalid: 400 with a code for each
         invalid field (required, invalid for anything but a whole number, too_small, too_large). Each value that changed
         is kept in the history. The next checks use the new values; the ones already asked keep the values they were
-        sent with, except that a swap still being checked is checked again with the new ones before it is applied.
+        sent with, except that a swap still being checked is checked again with the new ones before it is applied, and a
+        member asked to cover before they accept or are approved (SCRUM-238).
       operationId: changeHourLimits
       parameters:
         - $ref: "#/components/parameters/TraceId"
@@ -2171,7 +2172,8 @@ paths:
         asked (ADR 0007), and an offer whose member declared an unavailability or took another shift at the same time
         since then is withdrawn. A member whose other shifts near this one changed since the check (another cover, a swap,
         a published week) is checked again with them: 409 with the message "Check pending" until the answer is back, then
-        the reason if the rules refuse them (SCRUM-204). Of two members accepting at once, only the first stored answer
+        the reason if the rules refuse them (SCRUM-204). The same when anything else they were checked with changed, such
+        as an hour limit or the minimum rest (SCRUM-238). Of two members accepting at once, only the first stored answer
         takes the slot. Accepting again what is already yours answers 200 with the same assignment. The member comes from
         the token; a member who was not asked for this request, or a request that does not exist, answers 404. Any
         signed-in role, as long as it was asked.
@@ -2256,8 +2258,9 @@ paths:
         Only who may approve (RN11), and not the member who couldn't come nor the one who accepted; 403
         otherwise. The member who accepted takes the slot as on an acceptance without approval (SCRUM-73), only if they
         declared no unavailability and took no other shift at that time since (RNF04: 409 no_longer_eligible with the
-        reason), and only if the eligibility rules accept them with the other shifts they have now: when those changed
-        since the check, they are checked again first (409 with the message "Check pending", SCRUM-204). They are told
+        reason), and only if the eligibility rules accept them with the other shifts and the hour limits there are now:
+        when those, or anything else they were checked with, changed since the check, they are checked again first (409
+        with the message "Check pending", SCRUM-204, SCRUM-238). They are told
         (COVER_APPROVED); the member who couldn't come, the others asked and the supervisors get COVER_FILLED. Approving
         again answers 200 with the same assignment (RNF05).
       operationId: approveCover
