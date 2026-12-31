@@ -86,6 +86,8 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 |---|---|
 | TC-SCRUM-199-01 | In a browser in `pt-PT`, the sign-in screen, the menu and a page are in Portuguese at first open |
 | TC-SCRUM-199-03, 04 | Chosen in the account menu, the page changes at once and keeps a date already written. At 320, 360 and 1280 px, with the widest letters, nothing of the week and the notifications is cut |
+| TC-SCRUM-199-06 | At 320 and 360 px, with the widest letters, how many people each role needs stays inside its card, in "Adicionar turno" and in "Editar horas e vagas" |
+| TC-SCRUM-199-07 | At the same sizes, the five entries of an admin who is a professional are whole in the bar at the bottom |
 
 `tests/cover-refused.spec.ts` checks what the app says when the rules no longer let someone take a cover (SCRUM-204), with the API's answers made up. The longest text is every sentence that the API has for a rule:
 
@@ -172,6 +174,8 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 - TC-SCRUM-206-15: who asked reads that it can't be done, never that it was rejected, and asks someone else for their shift as it is now
 - TC-SCRUM-206-16 and 17: the colleague who was asked, and the supervisor who had to approve it, read the same and have nothing left to answer
 
+`tests/direct-assign.spec.ts` checks that "Assign directly" says what went wrong where the supervisor is looking (SCRUM-230), at 320, 360 and 1280 px, with nineteen made-up people. TC-SCRUM-230-11: "Choose a member.", "Write a reason." and "Could not assign" are in sight as soon as "Assign" is pressed; nothing is cut; axe.
+
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 
 | Test | What it checks |
@@ -215,7 +219,7 @@ npx playwright show-report                   # the HTML report; the trace of a f
 - **No fixed waits:** the worker's answers are awaited with `expect.poll` or `toPass` and an explicit timeout (60 s, as long as the PWA itself follows a publication). `waitForTimeout` is not used.
 - **Two files at a time (SCRUM-224):** `workers: 2`, and the tests of one file keep their order (`fullyParallel: false`). So nothing that a file saves on the server may change the result of another file. Only two files save there: `principal-journey.spec.ts` (its own two members, their week and its draft) and `settings.spec.ts` (the weekly limit of the volunteers; the members of the journey are professionals). The others answer in the browser what they would save, and pass with the next week empty, in draft or published, and with any limits. A new test does the same, or saves only data of its own.
 - **Isolated data:** each run registers its own member and colleague, `E2E Member <GITHUB_RUN_ID>` and `E2E Colleague <GITHUB_RUN_ID>` (`local-<time>` outside CI), and publishes the first week from next week that has no shifts and no draft saved on the server (SCRUM-170). On a new database this is next week. A run stopped halfway, or a second run on the same database, therefore does not reuse the first run's data. The colleague is new, so the only request to cover they get is this run's.
-- **Under 5 minutes:** `globalTimeout` is 5 minutes. With the worker up, the 124 tests take about 4 and a half minutes in the CI: 9 s for the journey, about 1 min for the accessibility review, the rest for the look of the app. A new test must be short, or take the place of another; to wait for a time of the app, move the clock of the browser on (`page.clock`).
+- **Under 5 minutes, stopped after 8:** on 2026-12-30 the 210 tests took from 3 and a half to 4 and a half minutes in the CI, with two files at a time; a computer that is busy takes longer. `globalTimeout` stops the run after 8 minutes: it is there for a run that hangs, and the target is still 5 minutes (SCRUM-100). A new test must still be short, or take the place of another; to wait for a time of the app, move the clock of the browser on (`page.clock`).
 - **In CI:** the `e2e` job of `build.yml` runs `npx playwright test` with no `continue-on-error`, so a failed test fails the job and the Build. The HTML report, with the trace and a screenshot of a failed test, is uploaded as the artefact `e2e-report` on every run (`if: always()`); when the job fails, the Compose logs too (`e2e-compose-logs`).
 - **No retries**, and the service worker is blocked, so the PWA's cache never serves an app from an earlier stack. Only TC-SCRUM-183-03 and TC-SCRUM-184-08 allow it, each in a browser context of its own.
 - **It fails when the worker is down:** with `elegibilidade-worker` stopped, "who can come" never offers the member, and TC-SCRUM-100-01 fails after 60 s; the report keeps the trace and a screenshot ("Couldn't check who can come."). With the worker stopped after the member says they can't come, nobody is checked for the cover, the colleague is never asked, and TC-SCRUM-100-05 fails after 60 s.

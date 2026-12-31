@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from '../app';
 import { AuthService } from '../auth/auth.service';
+import { chooseLanguage } from '../shared/language';
 import { flushNotificationRequests, flushWeekRequests, http, setValue, signInAs, testProviders } from '../testing/test-support';
 
 const MESSAGES = '/api/v1/unavailability-messages';
@@ -27,6 +28,7 @@ describe('Unavailability in my own words', () => {
   afterEach(() => {
     flushNotificationRequests();
     http().verify();
+    chooseLanguage('en');
     localStorage.clear();
   });
 
@@ -105,6 +107,16 @@ describe('Unavailability in my own words', () => {
     expect(input(fixture, 'startDate-0').disabled).toBe(false);
     http().expectNone({ method: 'POST', url: '/api/v1/unavailabilities' });
     http().expectNone({ method: 'POST', url: `${MESSAGES}/${id}/confirm` });
+  });
+
+  it('TC-SCRUM-199-08 in English, the question says to write it in Portuguese, the only language that is read; in Portuguese it does not', async () => {
+    const fixture = await start();
+    const question = () => page(fixture).querySelector('.message label')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(question()).toBe("When can't you serve? Write it in Portuguese.");
+
+    chooseLanguage('pt');
+    fixture.detectChanges();
+    expect(question()).toBe('Quando não podes?');
   });
 
   it('TC-SCRUM-75-19 the member edits the pattern and confirms it: the pattern is sent as edited, and the list is loaded again', async () => {
