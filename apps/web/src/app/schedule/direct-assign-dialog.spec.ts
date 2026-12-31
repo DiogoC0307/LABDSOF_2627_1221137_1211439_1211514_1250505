@@ -58,7 +58,7 @@ describe('DirectAssignDialog', () => {
     expect(words('h2')).toBe('Atribuir diretamente');
     expect([...page.querySelectorAll('.member')].map((each) => each.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Synthetic Carla',
-      'Synthetic Bruno Exceção Disse que não pode vir durante este turno. Acima do limite de horas semanais com este turno.',
+      'Synthetic Bruno Precisa de confirmação Disse que não pode vir durante este turno. Acima do limite de horas semanais com este turno.',
       'Synthetic Ana Fora do quadro ativo. Disse que não pode vir durante este turno.',
     ]);
   });

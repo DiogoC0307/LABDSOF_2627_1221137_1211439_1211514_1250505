@@ -20,6 +20,7 @@ export const UNAVAILABILITY = texts(
     // Escala reads messages in Portuguese only
     example: 'não posso sábado de manhã',
     question: "When can't you serve?",
+    inPortuguese: 'Write it in Portuguese.',
     send: 'Send',
     reading: 'Reading…',
     nothingFound: 'No dates found in your message. Pick the dates below.',
@@ -56,6 +57,7 @@ export const UNAVAILABILITY = texts(
     freeText: 'Texto livre',
     example: 'não posso sábado de manhã',
     question: 'Quando não podes?',
+    inPortuguese: '', // Said only to who reads the app in English
     send: 'Enviar',
     reading: 'A ler…',
     nothingFound: 'Não há datas na mensagem. Escolher as datas em baixo.',
