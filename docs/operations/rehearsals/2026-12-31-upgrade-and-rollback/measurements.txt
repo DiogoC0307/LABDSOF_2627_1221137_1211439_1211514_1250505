@@ -1,5 +1,5 @@
 Rehearsal of 2026-12-31 (SCRUM-198), Docker Compose. Times are UTC. Synthetic data only.
-From 18:06:59 to 18:13:43 the stack was stopped for another test.
+From 18:06:59 to 18:13:43 the stack was stopped for another test. From 18:48:45 to 18:49:42 it was removed and turned on again on new volumes, for the last installation.
 
 1. MEMORY of each container, in MiB, read every second: anon + kernel, which cannot be freed. 'cgroup peak' also counts the file cache.
    'starts' above 1: the same container was turned off and on again, or started again after it was killed (rabbitmq, twice).
@@ -89,8 +89,8 @@ pg-escala-api             18:50:20  18:51:54    35          -      35 (18:51:14)
 4. THE START OF RABBITMQ, alone, with 256 MiB
 
 health check of Compose, from second 5: 20 starts, killed in 10. Highest, in MiB: 256 255 256 256 256 256 256 256 256 253 256 256 256 194 256 256 195 256 256 256
-as on prod, no check: 20 starts, killed in 0. Highest, in MiB: 196 196 195 198 194 198 195 196 194 195 194 196 196 193 195 197 197 197 196 198
+start command of prod, no check: 20 starts, killed in 0. Highest, in MiB: 196 196 195 198 194 198 195 196 194 195 194 196 196 193 195 197 197 197 196 198
 the same, half a processor: 10 starts, killed in 0. Highest, in MiB: 185 189 186 187 187 187 188 187 187 189
-check at 30 s, half a processor: 10 starts, killed in 0. Highest, in MiB: 234 234 234 232 236 235 234 235 233 233
-check at 30 s, 0.3 of a processor: 10 starts, killed in 0. Highest, in MiB: 226 231 233 230 232 233 230 230 232 231
-check at 30 s, half a processor, empty volume: 10 starts, killed in 0. Highest, in MiB: 238 236 236 238 232 239 234 235 236 237
+check of prod, from second 30, half a processor: 10 starts, killed in 0. Highest, in MiB: 234 234 234 232 236 235 234 235 233 233
+check of prod, 0.3 of a processor: 10 starts, killed in 0. Highest, in MiB: 226 231 233 230 232 233 230 230 232 231
+check of prod, half a processor, empty volume: 10 starts, killed in 0. Highest, in MiB: 238 236 236 238 232 239 234 235 236 237

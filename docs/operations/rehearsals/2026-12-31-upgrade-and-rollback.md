@@ -4,7 +4,7 @@ The way of the [release notes](../../releases/v0.6.0.md#4-install-on-prod) was d
 
 - **Who:** Claude Code, for Diogo Pereira, driving the app with Playwright (Chromium, 360 and 1280 px) and its API with scripts. No person did these steps by hand.
 - **Version:** `main` at `569da354`, and 0.5.0 (`bc34682`).
-- **Where:** Docker Compose on a laptop, with the services, the profile and the switches of prod: AI off and the OpenTelemetry agent on. Each Java service had two processors. The stack was removed afterwards (`down -v`).
+- **Where:** Docker Compose on one computer, with the services, the profile and the switches of prod: AI off and the OpenTelemetry agent on. Each Java service had two processors. The stack was removed afterwards (`down -v`).
 - **Memory limits:** first the ones that prod has now, with 0.5.0: 768 MiB for each Java service and 512 for RabbitMQ. From the first Sync on, those of `infra/k8s/prod` in `main`: 576 MiB and 40% of heap for `escala-api`, 512 MiB and 25% for `elegibilidade-worker`, 256 for RabbitMQ, 192 for each PostgreSQL, 64 for `web`.
 - **Commands:** those of the release notes, in two scripts for the day of the release, which are not in the repository. `kubectl` was a stand-in that did the same on Docker, and "Sync" was `docker compose up`.
 - **Data:** synthetic only, made by 0.5.0: 14 members, a published week, a draft and an open cover.
@@ -31,12 +31,13 @@ From 18:07 to 18:13 the stack was stopped for another test. That time is in none
 
 ## Times
 
-"No answer" is from the first failed request to the next `200`, asked twice a second.
+"No answer" is from the first request without a `200` to the next `200`, asked twice a second. The first line is the readiness of `escala-api`, asked directly. The second is `/api/actuator/health` through `web`, the address that the release notes use.
 
 | | Install | Go back | Install again | Install, from the start |
 |---|---|---|---|---|
 | Sync | 16:59:44 | 17:34:18 | 18:14:20 | 18:50:10 |
 | **No answer from `escala-api`** | **22 s** | **23 s** | **20 s** | **26 s** |
+| No answer through `web` | 22 s | 23 s | 20 s | 30 s |
 | From the Sync to the last check of the script | 34 s | 26 s | 30 s | 40 s |
 
 ## Memory
@@ -66,13 +67,13 @@ The database of `escala-api` never passed 52 of 192, and `web` 14 of 64. The rea
 | How it starts | Starts | Killed | Highest, in MiB |
 |---|---|---|---|
 | With the health check of Compose, from second 5 | 20 | 10 | 256 |
-| As on prod, with no check | 20 | 0 | 198 |
+| With the start command of prod, and no check | 20 | 0 | 198 |
 | The same, with half a processor | 10 | 0 | 189 |
-| With the check at 30 s, as on prod, and half a processor | 10 | 0 | 236 |
+| With the check of prod, from second 30, and half a processor | 10 | 0 | 236 |
 | The same, with 0.3 of a processor | 10 | 0 | 233 |
-| With the check at 30 s, half a processor and an empty volume | 10 | 0 | 239 |
+| With the check of prod, half a processor and an empty volume | 10 | 0 | 239 |
 
-So the early check of Compose is what kills it, and prod does not have one. But only 17 MiB are left there (SCRUM-240).
+So the early check of Compose is what kills it. On prod the first check is at 30 s, but only 17 MiB are left there (SCRUM-240).
 
 ## Result
 
@@ -92,4 +93,4 @@ So the early check of Compose is what kills it, and prod does not have one. But 
 - **The cluster:** Argo CD, the workflows on prod, the speed of the VM and the copy of the backup outside the cluster. The VM takes longer: on dev, on 2026-12-31, a new `escala-api` was ready after 41 s, with no migration to run.
 - **The two versions at the same time.** Compose stops the old one first. On prod the new one starts while the old one still answers.
 - **The wait for the GitHub Release** was skipped, because `v0.6.0` does not exist yet.
-- **The rows that the four `UPDATE` of the SQL correct** did not exist this time. They were in the [rehearsal of 2026-12-30](../../testing/functional/2026-12-30-scrum-198-final-main/README.md#3-go-back-to-050-and-forward-again), with the same SQL.
+- **The rows that the four `UPDATE` of the SQL correct** did not exist this time. They were in the [rehearsal of 2026-12-30](../../testing/functional/2026-12-30-scrum-198-final-main/README.md#3-go-back-to-050-and-forward-again), with the same SQL. `escala-api`, `elegibilidade-worker` and `compose.yaml` did not change between that version (`3eec908`) and this one.
