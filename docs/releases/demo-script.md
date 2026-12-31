@@ -5,8 +5,8 @@ The script of the Sprint 3 technical demonstration (SCRUM-198, AC4). It shows th
 | Field | Value |
 |---|---|
 | Date, place and time allowed | [TODO: Diogo Pereira] |
-| Version shown | `vX.Y.Z` [TODO: Diogo Costa] |
-| Environment of parts 1, 3 and 4 | prod [TODO: confirm, Diogo Costa] |
+| Version shown | `v0.6.0` |
+| Environment of parts 1, 3 and 4 | prod [TODO: confirm, Diogo Pereira] |
 | Environment of part 2 | Docker Compose on a laptop |
 | Rehearsed on | [TODO: date, and who was there] |
 
@@ -40,7 +40,7 @@ On 2026-12-30 an AI followed parts 1 and 2 in a browser, on Docker Compose, from
   - Friday: *Bravo Demo*
   - Sunday: nobody yet
 
-  On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On dev and prod they are made by hand. [TODO: decide if the command may be used on dev, Diogo Pereira and Diogo Costa]
+  On Docker Compose, the command of #183 registers these three members and prepares this same week: `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`. On dev and prod they are made by hand. [TODO: decide if the command may be used on dev, Diogo Pereira]
 - [ ] "Supervisor can approve swaps and covers" is off in Settings
 - [ ] Settings shows under "Minimum rest" 11 for volunteers, and 11, 24, 48 and 72 for professionals, and 12 in "Maximum shift hours"
 - [ ] The whole script was rehearsed with a clock, and every part was recorded
@@ -166,7 +166,7 @@ Grafana, `https://escala-grafana.duckdns.org`, folder *Escala*, dashboard *Escal
 | 4.1 | 0:40 | Pull request [#196](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/pull/196), tab *Checks* | Every pull request is built and tested before it is merged. An end-to-end test publishes a week, tells the member, and covers a shift, as in part 1 |
 | 4.2 | 0:40 | *Actions*, the last *Deploy QA* and *Deploy PROD* runs | The push of a release branch builds the images. Publishing the release sends those images to prod: nothing is built again. This version was tested on dev and not on qa, because the VM does not cope with the three environments |
 | 4.3 | 0:20 | The history of the branch `deploy/prod` | Everything that was on prod, and when |
-| 4.4 | 0:20 | `https://escala-prod.duckdns.org/api/actuator/health`, and the [release notes](final-release-draft.md) | Prod answers `UP`. Its version is the last commit of `deploy/prod`, from step 4.3, and it is the one of the notes. The way back is written there |
+| 4.4 | 0:20 | `https://escala-prod.duckdns.org/api/actuator/health`, and the [release notes](v0.6.0.md) | Prod answers `UP`. Its version is the last commit of `deploy/prod`, from step 4.3, and it is the one of the notes. The way back is written there |
 
 Do not run a deploy or a rollback during the demonstration. A rollback to 0.5.0 needs SQL first, and has not been rehearsed on prod.
 

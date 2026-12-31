@@ -19,7 +19,7 @@
 
 ## Result
 
-**The final version installs on a database of 0.5.0, works, and goes back to 0.5.0 with the SQL of the [release notes](../../../releases/final-release-draft.md#rollback).** One thing is not as the notes said: [part 5](#5-the-shifts-that-050-published).
+**The final version installs on a database of 0.5.0, works, and goes back to 0.5.0 with the SQL of the [release notes](../../../releases/v0.6.0.md#rollback).** One thing is not as the notes said: [part 5](#5-the-shifts-that-050-published).
 
 | Part | Result |
 |---|---|

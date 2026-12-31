@@ -11,7 +11,7 @@ This repeats parts 1, 2, 4 and 5 of the first rehearsal, because `main` changed 
 
 ## Result
 
-**`main` at `3eec908` installs on a database of 0.5.0, works, and goes back to 0.5.0 with the SQL of the [release notes](../../../releases/final-release-draft.md#rollback).** Nothing in that SQL had to change.
+**`main` at `3eec908` installs on a database of 0.5.0, works, and goes back to 0.5.0 with the SQL of the [release notes](../../../releases/v0.6.0.md#rollback).** Nothing in that SQL had to change.
 
 | Part | Result |
 |---|---|
