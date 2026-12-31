@@ -58,6 +58,9 @@ What was wrong or missing was in the texts. They were corrected in the README an
 | With no network, the demo data needs `node:24-alpine` already on the computer | Said in both texts |
 | `.env.example` does not have 17 of the variables that `compose.yaml` reads | The configuration table has them |
 | "The repository has no seed data yet", "every merge to `main` is deployed here", the profiles "are not built yet", the folder tree, 7 days of traces on the cluster | Corrected |
+| `docker compose up --build` does not build the IPMA simulator, so on a clean computer the command without network stops with `No such image: escala-ipma-sim:latest` ([found by Pedro Costa](#by-a-person-on-31-december)) | Both texts say to build it while there is a network, and give the command |
+| When the port 5672 is reserved, the start fails with `ports are not available`. The warning was only in Prerequisites, and was read after the error (Pedro Costa) | Both texts have the error and what to do, for Git Bash and for PowerShell, right after the command |
+| Nothing said how to see whether `docker compose up --build` is going well (Pedro Costa) | Both texts say to run `docker compose ps` in another terminal |
 | The list of what cannot run in this environment was a TODO | [Known limitations in the evaluation environment](../deployment-and-operations.md#known-limitations-in-the-evaluation-environment) |
 
 ## From a zip, without Git
@@ -114,8 +117,39 @@ For another version, only the commit at the end changes. The zip ends with the f
 
 `compose.yaml` sets no memory limit for the two Java services. Each heap may take up to 70% of the memory of Docker, here 4 GiB, so it grows before it is cleaned. On the cluster each service has a limit.
 
+## By a person, on 31 December
+
+- **Who:** Pedro Costa, with help from Claude.
+- **Computer:** Windows 11 Home, i9-12900H, 16 GB of memory. Docker 28.4.0, Docker Compose v2.39.4.
+- **Version:** a new clone of `main`. The computer already had older images of Escala.
+
+| Step | Result |
+|---|---|
+| With the network | Passed, after one error: `docker compose up --build` failed on the port 5672 with `ports are not available`. Then the 6 services were healthy, the piquete reached `ELIGIBLE`, and the 9 steps of the principal journey were right |
+| Without network, with the Wi-Fi and the cable disconnected | Passed, but only because the computer had an image of the IPMA simulator, of 5 December. The services were healthy, the piquete reached `ELIGIBLE`, and the 9 steps were right again |
+| Without network, after deleting that image | Failed: `No such image: escala-ipma-sim:latest` |
+| With the network, `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build`, and then the command without network again | It started, and every service was healthy |
+
+Pedro Costa also reported that nothing showed whether `docker compose up --build` was going well, and that the app opened in Portuguese and had to be changed to English, as the page warns. The answers of the health addresses, and the `401` and `403` of "It works when", were not noted; the rehearsals above have them.
+
+**The rehearsals above did not see the missing image**, because the simulator had been built in the step before the one without network.
+
+### The corrected steps, on the same day
+
+By Claude Code, for Diogo Pereira, on the first computer of this record: a new clone of the corrected branch, with `main` at `569da354`, a project name of its own and no image of the simulator. The images were built with the build cache of the computer. As before, "without network" is the containers with no way out.
+
+| Step | Git Bash | Windows PowerShell 5.1 |
+|---|---|---|
+| The port, with one that Windows had reserved on this computer in place of 5672 | `ports are not available` | The same error |
+| The line of the text, and `docker compose up --build` again | Every service healthy, RabbitMQ on 5673 | The same |
+| `docker compose ps` while the images build | An empty list | Not seen |
+| The steps as they were, without network | `No such image: semrede-ipma-sim:latest`, the error that Pedro Costa had | Not run |
+| `docker compose --profile evaluation build`, with the network | Passed | Passed |
+| The command without network | Every service healthy, and the journey 9 of 9 at 360 px | Every service healthy, and the journey 9 of 9 at 1280 px, twice |
+
+In PowerShell 5.1, `echo "RABBITMQ_PORT=5673" >> .env` writes UTF-16, and Docker Compose does not start: `unexpected character`. `Add-Content` works, with and without a `.env` already there.
+
 ## Not done
 
-- The first box of [Done when](../deployment-and-operations.md#done-when): someone who did not write the page follows it on a clean clone, with and without network. [TODO: name and date]
 - macOS and Linux, and a computer with less memory or a slow network.
 - The app on a real phone.
