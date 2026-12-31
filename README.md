@@ -149,7 +149,7 @@ Open http://localhost:8000 and pick one of the synthetic users; there is no pass
 IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build
 ```
 
-The simulator answers with the file saved from IPMA on 21 November 2026, so the app shows that risk with its age and the warning that it may be out of date.
+The simulator answers with the file saved from IPMA on 21 November 2026, so on an empty stack the app shows that risk with its age and the warning that it may be out of date. If the stack already read the real IPMA, the app keeps that reading, because it is newer.
 
 Once the images are built, the simulator's stack runs with no network at all. Run the demo data once while there is a network, because it downloads the image `node:24-alpine`. Then (in PowerShell, as above):
 

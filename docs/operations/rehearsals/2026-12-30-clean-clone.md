@@ -96,8 +96,8 @@ For another version, only the commit at the end changes. The zip ends with the f
 | Demo data, twice | As above | – | 12 members and the three weeks. The second time it adds nothing |
 | Principal journey | As above, with the browser in English | – | 9 of 9 at 360 px and 9 of 9 at 1280 px |
 | Second start, data kept | `docker compose down`, then `docker compose up --build` | 26 s | Passed |
-| IPMA simulator | The profile `evaluation` | 26 s | Journey 9 of 9 at 360 px. `docker compose --profile evaluation down` left no container |
-| No network | The same, with `--no-build --pull never`, and the containers with no way out | 35 s | Journey 9 of 9 at 1280 px |
+| IPMA simulator, data kept | The profile `evaluation` | 26 s | Journey 9 of 9 at 360 px. The app kept the reading of the real IPMA from the start above, because it is newer than the file of the simulator; the README now says it. `docker compose --profile evaluation down` left no container |
+| No network, data kept | The same, with `--no-build --pull never`, and the containers with no way out | 35 s | Journey 9 of 9 at 1280 px |
 | Dashboard | The profile `observability` | – | *Escala - operations* is there, and Tempo has traces |
 
 **The language is new.** In a browser in Portuguese, the app opens in Portuguese, and the steps quote it in English. The README, Run locally and the demo data now say it. "English", in the menu of the account, stays after "Sign out" and a reload.
