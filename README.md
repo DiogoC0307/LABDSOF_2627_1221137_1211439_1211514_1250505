@@ -4,17 +4,18 @@
 
 Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 
-> **Status (30 December 2026).** Sprint 1 (discovery, design and walking skeleton) and Sprint 2 (the first usable product) are delivered. Sprint 3 is running and ends on 2 January 2027. dev gets the latest `main` at the next manual **Sync** in Argo CD.
+> **Status (31 December 2026).** Sprint 1 (discovery, design and walking skeleton) and Sprint 2 (the first usable product) are delivered. Sprint 3 is running and ends on 2 January 2027. dev gets the latest `main` at the next manual **Sync** in Argo CD.
 >
 > **What works on `main`:**
 >
-> - The admin registers members with their functions, driving licences and certifications, sees which certifications expire soon, and sets the hour limits and the supervisor's approval in Settings.
+> - The admin registers members with their functions, driving licences and certifications, sees which certifications expire soon, and sets the hour limits, the minimum rest and the supervisor's approval in Settings.
 > - Members say when they cannot serve, in a form or in their own words. When Escala reads the dates from their text, nothing is saved until they confirm.
 > - The supervisor builds the week and publishes it. Each assignment is checked by the eligibility engine of `elegibilidade-worker` (see [Eligibility rules](#eligibility-rules)).
-> - Members see their shifts on the phone, confirm that they are coming, ask to swap a shift and accept a swap. When someone cannot come, Escala asks the colleagues who are free and qualified to cover, and the first one who accepts gets the place.
+> - Members see their shifts on the phone, confirm that they are coming, ask to swap a shift and accept a swap. When someone cannot come, Escala asks the colleagues who are free and qualified to cover, and the first one who accepts gets the place. When nobody accepts, the supervisor can assign someone directly.
 > - A corps can require the supervisor's approval. An accepted swap or cover then waits until the supervisor approves it, or rejects it with a reason.
 > - Professionals register a shift extension or an off-hours call-out after it happened, and a supervisor approves or rejects it.
 > - Members and supervisors get notifications in the app, and the supervisor sees the fire risk of the day (IPMA).
+> - The app is in Portuguese or in English. It follows the language of the browser, and each person can change it.
 >
 > Production runs release [`v0.5.0`](https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505/releases/tag/v0.5.0), which is behind `main`; it gets everything listed here with the final release of Sprint 3, planned for 2 January 2027.
 >
@@ -102,6 +103,7 @@ One monorepo, one folder per deployable component.
 │   ├── k8s/                    Kustomize manifests: dev, qa, prod and observability
 │   ├── argocd/                 Argo CD applications and ingress
 │   ├── cluster/                cluster-wide settings (certificate issuer)
+│   ├── backup/                 copy of the database backups outside the cluster, and its test
 │   └── scripts/                seal-secrets, db-access, rabbitmq-ui (.sh and .ps1); seal-claude-token (.sh)
 ├── compose.yaml                one command to run everything locally
 ├── docs/                       ADRs, technical design, test strategy, AI evaluation, operations, security, releases, reports, deliveries
@@ -136,6 +138,8 @@ The first build takes several minutes (Maven and npm downloads); later runs use 
 These are throwaway local values. To change them or the ports, copy `.env.example` to `.env` and edit it (`.env` is git-ignored). RabbitMQ creates its users, exchanges and queues right after it starts, from `infra/rabbitmq/setup.sh` and `infra/rabbitmq/definitions.json`; each backend service connects with its own RabbitMQ user (see [Security, backups and observability](#security-backups-and-observability)). The databases and RabbitMQ are published on `127.0.0.1` only, so they are not reachable from other machines.
 
 The web page opens some seconds before the API. If it says "Escala is not answering. Try again in a moment.", wait and reload it.
+
+In a browser in Portuguese, the app opens in Portuguese. These instructions quote it in English: to change it, sign in, open the circle with the initials and choose "English". The choice stays on that browser.
 
 The stack starts empty. When http://localhost:8000 shows the synthetic users, `docker compose -f tools/demo-data/compose.yaml run --rm demo-data`, in another terminal, fills it with a synthetic fire corps, and [tools/demo-data](tools/demo-data/README.md) shows the principal journey step by step.
 

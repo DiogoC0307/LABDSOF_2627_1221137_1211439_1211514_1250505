@@ -46,6 +46,8 @@ Escala asks it 24 hours before a shift. There is a shift every day, so when the 
 
 On http://localhost:8000. There is no password. To change user, open the circle with the initials and choose "Sign out". To see what members see, make the window as narrow as a phone.
 
+The table quotes the app in English. If your browser is in Portuguese, the app opens in Portuguese: open the same circle and choose "English". The choice stays when you sign out.
+
 | # | Who | Do | You see |
 |---|---|---|---|
 | 1 | Synthetic Supervisor | Go to the next week with the arrow | A published week, with every shift full |
