@@ -25,7 +25,7 @@ spec:
               valueFrom: { secretKeyRef: { name: rabbitmq-escala-api, key: password } }
           resources:
             requests: { cpu: 150m, memory: 192Mi }
-            limits: { memory: 448Mi }
+            limits: { memory: 576Mi }      # SCRUM-232: goes with the 40% of JAVA_OPTS in configmap.yaml
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: 8080 }
             periodSeconds: 10

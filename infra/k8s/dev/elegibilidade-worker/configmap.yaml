@@ -13,8 +13,9 @@ data:
   AI_ENABLED: "true"
   JAVA_TOOL_OPTIONS: "-javaagent:/otel/opentelemetry-javaagent.jar"
   # Read by the image ENTRYPOINT (JAVA_OPTS). One VM runs dev, qa and prod, so every JVM is small:
-  # serial GC and C1 only keep CPU and memory low; heap is 60% of the container limit.
-  JAVA_OPTS: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:+ExitOnOutOfMemoryError"
+  # serial GC and C1 only keep CPU and memory low; heap is 25% of the container limit,
+  # because the rest of this service takes about 220Mi, and the Claude Code CLI about 115Mi more (SCRUM-232).
+  JAVA_OPTS: "-XX:MaxRAMPercentage=25 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:+ExitOnOutOfMemoryError"
   # Health probes from three environments would otherwise flood Tempo with spans nobody reads
   OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
   OTEL_TRACES_SAMPLER_ARG: "0.25"
