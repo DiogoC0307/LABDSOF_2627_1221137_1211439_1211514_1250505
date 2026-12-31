@@ -36,14 +36,14 @@ A clean machine needs only Docker, and Git to clone the repository: every image 
 - Docker with Docker Compose v2. Tested on 2026-11-01 with Docker 29.9.2 and Docker Compose v5.6.1, and on 2026-12-30 with Docker 29.10.2 and Docker Compose v5.8.1, both on Windows 11 [TODO: minimum Docker and Compose versions, Diogo Costa]
 - Git, to clone. A zip of the code runs without it
 - Free ports (all of them can be changed in `.env`, see [Configuration](#configuration)): 8000 (web), 8080 (`escala-api`), 8081 (`elegibilidade-worker`), 5432 and 5433 (PostgreSQL), 5672 and 15672 (RabbitMQ). With the Compose profile `evaluation`, also 8090 (the IPMA simulator). With `observability`, also 3000 (Grafana), 3200 (Tempo) and 9090 (Prometheus), which are fixed in `compose.yaml`. On Windows, Hyper-V can reserve 5672: set `RABBITMQ_PORT=5673`.
-- Memory and disk for the whole stack, measured on 2026-12-30 with `docker stats` and `docker system df` on one desktop computer, with 5.8 GiB given to Docker. Less was not tried ([record](rehearsals/2026-12-30-clean-clone.md)):
+- Memory and disk for the whole stack, measured on 2026-12-30 and 2026-12-31 with `docker stats` and `docker system df` on one desktop computer, with 5.8 GiB given to Docker. Less was not tried ([record](rehearsals/2026-12-30-clean-clone.md#again-on-31-december)). In Compose the Java services have no memory limit, and each may use up to 70% of the memory of Docker for its heap, so the numbers grow with use:
 
   | What | Memory | Disk |
   |---|---|---|
   | First build | up to 2.7 GiB | 6.2 GB of build cache |
-  | The stack, after the principal journey | 1.15 GiB | 2.1 GB of images and 0.1 GB of volumes |
-  | With the profile `evaluation` and the demo data | 1.05 GiB | 0.25 GB more |
-  | With the profile `observability` | 1.5 GiB | 1.6 GB more |
+  | The stack, after the principal journey | 1.4 GiB, and 1.8 GiB after doing it twice | 2.1 GB of images and 0.1 GB of volumes |
+  | With the profile `evaluation`, after the principal journey | 1.7 GiB | 0.25 GB more |
+  | With the profile `observability` | 1.7 GiB | 1.6 GB more |
 
 - Development only: JDK 21 (`escala-api`, `elegibilidade-worker`), Node.js 22.22.3+ or 24.15+ (`apps/web`, the minimum of Angular 22)
 

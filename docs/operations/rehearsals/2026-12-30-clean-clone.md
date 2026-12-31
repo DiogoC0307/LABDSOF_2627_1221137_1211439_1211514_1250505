@@ -86,6 +86,34 @@ For another version, only the commit at the end changes. The zip ends with the f
 
 **Nothing in the zip needs Git, except the `git clone` of the instructions.** They now say what to do with a zip. The last three rows ran in Git Bash, with JDK 21 and Node.js 22.24.
 
+## Again on 31 December
+
+`main` had received the Portuguese texts (SCRUM-199), the direct assignment (SCRUM-86) and the minimum rest in Settings (SCRUM-203), so the steps were run again, by Claude Code on the same computer. A new clone of the branch of this record, with `main` at `3eec908`, was used. The images were built with the build cache of the computer.
+
+| Step | Command | Time until healthy | Result |
+|---|---|---|---|
+| First start, empty volumes | `docker compose up --build` | 58 s | Every point of "It works when" passed |
+| Demo data, twice | As above | – | 12 members and the three weeks. The second time it adds nothing |
+| Principal journey | As above, with the browser in English | – | 9 of 9 at 360 px and 9 of 9 at 1280 px |
+| Second start, data kept | `docker compose down`, then `docker compose up --build` | 26 s | Passed |
+| IPMA simulator | The profile `evaluation` | 26 s | Journey 9 of 9 at 360 px. `docker compose --profile evaluation down` left no container |
+| No network | The same, with `--no-build --pull never`, and the containers with no way out | 35 s | Journey 9 of 9 at 1280 px |
+| Dashboard | The profile `observability` | – | *Escala - operations* is there, and Tempo has traces |
+
+**The language is new.** In a browser in Portuguese, the app opens in Portuguese, and the steps quote it in English. The README, Run locally and the demo data now say it. "English", in the menu of the account, stays after "Sign out" and a reload.
+
+**It uses more memory than on 30 December:**
+
+| When | Memory | Of which `escala-api` |
+|---|---|---|
+| After the start | 1.35 GiB | 0.8 GiB |
+| After one principal journey | 1.4 GiB | 0.85 GiB |
+| After two, one after the other | 1.8 GiB | 1.2 GiB |
+| Profile `evaluation`, after a journey | 1.7 GiB | 1.1 GiB |
+| Profile `observability`, before a journey | 1.7 GiB | 0.9 GiB |
+
+`compose.yaml` sets no memory limit for the two Java services. Each heap may take up to 70% of the memory of Docker, here 4 GiB, so it grows before it is cleaned. On the cluster each service has a limit.
+
 ## Not done
 
 - The first box of [Done when](../deployment-and-operations.md#done-when): someone who did not write the page follows it on a clean clone, with and without network. [TODO: name and date]
