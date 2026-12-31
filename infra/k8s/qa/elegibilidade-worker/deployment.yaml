@@ -27,7 +27,7 @@ spec:
               valueFrom: { secretKeyRef: { name: claude-code-auth, key: token } }
           resources:
             requests: { cpu: 50m, memory: 192Mi }
-            limits: { memory: 512Mi }   # SCRUM-90: room for the Claude Code CLI with AI on (381Mi measured + 191 MiB peak)
+            limits: { memory: 512Mi }   # SCRUM-232: 461Mi measured, with the whole heap taken (25%) and the Claude Code CLI answering
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: 8081 }
             periodSeconds: 10

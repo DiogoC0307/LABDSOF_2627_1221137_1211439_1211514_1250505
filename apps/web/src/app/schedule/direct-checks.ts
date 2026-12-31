@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, last, map, of, switchMap, takeWhile, timeout, timer } from 'rxjs';
+import { EMPTY, Observable, catchError, exhaustMap, last, map, of, switchMap, takeWhile, timeout, timer } from 'rxjs';
 import { Text } from '../shared/language';
 import { DIRECT } from './shift-texts';
 
@@ -40,7 +40,8 @@ export class DirectChecks {
         started.status === 'DONE'
           ? of(started)
           : timer(POLL_EVERY_MS, POLL_EVERY_MS).pipe(
-              switchMap(() => this.http.get<DirectChecksResponse>(url)),
+              // A slow answer is waited for, and a read that fails is tried again at the next one (SCRUM-230)
+              exhaustMap(() => this.http.get<DirectChecksResponse>(url).pipe(catchError(() => EMPTY))),
               takeWhile((checks) => checks.status !== 'DONE', true),
               last(),
               timeout({ first: GIVE_UP_AFTER_MS }),
