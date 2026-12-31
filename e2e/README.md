@@ -172,6 +172,8 @@ The principal journey and the look of the app on a phone run in a browser (Playw
 - TC-SCRUM-206-15: who asked reads that it can't be done, never that it was rejected, and asks someone else for their shift as it is now
 - TC-SCRUM-206-16 and 17: the colleague who was asked, and the supervisor who had to approve it, read the same and have nothing left to answer
 
+`tests/direct-assign.spec.ts` checks that "Assign directly" says what went wrong where the supervisor is looking (SCRUM-230), at 320, 360 and 1280 px, with nineteen made-up people. TC-SCRUM-230-11: "Choose a member.", "Write a reason." and "Could not assign" are in sight as soon as "Assign" is pressed; nothing is cut; axe.
+
 `tests/pages-on-demand.spec.ts` checks the files that come only when a page opens (SCRUM-190). It holds them back, or answers them itself, and changes no data:
 
 | Test | What it checks |

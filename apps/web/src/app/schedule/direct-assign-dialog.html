@@ -6,8 +6,8 @@
 <mat-dialog-content>
   <p class="font-semibold text-ink">{{ data.place() }}</p>
 
-  @if (failure(); as text) {
-    <p class="error mt-2!" role="alert">{{ text() }}</p>
+  @if (changed()) {
+    <p class="error mt-2!" role="alert">{{ t().changed }}</p>
   }
 
   <output class="status">
@@ -27,6 +27,9 @@
       <form id="direct-assign" class="flex flex-col gap-5" novalidate (submit)="$event.preventDefault(); assign(title)">
         <fieldset class="members" [attr.aria-describedby]="errors().member ? 'member-error' : null">
           <legend>{{ t().member }}</legend>
+          @if (errors().member; as text) {
+            <p class="error mb-2!" role="alert" id="member-error">{{ text }}</p>
+          }
           @for (option of all; track option.memberId) {
             <label class="member" [class.member--off]="!option.allowed">
               <input
@@ -48,9 +51,6 @@
                 }
               </span>
             </label>
-          }
-          @if (errors().member; as text) {
-            <p class="error mt-1!" role="alert" id="member-error">{{ text }}</p>
           }
         </fieldset>
         @if (notChecked()) {
@@ -81,6 +81,9 @@
             }
           }
           <app-reason-field [label]="t().reason" fieldName="direct-reason" [error]="errors().reason" [(text)]="reason" />
+        }
+        @if (failure(); as text) {
+          <p class="error mb-0!" role="alert">{{ text() }}</p>
         }
       </form>
     }
