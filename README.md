@@ -123,6 +123,13 @@ docker compose up --build
 
 If you received the code as a zip, you do not need Git: open the zip, and run only the last command, in the folder that has `compose.yaml`.
 
+To see how it is going, run `docker compose ps` in another terminal, in the same folder. The list is empty while the images build; after that, every service should become `healthy`.
+
+If it stops with the error `ports are not available` for the port 5672, Windows reserved that port or another program uses it. Write another port in `.env`, and run `docker compose up --build` again:
+
+- in Git Bash: `echo "RABBITMQ_PORT=5673" >> .env`
+- in PowerShell: `Add-Content .env "RABBITMQ_PORT=5673"`. Do not use `>>` there: Windows PowerShell 5.1 then writes a file that Docker Compose cannot read
+
 The first build takes several minutes (Maven and npm downloads); later runs use the cache. The time, memory and disk that it took on one computer are in [Prerequisites](docs/operations/deployment-and-operations.md#prerequisites) and [Run locally](docs/operations/deployment-and-operations.md#run-locally). The stack starts the web app, both backend services, one PostgreSQL per service and RabbitMQ:
 
 | What | Where | Credentials |
@@ -151,7 +158,13 @@ IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --buil
 
 The simulator answers with the file saved from IPMA on 21 November 2026, so on an empty stack the app shows that risk with its age and the warning that it may be out of date. If the stack already read the real IPMA, the app keeps that reading, because it is newer.
 
-Once the images are built, the simulator's stack runs with no network at all. Run the demo data once while there is a network, because it downloads the image `node:24-alpine`. Then (in PowerShell, as above):
+The simulator's stack also runs with no network at all, but prepare it while there is one. Run the demo data once, because it downloads the image `node:24-alpine`. Then build the simulator, because `docker compose up --build` alone does not (the same command in PowerShell):
+
+```bash
+docker compose --profile evaluation build
+```
+
+After that, with no network (in PowerShell, set the variable first, as above):
 
 ```bash
 IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --no-build --pull never

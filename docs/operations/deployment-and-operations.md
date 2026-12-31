@@ -33,9 +33,9 @@ Only Diogo Costa has the cluster's kubeconfig and access to the VM. Personal SSH
 
 A clean machine needs only Docker, and Git to clone the repository: every image is built with a multi-stage Dockerfile (JDK 21 for the Java services, Node.js 24 for the web app), so no JDK or Node.js is needed on the host.
 
-- Docker with Docker Compose v2. Tested on 2026-11-01 with Docker 29.9.2 and Docker Compose v5.6.1, and on 2026-12-30 with Docker 29.10.2 and Docker Compose v5.8.1, both on Windows 11 [TODO: minimum Docker and Compose versions, Diogo Costa]
+- Docker with Docker Compose v2. Tested on 2026-11-01 with Docker 29.9.2 and Docker Compose v5.6.1, on 2026-12-30 with Docker 29.10.2 and Docker Compose v5.8.1, and on 2026-12-31 with Docker 28.4.0 and Docker Compose v2.39.4, all on Windows 11. Older versions were not tried
 - Git, to clone. A zip of the code runs without it
-- Free ports (all of them can be changed in `.env`, see [Configuration](#configuration)): 8000 (web), 8080 (`escala-api`), 8081 (`elegibilidade-worker`), 5432 and 5433 (PostgreSQL), 5672 and 15672 (RabbitMQ). With the Compose profile `evaluation`, also 8090 (the IPMA simulator). With `observability`, also 3000 (Grafana), 3200 (Tempo) and 9090 (Prometheus), which are fixed in `compose.yaml`. On Windows, Hyper-V can reserve 5672: set `RABBITMQ_PORT=5673`.
+- Free ports (all of them can be changed in `.env`, see [Configuration](#configuration)): 8000 (web), 8080 (`escala-api`), 8081 (`elegibilidade-worker`), 5432 and 5433 (PostgreSQL), 5672 and 15672 (RabbitMQ). With the Compose profile `evaluation`, also 8090 (the IPMA simulator). With `observability`, also 3000 (Grafana), 3200 (Tempo) and 9090 (Prometheus), which are fixed in `compose.yaml`. On Windows, Hyper-V can reserve 5672: [Run locally](#run-locally) says what to do.
 - Memory and disk for the whole stack, measured on 2026-12-30 and 2026-12-31 with `docker stats` and `docker system df` on one desktop computer, with 5.8 GiB given to Docker. Less was not tried ([record](rehearsals/2026-12-30-clean-clone.md#again-on-31-december)). In Compose the Java services have no memory limit, and each may use up to 70% of the memory of Docker for its heap, so the numbers grow with use:
 
   | What | Memory | Disk |
@@ -58,6 +58,13 @@ docker compose up --build
 ```
 
 From a zip, run only the last command, in the folder that has `compose.yaml` ([record](rehearsals/2026-12-30-clean-clone.md#from-a-zip-without-git)).
+
+To see how it is going, run `docker compose ps` in another terminal, in the same folder. The list is empty while the images build; after that, every service should become `healthy`.
+
+If it stops with the error `ports are not available` for the port 5672, Windows reserved that port or another program uses it. Write another port in `.env`, and run `docker compose up --build` again:
+
+- in Git Bash: `echo "RABBITMQ_PORT=5673" >> .env`
+- in PowerShell: `Add-Content .env "RABBITMQ_PORT=5673"`. Do not use `>>` there: Windows PowerShell 5.1 writes UTF-16, and Docker Compose then refuses the file with `unexpected character`
 
 The commands of this section are for bash. On Windows, use Git Bash, which is installed with Git: some of them do not work in PowerShell. Without Git, PowerShell is enough to start Escala, to fill it with the demo data and to stop it. The checks with `curl` below need bash.
 
@@ -82,7 +89,17 @@ The first build takes several minutes. On 2026-12-30, on a fast computer that al
 
 Stop: `docker compose down`. Stop and delete all local data: `docker compose down -v`. If you started it with a profile, name it here too (`docker compose --profile evaluation down`): without it, the containers of that profile keep running.
 
-**With no network.** Once the images are built, and the demo data ran once (it downloads `node:24-alpine`), the stack starts and the principal journey works with no network:
+**With no network.** The stack starts and the principal journey works with no network, if this was done while there was one:
+
+1. `docker compose up --build`, as above.
+2. The [demo data](../../tools/demo-data/README.md), once. It downloads `node:24-alpine`.
+3. The image of the IPMA simulator. The first step does not build it, because it belongs to the profile `evaluation`. In bash and in PowerShell:
+
+   ```bash
+   docker compose --profile evaluation build
+   ```
+
+Then, with no network (in PowerShell, run `$env:IPMA_BASE_URL = "http://ipma-sim:8090"` first, and only the `docker compose` part):
 
 ```bash
 IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --no-build --pull never
@@ -564,7 +581,7 @@ The waiting requests are processed:
 Checked on 2026-12-30 on the stack of the [record](rehearsals/2026-12-30-clean-clone.md). The simulated sign-in (ADR 0006) is not in the list, because it is the same in every environment.
 
 ## Done when
-- [ ] Someone who did not write it ran the *Run locally* command from a clean clone with the `evaluation` profile, then ran it again with the network disconnected once the images were built, and every check under *It works when* passed both times
+- [x] Someone who did not write it ran the *Run locally* command from a clean clone with the `evaluation` profile, then ran it again with the network disconnected once the images were built, and every check under *It works when* passed both times. Pedro Costa, 2026-12-31, with help from Claude: the services healthy, the slot `ELIGIBLE` and the principal journey, both times ([record](rehearsals/2026-12-30-clean-clone.md#by-a-person-on-31-december))
 - [ ] The *Configuration* table matches `.env.example`, and no secret value appears in this document or the repository
 - [x] The rollback was rehearsed on a deployed environment (qa, 2026-11-01) and restored the previous version; prod was not rehearsed
 - [ ] Each runbook scenario was triggered and recovered at least once, with the behaviour and messages on **07 · Technical Design**
