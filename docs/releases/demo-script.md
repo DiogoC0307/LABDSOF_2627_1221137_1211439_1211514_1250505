@@ -111,7 +111,7 @@ In PowerShell, set `$env:AI_ENABLED = "true"` first, then run the two `docker co
 
 | Step | Time | Do | Say |
 |---|---|---|---|
-| 2.1 | 0:30 | On `http://localhost:8000`, as *Synthetic Member*, open "When I can't" and write "Synthetic test: I cannot come on Saturday 9 January.", or another day still to come | A member can write it in their own words |
+| 2.1 | 0:30 | On `http://localhost:8000`, as *Synthetic Member*, open "When I can't" and write "Teste sintético: não posso no sábado, 9 de janeiro.", or another day still to come | A member can write it in their own words |
 | 2.2 | 0:30 | "Send". "Reading…" shows, and after 10 seconds: "This is taking too long. Your text is still here; pick the dates below." | The AI does not answer. The member is told, and the text is not lost |
 | 2.3 | 0:30 | Choose the date in "First day" and in "Last day", "Save". Scroll down: the day is in "Dates I can't serve" | The member finishes without the AI. The AI only fills a form that already exists |
 | 2.4 | 0:30 | `docker compose unpause elegibilidade-worker` | The late answer changes nothing: what the member saved stays |
