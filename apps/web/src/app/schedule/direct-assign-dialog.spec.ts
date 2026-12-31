@@ -15,8 +15,13 @@ describe('DirectAssignDialog', () => {
   let fixture: ComponentFixture<DirectAssignDialog>;
   let page: HTMLElement;
   let reloads: number;
+  let shown: (string | undefined)[]; // What was brought into view: jsdom has no layout, a browser does (TC-SCRUM-230-11)
 
   beforeEach(async () => {
+    shown = [];
+    Element.prototype.scrollIntoView = function () {
+      shown.push(this.textContent?.trim());
+    };
     vi.useFakeTimers();
     await TestBed.configureTestingModule({
       imports: [DirectAssignDialog],
@@ -39,6 +44,7 @@ describe('DirectAssignDialog', () => {
   afterEach(() => {
     http().verify();
     page.remove();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     vi.useRealTimers();
     chooseLanguage('en');
     localStorage.clear();
@@ -214,6 +220,34 @@ describe('DirectAssignDialog', () => {
     expect(words('.error')).toBe('Could not assign. Escala is not answering. Try again in a moment.');
     press();
     http().expectOne(ASSIGN).flush({});
+  });
+
+  it('TC-SCRUM-230-09 "Choose a member." is above the members, and comes into view', () => {
+    answer(everyKind);
+    write('Only driver nearby');
+    press();
+    expect(page.querySelector('legend')!.nextElementSibling?.id).toBe('member-error');
+    expect(shown).toEqual(['Choose a member.']);
+    expect(document.activeElement).toBe(radio('Carla'));
+  });
+
+  it('TC-SCRUM-230-10 "Could not assign" is next to the button, "Something changed" at the top, and both come into view', () => {
+    answer(everyKind);
+    choose('Carla');
+    write('Only driver nearby');
+    press();
+    http().expectOne(ASSIGN).flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(page.querySelector('form')!.lastElementChild?.getAttribute('role')).toBe('alert');
+    expect(shown).toEqual(['Could not assign. Escala is not answering. Try again in a moment.']);
+
+    press();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    http().expectOne(ASSIGN).flush({ code: 'check_outdated' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    answer(everyKind);
+    expect(page.querySelector('form [role="alert"]')).toBeNull();
+    expect(shown[1]).toContain('Something changed since the check');
   });
 
   it('says when nobody can be assigned, and checks again who could not be checked', () => {

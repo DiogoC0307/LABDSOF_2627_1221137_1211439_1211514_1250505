@@ -28,6 +28,27 @@ The number of reads with fast answers depends on when the worker finishes: the p
 
 With the correction, the logs of the API and of the worker have no `ERROR`.
 
+## "Assign directly" (SCRUM-86)
+
+The dialog that assigns someone to a place nobody took came later, and asked in the old way. On 2026-12-30, 20:35 to 21:00 UTC, on the same laptop at 360 px, with nine synthetic drivers. "Before" is the branch of SCRUM-86 at `9ced4395`. "Now" is the same commit with this correction.
+
+| Case | Before | Now |
+|---|---|---|
+| Every answer 0.7 s late | "Could not check who can be assigned. Try again." after 20.8 s. 40 reads, all cancelled | The nine drivers after 2.1 s, with 1 read |
+| Every answer 3 s late | The same, after 23.2 s | The nine drivers after 6.6 s, with 1 read |
+| Fast answers | The nine drivers after 0.6 s, with 1 read | After 1.1 s, with 2 reads |
+| One read fails | "Could not check who can be assigned. There is no network. Check it, then try again." at once | The nine drivers after 1.1 s, with 2 reads |
+
+"Before", "Try again" then showed the list, because the check was already done. The limit is still 20 s (TC-SCRUM-230-08).
+
+What went wrong was also out of sight, as the list is longer than the screen. On 2026-12-30, 22:15 to 22:19 UTC, with nineteen synthetic drivers and the API's answers made up, in Portuguese, at 320 and 1280 px, in Chromium, WebKit and Firefox. "Assign" was pressed from the top and from the end of the list. "Before" is `main` at `3eec9081` with the correction above.
+
+| What went wrong | Seen before | Seen now |
+|---|---|---|
+| No member chosen: "Choose a member." was under the whole list, and is now above the first member | 0 of 12 | 12 of 12 |
+| The API does not answer: "Could not assign…" was at the top of the dialog, and is now under the reason, next to the button | 6 of 12, only from the top | 12 of 12 |
+| Something changed since the check: at the top, as everyone is checked again | 11 of 12, not in WebKit from the end | 12 of 12 |
+
 ## Not covered here
 
 - **A read that never ends**, such as a connection that hangs: the page waits for it until the limit, and then "Check again" asks again. Accepting a swap does the same.
