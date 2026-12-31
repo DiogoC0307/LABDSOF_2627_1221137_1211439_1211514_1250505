@@ -45,7 +45,7 @@ This replaces ADR 0014 for these values, and narrows the sentence of ADR 0022 qu
 - **Negative:**
   - A rest or a limit that is too weak lets tired members on a shift. The bounds and the audit limit that risk, but they do not prevent it.
   - Stricter values can block an old week when it is published again. The conflicts are shown.
-  - A cover that was already offered is not checked again when a value changes; that is a follow-up.
+  - A cover that was already offered was not checked again when a value changed. Since SCRUM-238 (2026-12-31), it is, when it is accepted or approved.
   - After a rollback, the previous version cannot read the new names in the history, and the worker uses its environment variables again ([Rollback](../operations/deployment-and-operations.md#rolling-back-to-a-version-without-the-minimum-rest-in-settings)).
 - **Trade-offs:** as in ADR 0022, we let the admin change a safety value without a release, in exchange for keeping every change and bounding the values.
 
