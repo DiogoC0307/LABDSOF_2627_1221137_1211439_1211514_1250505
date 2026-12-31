@@ -125,7 +125,7 @@ For another version, only the commit at the end changes. The zip ends with the f
 
 | Step | Result |
 |---|---|
-| With the network | Passed, after one error: `docker compose up --build` failed on the port 5672 with `ports are not available`. Then the 6 services were healthy, the piquete reached `ELIGIBLE`, and the 9 steps of the principal journey were right |
+| With the network, `docker compose up --build`, without the profile `evaluation` | Passed, after one error: it failed on the port 5672 with `ports are not available`. Then the 6 services were healthy, the piquete reached `ELIGIBLE`, and the 9 steps of the principal journey were right |
 | Without network, with the Wi-Fi and the cable disconnected | Passed, but only because the computer had an image of the IPMA simulator, of 5 December. The services were healthy, the piquete reached `ELIGIBLE`, and the 9 steps were right again |
 | Without network, after deleting that image | Failed: `No such image: escala-ipma-sim:latest` |
 | With the network, `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build`, and then the command without network again | It started, and every service was healthy |
