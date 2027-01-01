@@ -365,7 +365,7 @@ flowchart LR
 - **Files:** `infra/k8s/observability/` (one folder per component: `tempo`, `loki`, `alloy`, `prometheus`, `grafana`), deployed by the Argo CD application `escala-observability`, which follows `main`. Traces are kept 3 days (`block_retention` in `tempo/configmap.yaml`), and 7 days with Docker Compose.
 - **One-time setup:** create the DuckDNS name `escala-grafana` (same IP as the others), run `infra/scripts/seal-secrets observability`, merge, then `kubectl apply -f infra/argocd/apps.yaml`. That file still has automatic sync on for dev and qa, so applying it again turns it back on.
 - **Metrics:** one Prometheus for the three environments scrapes `/actuator/prometheus` of `escala-api` and `elegibilidade-worker` straight from their pods every 30 s (pod discovery in the `escala-*` namespaces, so the deployments need no annotation) and keeps 7 days, at most 2GB. The web proxy forwards only `/api/actuator/health`, so no other Actuator endpoint is reachable through the ingress (SCRUM-97).
-- **Cost:** the five components add about 1.75 Gi of memory limits to the VM (Prometheus: 384Mi, request 128Mi). Check `kubectl top nodes`; if the VM runs short, scale the dev or qa environment down first.
+- **Cost:** the five components add 1472Mi of memory limits to the VM, about 1.4 GiB (Prometheus: 256Mi, request 96Mi). Check `kubectl top nodes`; if the VM runs short, scale the dev or qa environment down first.
 
 To try it on your machine (traces, metrics and the dashboard; the logs stay in `docker compose logs`):
 

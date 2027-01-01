@@ -1,0 +1,96 @@
+Rehearsal of 2026-12-31 (SCRUM-198), Docker Compose. Times are UTC. Synthetic data only.
+From 18:06:59 to 18:13:43 the stack was stopped for another test. From 18:48:45 to 18:49:42 it was removed and turned on again on new volumes, for the last installation.
+
+1. MEMORY of each container, in MiB, read every second: anon + kernel, which cannot be freed. 'cgroup peak' also counts the file cache.
+   'starts' above 1: the same container was turned off and on again, or started again after it was killed (rabbitmq, twice).
+
+container                 since     until     first2min  at30min  max(at)            cgroup peak  starts
+ipma-sim                  16:58:32  18:48:48    13         11      13 (18:14:43)       15       1
+pg-escala-api             16:58:38  16:59:45    22          -      22 (16:59:41)       53       1
+pg-elegibilidade-worker   16:58:44  16:59:45    22          -      22 (16:59:35)       53       1
+rabbitmq                  16:58:50  16:59:44   221          -     221 (16:58:55)      265       1
+escala-api                16:59:03  16:59:48   400          -     400 (16:59:18)      408       1
+elegibilidade-worker      16:59:20  16:59:48   349          -     349 (16:59:44)      356       1
+web                       16:59:35  16:59:48    10          -      10 (16:59:35)       16       1
+pg-escala-api             16:59:52  18:48:45    33         22      52 (17:16:31)       96       2
+web                       16:59:52  17:34:18    14         10      14 (17:11:30)       19       1
+pg-elegibilidade-worker   16:59:52  18:48:45    26         20      28 (17:57:57)       50       2
+escala-api                16:59:53  17:34:21   481        485     491 (17:32:16)      562       1
+rabbitmq                  16:59:53  18:48:45   188         69     220 (18:13:50)      256       3
+elegibilidade-worker      16:59:53  17:34:21   313        313     317 (17:22:25)      379       1
+elegibilidade-worker      17:34:26  18:14:23   351        368     396 (18:03:09)      401       2
+web                       17:34:26  18:14:20    14         10      14 (17:57:26)       17       2
+escala-api                17:34:27  18:14:23   478        496     500 (18:02:01)      512       2
+escala-api                18:14:25  18:48:48   479        481     487 (18:48:47)      492       1
+elegibilidade-worker      18:14:25  18:48:48   312        314     319 (18:38:43)      320       1
+web                       18:14:25  18:48:45    14         10      14 (18:42:26)       17       1
+pg-escala-api             18:48:51  18:50:12    22          -      22 (18:50:11)       82       2
+ipma-sim                  18:48:51  18:51:57    13          -      13 (18:50:32)       15       1
+pg-elegibilidade-worker   18:48:51  18:50:12    22          -      22 (18:49:54)       83       2
+rabbitmq                  18:49:14  18:50:11   200          -     200 (18:50:08)      260       1
+escala-api                18:49:28  18:50:15   394          -     394 (18:49:44)      401       1
+elegibilidade-worker      18:49:44  18:50:15   359          -     359 (18:50:11)      364       1
+web                       18:50:00  18:50:15    10          -      10 (18:50:05)       16       1
+elegibilidade-worker      18:50:19  18:51:57   309          -     309 (18:51:51)      315       1
+pg-elegibilidade-worker   18:50:19  18:51:54    26          -      26 (18:50:47)       47       1
+web                       18:50:19  18:51:54    14          -      14 (18:50:53)       16       1
+rabbitmq                  18:50:20  18:51:54   218          -     218 (18:50:25)      256       2
+escala-api                18:50:20  18:51:57   472          -     472 (18:51:53)      477       1
+pg-escala-api             18:50:20  18:51:54    35          -      35 (18:51:14)       60       1
+
+2. ANSWERS, asked twice a second: 'api' is the readiness of escala-api, 'site' is /api/actuator/health through web. 0 is no answer. One line for each change.
+
+16:58:32.4 api - -> 0
+16:58:32.4 site - -> 0
+16:59:16.8 api 0 -> 200
+16:59:35.9 site 0 -> 200
+16:59:49.5 site 200 -> 502
+16:59:49.5 api 200 -> 0
+16:59:49.5 site 502 -> 0
+16:59:56.9 site 0 -> 502
+17:00:11.7 api 0 -> 200
+17:00:11.7 site 502 -> 200
+17:34:19.3 api 200 -> 503
+17:34:19.3 site 200 -> 0
+17:34:20.3 api 503 -> 0
+17:34:30.4 site 0 -> 502
+17:34:42.1 site 502 -> 200
+17:34:42.1 api 0 -> 200
+18:06:59.6 site 200 -> 0
+18:06:59.6 api 200 -> 0
+18:13:48.1 site 0 -> 502
+18:14:04.0 api 0 -> 200
+18:14:04.0 site 502 -> 200
+18:14:20.9 site 200 -> 0
+18:14:20.9 api 200 -> 503
+18:14:21.9 api 503 -> 0
+18:14:25.0 site 0 -> 502
+18:14:41.2 api 0 -> 200
+18:14:41.2 site 502 -> 200
+18:48:45.9 site 200 -> 0
+18:48:46.0 api 200 -> 503
+18:48:48.9 api 503 -> 0
+18:49:42.3 api 0 -> 200
+18:50:00.8 site 0 -> 200
+18:50:11.0 site 200 -> 503
+18:50:15.2 site 503 -> 0
+18:50:15.3 api 200 -> 0
+18:50:19.8 site 0 -> 502
+18:50:40.2 api 0 -> 503
+18:50:40.2 site 502 -> 503
+18:50:40.7 site 503 -> 200
+18:50:40.8 api 503 -> 200
+
+3. KILLED FOR MEMORY, from the events of Docker
+
+18:13:50 rabbitmq
+18:50:31 rabbitmq
+
+4. THE START OF RABBITMQ, alone, with 256 MiB
+
+health check of Compose, from second 5: 20 starts, killed in 10. Highest, in MiB: 256 255 256 256 256 256 256 256 256 253 256 256 256 194 256 256 195 256 256 256
+start command of prod, no check: 20 starts, killed in 0. Highest, in MiB: 196 196 195 198 194 198 195 196 194 195 194 196 196 193 195 197 197 197 196 198
+the same, half a processor: 10 starts, killed in 0. Highest, in MiB: 185 189 186 187 187 187 188 187 187 189
+check of prod, from second 30, half a processor: 10 starts, killed in 0. Highest, in MiB: 234 234 234 232 236 235 234 235 233 233
+check of prod, 0.3 of a processor: 10 starts, killed in 0. Highest, in MiB: 226 231 233 230 232 233 230 230 232 231
+check of prod, half a processor, empty volume: 10 starts, killed in 0. Highest, in MiB: 238 236 236 238 232 239 234 235 236 237

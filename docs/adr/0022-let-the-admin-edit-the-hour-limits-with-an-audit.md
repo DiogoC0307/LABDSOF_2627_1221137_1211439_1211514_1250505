@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-12-15 |
-| Status | Proposed |
+| Status | Accepted |
 | Deciders | Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa |
 
 ## Context
@@ -64,4 +64,4 @@ RF21 and RF23 (function checks, and evidence of the limits each evaluation used)
 - Requirements: RF21, RF23, RN12, RNF01, RNF10
 - Supersedes: 0014 in part (the four hour limits only)
 - Other ADRs or pages: 0003 (one database per component), 0006 (roles), 0007 (deterministic eligibility in the worker), 0008 (events carry the state the consumer needs), 0014 (operational rules as configuration), 0019 (Flyway)
-- Date evidence: proposed on 2026-12-15 in the pull request for SCRUM-180. What counts as an extra hour was decided on 2026-12-06 (SCRUM-177).
+- Date evidence: proposed on 2026-12-15 in the pull request for SCRUM-180; accepted by the Product Owner on 2026-12-31. What counts as an extra hour was decided on 2026-12-06 (SCRUM-177).
