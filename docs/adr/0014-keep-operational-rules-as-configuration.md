@@ -39,3 +39,10 @@ Operational thresholds live in configuration (`infra` / environment / a versione
 - Other ADRs or pages: 0010, 0013; [Deployment and Operations](../operations/deployment-and-operations.md)
 - Date evidence: written on 2026-10-26 with the technical design, which fixes the defaults listed here (SCRUM-39).
 - Drafted by Pedro Costa (branch `docs/SCRUM-39-technical`, 2026-10-26); revised for SCRUM-40.
+
+## Note (2026-12-31, SCRUM-180, SCRUM-203)
+
+The decision still holds for every operational rule except two groups, which the admin now edits in Settings, with a history of every change:
+
+- the four hour limits: [ADR 0022](0022-let-the-admin-edit-the-hour-limits-with-an-audit.md);
+- the minimum rest and the volunteer shift limit: [ADR 0024](0024-let-the-admin-edit-the-minimum-rest-and-the-volunteer-shift-limit.md).

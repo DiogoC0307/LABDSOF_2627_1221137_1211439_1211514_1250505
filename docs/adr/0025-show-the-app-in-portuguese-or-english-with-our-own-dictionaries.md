@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-12-30 |
-| Status | Proposed |
+| Status | Accepted |
 | Deciders | Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa |
 
 ## Context
@@ -53,4 +53,4 @@ We will keep the texts in our own TypeScript dictionaries, in the PWA, and let t
 - Requirements: RNF10, RNF11
 - Supersedes: —
 - Other ADRs or pages: 0011 (messages in the member's own words are read in Portuguese only), 0017 (the Angular PWA), 0020 (Angular Material and Tailwind)
-- Date evidence: proposed on 2026-12-30 for SCRUM-199.
+- Date evidence: proposed on 2026-12-30 for SCRUM-199; accepted by the Product Owner on 2026-12-31.
