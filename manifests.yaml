@@ -7,7 +7,55 @@ metadata:
 ---
 apiVersion: v1
 data:
+  offsite-copy.sh: "#!/bin/sh\n# SCRUM-91 (T-14): copy the newest nightly dump to
+    Azure Blob Storage, outside the cluster, then delete the\n# off-cluster copies
+    older than 7 days. Runs in the backup CronJob, after pg_dump (image curlimages/curl).\n#\n#
+    Environment:\n#   CONTAINER_URL  https://<account>.blob.core.windows.net/<container>
+    \  (Secret backup-offsite, key container-url)\n#   SAS            SAS token of
+    that container, without the leading '?'  (Secret backup-offsite, key sas)\n#   PREFIX
+    \        escala | elegibilidade: the dumps of this database are <PREFIX>-YYYY-MM-DD_HHMM.dump\n#
+    \  BACKUP_DIR     where pg_dump wrote them (default /backups)\n#   TODAY          YYYY-MM-DD,
+    for the tests only (default: today, UTC, like the names of the dumps)\n#\n# Retention
+    (TC-SCRUM-91-02): a copy dated 7 days before TODAY is kept; 8 days or more is
+    deleted. Old copies are\n# deleted only after today's copy is stored and checked,
+    so a failing night never erases the last good copies; and\n# the storage has no
+    lifecycle rule, so nothing is deleted while the job is not running.\n# The SAS
+    token is never printed: curl reads the URL from a private temporary file, not
+    from its arguments.\nset -eu\n\n: \"${CONTAINER_URL:?CONTAINER_URL is not set:
+    the Secret backup-offsite is missing (see docs/operations)}\"\n: \"${SAS:?SAS
+    is not set: the Secret backup-offsite is missing (see docs/operations)}\"\n: \"${PREFIX:?PREFIX
+    is not set}\"\nBACKUP_DIR=${BACKUP_DIR:-/backups}\nTODAY=${TODAY:-$(date -u +%Y-%m-%d)}\nKEEP_DAYS=7\nAPI_VERSION=2021-12-02\n\numask
+    077\nCONFIG=$(mktemp)\ntrap 'rm -f \"$CONFIG\"' EXIT\n\n# storage <method> <blob
+    name, or empty for the container> <query, or empty> [curl options...]\nstorage()
+    {\n\tmethod=$1 blob=$2 query=$3\n\tshift 3\n\tprintf 'url = \"%s\"\\n' \"$CONTAINER_URL${blob:+/$blob}?${query:+$query&}$SAS\"
+    > \"$CONFIG\"\n\tif [ \"$method\" = HEAD ]; then set -- -I \"$@\"; else set --
+    -X \"$method\" \"$@\"; fi\n\tcurl --config \"$CONFIG\" -fsS --retry 3 --retry-all-errors
+    -H \"x-ms-version: $API_VERSION\" \"$@\"\n}\n\nlist() {\n\tstorage GET \"\" \"restype=container&comp=list&prefix=$PREFIX-\"
+    | grep -o '<Name>[^<]*</Name>' | sed 's/<Name>\\(.*\\)<\\/Name>/\\1/'\n}\n\nFILE=$(ls
+    -1t \"$BACKUP_DIR\"/\"$PREFIX\"-*.dump 2>/dev/null | head -n 1 || true)\n[ -n
+    \"$FILE\" ] || { echo \"no $PREFIX-*.dump in $BACKUP_DIR\" >&2; exit 1; }\nNAME=$(basename
+    \"$FILE\")\nSIZE=$(wc -c < \"$FILE\" | tr -d ' ')\n\nstorage PUT \"$NAME\" \"\"
+    -H \"x-ms-blob-type: BlockBlob\" -H \"Content-Type: application/octet-stream\"
+    -T \"$FILE\" -o /dev/null\nSTORED=$(storage HEAD \"$NAME\" \"\" | tr -d '\\r'
+    | awk -F': ' 'tolower($1)==\"content-length\" {print $2}')\n[ \"$STORED\" = \"$SIZE\"
+    ] || { echo \"the copy of $NAME has ${STORED:-no} bytes, expected $SIZE\" >&2;
+    exit 1; }\necho \"off-cluster copy stored: $NAME ($SIZE bytes)\"\n\nCUTOFF=$(date
+    -u -d \"@$(( $(date -u -d \"$TODAY\" +%s) - KEEP_DAYS * 86400 ))\" +%Y%m%d)\nfor
+    blob in $(list); do\n\tday=$(echo \"$blob\" | sed -n \"s/^$PREFIX-\\([0-9]\\{4\\}\\)-\\([0-9][0-9]\\)-\\([0-9][0-9]\\)_[0-9]\\{4\\}\\.dump$/\\1\\2\\3/p\")\n\tif
+    [ -n \"$day\" ] && [ \"$day\" -lt \"$CUTOFF\" ]; then\n\t\tstorage DELETE \"$blob\"
+    \"\" -o /dev/null\n\t\techo \"off-cluster copy deleted (older than $KEEP_DAYS
+    days): $blob\"\n\tfi\ndone\n\necho \"off-cluster copies of $PREFIX:\"\nlist |
+    sed 's/^/  /'\n"
+kind: ConfigMap
+metadata:
+  name: backup-offsite-script
+  namespace: escala-prod
+---
+apiVersion: v1
+data:
   AI_ENABLED: "false"
+  JAVA_OPTS: -XX:MaxRAMPercentage=25 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+    -XX:+ExitOnOutOfMemoryError
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
   LOGGING_LEVEL_PT_ISEP_ESCALA: INFO
   LOGGING_LEVEL_ROOT: WARN
@@ -18,6 +66,8 @@ data:
   OTEL_METRICS_EXPORTER: none
   OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
   OTEL_SERVICE_NAME: elegibilidade-worker
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
   SPRING_DATASOURCE_URL: jdbc:postgresql://pg-elegibilidade-worker:5432/elegibilidade
   SPRING_PROFILES_ACTIVE: prod
   SPRING_RABBITMQ_DYNAMIC: "false"
@@ -30,6 +80,8 @@ metadata:
 apiVersion: v1
 data:
   AI_ENABLED: "false"
+  JAVA_OPTS: -XX:MaxRAMPercentage=40 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+    -XX:+ExitOnOutOfMemoryError
   JAVA_TOOL_OPTIONS: -javaagent:/otel/opentelemetry-javaagent.jar
   LOGGING_LEVEL_PT_ISEP_ESCALA: INFO
   LOGGING_LEVEL_ROOT: WARN
@@ -40,6 +92,8 @@ data:
   OTEL_METRICS_EXPORTER: none
   OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
   OTEL_SERVICE_NAME: escala-api
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
   SPRING_DATASOURCE_URL: jdbc:postgresql://pg-escala-api:5432/escala
   SPRING_PROFILES_ACTIVE: prod
   SPRING_RABBITMQ_DYNAMIC: "false"
@@ -56,6 +110,18 @@ data:
       "vhosts": [
         {
           "name": "/"
+        }
+      ],
+      "policies": [
+        {
+          "name": "free-text-dlq-7-days",
+          "vhost": "/",
+          "pattern": "^worker\\.extracao-pedida\\.dlq$",
+          "apply-to": "queues",
+          "definition": {
+            "message-ttl": 604800000
+          },
+          "priority": 0
         }
       ],
       "exchanges": [
@@ -649,6 +715,17 @@ data:
 
       location / {
         try_files $uri $uri/ /index.html;
+
+        # The app goes compressed. Only here: the answers of /api/ have personal data and stay as they are (BREACH).
+        # The same block is in the four files (Compose, dev, qa, prod); TC-SCRUM-190-13 fails when one is different.
+        # text/html is always in. octet-stream is manifest.webmanifest, a file this nginx has no type for.
+        # Images and fonts are left out: they are compressed already. Above level 5 there is almost nothing to gain.
+        # gzip_proxied: without it, nginx does not compress for a request that a proxy marked with "Via".
+        gzip on;
+        gzip_comp_level 5;
+        gzip_proxied any;
+        gzip_vary on;
+        gzip_types text/css application/javascript application/json image/svg+xml application/octet-stream;
       }
     }
 kind: ConfigMap
@@ -761,6 +838,11 @@ spec:
   selector:
     matchLabels:
       app: elegibilidade-worker
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -791,12 +873,13 @@ spec:
         envFrom:
         - configMapRef:
             name: elegibilidade-worker-config
-        image: ghcr.io/diogoc0307/elegibilidade-worker:0.5.0
+        image: ghcr.io/diogoc0307/elegibilidade-worker:0.6.0
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 8081
           initialDelaySeconds: 60
+          timeoutSeconds: 3
         name: elegibilidade-worker
         ports:
         - containerPort: 8081
@@ -805,12 +888,20 @@ spec:
             path: /actuator/health/readiness
             port: 8081
           initialDelaySeconds: 30
+          timeoutSeconds: 3
         resources:
           limits:
-            memory: 768Mi
+            memory: 512Mi
           requests:
-            cpu: 200m
-            memory: 256Mi
+            cpu: 150m
+            memory: 192Mi
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8081
+          periodSeconds: 10
+          timeoutSeconds: 3
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -822,6 +913,11 @@ spec:
   selector:
     matchLabels:
       app: escala-api
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -852,12 +948,13 @@ spec:
         envFrom:
         - configMapRef:
             name: escala-api-config
-        image: ghcr.io/diogoc0307/escala-api:0.5.0
+        image: ghcr.io/diogoc0307/escala-api:0.6.0
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 8080
           initialDelaySeconds: 60
+          timeoutSeconds: 3
         name: escala-api
         ports:
         - containerPort: 8080
@@ -866,101 +963,20 @@ spec:
             path: /actuator/health/readiness
             port: 8080
           initialDelaySeconds: 30
+          timeoutSeconds: 3
         resources:
           limits:
-            memory: 768Mi
+            memory: 576Mi
           requests:
-            cpu: 200m
-            memory: 256Mi
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: rabbitmq
-  namespace: escala-prod
-spec:
-  replicas: 1
-  revisionHistoryLimit: 0
-  selector:
-    matchLabels:
-      app: rabbitmq
-  template:
-    metadata:
-      labels:
-        app: rabbitmq
-    spec:
-      containers:
-      - args:
-        - (sh /setup/setup.sh &); exec docker-entrypoint.sh rabbitmq-server
-        command:
-        - /bin/sh
-        - -c
-        env:
-        - name: RABBITMQ_DEFAULT_USER
-          valueFrom:
-            secretKeyRef:
-              key: username
-              name: rabbitmq-credentials
-        - name: RABBITMQ_DEFAULT_PASS
-          valueFrom:
-            secretKeyRef:
-              key: password
-              name: rabbitmq-credentials
-        - name: ESCALA_API_USER
-          valueFrom:
-            secretKeyRef:
-              key: username
-              name: rabbitmq-escala-api
-        - name: ESCALA_API_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              key: password
-              name: rabbitmq-escala-api
-        - name: ELEGIBILIDADE_WORKER_USER
-          valueFrom:
-            secretKeyRef:
-              key: username
-              name: rabbitmq-elegibilidade-worker
-        - name: ELEGIBILIDADE_WORKER_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              key: password
-              name: rabbitmq-elegibilidade-worker
-        image: rabbitmq:4-management-alpine
-        name: rabbitmq
-        ports:
-        - containerPort: 5672
-          name: amqp
-        - containerPort: 15672
-          name: management
-        readinessProbe:
-          exec:
-            command:
-            - /bin/sh
-            - -c
-            - rabbitmqctl list_queues -q name | grep -q '^worker.avaliacao-pedida$'
-          initialDelaySeconds: 30
-          periodSeconds: 15
-          timeoutSeconds: 15
-        resources:
-          limits:
-            memory: 512Mi
-          requests:
-            cpu: 50m
-            memory: 256Mi
-        volumeMounts:
-        - mountPath: /setup/setup.sh
-          name: config
-          readOnly: true
-          subPath: setup.sh
-        - mountPath: /etc/rabbitmq/definitions.json
-          name: config
-          readOnly: true
-          subPath: definitions.json
-      volumes:
-      - configMap:
-          name: rabbitmq-config
-        name: config
+            cpu: 150m
+            memory: 192Mi
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 3
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -978,16 +994,16 @@ spec:
         app: web
     spec:
       containers:
-      - image: ghcr.io/diogoc0307/escala-web:0.5.0
+      - image: ghcr.io/diogoc0307/escala-web:0.6.0
         name: web
         ports:
         - containerPort: 80
         resources:
           limits:
-            memory: 96Mi
+            memory: 64Mi
           requests:
-            cpu: 20m
-            memory: 32Mi
+            cpu: 10m
+            memory: 24Mi
         volumeMounts:
         - mountPath: /etc/nginx/conf.d
           name: nginx-conf
@@ -1032,10 +1048,10 @@ spec:
           periodSeconds: 10
         resources:
           limits:
-            memory: 256Mi
+            memory: 192Mi
           requests:
             cpu: 10m
-            memory: 128Mi
+            memory: 96Mi
         volumeMounts:
         - mountPath: /var/lib/postgresql/data
           name: data
@@ -1093,10 +1109,10 @@ spec:
           periodSeconds: 10
         resources:
           limits:
-            memory: 256Mi
+            memory: 192Mi
           requests:
             cpu: 10m
-            memory: 128Mi
+            memory: 96Mi
         volumeMounts:
         - mountPath: /var/lib/postgresql/data
           name: data
@@ -1118,6 +1134,111 @@ spec:
         requests:
           storage: 2Gi
 ---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  namespace: escala-prod
+spec:
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app: rabbitmq
+  serviceName: rabbitmq
+  template:
+    metadata:
+      annotations:
+        checksum/rabbitmq-config: 096029afe104ac96f5f061911a77e97470f9a0768952c4c9cfa41d6b0003b57c
+      labels:
+        app: rabbitmq
+    spec:
+      containers:
+      - args:
+        - (sh /setup/setup.sh &); exec docker-entrypoint.sh rabbitmq-server
+        command:
+        - /bin/sh
+        - -c
+        env:
+        - name: RABBITMQ_DEFAULT_USER
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: rabbitmq-credentials
+        - name: RABBITMQ_DEFAULT_PASS
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: rabbitmq-credentials
+        - name: ESCALA_API_USER
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: rabbitmq-escala-api
+        - name: ESCALA_API_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: rabbitmq-escala-api
+        - name: ELEGIBILIDADE_WORKER_USER
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: rabbitmq-elegibilidade-worker
+        - name: ELEGIBILIDADE_WORKER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: rabbitmq-elegibilidade-worker
+        - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
+          value: +S 1:1 +sbwt none +sbwtdcpu none +sbwtdio none
+        image: rabbitmq:4-management-alpine
+        name: rabbitmq
+        ports:
+        - containerPort: 5672
+          name: amqp
+        - containerPort: 15672
+          name: management
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - rabbitmqctl list_queues -q name | grep -q '^worker.avaliacao-pedida$'
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 20
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 25m
+            memory: 128Mi
+        volumeMounts:
+        - mountPath: /setup/setup.sh
+          name: config
+          readOnly: true
+          subPath: setup.sh
+        - mountPath: /etc/rabbitmq/definitions.json
+          name: config
+          readOnly: true
+          subPath: definitions.json
+        - mountPath: /var/lib/rabbitmq
+          name: data
+      volumes:
+      - configMap:
+          name: rabbitmq-config
+        name: config
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 512Mi
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -1135,6 +1256,47 @@ spec:
             app: backup-elegibilidade-worker
         spec:
           containers:
+          - command:
+            - sh
+            - /scripts/offsite-copy.sh
+            env:
+            - name: PREFIX
+              value: elegibilidade
+            - name: CONTAINER_URL
+              valueFrom:
+                secretKeyRef:
+                  key: container-url
+                  name: backup-offsite
+                  optional: true
+            - name: SAS
+              valueFrom:
+                secretKeyRef:
+                  key: sas
+                  name: backup-offsite
+                  optional: true
+            image: curlimages/curl:8.11.1
+            name: offsite-copy
+            resources:
+              limits:
+                memory: 64Mi
+              requests:
+                cpu: 10m
+                memory: 16Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 100
+            volumeMounts:
+            - mountPath: /backups
+              name: backups
+              readOnly: true
+            - mountPath: /scripts
+              name: offsite-script
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+          initContainers:
           - args:
             - |
               set -e
@@ -1172,15 +1334,21 @@ spec:
             name: pg-dump
             resources:
               limits:
-                memory: 256Mi
+                memory: 128Mi
               requests:
-                cpu: 25m
-                memory: 64Mi
+                cpu: 10m
+                memory: 32Mi
             volumeMounts:
             - mountPath: /backups
               name: backups
           restartPolicy: Never
           volumes:
+          - configMap:
+              name: backup-offsite-script
+            name: offsite-script
+          - emptyDir:
+              sizeLimit: 1Mi
+            name: tmp
           - name: backups
             persistentVolumeClaim:
               claimName: backups-pg-elegibilidade-worker
@@ -1205,6 +1373,47 @@ spec:
             app: backup-escala-api
         spec:
           containers:
+          - command:
+            - sh
+            - /scripts/offsite-copy.sh
+            env:
+            - name: PREFIX
+              value: escala
+            - name: CONTAINER_URL
+              valueFrom:
+                secretKeyRef:
+                  key: container-url
+                  name: backup-offsite
+                  optional: true
+            - name: SAS
+              valueFrom:
+                secretKeyRef:
+                  key: sas
+                  name: backup-offsite
+                  optional: true
+            image: curlimages/curl:8.11.1
+            name: offsite-copy
+            resources:
+              limits:
+                memory: 64Mi
+              requests:
+                cpu: 10m
+                memory: 16Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 100
+            volumeMounts:
+            - mountPath: /backups
+              name: backups
+              readOnly: true
+            - mountPath: /scripts
+              name: offsite-script
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+          initContainers:
           - args:
             - |
               set -e
@@ -1242,15 +1451,21 @@ spec:
             name: pg-dump
             resources:
               limits:
-                memory: 256Mi
+                memory: 128Mi
               requests:
-                cpu: 25m
-                memory: 64Mi
+                cpu: 10m
+                memory: 32Mi
             volumeMounts:
             - mountPath: /backups
               name: backups
           restartPolicy: Never
           volumes:
+          - configMap:
+              name: backup-offsite-script
+            name: offsite-script
+          - emptyDir:
+              sizeLimit: 1Mi
+            name: tmp
           - name: backups
             persistentVolumeClaim:
               claimName: backups-pg-escala-api
@@ -1267,12 +1482,14 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 4
+    scaleUp:
+      stabilizationWindowSeconds: 300
+  maxReplicas: 2
   metrics:
   - resource:
       name: cpu
       target:
-        averageUtilization: 70
+        averageUtilization: 80
         type: Utilization
     type: Resource
   minReplicas: 1
@@ -1290,15 +1507,17 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 4
+    scaleUp:
+      stabilizationWindowSeconds: 300
+  maxReplicas: 2
   metrics:
   - resource:
       name: cpu
       target:
-        averageUtilization: 70
+        averageUtilization: 80
         type: Utilization
     type: Resource
-  minReplicas: 2
+  minReplicas: 1
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
@@ -1313,7 +1532,7 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300
-  maxReplicas: 4
+  maxReplicas: 2
   metrics:
   - resource:
       name: cpu
@@ -1321,11 +1540,26 @@ spec:
         averageUtilization: 70
         type: Utilization
     type: Resource
-  minReplicas: 2
+  minReplicas: 1
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
     name: web
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: backup-offsite
+  namespace: escala-prod
+spec:
+  encryptedData:
+    container-url: AgCLRiKW1MgyIg65EF14nDMZWwMmg6QnObpiF4rogXtnUIM0cJbfFl2eO5kqdWYSHjfb0Drdc/gxT+i4PNb07fzAgCI96IVs2S48Eh5om0il/yxDC+CPTF81R0URe8Ty3uBNxMRzcax0KzN53vyS7e+Z01n/FKg5I1fKYhbFN211INMwzDkpyCWK4w07IOxuBmQPG3R0dQ8i/9cZU6LfhpZJOX3S6q8AgWApzmsypyODGZdCgu31oTdu5y21w8x9YiH54ZeYXPcIEKsFiOCKVU2P0sluyawNffKGZ+KH6uMqdsVC0nQujhCJ/oiWAKNhBYsYD7LM4Q9abDYQZc6FtP8GSkLMDZHIPxBN83U0CEwmUQtYa6ZByZ2PNpT82MPWwx9v+W1SJvW0yyDjiXnqFTQnCHyE1eFR9c/Gvw0NJq0Lv9FRTF8U3xmdQZwiPtSKFUeNlBeRGSR76xRou3bkQoJeRQOO1+yOOjtmF2pmruC6UDMSPjy8kMbgmnGdZQLmEXUHO4tXgeMrGz02Y6Js+3+ePWdUoM3tkEr9luFLlMdT/nGyt0mPc1qKYkeyef8Txaiobpk7LELoAdGbaoKcMhWJvArG3mKjU9wPGLDlH7iWyrpMlQK/UgnZeanGGnUxdo+JYSZqCMLx7kz9JHG3aX0IWZ0Zxf+pNv77QKvpVE3ArYnm/DH98vyCzLOmUEtNk0Gvx9FlRVrNSNtX/oGlpPOGSXGL8P72fOhnsK00iO0yf4ouvYyPdgEAemMU+fjiHJWmfi9LFEb4UDIzwr24Ag==
+    sas: AgA96oCQhaUCKa9nm6/va/Uw0jxI6nRdL7zt95TVTYlRBkuy+h7BjyCfz4DagTD6DGZktjGyeBxD90oqy2+5xcD/dxkdzHGcu9eF0ZNF2t8x6NYiOcV3lkI4CsCn4lFN32SNYKHrRS/uuRhkeKycSWMWut76RCPEmWZnvzyRufdSflXv3S3/SRauriaPCdnkk44wQ9ASdEqqHemaLJ1KAqwRUbaqgU/nTsD1WXCVnHbzBlpBjvlPd/wg2jypuZvTJHqFQkS27YmR7qIP2QVe2tlIM7XRFvfLdAIsi6ENTpWXwMGdoo+/ugIZxKfsn2rr/72/lkBbfeDT62nT11ZlScEKw8F4/NHkIdguqOe4tZTkt2fm5O9ZWnz8mI91LrbL0p0KKsIjoue5ccOV+RcCs5XselStKExqTYNFnfZEwc06oY2IBtA4BmFrahvKtx/HlLIsSoiHrffQQSEiOlU8PzWlmLols0Km2RzLjAYGxip1mqDap/cdOU13y7MRhUlgdxh7GuW5FWRPqkRMtOAZ8nk/0bISGpMF5VVD2CuClFGh2PZuWX31w07mEyxCLtYgYupwKnLCy/ChziiEou/jmBqG5bImRkILKkXwmUUnLjEFLPs4N7dr3EbYlTNr+RCseskVrgNlKFScvcAeu7pGuzbfLW9o5z7JEGnpX1fln1RfY50Nv3jff+48cuFPvCpi5+3vmpazOMtJCg0/OHS/F3++QHC9AUZfMaK5MbtWNw5jZ0Qgg8YyqmhzwIefFuBk4r5L6+KPuI/8sZRPiP0hsdT4/VXFimR1fHfE0TxWYApD7aKmqBCVn7T8DwXaMskoEHtg480Zky679zGRQO76g+k=
+  template:
+    metadata:
+      name: backup-offsite
+      namespace: escala-prod
+    type: Opaque
 ---
 apiVersion: bitnami.com/v1alpha1
 kind: SealedSecret
