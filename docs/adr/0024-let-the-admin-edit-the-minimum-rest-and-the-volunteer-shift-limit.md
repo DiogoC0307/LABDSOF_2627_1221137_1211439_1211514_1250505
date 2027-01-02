@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Date | 2026-12-30 |
-| Status | Proposed |
+| Status | Accepted |
 | Deciders | Diogo Pereira, Diogo Sousa, Pedro Costa, Diogo Costa |
 
 ## Context
@@ -59,4 +59,4 @@ RF21 and RF23 (function checks, and evidence of the values each evaluation used)
 - Requirements: RF21, RF23, RN07, RN14, RNF10
 - Supersedes: 0014 in part (the minimum rest and the volunteer shift limit only)
 - Other ADRs or pages: 0006 (roles), 0007 (deterministic eligibility in the worker), 0008 (events carry the state the consumer needs), 0014 (operational rules as configuration), 0019 (Flyway), 0022 (hour limits; one sentence narrowed)
-- Date evidence: proposed on 2026-12-30 in the pull request for SCRUM-203.
+- Date evidence: proposed on 2026-12-30 in the pull request for SCRUM-203; accepted by the Product Owner on 2026-12-31.

@@ -70,7 +70,7 @@ One row per ADR, in number order. The Date is the day the decision was taken; ea
 | [0011](0011-call-a-language-model-behind-a-feature-flag.md) | Call a language model behind a feature flag | Accepted | 2026-10-26 | — |
 | [0012](0012-store-instants-in-utc.md) | Store instants in UTC and display Europe/Lisbon | Accepted | 2026-10-26 | — |
 | [0013](0013-assume-the-higher-risk-when-ipma-data-is-unusable.md) | Assume the higher risk when IPMA data is unusable | Accepted | 2026-10-11 | — |
-| [0014](0014-keep-operational-rules-as-configuration.md) | Keep operational rules as configuration | Accepted | 2026-10-26 | — |
+| [0014](0014-keep-operational-rules-as-configuration.md) | Keep operational rules as configuration | Accepted | 2026-10-26 | Superseded in part by 0022 (the four hour limits) and by 0024 (the minimum rest and the volunteer shift limit) |
 | [0015](0015-implement-elegibilidade-worker-in-java-with-spring-boot.md) | Implement elegibilidade-worker in Java with Spring Boot | Accepted | 2026-10-11 | — |
 | [0016](0016-use-claude-haiku-through-the-claude-code-cli.md) | Use Claude Haiku through the Claude Code CLI for free-text extraction | Accepted | 2026-10-27 | — |
 | [0017](0017-build-the-client-as-an-angular-pwa.md) | Build the client as an Angular PWA | Accepted | 2026-10-31 | — |
@@ -78,7 +78,7 @@ One row per ADR, in number order. The Date is the day the decision was taken; ea
 | [0019](0019-version-the-database-schema-with-flyway-migrations.md) | Version the database schema with Flyway migrations | Accepted | 2026-11-09 | — |
 | [0020](0020-use-angular-material-cdk-and-tailwindcss.md) | Use Angular Material + CDK and TailwindCSS in the web client | Accepted | 2026-11-24 | — |
 | [0021](0021-accept-a-cover-at-once-and-withdraw-offers-when-facts-change.md) | Accept a cover at once, and withdraw offers when the member's facts change | Accepted | 2026-11-28 | — |
-| [0022](0022-let-the-admin-edit-the-hour-limits-with-an-audit.md) | Let the admin edit the hour limits with an audit | Proposed | 2026-12-15 | Supersedes 0014 in part (the four hour limits only) |
+| [0022](0022-let-the-admin-edit-the-hour-limits-with-an-audit.md) | Let the admin edit the hour limits with an audit | Accepted | 2026-12-15 | Supersedes 0014 in part (the four hour limits only) |
 | [0023](0023-let-the-supervisor-override-availability-and-weekly-hours-with-a-reason.md) | Let the supervisor override availability and weekly hours in a direct assignment, with a reason | Accepted | 2026-12-24 | — |
-| [0024](0024-let-the-admin-edit-the-minimum-rest-and-the-volunteer-shift-limit.md) | Let the admin edit the minimum rest and the volunteer shift limit | Proposed | 2026-12-30 | Supersedes 0014 in part (the minimum rest and the volunteer shift limit only) |
-| [0025](0025-show-the-app-in-portuguese-or-english-with-our-own-dictionaries.md) | Show the app in Portuguese or English, with our own dictionaries | Proposed | 2026-12-30 | — |
+| [0024](0024-let-the-admin-edit-the-minimum-rest-and-the-volunteer-shift-limit.md) | Let the admin edit the minimum rest and the volunteer shift limit | Accepted | 2026-12-30 | Supersedes 0014 in part (the minimum rest and the volunteer shift limit only) |
+| [0025](0025-show-the-app-in-portuguese-or-english-with-our-own-dictionaries.md) | Show the app in Portuguese or English, with our own dictionaries | Accepted | 2026-12-30 | — |

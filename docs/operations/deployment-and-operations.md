@@ -8,19 +8,19 @@
 | Deliverable | Sprint 1 · #10 Walking Skeleton (Containerized deployment); Sprint 2 · #11 CI/CD pipeline; Final submission · #3 Deployment instructions |
 | Sources | Assignment §6.7, §6.8, §8.4, §8.5, §9, §11, §12 |
 | Confluence page | **10 · Walking Skeleton**, **07 · Technical Design** |
-| Last updated | 2026-11-08 |
+| Last updated | 2026-12-31 |
 
 > **ℹ️ About this document.** How to run, configure, deploy, roll back and operate Escala, plus the runbook for its degraded modes. It is the "Deployment and operation guide" of assignment §9 and the "Deployment instructions" of §12: the teaching staff follow it to run the product, and the team follows it on demo day. The architecture behind it is in the [Technical Design](../architecture/technical-design.md); the tests that prove the runbook are in the [Test Strategy](../testing/test-strategy.md). Keep the quick start in the [repository README](../../README.md) identical to [Run locally](#run-locally).
 
 ## Environments
 
-Every environment uses synthetic data only (§11); no real corps member appears in any of them. The repository has no seed data yet: a database starts empty and is filled through the API [TODO: synthetic seed data for the demo and for the teaching staff, Diogo Costa].
+Every environment uses synthetic data only (§11); no real corps member appears in any of them. A database starts empty. On Docker Compose, one command fills it with a synthetic fire corps, through the API: see [Demo data](../../tools/demo-data/README.md) (SCRUM-217).
 
 | Environment | Where it runs | Spring profile | Used by | URL |
 |---|---|---|---|---|
 | Local | Developer laptop, Docker Compose (`compose.yaml`) | `local` (set by Compose); `ide` when a service is run from the IDE | Developers | http://localhost:8000 |
 | CI | GitHub Actions runners | none: nothing is deployed; the integration tests start their own PostgreSQL and RabbitMQ with Testcontainers | Pipeline | — |
-| dev | Kubernetes (k3s, one VM), namespace `escala-dev` | `dev` | The team; every merge to `main` is deployed here | https://escala-dev.duckdns.org |
+| dev | Kubernetes (k3s, one VM), namespace `escala-dev` | `dev` | The team; every merge to `main` publishes its manifests, and a manual **Sync** in Argo CD deploys them | https://escala-dev.duckdns.org |
 | qa | same cluster, namespace `escala-qa` | `qa` | Release candidates, tested before the Sprint Review (Definition of Done) | https://escala-qa.duckdns.org |
 | prod | same cluster, namespace `escala-prod` | `prod` | Published releases | https://escala-prod.duckdns.org |
 | Evaluation | Teaching staff machine, Docker Compose | `local`, plus the Compose profile `evaluation` (`IPMA_BASE_URL=http://ipma-sim:8090`, SCRUM-76) | Teaching staff (§12) | http://localhost:8000 |
@@ -29,28 +29,50 @@ Each environment has its own databases, RabbitMQ and secrets; nothing is shared 
 
 Only Diogo Costa has the cluster's kubeconfig and access to the VM. Personal SSH keys and read-only access for the other members are planned in SCRUM-92.
 
+Diogo Pereira uses the Argo CD site, and [rolled qa back there](#rollback) on 2026-11-01. Whether that account may use *Scale* and *Create Job* on `escala-prod` is only proved in the [installation of v0.6.0](../releases/v0.6.0.md#4-install-on-prod). The terminal of Argo CD is off (read on 2027-01-01), so SQL in a database still needs `kubectl`.
+
 ## Prerequisites
 
-A clean machine needs only Docker and Git: every image is built with a multi-stage Dockerfile (JDK 21 for the Java services, Node.js 24 for the web app), so no JDK or Node.js is needed on the host.
+A clean machine needs only Docker, and Git to clone the repository: every image is built with a multi-stage Dockerfile (JDK 21 for the Java services, Node.js 24 for the web app), so no JDK or Node.js is needed on the host.
 
-- Docker with Docker Compose v2. Tested on 2026-11-01 with Docker 29.9.2 and Docker Compose v5.6.1 on Windows 11 [TODO: minimum Docker and Compose versions, Diogo Costa]
-- Git
-- Free ports (all of them can be changed in `.env`, see [Configuration](#configuration)): 8000 (web), 8080 (`escala-api`), 8081 (`elegibilidade-worker`), 5432 and 5433 (PostgreSQL), 5672 and 15672 (RabbitMQ). With the Compose profile `observability`, also 3000 (Grafana) and 3200 (Tempo), which are fixed in `compose.yaml`. On Windows, Hyper-V can reserve 5672: set `RABBITMQ_PORT=5673`.
-- Memory and disk for the whole stack: [TODO: measured with `docker stats` and `docker system df`, Diogo Costa]
+- Docker with Docker Compose v2. Tested on 2026-11-01 with Docker 29.9.2 and Docker Compose v5.6.1, on 2026-12-30 with Docker 29.10.2 and Docker Compose v5.8.1, and on 2026-12-31 with Docker 28.4.0 and Docker Compose v2.39.4, all on Windows 11. Older versions were not tried
+- Git, to clone. A zip of the code runs without it
+- Free ports (all of them can be changed in `.env`, see [Configuration](#configuration)): 8000 (web), 8080 (`escala-api`), 8081 (`elegibilidade-worker`), 5432 and 5433 (PostgreSQL), 5672 and 15672 (RabbitMQ). With the Compose profile `evaluation`, also 8090 (the IPMA simulator). With `observability`, also 3000 (Grafana), 3200 (Tempo) and 9090 (Prometheus), which are fixed in `compose.yaml`. On Windows, Hyper-V can reserve 5672: [Run locally](#run-locally) says what to do.
+- Memory and disk for the whole stack, measured on 2026-12-30 and 2026-12-31 with `docker stats` and `docker system df` on one desktop computer, with 5.8 GiB given to Docker. Less was not tried ([record](rehearsals/2026-12-30-clean-clone.md#again-on-31-december)). In Compose the Java services have no memory limit, and each may use up to 70% of the memory of Docker for its heap, so the numbers grow with use:
+
+  | What | Memory | Disk |
+  |---|---|---|
+  | First build | up to 2.7 GiB | 6.2 GB of build cache |
+  | The stack, after the principal journey | 1.4 GiB, and 1.8 GiB after doing it twice | 2.1 GB of images and 0.1 GB of volumes |
+  | With the profile `evaluation`, after the principal journey | 1.7 GiB | 0.25 GB more |
+  | With the profile `observability` | 1.7 GiB | 1.6 GB more |
+
 - Development only: JDK 21 (`escala-api`, `elegibilidade-worker`), Node.js 22.22.3+ or 24.15+ (`apps/web`, the minimum of Angular 22)
 
 ## Run locally
 
-One command, from a clean clone, starts the web app, both backend services, both databases and RabbitMQ:
+One command, from a clean clone or from an opened zip of the code, starts the web app, both backend services, both databases and RabbitMQ:
 
 ```bash
-git clone https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505.git && cd LABDSOF_2627_1221137_1211439_1211514_1250505
+git clone https://github.com/DiogoC0307/LABDSOF_2627_1221137_1211439_1211514_1250505.git
+cd LABDSOF_2627_1221137_1211439_1211514_1250505
 docker compose up --build
 ```
 
-The first build takes several minutes. It works when:
+From a zip, run only the last command, in the folder that has `compose.yaml` ([record](rehearsals/2026-12-30-clean-clone.md#from-a-zip-without-git)).
 
-- `docker compose ps` shows every service as healthy
+To see how it is going, run `docker compose ps` in another terminal, in the same folder. The list is empty while the images build; after that, every service should become `healthy`.
+
+If it stops with the error `ports are not available` for the port 5672, Windows reserved that port or another program uses it. Write another port in `.env`, and run `docker compose up --build` again:
+
+- in Git Bash: `echo "RABBITMQ_PORT=5673" >> .env`
+- in PowerShell: `Add-Content .env "RABBITMQ_PORT=5673"`. Do not use `>>` there: Windows PowerShell 5.1 writes UTF-16, and Docker Compose then refuses the file with `unexpected character`
+
+The commands of this section are for bash. On Windows, use Git Bash, which is installed with Git: some of them do not work in PowerShell. Without Git, PowerShell is enough to start Escala, to fill it with the demo data and to stop it. The checks with `curl` below need bash.
+
+The first build takes several minutes. On 2026-12-30, on a fast computer that already had the images of PostgreSQL and RabbitMQ, it was 2 minutes from this command to every service healthy, and 43 seconds the second time ([record](rehearsals/2026-12-30-clean-clone.md)). The web page opens 12 to 16 seconds before the API; until then it says "Escala is not answering. Try again in a moment." In a browser in Portuguese the app opens in Portuguese, and this document quotes it in English: to change it, sign in, open the circle with the initials and choose "English". It works when:
+
+- `docker compose ps` shows every service as healthy. The IPMA simulator (profile `evaluation`) has no health check, so it only shows `Up`
 - `GET http://localhost:8080/actuator/health` and `GET http://localhost:8081/actuator/health` answer `{"status":"UP", …}` with the groups `liveness` and `readiness`; `/actuator/health/liveness` and `/actuator/health/readiness` also answer `{"status":"UP"}` on both services (RF36). Readiness answers `503` when the database is down, and on `elegibilidade-worker` also when RabbitMQ or a listener is down; on `escala-api` those two make only `/actuator/health` answer `503`. Liveness never does (SCRUM-88).
 - `GET http://localhost:8000/api/actuator/health` answers the same through the web nginx; it is the same path as on Kubernetes (`https://escala-<env>.duckdns.org/api/actuator/health`)
 - the walking skeleton works. Sign in as the synthetic supervisor (mocked sign-in, ADR 0006), create a piquete and look at its slot a few seconds later:
@@ -62,10 +84,28 @@ The first build takes several minutes. It works when:
   curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/piquetes                                                                               # a few seconds later: ELIGIBLE
   ```
 
-  Without the `Authorization` header both calls answer `401`; with the token of the synthetic member (`…0001`) or admin (`…0003`), the `POST` answers `403`. The PWA at http://localhost:8000 opens on the sign-in screen; "Synthetic Supervisor" sees the same list and the form to create a piquete.
+  Without the `Authorization` header both calls answer `401`; with the token of the synthetic member (`…0001`) or admin (`…0003`), the `POST` answers `403`. The PWA at http://localhost:8000 opens on the sign-in screen. This shift has only a date, and the week of the PWA does not show it: look at the answer of the last command. Keep the date of the example, because the demo data does not fill a week that already has a shift.
 - optional, Grafana at http://localhost:3000 (user `admin`) with the Compose profile `observability`, see [Observability](#observability); the dashboard **Escala - operations** (RF39) is in the folder *Escala*
 
-Stop: `docker compose down`. Stop and delete all local data: `docker compose down -v`.
+- to see the product with something in it, run the [demo data](../../tools/demo-data/README.md) and follow its principal journey, step by step
+
+Stop: `docker compose down`. Stop and delete all local data: `docker compose down -v`. If you started it with a profile, name it here too (`docker compose --profile evaluation down`): without it, the containers of that profile keep running.
+
+**With no network.** The stack starts and the principal journey works with no network, if this was done while there was one:
+
+1. `docker compose up --build`, as above.
+2. The [demo data](../../tools/demo-data/README.md), once. It downloads `node:24-alpine`.
+3. The image of the IPMA simulator. The first step does not build it, because it belongs to the profile `evaluation`. In bash and in PowerShell:
+
+   ```bash
+   docker compose --profile evaluation build
+   ```
+
+Then, with no network (in PowerShell, run `$env:IPMA_BASE_URL = "http://ipma-sim:8090"` first, and only the `docker compose` part):
+
+```bash
+IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --no-build --pull never
+```
 
 **Old RabbitMQ data folders.** Until SCRUM-95, the RabbitMQ container had no fixed hostname, and RabbitMQ names its data folder after it (`rabbit@<container ID>`), so each recreated container started with an empty broker and left its old folder in the volume `rabbitmq-data`. The container is now `hostname: rabbitmq` and keeps `rabbit@rabbitmq`. The old folders hold nothing the current broker uses and can be deleted. List them, then delete them (this cannot be undone):
 
@@ -76,7 +116,7 @@ docker compose exec rabbitmq sh -c 'ls -d /var/lib/rabbitmq/mnesia/rabbit@* | gr
 
 ## Configuration
 
-The Compose variables are in `.env.example`; copy it to `.env` to change them (`.env` is git-ignored). All of them are optional: `compose.yaml` has the same defaults. A password's default is "— (secret)": the throwaway local value is in `.env.example`, and it must never be used outside your machine. The handling of real secrets is in [Secrets handling](#secrets-handling).
+The names, ports and logins are in `.env.example`; copy it to `.env` to change them (`.env` is git-ignored). `compose.yaml` also reads the variables of the last rows, which are not in `.env.example`: add them to `.env`, or set them in your shell. All of them are optional: `compose.yaml` has the defaults. A password's default is "— (secret)": the throwaway local value is in `.env.example`, and it must never be used outside your machine. The handling of real secrets is in [Secrets handling](#secrets-handling).
 
 | Variable | Purpose | Required | Default |
 |---|---|---|---|
@@ -95,6 +135,12 @@ The Compose variables are in `.env.example`; copy it to `.env` to change them (`
 | `OTEL_JAVAAGENT_ENABLED` | Switches the OpenTelemetry Java agent on (profile `observability`) | No | `false` |
 | `JAVA_TOOL_OPTIONS` | Must carry `-javaagent:/otel/opentelemetry-javaagent.jar` to load the agent; empty otherwise | No | empty |
 | `GRAFANA_PASSWORD` | Password of the Grafana `admin` user (profile `observability`) | No | — (secret) |
+| `AI_ENABLED` | `true` reads a member's own words with the model (ADR 0011), in both services. It also needs the model's login, see [Secrets handling](#secrets-handling); when the model does not answer, the member gets the form | No | `false` |
+| `IPMA_BASE_URL` | Where the fire risk comes from; `http://ipma-sim:8090` is the simulator (profile `evaluation`) | No | `https://api.ipma.pt` |
+| `ESCALA_RISK_STALENESS` | The age from which the supervisor is warned that the fire risk may be out of date (ADR 0013) | No | `3h` |
+| `IPMA_SIM_MODE`, `IPMA_SIM_RCM`, `IPMA_SIM_DICO`, `IPMA_SIM_PORT` | The simulator: how it answers, the risk it gives, the municipality that gets that risk, and its host port (see [Profiles](#profiles)) | No | `ok`, empty, `1312`, `8090` |
+| `MAX_*`, `MIN_REST_*`, `VOLUNTEER_SHIFT_LIMIT` | The limits of the eligibility rules, described in the next table | No | in the next table |
+| `AI_EVAL_DATASET_COMMIT` | The commit that the report of the AI evaluation names (profile `ai-eval`) | No | `not recorded` |
 
 Compose and the Kubernetes ConfigMaps (`infra/k8s/<env>/<service>/configmap.yaml`) configure the services with Spring Boot environment variables:
 
@@ -111,7 +157,7 @@ Compose and the Kubernetes ConfigMaps (`infra/k8s/<env>/<service>/configmap.yaml
 | `OTEL_*`, `LOGGING_PATTERN_LEVEL` | OpenTelemetry agent settings and the `[trace_id,span_id]` log pattern | see `compose.yaml` | see the ConfigMaps |
 | `ESCALA_UNAVAILABILITY_RETENTION_DAYS`, `ESCALA_UNAVAILABILITY_RETENTION_CRON` | `escala-api` only: unavailability periods are deleted this many days after they end, by a job at this cron time, in UTC (09; SCRUM-64) | not set: `30`, `0 30 3 * * *` | not set: the same defaults |
 | `MAX_WEEKLY_HOURS_PROFESSIONAL`, `MAX_WEEKLY_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most hours a professional or a volunteer may have in an ISO week in Lisbon, the new shift included; above it the assignment is refused with RN12 (SCRUM-169). The admin sets the limits in `escala-api` and they come with each check; these values are used only for a check that arrives without them (ADR 0022; SCRUM-177) | `40`, `24` | not set: the same defaults |
-| `MAX_EXTRA_HOURS_PROFESSIONAL`, `MAX_EXTRA_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most extra hours of a professional or a volunteer. Used, as the weekly ones, only for a check that arrives without limits (ADR 0022; SCRUM-177); no rule uses the extra limits: `escala-api` compares the professional one, from the corps settings, with the extra hours a supervisor is asked to approve, as a warning (SCRUM-84); the volunteer one waits for SCRUM-86 | `10`, `8` | not set: the same defaults |
+| `MAX_EXTRA_HOURS_PROFESSIONAL`, `MAX_EXTRA_HOURS_VOLUNTEER` | `elegibilidade-worker` only: the most extra hours of a professional or a volunteer. Used, as the weekly ones, only for a check that arrives without limits (ADR 0022; SCRUM-177); RN12 does not use the extra limits. `escala-api` compares the professional one, from the corps settings, with the extra hours a supervisor is asked to approve, as a warning (SCRUM-84). In a direct assignment, the worker takes both as the most that a supervisor can add to the weekly limit (SCRUM-86) | `10`, `8` | not set: the same defaults |
 | `MIN_REST_AFTER_VOLUNTEER_SHIFT`, `MIN_REST_AFTER_SHORT_SHIFT`, `MIN_REST_AFTER_DAY_SHIFT`, `MIN_REST_AFTER_NIGHT_SHIFT`, `MIN_REST_AFTER_FULL_DAY_SHIFT` | `elegibilidade-worker` only: the hours of rest a volunteer needs after any shift, and a professional after a shift under 12 h, a day shift of 12 h or more, a night shift of 12 h or more and a 24 h shift; with less, the assignment is refused with RN07 (SCRUM-160). The admin sets the rests in `escala-api` and they come with each check; these values are used only for a check that arrives without them (ADR 0024; SCRUM-203). Whole hours from 1 to 72: the worker does not start with another value | `11`, `11`, `24`, `48`, `72` | not set: the same defaults |
 | `VOLUNTEER_SHIFT_LIMIT` | `elegibilidade-worker` only: a volunteer's shift must be shorter than this many hours; one that lasts as long or longer is refused with RN14 (SCRUM-179). The admin sets the limit in `escala-api` and it comes with each check; this value is used only for a check that arrives without it (ADR 0024; SCRUM-203). A whole number from 1 to 24: the worker does not start with another value | `12` | not set: the same default |
 | `ESCALA_UNAVAILABILITY_MESSAGES_PER_HOUR`, `ESCALA_UNAVAILABILITY_MESSAGES_TEXT_HOURS`, `ESCALA_UNAVAILABILITY_MESSAGES_EXPIRY_CRON` | `escala-api` only: free-text messages a member may send in any hour (09 T-11), and the hours after which the free text of a message that was not confirmed is deleted, by a job at this cron time, in UTC (RNF09; SCRUM-75) | not set: `10`, `24`, `0 */10 * * * *` | not set: the same defaults |
@@ -166,11 +212,11 @@ $env:OTEL_JAVAAGENT_ENABLED = "true"
 docker compose --profile observability up --build -d
 ```
 
-The product-level profiles of §12 are not built yet. Selecting a profile and switching the IPMA simulator mode will be documented when they exist:
+The two product-level profiles of §12 are the stack without a Compose profile (`default`) and with the profile `evaluation`:
 
 | Profile | IPMA source | AI | Network needed | Used for |
 |---|---|---|---|---|
-| `default` | Live IPMA open data, polled hourly with cache (ADR 0010) | [TODO: model per ADR 0016, once it is accepted, Diogo Pereira]; form fallback when down or off | Yes | Deployed environment, sprint reviews |
+| `default` | Live IPMA open data, polled hourly with cache (ADR 0010) | Claude Haiku through the Claude Code CLI (ADR 0016) on dev and qa; off on prod and in Compose. Form fallback when down or off | For the fire risk and the AI. Without it the stack starts, and the line of the fire risk does not show | Deployed environment, sprint reviews |
 | `evaluation` | `tools/ipma-sim` (SCRUM-76). `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build`. Mode: `IPMA_SIM_MODE=ok|unavailable|delayed|incomplete|invalid` | Off: form and template text (RF35) | No | Teaching staff (§12), CI resilience tests, demo plan B |
 
 - How to select the evaluation profile: `IPMA_BASE_URL=http://ipma-sim:8090 docker compose --profile evaluation up --build` (SCRUM-76).
@@ -194,7 +240,7 @@ flowchart LR
 |---|---|---|---|
 | build | Compiles and packages `escala-api`, `elegibilidade-worker` and `apps/web` | Maven wrapper (Java 21); npm (Node.js 24) | Build log |
 | tests | Unit and integration tests ([Test Strategy](../testing/test-strategy.md)) | JUnit with Testcontainers, JaCoCo; Vitest with coverage | Artefacts `escala-api-reports`, `elegibilidade-worker-reports`, `web-reports` on each run |
-| static analysis | Code quality and coverage | SonarQube | SonarQube [TODO: links to the SonarQube projects, once the project-key problem in the [workflows README](../../.github/workflows/README.md#sonarqube-configuration) is fixed, Diogo Costa] |
+| static analysis | Code quality and coverage | SonarQube | SonarCloud, one project for each component: [`escala-escala-api`](https://sonarcloud.io/project/overview?id=escala-escala-api), [`escala-elegibilidade-worker`](https://sonarcloud.io/project/overview?id=escala-elegibilidade-worker), [`escala-web`](https://sonarcloud.io/project/overview?id=escala-web) |
 | dependency check and secret scan | `npm audit`, OSV-Scanner on the lockfile and on the Maven SBOMs, gitleaks; CycloneDX SBOMs; reports only | `security` job of `build.yml` | Job summary and artefacts `security-reports` and `sbom` |
 | end-to-end | The principal journey in a browser against the Compose stack, synthetic data only (SCRUM-100) | `e2e` job of `build.yml`, Playwright | Artefact `e2e-report`; `e2e-compose-logs` when it fails |
 | image | Builds and pushes one image per component to GHCR, tagged with the commit SHA | `build-images.yml` (Docker Buildx) | Image tags in GHCR |
@@ -232,16 +278,17 @@ The nightly database backups ([README](../../README.md#database-backups)) are al
 - **What:** in dev, qa and prod `rabbitmq` is a StatefulSet (`infra/k8s/*/shared/rabbitmq.yaml`) with a 512Mi `ReadWriteOnce` volume, `data-rabbitmq-0`, mounted at `/var/lib/rabbitmq` (the default storage class, local-path on k3s, like the PostgreSQL volumes). The pod is always `rabbitmq-0`, so its hostname, and the folder `mnesia/rabbit@rabbitmq-0` where RabbitMQ keeps its queues, stay the same across restarts. Queues are durable and the outbox sends persistent messages, so an `AvaliacaoPedida` not yet consumed is still there after a restart and is delivered when the worker runs.
 - **Size:** the queues are normally empty or a few messages of under 1 KB; 512Mi leaves room for a long worker outage and for the DLQs without weighing on the VM's disk (SCRUM-174). RabbitMQ blocks publishers when free disk drops under its limit (50 MB by default); the outbox then keeps the rows in PostgreSQL and the relay sends them later.
 - **No backup:** the volume is not in the nightly backups, on purpose. Messages are transient: every event starts as an `outbox_event` row in PostgreSQL, which is backed up, and is marked published only once the broker has confirmed it. Restoring an old copy of the broker would replay events that were already handled (harmless, by `eventId`, but useless). If the volume is lost, queues and users are recreated from the definitions at start-up; an event lost with it can be sent again by setting `published_at = null` on its row (the consumer ignores it if it was already applied).
-- **First sync (Deployment → StatefulSet):** Argo CD deletes the old Deployment pod, which had no volume, and creates `rabbitmq-0` with an empty one, so any message still queued at that moment is lost once. Sync when the queues are empty (`kubectl -n <namespace> exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages` before; `rabbitmq-0` after), one environment at a time. Then `kubectl -n <namespace> get pvc data-rabbitmq-0` shows `Bound`.
+- **First sync (Deployment → StatefulSet):** with *Prune* ticked, Argo CD deletes the old Deployment, which had no volume, and creates `rabbitmq-0` with an empty one, so any message still queued at that moment is lost once. Sync when the queues are empty (`kubectl -n <namespace> exec deploy/rabbitmq -- rabbitmqctl list_queues -q name messages` before; `rabbitmq-0` after), one environment at a time. Then `kubectl -n <namespace> get pvc data-rabbitmq-0` shows `Bound`.
 - **Check it:** with the worker scaled to 0, create a piquete, `kubectl -n <namespace> delete pod rabbitmq-0`, wait for it to be Ready, scale the worker back: the slot becomes `ELIGIBLE` (TC-SCRUM-155-01).
 
-- **prod:** in Argo CD open `escala-prod`, History and rollback, and pick the previous revision. Old images stay in the registry. Kubernetes keeps no old ReplicaSets (`revisionHistoryLimit: 0` on every Deployment), so `kubectl rollout undo` is not available.
+- **prod:** run the *Rollback* workflow with the older tag ([README](../../README.md#releasing-git-flow)), then click **Sync** on `escala-prod`. Old images stay in the registry. Kubernetes keeps no old ReplicaSets (`revisionHistoryLimit: 0` on every Deployment), so `kubectl rollout undo` is not available.
+- **History and rollback, in Argo CD,** is only for two versions with the same Kubernetes objects, when the older one needs no SQL. It deletes nothing ([source of Argo CD v3.5.6](https://github.com/argoproj/argo-cd/blob/v3.5.6/ui/src/app/applications/components/application-details/application-details.tsx#L293)). **Do not use it on prod to go from v0.6.0 to v0.5.0:** the broker is a StatefulSet in one and a Deployment in the other, so both would be on at the same address. The SQL that 0.5.0 needs would also be missing. The steps are in the [release notes](../releases/v0.6.0.md#rollback).
 - **dev:** `git revert` the merge commit in a new pull request; after the merge to `main` and the *Deploy DEV* run, click **Sync** on `escala-dev`.
-- **qa:** push the revert or the fix to the `release/X.Y.Z` branch, then click **Sync** on `escala-qa`. Argo CD can also roll qa back, as in prod: auto-sync and `selfHeal` have been off in `escala-qa` since 2026-11-29. `infra/argocd/apps.yaml` still has them on, so if it was applied again, turn them off first.
+- **qa:** push the revert or the fix to the `release/X.Y.Z` branch, then click **Sync** on `escala-qa`. Argo CD can also roll qa back with *History and rollback*, with the same limits. Auto-sync and `selfHeal` have been off in `escala-qa` since 2026-11-29. `infra/argocd/apps.yaml` still has them on, so if it was applied again, turn them off first.
 - Roll back when: `/api/actuator/health` fails after a deploy, or the walking skeleton check in [Deploy](#deploy) fails.
 - After a rollback: check the health endpoint, check the dead-letter queue is empty, and open a Jira Bug.
 - **Rehearsed on qa on 2026-11-01** (Diogo Pereira, in Argo CD): auto-sync and `selfHeal` off, History and rollback to the previous revision (`0.2.0-rc.2`), then back to `0.3.0-rc.3` with auto-sync and `selfHeal` on again. Rolling back took a little over a minute and less than a minute and a half (timed by hand). While rolled back, `/api/actuator/health` answered `200`, `GET /api/v1/piquetes` answered `404` (the nginx of the old version) and the PWA bundle was not the one of `0.3.0`. After rolling forward, `GET /api/v1/piquetes` answered `200` and a new piquete went from `PENDING` to `ELIGIBLE` in 3 seconds. The image tags of the pods were not captured.
-- Not rehearsed on prod. [TODO: one documented command for a rollback (RNF08); the rehearsal needed several steps in Argo CD, Diogo Costa]
+- Not rehearsed on prod. One command starts a rollback (RNF08): the *Rollback* workflow, in the [README](../../README.md#releasing-git-flow). It has not been run yet; the rehearsal on qa was done in Argo CD.
 
 ### Rolling back to a version without `EVALUATION_FAILED`
 
@@ -289,7 +336,7 @@ Versions before SCRUM-86 do not know the notification type `COVER_ASSIGNED`: Hib
 
 The two services can be rolled back one at a time: the new fields of both events are optional. With the previous worker, no rule can be overridden.
 
-Not rehearsed: this comes from the code of both versions.
+Rehearsed on Docker Compose on 2026-12-30, with synthetic data, from the same code as `main` at `209414b` to the version before it and forward again. Before step 2, the notifications of the two members who had been assigned directly answered `500`; after it, they opened. Publishing that week again was blocked by RN06. With only the previous worker, a member who breaks a rule was refused (`409`), and one who breaks none could still be assigned. With only the previous API, after step 2, the week and every notification opened, and a new week was checked and published. After rolling forward, a member could be assigned directly again. Not rehearsed on a cluster.
 
 ## Backups outside the cluster and restore (SCRUM-91)
 
@@ -412,19 +459,19 @@ In the UI: Queues, the `.dlq` queue, "Move messages", destination the queue with
 
 ## Runbook — degraded modes
 
-> **ℹ️ Guidance.** §6.8: "The product should fail safely and communicate limitations clearly to users." Each row is a scripted demo for Sprint 2 (#13 Demonstration of at least one failure condition) and Sprint 3 (#8 Resilience and degraded-mode demonstration). *Expected behaviour* must match the degraded modes and user messages on **07 · Technical Design**; if Escala itself is down, the corps goes back to the phone.
+Each row can be shown on purpose. If Escala itself is down, the corps goes back to the phone.
 
 | Scenario | How to trigger (for the demo) | Expected behaviour | Recovery |
 |---|---|---|---|
-| IPMA down | Point the worker at the simulator (`IPMA_BASE_URL=http://ipma-sim:8090`, profile `evaluation`) and start with `IPMA_SIM_MODE=ok`, so that there is a value to keep. Then set `IPMA_SIM_MODE=unavailable`, recreate `ipma-sim` and restart `elegibilidade-worker` | The last RCM value is shown with its age (RF29); at or after the staleness threshold (3 h, `ESCALA_RISK_STALENESS`), the supervisor sees a warning that it may be out of date (ADR 0013). The schedule is unchanged | Set `IPMA_SIM_MODE=ok`, or point `IPMA_BASE_URL` back at `https://api.ipma.pt`, and wait for the next hourly poll, or restart `elegibilidade-worker` to poll at once. Rehearsed on Compose on 2026-12-26 |
+| IPMA down | Point the worker at the simulator (`IPMA_BASE_URL=http://ipma-sim:8090`, profile `evaluation`) and start with `IPMA_SIM_MODE=ok`, so that there is a value to keep. Then set `IPMA_SIM_MODE=unavailable`, recreate `ipma-sim` and restart `elegibilidade-worker` | The last RCM value is shown with its age (RF29); at or after the staleness threshold (3 h, `ESCALA_RISK_STALENESS`), the supervisor sees a warning that it may be out of date (ADR 0013). The schedule is unchanged | Set `IPMA_SIM_MODE=ok`, or point `IPMA_BASE_URL` back at `https://api.ipma.pt`, and wait for the next hourly poll, or restart `elegibilidade-worker` to poll at once. Rehearsed on Compose on 2026-12-26 and 2026-12-30 |
 | AI down | **Off:** `AI_ENABLED=false` (the default in Compose) on `escala-api` and `elegibilidade-worker`, then recreate both. **No answer:** with `AI_ENABLED=true`, `docker compose pause elegibilidade-worker` (see [AI down](#ai-down)) | **Off:** *When I can't* shows only the form (RF35). **No answer:** after 10 s "This is taking too long. Your text is still here; pick the dates below.", with the form open and the text still in the box. A model slower than 7 s is stopped by the worker and the form opens too. Rehearsed on Compose on 2026-12-26 | `AI_ENABLED=true` on both services and recreate them, or `docker compose unpause elegibilidade-worker`: the late answer is ignored; check the queues and the DLQs |
-| Worker down | `docker compose stop elegibilidade-worker`; in the cluster, scale the Deployment to 0 (see [Worker down](#worker-down)) | The API keeps answering; the week stays `CHECKING`, "who can come" fails after 20 s with *Check again*, free text falls back to the form after 10 s; nothing is applied or notified (RNF04). Rehearsed on Compose on 2026-11-28 | `docker compose start elegibilidade-worker` (or scale to 1): the waiting checks complete, the week is published and the members are notified; check the queues and the DLQs |
+| Worker down | `docker compose stop elegibilidade-worker`; in the cluster, scale the Deployment to 0 (see [Worker down](#worker-down)) | The API keeps answering; the week stays `CHECKING`, "who can come" fails after 20 s with *Check again*, free text falls back to the form after 10 s, a swap says "Check pending. Your shift will update when the check completes." after 20 s; nothing of these is applied or notified (RNF04). A cover already offered can still be accepted (ADR 0021). Rehearsed on Compose on 2026-11-28 and 2026-12-30 | `docker compose start elegibilidade-worker` (or scale to 1): the waiting checks complete, the week is published, the swap is applied and the members are notified; check the queues and the DLQs |
 
 - The other §6.5 cases are `IPMA_SIM_MODE=delayed`, `incomplete` and `invalid` (SCRUM-76). An invalid or incomplete body keeps the last valid RCM and raises the warning. A delayed body keeps the newer of the cache and the old file.
-- The "worker down" scenario was run on Compose (2026-11-28) and on dev in k3s (2026-12-01): the worker was scaled to 0 for 5 min 54 s, the pod was ready 72 s after the scale-up and the queues drained 39 s later, with nothing in a DLQ; see the [dev record](rehearsals/2026-12-01-worker-down-dev.md).
+- The "worker down" scenario was run on Compose (2026-11-28) and on dev in k3s (2026-12-01): the worker was scaled to 0 for 5 min 54 s, the pod was ready 72 s after the scale-up and the queues drained 39 s later, with nothing in a DLQ; see the [dev record](rehearsals/2026-12-01-worker-down-dev.md). Swaps and covers were run on Compose on 2026-12-30: the swap was applied 7.9 s after the worker started ([record](rehearsals/2026-12-30-worker-down-swap.md)).
 - **Argo CD autosync has been off since 2026-11-29:** syncs are manual, one environment at a time, so a `kubectl scale` is not reverted. `infra/argocd/apps.yaml` still has `automated` (prune, self-heal) for `escala-dev`, and re-applying it would turn autosync back on. **For Diogo Costa** (platform owner): align `apps.yaml` with the manual syncs.
-- **Seen on dev, 2026-11-01: `POST /api/v1/piquetes` answers `500` while `GET` and the health check answer `200`.** The log of `escala-api` (Grafana, Loki) showed `new row for relation "slot" violates check constraint "slot_status_check"`: the dev database was created when a slot status had three values (`OPEN`, `PROPOSED`, `FILLED`) and `ddl-auto=update` did not change the constraint when `PENDING` and `ELIGIBLE` were added. Fixed in Argo CD, not in Git: delete the PVC `data-pg-escala-api-0` and the pod `pg-escala-api-0` of `escala-dev` (the data of dev was test data only), then delete the pod of `escala-api` so it creates the tables again. Afterwards `POST` answered `201` and the slot went from `PENDING` to `ELIGIBLE` in 3 seconds. qa and prod were not affected: version `0.2.0` had no `slot` table. The missing migration tool is the TODO in [Deploy](#deploy).
-- Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28; [IPMA down](rehearsals/2026-12-26-ipma-down.md) and [AI down](rehearsals/2026-12-26-ai-down.md) of 2026-12-26.
+- **Seen on dev, 2026-11-01: `POST /api/v1/piquetes` answers `500` while `GET` and the health check answer `200`.** The log of `escala-api` (Grafana, Loki) showed `new row for relation "slot" violates check constraint "slot_status_check"`: the dev database was created when a slot status had three values (`OPEN`, `PROPOSED`, `FILLED`) and `ddl-auto=update` did not change the constraint when `PENDING` and `ELIGIBLE` were added. Fixed in Argo CD, not in Git: delete the PVC `data-pg-escala-api-0` and the pod `pg-escala-api-0` of `escala-dev` (the data of dev was test data only), then delete the pod of `escala-api` so it creates the tables again. Afterwards `POST` answered `201` and the slot went from `PENDING` to `ELIGIBLE` in 3 seconds. qa and prod were not affected: version `0.2.0` had no `slot` table. Since SCRUM-87, Flyway migrations change the schema ([ADR 0019](../adr/0019-version-the-database-schema-with-flyway-migrations.md)).
+- Demo recordings: worker down, the [step log and screenshots](rehearsals/2026-11-28-worker-down.md) of 2026-11-28 and the [one with a swap and a cover](rehearsals/2026-12-30-worker-down-swap.md) of 2026-12-30; [IPMA down](rehearsals/2026-12-26-ipma-down.md) and [AI down](rehearsals/2026-12-26-ai-down.md) of 2026-12-26.
 
 ### AI down
 
@@ -478,8 +525,9 @@ docker compose exec rabbitmq rabbitmqctl list_queues -q name messages consumers 
 |---|---|---|
 | **Publish the week** (supervisor) | *Publish* answers at once. After 60 s the page says: "Still checking the members on this week. It is published when the checks finish, unless one finds a conflict; nobody has been told yet. Reload the page in a moment to see it." | The publication stays `CHECKING` and its assignments `PROPOSED`, with evaluation `PENDING`. No notification is sent |
 | **"Who can come"** (supervisor, shift panel) | "Checking who can come…", then after 20 s "Couldn't check who can come." with *Check again* | The `candidate_check` rows stay `PENDING`; each *Check again* adds a request |
-| **Free text** (member, "In my own words") | "Reading…", then after 10 s: "This is taking too long. Your text is still here; use the form above." The member uses the form, which needs no worker | The PWA discards the message after 10 s (SCRUM-89). The `ExtracaoPedida` stays in `worker.extracao-pedida` |
-| **Covers and swaps** | Added here when they exist (SCRUM-72, SCRUM-73, SCRUM-68, SCRUM-69) | — |
+| **Free text** (member, "Say it in your own words") | "Reading…", then after 10 s: "This is taking too long. Your text is still here; pick the dates below." The member uses the form, which needs no worker | The PWA discards the message after 10 s (SCRUM-89). The `ExtracaoPedida` stays in `worker.extracao-pedida` |
+| **Swap** (member, *Accept* in the bell) | "Checking both shifts…", then after 20 s: "Check pending. Your shift will update when the check completes." The sentence is only on that screen: opening the bell again shows the question as before | The `swap_request` stays `PENDING` and its two checks wait in `worker.avaliacao-pedida`. Both members keep their shifts. The gauge `escala_checks_waiting` does not count them |
+| **Cover** (member, *Yes, I can* in the bell) | "You are covering this shift." at once: the colleague was checked when the question was sent (ADR 0021). It waits only when the shifts of the colleague changed after that check (SCRUM-204) | The cover is accepted. After a new "I can't come" the supervisor is told, and the colleagues are asked only when the worker answers |
 
 **4. Show it.**
 
@@ -514,7 +562,7 @@ The waiting requests are processed:
 - Every DLQ is empty. If not, see [Dead-letter queues](#dead-letter-queues).
 - The panel is at 0.
 
-**Rehearsed** once on Compose on 2026-11-28; see the [step log and screenshots](rehearsals/2026-11-28-worker-down.md).
+**Rehearsed** on Compose on 2026-11-28 ([step log and screenshots](rehearsals/2026-11-28-worker-down.md)), on dev on 2026-12-01 ([record](rehearsals/2026-12-01-worker-down-dev.md)) and on Compose on 2026-12-30, with a swap and a cover ([record](rehearsals/2026-12-30-worker-down-swap.md)). On 2026-11-28:
 
 - The worker was down for 4 min 14 s.
 - 4 evaluation requests and 1 extraction request were waiting.
@@ -523,19 +571,24 @@ The waiting requests are processed:
 
 ## Known limitations in the evaluation environment
 
-> **ℹ️ Guidance.** §12: "Any functionality that cannot be executed in the evaluation environment must be clearly identified, explained, and demonstrated through suitable evidence." List each one with the evidence that replaces it, and keep this list identical to the one on **Sprint 3 · Deliverables**.
-
 | Functionality | Why it cannot run there | Evidence provided |
 |---|---|---|
-| [TODO: list what cannot run in the evaluation environment and the evidence that replaces it, Diogo Costa] | — | — |
+| Unavailability in the member's own words, read by the AI (SCRUM-75), and the evaluation of the AI (profile `ai-eval`, SCRUM-38) | It needs the login token of a team member, which is not shipped, and the network. The form is shown instead (SCRUM-89) | [The real model on dev](../testing/functional/2026-12-04-ai-on-dev.md), with screenshots; [how often it is right](../ai/haiku-results-2026-12-24-prompt-v2.md), with the prompt that the product uses |
+| Live fire risk from IPMA (SCRUM-76) | The profile uses the simulator, so that it works offline and can show an IPMA that fails | The simulator answers with a file saved from IPMA on 2026-11-21. With a network, the same stack without the profile reads the live service |
+| Deployment by GitOps (Argo CD), rollback and automatic scaling | They belong to the Kubernetes cluster of the team, not to Compose ([ADR 0018](../adr/0018-run-docker-compose-for-evaluation-and-kubernetes-with-argo-cd-for-team-environments.md)) | [Rollback](#rollback) rehearsed on qa on 2026-11-01; the worker stopped and started on dev, [record](rehearsals/2026-12-01-worker-down-dev.md). Each service has an autoscaler (`infra/k8s/<env>/<service>/hpa.yaml`), which can add a second pod only on prod. No record shows one adding a pod |
+| Grafana with the data of dev, qa and prod, and the logs of every service in one place (Loki) | Loki and the collector of the logs run only in the cluster. The profile `observability` has the same dashboard, with the metrics and traces of your own stack, and `docker compose logs` has the logs | Two screenshots of the dashboard of the cluster, in the [record of dev](rehearsals/2026-12-01-worker-down-dev.md). None of the logs |
+| Nightly backups, their copy outside the cluster and their restore (SCRUM-91) | They are jobs of the Kubernetes cluster (`infra/k8s/<env>/<service>/backup.yaml`), and the copy goes to Azure | On each pull request, [a test](../../infra/backup/test_offsite_copy.py) runs the script of the copy against an emulator of the Azure storage and restores the latest copy into an empty database (TC-SCRUM-91-01 to 04). No restore of a backup of the cluster was recorded yet |
+| The app installed on a phone, and opened there with no network | A browser installs an app only from HTTPS or from `localhost`. A phone reaches this stack by the address of the computer, without HTTPS: the page opens, but without the service worker that the app needs. On the computer itself, `localhost` is accepted | dev, qa and prod have HTTPS. The app opening with no network is tested in a browser on each pull request (TC-SCRUM-183-03 and TC-SCRUM-184-08, in [`e2e`](../../e2e/README.md)). Not tried on a real phone yet |
+
+Checked on 2026-12-30 on the stack of the [record](rehearsals/2026-12-30-clean-clone.md). The simulated sign-in (ADR 0006) is not in the list, because it is the same in every environment.
 
 ## Done when
-- [ ] Someone who did not write it ran the *Run locally* command from a clean clone with the `evaluation` profile, then ran it again with the network disconnected once the images were built, and every check under *It works when* passed both times
-- [ ] The *Configuration* table matches `.env.example`, and no secret value appears in this document or the repository
+- [x] Someone who did not write it ran the *Run locally* command from a clean clone with the `evaluation` profile, then ran it again with the network disconnected once the images were built, and every check under *It works when* passed both times. Pedro Costa, 2026-12-31, with help from Claude: the services healthy, the slot `ELIGIBLE` and the principal journey, with and without network. The first run with the network was `docker compose up --build`, without the profile `evaluation`; the profile ran with the network only later, to build the simulator. The first run without network passed only because an older image of the simulator was there. The health addresses, the `401` and the `403` were not noted ([record](rehearsals/2026-12-30-clean-clone.md#by-a-person-on-31-december))
+- [x] The *Configuration* table matches `.env.example` (the 22 variables of the file, with the same defaults, 2026-12-30), and no secret value appears in this document or the repository
 - [x] The rollback was rehearsed on a deployed environment (qa, 2026-11-01) and restored the previous version; prod was not rehearsed
-- [ ] Each runbook scenario was triggered and recovered at least once, with the behaviour and messages on **07 · Technical Design**
+- [x] Each runbook scenario was triggered and recovered at least once, with the behaviour and messages on **07 · Technical Design**: IPMA down ([2026-12-26](rehearsals/2026-12-26-ipma-down.md), Claude Code for Pedro Costa), AI down ([2026-12-26](rehearsals/2026-12-26-ai-down.md), the same) and worker down ([2026-11-28](rehearsals/2026-11-28-worker-down.md), Diogo Pereira with Claude Code; [2026-12-01, on dev](rehearsals/2026-12-01-worker-down-dev.md), Diogo Pereira). With the sentences of the current app, all three again on [2026-12-30](rehearsals/2026-12-30-worker-down-swap.md) (the AI on and not answering, but not off), Claude Code for Diogo Pereira
 - [ ] Reviewed by another team member
-- [ ] Guidance and example blocks removed
+- [x] Guidance and example blocks removed
 - [ ] Status set to Done
 
 ## Running dev, qa and prod on one VM (escala-vm, 7.7 GiB)
