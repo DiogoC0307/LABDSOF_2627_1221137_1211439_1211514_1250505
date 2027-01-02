@@ -1,5 +1,6 @@
 package pt.isep.escala.escalaapi.piquete;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -144,9 +145,21 @@ class CoverRequestService {
 	/** One AvaliacaoPedida (purpose COVER) for the member, through the outbox, in the same transaction as the offer. */
 	private void check(CoverRequest request, Slot slot, Member member) {
 		List<ConfirmedShift> others = othersNear(request, member.getId());
-		CoverOffer offer = offers.save(new CoverOffer(CoverOffer.checkId(request.getId(), member.getId(), others),
-				request.getId(), member.getId(), clock.instant()));
+		CoverOffer offer = offers.save(new CoverOffer(checkId(request, slot, member, others), request.getId(),
+				member.getId(), clock.instant()));
 		ask(offer, request, slot, member, others);
+	}
+
+	/**
+	 * The id of the check, made from the facts sent, as for a swap (SCRUM-187): any change to them, also to the corps'
+	 * limits, gives another one (SCRUM-238). Not from which slot it is, as the request can go on for an alike one
+	 * (SCRUM-205). With its purpose, so that it is never the id of a direct check of the same facts (SCRUM-86).
+	 */
+	private UUID checkId(CoverRequest request, Slot slot, Member member, List<ConfirmedShift> others) {
+		String facts = pedidos.facts(pedido(request.getId(), AvaliacaoPedidaFactory.PURPOSE_COVER, request.getId(), request,
+				slot, member, others)).replace(request.getSlotId().toString(), "");
+		return UUID.nameUUIDFromBytes((AvaliacaoPedidaFactory.PURPOSE_COVER + request.getId() + facts)
+				.getBytes(StandardCharsets.UTF_8));
 	}
 
 	List<ConfirmedShift> othersNear(CoverRequest request, UUID memberId) {
@@ -177,24 +190,24 @@ class CoverRequestService {
 	}
 
 	/**
-	 * Checks the member again for this cover when their shifts near it are no longer those they were checked with
-	 * (SCRUM-204): the rules stay in the worker (ADR 0007). True when it asked: until the answer is back, the cover can't
-	 * be accepted nor approved.
+	 * Checks the member again for this cover when their shifts near it (SCRUM-204), the corps' limits or any other fact
+	 * (SCRUM-238) are no longer those they were checked with: the rules stay in the worker (ADR 0007). True when it asked:
+	 * until the answer is back, the cover can't be accepted nor approved.
 	 */
 	boolean checkAgainIfShiftsChanged(CoverRequest request, CoverOffer offer) {
 		List<ConfirmedShift> others = othersNear(request, offer.getMemberId());
-		UUID checkId = CoverOffer.checkId(request.getId(), offer.getMemberId(), others);
+		Slot slot = slots.findById(request.getSlotId()).orElseThrow();
+		Member member = members.findById(offer.getMemberId()).orElseThrow();
+		UUID checkId = checkId(request, slot, member, others);
 		if (checkId.equals(offer.getId())) {
 			return false;
 		}
-		Slot slot = slots.findById(request.getSlotId()).orElseThrow();
-		Member member = members.findById(offer.getMemberId()).orElseThrow();
 		// While another member's acceptance waits, being asked again is told only if it is rejected (reoffer)
 		CoverOffer again = offer.checkedAgain(checkId, request.isOpen(), clock.instant());
 		offers.delete(offer);
 		offers.flush(); // One offer for each member on a request
 		ask(offers.save(again), request, slot, member, others);
-		log.info("cover checked again, the member's shifts changed coverRequestId={} offerId={}", request.getId(), checkId);
+		log.info("cover checked again, the facts changed coverRequestId={} offerId={}", request.getId(), checkId);
 		return true;
 	}
 

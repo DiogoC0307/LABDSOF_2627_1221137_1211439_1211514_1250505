@@ -6,18 +6,17 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * One member checked for a cover request (SCRUM-72). Its id is the assignmentId of AvaliacaoPedida (purpose COVER).
  * The member is asked (OFFERED) only when the eligibility rules accept them (ADR 0007); a refusal, or a check that could
  * not be made, leaves them NOT_OFFERED. The member who takes the slot is ACCEPTED (SCRUM-73). An offer whose member
  * became unavailable or took another shift at the same time is withdrawn: NOT_OFFERED with the reason (ADR 0021). One
- * whose member's other shifts changed near this one is replaced by another, checked with those they have now (SCRUM-204).
+ * whose member's other shifts changed near this one (SCRUM-204), or any other fact of its check (SCRUM-238), is replaced
+ * by another, checked with those of now: the answer to a check from before finds no offer.
  */
 @Entity
 @Table(name = "cover_offer")
@@ -101,19 +100,7 @@ class CoverOffer {
 	}
 
 	/**
-	 * The id of the check of this member with these other shifts, made from them (as for a swap, SCRUM-187): an offer with
-	 * another id was checked with other shifts, and the answer to a check from before finds no offer.
-	 */
-	static UUID checkId(UUID coverRequestId, UUID memberId, List<ConfirmedShift> otherShifts) {
-		String shifts = otherShifts.stream()
-				.map(other -> other.startsAt() + "/" + other.endsAt() + "/" + other.period())
-				.sorted()
-				.collect(Collectors.joining(","));
-		return UUID.nameUUIDFromBytes((coverRequestId + " " + memberId + " " + shifts).getBytes(StandardCharsets.UTF_8));
-	}
-
-	/**
-	 * This offer, to be checked again with the member's shifts of now (SCRUM-204). An acceptance waiting for the supervisor
+	 * This offer, to be checked again with the facts of now (SCRUM-204, SCRUM-238). An acceptance waiting for the supervisor
 	 * still waits.
 	 *
 	 * @param stillAsked whether the member keeps having been asked, so that they are not told of this cover twice
