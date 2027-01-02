@@ -13,6 +13,7 @@ Escala is the product of LABDSOF 2026/27 (MSc in Computer Engineering, ISEP).
 > - The supervisor builds the week and publishes it. Each assignment is checked by the eligibility engine of `elegibilidade-worker` (see [Eligibility rules](#eligibility-rules)).
 > - Members see their shifts on the phone, confirm that they are coming, ask to swap a shift and accept a swap. When someone cannot come, Escala asks the colleagues who are free and qualified to cover, and the first one who accepts gets the place. When nobody accepts, the supervisor can assign someone directly.
 > - A corps can require the supervisor's approval. An accepted swap or cover then waits until the supervisor approves it, or rejects it with a reason.
+> - Each member sees how many covers they gave and received in the last 12 months. Only they see it, and they can hide it. The supervisor is warned, with no ranking, when a member covers much more often than the corps' average.
 > - Professionals register a shift extension or an off-hours call-out after it happened, and a supervisor approves or rejects it.
 > - Members and supervisors get notifications in the app, and the supervisor sees the fire risk of the day (IPMA).
 > - The app is in Portuguese or in English. It follows the language of the browser, and each person can change it.
